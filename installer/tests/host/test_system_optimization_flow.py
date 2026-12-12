@@ -2302,6 +2302,43 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         # As before recovery: what the USB update's install found already made is left.
         self.assertIn("etc/systemd/system/vo-boot-animation.service", printer.host())
 
+    def test_q2_chooses_valve_oils_klipper_by_default(self):
+        """On the Q2, whose QIDI modules are pinned, Valve Oil's Klipper is installed and chosen where no choice was made,
+        as on the Plus 5, by installs and auto-update reconciles alike; QIDI's, once chosen, is kept."""
+        for source in ("yes_install", "auto_update_reconcile"):
+            with self.subTest(source=source):
+                self._q2_default(source)
+
+    def _q2_default(self, source):
+        manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
+        self.assertIsNotNone(manifest.system_optimizations.klipper_tree.modules_for("q2-01.01.03.04"))
+        printer_root = stock_printer_data(manifest, "q2-01.01.03.04", homing=b"# QIDI's homing.py\n")
+        root = fake_system_root()
+        manifest, tree_source = fake_klipper_tree(root, manifest, "q2-01.01.03.04")
+        env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+        env[SYSTEM_ROOT_ENV] = str(root)
+        paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=env)
+        host_run = fake_host_run(root)
+        tree = root / klipper_tree.TREE_ROOT.lstrip("/")
+
+        def apply(ledger, output):
+            return apply_system_optimizations(
+                paths=paths, spec=manifest.system_optimizations, ledger=ledger, reporter=PlainReporter(output),
+                input_stream=None, environ=env, source=source, block_qidi_updates=True, manifest=manifest,
+                run=host_run, urlopen=moonraker_urlopen(),
+            )
+
+        with tree_source:
+            output = io.StringIO()
+            ledger = apply({"policy": {"system_optimizations": "disabled", "ai_detection": "unset"}}, output)
+            self.assertTrue((tree / "klippy/klippy.py").is_file())
+            choice = paths.printer_data_root / klipper_tree.CHOICE_FILE
+            self.assertEqual(json.loads(choice.read_text(encoding="utf-8")), {"use": "valve_oil", "source": "default"})
+            self.assertIn(messages.VALVE_OIL_KLIPPER_DEFAULT, output.getvalue())
+            choice.write_text('{"use": "qidi", "source": "ui"}\n', encoding="utf-8")
+            apply(ledger, io.StringIO())
+            self.assertEqual(klipper_tree.choice(paths.printer_data_root), "qidi")
+
     def test_valve_oils_klipper_installs_beside_qidis_and_uninstall_removes_it(self):
         """Valve Oil's Klipper on a Plus 5 through its life: installed beside QIDI's ~/klipper, which nothing changes,
         with the launcher and the klipper.service drop-in that runs it; replaced by later packages; left as it is where

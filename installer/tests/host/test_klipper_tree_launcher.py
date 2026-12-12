@@ -165,6 +165,11 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(started["env"][LAUNCHER.LAUNCH_ENV], status["launch_id"])
         self.assertEqual((status["selected"], status["running"], status["attempts"], status["firmware"], status["version"]),
                          ("valve_oil", "valve_oil", 1, FIRMWARE, "v0.14.0-valve-oil-test"))
+        # The Q2's stock klipper.env names QIDI's klippy.py through the /home/mks link to /home/qidi.
+        started = self.start(argv=["/home/mks/klipper/klippy/klippy.py", *QIDI_ARGS[1:]])
+        self.assertEqual(started["args"], ["/home/qidi/klippy-env/bin/python", str(self.tree / "klippy/klippy.py"),
+                                           *QIDI_ARGS[1:]])
+        self.assertEqual(self.status()["running"], "valve_oil")
         # A command that doesn't name QIDI's klippy.py exactly once isn't changed.
         started = self.start(argv=QIDI_ARGS[1:])
         self.assertEqual(started["args"], ["/home/qidi/klippy-env/bin/python", *QIDI_ARGS[1:]])

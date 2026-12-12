@@ -267,7 +267,9 @@ def main(argv=None, paths=None, execv=os.execv, execve=os.execve):
     try:
         decision = decide(paths)
         if decision["running"] == "valve_oil":
-            found = [index for index, argument in enumerate(argv) if argument == paths["qidi_klippy_py"]]
+            # The Q2's stock klipper.env names it through /home/mks, a link to /home/qidi.
+            names = {paths["qidi_klippy_py"], paths["qidi_klippy_py"].replace("/home/qidi/", "/home/mks/", 1)}
+            found = [index for index, argument in enumerate(argv) if argument in names]
             if len(found) != 1:
                 decision.update(running="qidi", code="arguments_unrecognized")
             else:

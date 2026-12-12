@@ -55,7 +55,7 @@ Each step that would end a print asks Klipper again right before it runs. Those 
 
 ### Valve Oil's Klipper
 
-[Valve Oil's Klipper](klipper.md) is installed on the Max 4 with `01.01.07.01` or `01.01.07.02` and the Plus 5 and Smart 5 with `01.01.02.01`. QIDI's `~/klipper` isn't changed.
+[Valve Oil's Klipper](klipper.md) is installed on the Max 4 with `01.01.07.01` or `01.01.07.02`, the Plus 5 and Smart 5 with `01.01.02.01`, and the Q2 with `01.01.03.04`. QIDI's `~/klipper` isn't changed.
 
 | What | Change | Restarts |
 |---|---|---|
