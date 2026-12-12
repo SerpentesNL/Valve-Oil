@@ -400,7 +400,7 @@ fn max_scroll(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit, what: Scroll) 
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit) {
     let Some(slot) = b.slot(e.slot) else { return };
-    let enabled = !b.busy;
+    let enabled = model::edit_free(b, slot);
     match e.step {
         None => summary(ui, s, b, e, slot, enabled),
         Some(Step::Material) => material_page(ui, s, b, e, enabled),
@@ -581,10 +581,11 @@ fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slo
                 a.rfid,
             );
             left += w + 12.0;
-            // Write tag writes the picked filament and color to the spool's tag, after saving them to the slot.
+            // Write tag writes the picked filament and color to the spool's tag, after saving them to the slot. It
+            // turns the spool, so it waits for the Box, even where the filament can be set.
             if b.can_write_tag {
                 let w = 20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Write tag"), &style) + 20.0;
-                let on = enabled && e.picked.filament.is_some() && e.picked.color.is_some();
+                let on = !b.busy && e.picked.filament.is_some() && e.picked.color.is_some();
                 widgets::button(
                     ui,
                     Rect::new(left, bottom.y, w, 52.0),

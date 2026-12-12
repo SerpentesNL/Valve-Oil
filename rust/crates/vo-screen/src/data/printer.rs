@@ -147,11 +147,13 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     ("vo_load_alert", &["pause"]),
     // Whether a Box step's flow recovery is wiping the nozzle ("Purging").
     ("vo_box_flow_recovery", &["wiping"]),
+    // The slots a print uses and the slots being moved, not the slots waiting their turn.
+    ("vo_box_spare_slots", &["print_slots", "moving"]),
 ];
 const BOX_EXTRAS: &str = "box_extras";
 /// `box_extras` without its `boxes` list, which is resent whole whenever a Box's humidity or temperature moves. The
 /// slots' filament comes from `multi_color_controller.box`; without that object `box_extras` is subscribed in full.
-const BOX_EXTRAS_FIELDS: &[&str] = &["box_button_state", "b_endstop_state"];
+const BOX_EXTRAS_FIELDS: &[&str] = &["box_button_state", "b_endstop_state", "is_tool_change"];
 /// What a heater the screen draws reads, and all a Box heater is read for (its power isn't shown).
 const HEATER_FIELDS: &[&str] = &["temperature", "target"];
 /// Objects subscribed while the screen sleeps, whatever it shows: what wakes it (a pause, the probe Z offset notice),
@@ -594,7 +596,7 @@ mod tests {
         let mut p = Printer::default();
         p.set_objects(&json!({"objects": ["box_extras", "multi_color_controller"]}));
         let sub = p.subscription();
-        assert_eq!(sub["objects"]["box_extras"], json!(["box_button_state", "b_endstop_state"]));
+        assert_eq!(sub["objects"]["box_extras"], json!(["box_button_state", "b_endstop_state", "is_tool_change"]));
         assert!(sub["objects"]["multi_color_controller"].as_array().is_some_and(|f| f.contains(&json!("box"))));
         p.set_objects(&json!({"objects": ["box_extras"]}));
         assert_eq!(p.subscription()["objects"]["box_extras"], Value::Null);
@@ -708,9 +710,11 @@ mod tests {
         let sub = p.subscription();
         assert_eq!(sub["objects"]["vo_box_flow_recovery"], json!(["wiping"]));
         assert!(sub["objects"]["multi_color_controller"].as_array().unwrap().contains(&json!("box")));
-        assert_eq!(sub["objects"]["box_extras"], json!(["box_button_state", "b_endstop_state"]));
+        assert_eq!(sub["objects"]["box_extras"], json!(["box_button_state", "b_endstop_state", "is_tool_change"]));
         assert_eq!(sub["objects"]["fan"], json!(["speed"]));
         assert_eq!(sub["objects"]["vo_box_rfid"], json!(["job"]));
+        p.set_objects(&json!({"objects": ["vo_box_spare_slots"]}));
+        assert_eq!(p.subscription()["objects"]["vo_box_spare_slots"], json!(["print_slots", "moving"]));
     }
 
     #[test]

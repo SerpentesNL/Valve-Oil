@@ -77,6 +77,7 @@ class Printer:
         self.task = {"flow_id": 0, "is_paused": False, "current_queue": [], "current_step": None}
         self.box_extras = Status(is_tool_change=False)
         self.spool_roll = Status(rolling=None)
+        self.spare_slots = Status(moving=[])
         self.box_stepper = BoxStepper(self.reactor)
         self.gcode = Gcode(self)
         self.variables = {}
@@ -91,6 +92,7 @@ class Printer:
             "multi_color_controller": Status(task=self.task),
             "box_extras": self.box_extras,
             "vo_box_spool_roll": self.spool_roll,
+            "vo_box_spare_slots": self.spare_slots,
             "stepper_enable": types.SimpleNamespace(get_status=lambda eventtime: {"steppers": dict(self.steppers)}),
         }
         config = types.SimpleNamespace(get_printer=lambda: self)
@@ -196,6 +198,8 @@ class MotorsOffTest(unittest.TestCase):
                               lambda p: p.box_extras.status.update(is_tool_change=False)),
             "a spool roll": (lambda p: p.spool_roll.status.update(rolling="1A"),
                              lambda p: p.spool_roll.status.update(rolling=None)),
+            "a spare slot grab or eject": (lambda p: p.spare_slots.status.update(moving=[2]),
+                                           lambda p: p.spare_slots.status.update(moving=[])),
             "a Box slot move": (lambda p: setattr(p.box_stepper, "next_cmd_time", 1e9),
                                 lambda p: setattr(p.box_stepper, "next_cmd_time", 0.)),
         }

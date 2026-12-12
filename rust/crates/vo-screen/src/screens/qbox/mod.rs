@@ -395,7 +395,7 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         BoxAction::Save => {
             if let Page::Edit(e) = &v.page {
                 let Some(sl) = slot_of(e.slot) else { return Vec::new() };
-                if b.busy || e.tag_only || e.picked.filament.is_none() {
+                if !model::edit_free(&b, &sl) || e.tag_only || e.picked.filament.is_none() {
                     return Vec::new();
                 }
                 let database = b.has_controller && s.filament_db.is_some();
@@ -414,7 +414,7 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         | BoxAction::Color(_)
         | BoxAction::SameAs(_)) => {
             if let Page::Edit(e) = &mut v.page {
-                if !b.busy {
+                if b.slot(e.slot).is_some_and(|sl| model::edit_free(&b, sl)) {
                     e.apply(s, &b, a);
                 }
             }
