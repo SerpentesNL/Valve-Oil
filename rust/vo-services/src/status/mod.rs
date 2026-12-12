@@ -35,6 +35,7 @@ mod memory;
 mod screen;
 mod settings;
 mod support;
+mod support_extras;
 mod time_zone;
 mod timer;
 mod units;

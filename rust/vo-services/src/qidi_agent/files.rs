@@ -284,7 +284,7 @@ fn entry(
 
 /// The ZIP archive a .gcode.3mf file is, read as Python's zipfile reads it: the central directory (with ZIP64), and
 /// stored or deflated members checked against their CRC-32.
-pub(super) mod zip {
+pub(crate) mod zip {
     use super::*;
 
     pub struct Member {

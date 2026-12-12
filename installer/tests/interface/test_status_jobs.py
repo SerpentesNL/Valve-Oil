@@ -460,11 +460,13 @@ class Jobs(StatusCase):
         archive = zipfile.ZipFile(io.BytesIO(data))
         self.assertIsNone(archive.testzip())
         self.assertEqual(sorted(archive.namelist()), [
-            "firmware_manifest.json", "logs/kernel-usb.log", "logs/klippy.log", "logs/klippy.log.2026-11-15",
+            "config/vo-macros/globals.cfg",
+            "firmware_manifest.json", "logs/kernel-usb.log", "logs/kernel-warnings.log", "logs/klippy.log",
+            "logs/klippy.log.2026-11-15",
             "logs/moonraker.log", "logs/valve-oil-install-20261205-031422.log",
             "logs/valve-oil-uninstall-20261205-031807.log", "logs/valve-oil-usb-handoff.log", "logs/vo_boot_animation.log",
             "memory-now.txt",
-            "printer-details.txt", "valve-oil-status.json", "valve-oil/RELEASE_METADATA.yaml",
+            "printer-details.txt", "system.txt", "valve-oil-status.json", "valve-oil/RELEASE_METADATA.yaml",
             "valve-oil/addon-change.log", "valve-oil/clock.json", "valve-oil/klipper-choice.json",
             "valve-oil/time-zone.json",
             "valve-oil/update-now.log"])
@@ -494,8 +496,79 @@ class Jobs(StatusCase):
         self.assertTrue(kernel[0].startswith("Kernel messages about USB devices"))
         self.assertRegex(kernel[1], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \[28162\.856029\] usb 2-1\.3: USB disconnect, "
                                     r"device number 15$")
+        # Kernel warnings and errors, and messages about memory and serial ports: none in this log but the header.
+        self.assertTrue(archive.read("logs/kernel-warnings.log").decode().startswith("Kernel warnings and errors"))
+        system = archive.read("system.txt").decode()
+        self.assertIn("\nServices:\n", system)
+        self.assertRegex(system, r"(?m)^Disk /: \d+ MB free of \d+ MB$")
         # Nothing is left behind in the service's folder.
         self.assertEqual(sorted(os.listdir(self.printer.path(STATE_DIR))), ["job.log"])
+
+    def test_the_support_bundle_holds_board_tool_runs_the_config_and_the_last_prints_settings(self) -> None:
+        self.installed()
+        # The board firmware tools' three newest runs, what they printed and their reports, not the board images.
+        thr = f"{PRINTER_DATA}/.vo_thr_firmware_backups"
+        for age, run in enumerate(["thr-new", "thr-mid", "thr-old", "thr-oldest"]):
+            self.printer.write(f"{thr}/{run}/snapshot.stderr", f"{run} stderr\n")
+            self.printer.write(f"{thr}/{run}/before/report.json", "{}\n")
+            self.printer.write(f"{thr}/{run}/before/application.bin", "binary")
+            os.utime(self.printer.path(f"{thr}/{run}"), (1000 - age, 1000 - age))
+        self.printer.write(f"{PRINTER_DATA}/.vo_box_firmware_backups/box-a1/mcu_box1/install.stdout", "box\n")
+        self.printer.write(f"{PRINTER_DATA}/.vo_box_firmware_backups/box-a1/mcu_box1/before/report.json", "{}\n")
+        # The Klipper config, without SAVE_CONFIG's backups, other files, links, or other folders.
+        config = f"{PRINTER_DATA}/config"
+        for name in ["printer.cfg", "saved_variables.cfg", "printer-20261211_132924.cfg", "moonraker.conf",
+                     "vo-macros/park.cfg", "klipper-macros-qd/start.cfg", "other/extra.cfg"]:
+            self.printer.write(f"{config}/{name}", f"# {name}\n")
+        self.printer.path(f"{config}/fluidd.cfg").symlink_to(self.printer.path(f"{config}/printer.cfg"))
+        # The last print, a .gcode.3mf: its slicer settings and slice info.
+        gcodes = self.printer.path(f"{PRINTER_DATA}/gcodes/USB")
+        gcodes.mkdir(parents=True)
+        with zipfile.ZipFile(gcodes / "part.gcode.3mf", "w") as project:
+            project.writestr("Metadata/project_settings.config", '{"filament_type": ["PLA"]}')
+            project.writestr("Metadata/slice_info.config", "<config/>")
+            project.writestr("Metadata/plate_1.gcode", "G28\n")
+        job = {"job_id": "000001", "filename": "USB/part.gcode.3mf", "status": "completed"}
+        self.moonraker.routes["GET /server/history/list"] = {"result": {"count": 1, "jobs": [job]}}
+        self.start()
+
+        def bundle() -> zipfile.ZipFile:
+            status, _, data = self.call("GET", "/api/support-bundle")
+            self.assertEqual(status, 200)
+            return zipfile.ZipFile(io.BytesIO(data))
+
+        archive = bundle()
+        names = archive.namelist()
+        self.assertEqual(sorted(name for name in names if name.startswith(("board-firmware/", "config/", "last-print/"))), [
+            "board-firmware/box-a1/mcu_box1/before/report.json", "board-firmware/box-a1/mcu_box1/install.stdout",
+            "board-firmware/thr-mid/before/report.json", "board-firmware/thr-mid/snapshot.stderr",
+            "board-firmware/thr-new/before/report.json", "board-firmware/thr-new/snapshot.stderr",
+            "board-firmware/thr-old/before/report.json", "board-firmware/thr-old/snapshot.stderr",
+            "config/klipper-macros-qd/start.cfg", "config/printer.cfg", "config/saved_variables.cfg",
+            "config/vo-macros/globals.cfg", "config/vo-macros/park.cfg",
+            "last-print/job.json", "last-print/project_settings.config", "last-print/slice_info.config"])
+        self.assertEqual(archive.read("board-firmware/thr-new/snapshot.stderr"), b"thr-new stderr\n")
+        self.assertEqual(archive.read("config/printer.cfg"), b"# printer.cfg\n")
+        self.assertEqual(json.loads(archive.read("last-print/job.json")), job)
+        self.assertEqual(archive.read("last-print/project_settings.config"), b'{"filament_type": ["PLA"]}')
+        # A G-code file: its start and the config block the slicer writes at its end.
+        moves = "".join(f"G1 X{number} Y{number}\n" for number in range(100_000))
+        self.printer.write(f"{PRINTER_DATA}/gcodes/plain.gcode",
+                           "; HEADER_BLOCK_START\n; generated by OrcaSlicer\n; HEADER_BLOCK_END\n" + moves
+                           + "; CONFIG_BLOCK_START\n; layer_height = 0.2\n; CONFIG_BLOCK_END\n")
+        job["filename"] = "plain.gcode"
+        archive = bundle()
+        start = archive.read("last-print/start.gcode").decode()
+        self.assertTrue(start.startswith("; HEADER_BLOCK_START\n; generated by OrcaSlicer\n"))
+        self.assertTrue(start.endswith("\n"))
+        self.assertLessEqual(len(start), 64 * 1024)
+        self.assertEqual(archive.read("last-print/config-block.gcode"),
+                         b"; CONFIG_BLOCK_START\n; layer_height = 0.2\n; CONFIG_BLOCK_END\n")
+        # A file outside the G-code folder isn't read.
+        job["filename"] = "../config/printer.cfg"
+        names = bundle().namelist()
+        self.assertIn("last-print/job.json", names)
+        self.assertFalse([name for name in names if name.startswith("last-print/") and name != "last-print/job.json"])
 
 
 for_each_implementation("status", globals(), Jobs)
