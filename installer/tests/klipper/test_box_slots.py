@@ -81,7 +81,8 @@ def load_module(name, ffi):
     chelper.get_ffi = lambda: (ffi, ffi)
     return load_extra(name, "extras.vo_" + name, stand_ins={
         "extras": extras, "extras.force_move": force_move, "chelper": chelper,
-        "greenlet": types.SimpleNamespace(getcurrent=lambda: None)})
+        # Klipper before 0.14, without motion_queuing, even after a flow test imported Klipper's.
+        "extras.motion_queuing": None, "greenlet": types.SimpleNamespace(getcurrent=lambda: None)})
 
 
 class Stepper:

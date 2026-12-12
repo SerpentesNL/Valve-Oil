@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a hash-locked Valve Oil THR firmware (FIFO fix) from its patch manifest without flashing hardware."""
+"""Generate a hash-locked Valve Oil THR firmware (FIFO fix, CS1237 fixes) from its patch manifest without flashing hardware."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,7 @@ else:
 
 FIRMWARE = Path(__file__).resolve().parents[1] / "firmware"
 # One patch manifest per QIDI THR image: the Max 4 and Plus 5 share 02.02.01.08, the Smart 5 runs 02.02.01.09.
-PATCH_MANIFESTS = (FIRMWARE / "max4-thr-valve-oil-v1.json", FIRMWARE / "smart5-thr-valve-oil-v1.json")
+PATCH_MANIFESTS = (FIRMWARE / "max4-thr-valve-oil-v2.json", FIRMWARE / "smart5-thr-valve-oil-v2.json")
 PATCH_MANIFEST = PATCH_MANIFESTS[0]
 
 
@@ -103,7 +103,7 @@ def build(stock_archive: Path, output_dir: Path, manifest_path: Path = PATCH_MAN
 
     print(f"Generated {output_dir / manifest['outputs']['archive']}")
     print(f"THR SHA-256: {manifest['thr']['patched_sha256']}")
-    print(f"Only the THR FIFO fix and the version {manifest['thr']['patched_version']} are applied. Nothing was flashed.")
+    print(f"Only the THR FIFO fix, the CS1237 fixes, and the version {manifest['thr']['patched_version']} are applied. Nothing was flashed.")
 
 
 def main() -> int:

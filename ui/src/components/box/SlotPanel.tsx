@@ -1,5 +1,5 @@
-// The selected slot: what it holds, and its actions on one row, enabled exactly as the fork's QIDI Box card enables
-// them.
+// The selected slot: what it holds, and its actions on one row, enabled as the fork's QIDI Box card enables them. A
+// slot a printing print doesn't use also ejects and edits while it prints (slotActions).
 import { lazy, Suspense, useState } from 'react'
 import { ArrowDown, ArrowUp, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
 import { Spool } from '../Spool'

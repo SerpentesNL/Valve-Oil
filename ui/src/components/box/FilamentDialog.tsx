@@ -53,7 +53,8 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
     if (!database) setVendor(savedVendorOf(source.index))
   }
 
-  const busy = box.busy
+  // A slot the printing print doesn't use can be edited while it prints.
+  const busy = box.busy && !box.spareSlots.includes(slot.index)
   const a = slotActions(box, slot)
   const save = async () => {
     if (filament == null || busy) return

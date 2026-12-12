@@ -18,7 +18,7 @@ from .models import Manifest, PrinterSpec
 # Board firmware manifests in the bundle, per board: one per QIDI board image, each pinning its image for the target
 # firmware of the printers that carry it. The Max 4, Plus 5 and Q2 THR run 02.02.01.08, the Smart 5's 02.02.01.09.
 BOARD_MANIFESTS = {
-    "thr": ("firmware/max4-thr-valve-oil-v1.json", "firmware/smart5-thr-valve-oil-v1.json"),
+    "thr": ("firmware/max4-thr-valve-oil-v2.json", "firmware/smart5-thr-valve-oil-v2.json"),
     "box": ("firmware/max4-box-valve-oil-v5.json",),
     "mcu": ("firmware/max4-mcu-valve-oil-v1.json",),
 }

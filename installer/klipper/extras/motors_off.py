@@ -17,8 +17,9 @@
 # command and Printing again at the next one, which restarts the count. When
 # the time runs out it also waits while a G-code command runs, a manual Z
 # calibration (TESTZ) is open, QIDI's Box code runs a flow or a tool change,
-# or a Box slot motor is still moving, including vo_box_spool_roll's turns,
-# which don't go through the toolhead.
+# or a Box slot motor is still moving, including vo_box_spool_roll's turns
+# and vo_box_spare_slots' grabs and ejects, which don't go through the
+# toolhead.
 
 import logging
 
@@ -108,6 +109,8 @@ class MotorsOff:
         if self._status("box_extras", eventtime).get("is_tool_change"):
             return True
         if self._status("vo_box_spool_roll", eventtime).get("rolling"):
+            return True
+        if self._status("vo_box_spare_slots", eventtime).get("moving"):
             return True
         for _, obj in self.printer.lookup_objects("box_stepper"):
             stepper = getattr(obj, "stepper", None)

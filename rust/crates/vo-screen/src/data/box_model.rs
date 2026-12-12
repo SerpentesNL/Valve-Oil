@@ -63,6 +63,13 @@ pub struct BoxModel {
     pub flow_paused: bool,
     pub waiting_for_filament: bool,
     pub problems: Vec<String>,
+    /// While printing, the Box slots with filament the print doesn't use or switch to (`vo_box_spare_slots`'
+    /// `print_slots`), and that aren't loaded or at the hub (`spareSlots`). Their filament can be set, and Valve Oil's
+    /// `VO_BOX_SLOT_EJECT` ejects them without holding the print. Empty without that module.
+    pub spare_slots: Vec<usize>,
+    /// The spare slots that eject now: not moving, with no Box step running and no tool change under way
+    /// (`spareEject`).
+    pub spare_eject: Vec<usize>,
 }
 
 impl BoxModel {
@@ -464,6 +471,35 @@ pub fn derive(s: &State) -> BoxModel {
     let waiting = t.as_ref().is_some_and(|t| matches!(t.step.as_deref(), Some("EXT_BITE" | "EXT_LOAD")))
         && toolhead_filament == Some(false);
     let database_ok = s.filament_db.as_ref().is_some_and(|d| !d.is_empty());
+    let numbers = |field: &str| -> Option<Vec<usize>> {
+        let list = p.get("vo_box_spare_slots", field).as_array()?;
+        Some(list.iter().filter_map(Value::as_u64).map(|n| n as usize).collect())
+    };
+    let in_print = numbers("print_slots").filter(|_| ready && print_state == "printing" && has("VO_BOX_SLOT_EJECT"));
+    let spare = |sl: &&Slot| {
+        let i = sl.index;
+        i != EXTERNAL_SLOT && sl.present && base.loaded != Some(i) && hub_slot != Some(i)
+    };
+    let spare_slots: Vec<usize> = match in_print {
+        Some(used) => base.slots.iter().filter(spare).map(|sl| sl.index).filter(|i| !used.contains(i)).collect(),
+        None => Vec::new(),
+    };
+    let tool_change = match p.get("box_extras", "is_tool_change") {
+        Value::Null => p.get("multi_color_controller", "box").get("is_tool_change").unwrap_or(&Value::Null),
+        v => v,
+    };
+    let tool_change = match tool_change {
+        Value::Null | Value::Bool(false) => false,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    };
+    let moving = numbers("moving").unwrap_or_default();
+    let spare_eject = if t.is_some() || tool_change {
+        Vec::new()
+    } else {
+        spare_slots.iter().copied().filter(|i| !moving.contains(i)).collect()
+    };
     BoxModel {
         ready,
         has_controller,
@@ -493,6 +529,8 @@ pub fn derive(s: &State) -> BoxModel {
         flow_paused,
         waiting_for_filament: waiting,
         problems,
+        spare_slots,
+        spare_eject,
         print_state,
         base,
     }
@@ -538,6 +576,12 @@ pub struct SlotActions {
     pub hint: Option<String>,
 }
 
+/// The slot's filament can be set now: with the Box free, or for a spare slot while printing, since saving it moves
+/// nothing.
+pub fn edit_free(b: &BoxModel, slot: &Slot) -> bool {
+    !b.busy || b.spare_slots.contains(&slot.index)
+}
+
 pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
     let is_box = slot.index != EXTERNAL_SLOT;
     let base = !b.busy && is_box && slot.present;
@@ -555,6 +599,10 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         unload = ok;
         eject = ok;
     }
+    // While printing, a spare slot ejects through Valve Oil.
+    if b.spare_eject.contains(&slot.index) {
+        eject = true;
+    }
     SlotActions {
         load: (base && b.enabled && !at_hub_loaded)
             || (external && b.toolhead_filament == Some(false))
@@ -562,7 +610,7 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         unload,
         eject,
         rfid: base,
-        edit: !b.busy && slot.present && b.can_edit_filament,
+        edit: edit_free(b, slot) && slot.present && b.can_edit_filament,
         // A spool on an empty slot's rollers can be tagged before its filament is fed.
         write_tag: b.can_write_tag && is_box && !b.busy,
         cut: b.can_cut && !b.mapping_locked,
@@ -845,8 +893,11 @@ pub mod cmd {
         }
     }
 
+    /// Valve Oil's eject for a spare slot while printing, else QIDI's.
     pub fn eject(b: &BoxModel, slot: usize) -> String {
-        if b.has_controller {
+        if b.spare_slots.contains(&slot) {
+            format!("VO_BOX_SLOT_EJECT SLOT={slot}")
+        } else if b.has_controller {
             format!("EJECT_FILAMENT_CONTROL SLOT={slot}{}", cold(b))
         } else {
             format!("E_BOX slot={slot}")
@@ -1006,6 +1057,112 @@ mod tests {
         let down = derive(&down);
         let a = slot_actions(&down, down.slot(1).unwrap());
         assert!(!a.load && !a.unload && !a.rfid && !a.cut && !a.edit);
+    }
+
+    /// One Box with 1A to 1D full and 1B loaded and at the hub, a print in `state` using `print_slots`, Valve Oil's
+    /// spare slots with `moving`, and the firmware's filament database.
+    fn spare(print: &str, print_slots: Value, moving: Value, extra: Value, commands: &[&str]) -> BoxModel {
+        let mut v = one_box(json!({
+            "print_stats": {"state": print},
+            "box_stepper slot2": {"runout_button": 0},
+            "box_stepper slot3": {"runout_button": 0},
+            "vo_box_spare_slots": {"print_slots": print_slots, "moving": moving, "queued": []}
+        }));
+        for (k, val) in extra.as_object().unwrap() {
+            v[k] = val.clone();
+        }
+        let mut s = state(v, commands);
+        s.filament_db = Some(vec![crate::data::filaments::Filament {
+            id: "QFA01".into(),
+            name: "PLA Basic".into(),
+            kind: "PLA".into(),
+            vendor: "QIDI".into(),
+        }]);
+        derive(&s)
+    }
+
+    const SPARE: &[&str] = &["VO_CUT_FILAMENT", "VO_BOX_SLOT_EJECT"];
+
+    #[test]
+    fn a_slot_the_print_doesnt_use_ejects_and_edits_while_printing() {
+        let b = spare("printing", json!([0, 1]), json!([]), json!({}), SPARE);
+        assert_eq!(b.spare_slots, vec![2, 3]);
+        let unused = b.slot(2).unwrap();
+        let a = slot_actions(&b, unused);
+        assert!(a.eject && a.edit, "{a:?}");
+        assert!(!a.load && !a.unload && !a.rfid && !a.write_tag && !a.cut, "everything else keeps its lock: {a:?}");
+        assert_eq!(cmd::eject(&b, 2), "VO_BOX_SLOT_EJECT SLOT=2");
+        assert_eq!(shown_buttons(&b, unused), Shown { load: true, unload: false, eject: true, cut: false });
+        // A slot in the print stays locked, and so do the loaded slot and the external spool.
+        let in_print = slot_actions(&b, b.slot(0).unwrap());
+        assert!(!in_print.eject && !in_print.edit);
+        assert_eq!(cmd::eject(&b, 0), "EJECT_FILAMENT_CONTROL SLOT=0 COLD=1");
+        let unlisted = spare("printing", json!([]), json!([]), json!({}), SPARE);
+        assert_eq!(unlisted.spare_slots, vec![0, 2, 3], "not the loaded slot at the hub, nor the external spool");
+        assert!(!slot_actions(&unlisted, unlisted.slot(1).unwrap()).eject);
+        assert!(!slot_actions(&unlisted, unlisted.slot(EXTERNAL_SLOT).unwrap()).edit);
+        // An empty slot has nothing to eject.
+        let empty = json!({"box_stepper slot3": {"runout_button": 1}});
+        let one = spare("printing", json!([0, 1]), json!([]), empty, SPARE);
+        assert_eq!(one.spare_slots, vec![2]);
+        assert!(!slot_actions(&one, one.slot(3).unwrap()).eject);
+    }
+
+    #[test]
+    fn eject_waits_while_the_slot_moves_a_box_step_runs_or_a_tool_changes() {
+        let moving = spare("printing", json!([0, 1]), json!([2]), json!({}), SPARE);
+        assert!(!slot_actions(&moving, moving.slot(2).unwrap()).eject);
+        assert!(slot_actions(&moving, moving.slot(2).unwrap()).edit, "setting its filament moves nothing");
+        assert!(slot_actions(&moving, moving.slot(3).unwrap()).eject);
+        let task = json!({"task": {"current_queue": ["BOX_LOAD"], "current_step": "BOX_LOAD", "is_paused": false}});
+        let stepping = spare("printing", json!([0, 1]), json!([]), json!({"multi_color_controller": task}), SPARE);
+        assert!(!slot_actions(&stepping, stepping.slot(2).unwrap()).eject);
+        let changing = json!({"box_extras": {"b_endstop_state": 0, "box_button_state": 0, "is_tool_change": true}});
+        let changing = spare("printing", json!([0, 1]), json!([]), changing, SPARE);
+        assert!(!slot_actions(&changing, changing.slot(2).unwrap()).eject);
+        // The controller's copy, for a printer whose box_extras doesn't say.
+        let mcc = json!({"multi_color_controller": {"box": {"is_tool_change": 1}}});
+        let changing = spare("printing", json!([0, 1]), json!([]), mcc, SPARE);
+        assert!(!slot_actions(&changing, changing.slot(2).unwrap()).eject);
+    }
+
+    #[test]
+    fn paused_and_between_prints_keep_qidis_eject() {
+        // Paused, every slot with filament ejects and edits as today, through QIDI's eject.
+        let paused = spare("paused", json!([0, 1]), json!([]), json!({}), SPARE);
+        assert!(paused.spare_slots.is_empty());
+        let a = slot_actions(&paused, paused.slot(2).unwrap());
+        assert!(a.eject && a.edit);
+        assert_eq!(cmd::eject(&paused, 2), "EJECT_FILAMENT_CONTROL SLOT=2");
+        let idle = spare("standby", Value::Null, json!([]), json!({}), SPARE);
+        assert!(idle.spare_slots.is_empty());
+        assert!(slot_actions(&idle, idle.slot(2).unwrap()).eject);
+        assert_eq!(cmd::eject(&idle, 2), "EJECT_FILAMENT_CONTROL SLOT=2 COLD=1");
+    }
+
+    #[test]
+    fn without_valve_oils_spare_slots_a_print_locks_every_slot() {
+        // No command, no print_slots, no object, or Klipper not ready: today's locks.
+        let mut cases = vec![
+            spare("printing", json!([0, 1]), json!([]), json!({}), &["VO_CUT_FILAMENT"]),
+            spare("printing", Value::Null, json!([]), json!({}), SPARE),
+        ];
+        let v = one_box(json!({"print_stats": {"state": "printing"}, "box_stepper slot2": {"runout_button": 0}}));
+        cases.push(derive(&state(v, SPARE)));
+        let printing = json!({
+            "print_stats": {"state": "printing"},
+            "box_stepper slot2": {"runout_button": 0},
+            "vo_box_spare_slots": {"print_slots": [0, 1], "moving": []}
+        });
+        let mut down = state(one_box(printing), SPARE);
+        down.printer.klippy = Klippy::Shutdown;
+        cases.push(derive(&down));
+        for b in cases {
+            assert!(b.spare_slots.is_empty());
+            let a = slot_actions(&b, b.slot(2).unwrap());
+            assert!(!a.eject && !a.edit, "{a:?}");
+            assert_eq!(cmd::eject(&b, 2), "EJECT_FILAMENT_CONTROL SLOT=2 COLD=1");
+        }
     }
 
     #[test]
