@@ -1100,9 +1100,9 @@ class PressureAdvanceTest(unittest.TestCase):
 
 
 class Q2OverlayTest(unittest.TestCase):
-    """QIDI's Q2 01.01.03.04 Klipper differs from the Max 4 01.01.07.01's as the Plus 5's does: steppers enable at the
-    move, the MAX6675 reads 3% high, and print_stats_manager leaves the Z drivers' tpwmthrs alone (the Q2 has no
-    endstop_sync_reset in its mainboard dictionary, which the tree already handles)."""
+    """The Q2 overlay keeps the behaviour ported from QIDI's Q2 01.01.03.04 Klipper. Steppers enable at the move, the
+    MAX6675 reads 3% high, and print_stats_manager leaves the Z drivers' tpwmthrs alone. QIDI's Q2 source isn't in
+    the repo, so these tests catch a later edit to the overlay, not a difference from QIDI's files."""
 
     def _constant(self, relative: str, name: str) -> float:
         tree = ast.parse((REPO_ROOT / "klipper/printers/q2/klippy" / relative).read_text(encoding="utf-8"))
