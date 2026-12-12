@@ -392,7 +392,7 @@ def _tool_command(session, python, tool, manifest_name, directory):
         atomic_write_text(directory / (operation + ".stdout"), result.stdout or "", mode=0o600)
         atomic_write_text(directory / (operation + ".stderr"), result.stderr or "", mode=0o600)
         if result.returncode and result.returncode not in allow:
-            raise ThrFirmwareError("THR " + operation + " failed; see recovery files: " + str(directory))
+            raise ThrFirmwareError("THR " + operation + " failed; see recovery files: " + str(directory) + ".")
         return result
     return command
 
