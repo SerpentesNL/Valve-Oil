@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import ast
 import random
 import re
 import shlex
 import types
 import unittest
 
+from installer.tests.helpers import REPO_ROOT
 from installer.tests.klipper_fakes import CommandError, load_extra
 
 
@@ -1095,6 +1097,29 @@ class PressureAdvanceTest(unittest.TestCase):
         self.assertEqual(len(logged), 3)
         self.assertEqual(headers[0], "extruder: pressure_advance: 0.000000\npressure_advance_smooth_time: 0.040000")
         self.assertEqual(headers[-1], "extruder: pressure_advance: 0.030000\npressure_advance_smooth_time: 0.040000")
+
+
+class Q2OverlayTest(unittest.TestCase):
+    """QIDI's Q2 01.01.03.04 Klipper differs from the Max 4 01.01.07.01's as the Plus 5's does: steppers enable at the
+    move, the MAX6675 reads 3% high, and print_stats_manager leaves the Z drivers' tpwmthrs alone (the Q2 has no
+    endstop_sync_reset in its mainboard dictionary, which the tree already handles)."""
+
+    def _constant(self, relative: str, name: str) -> float:
+        tree = ast.parse((REPO_ROOT / "klipper/printers/q2/klippy" / relative).read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+                return eval(compile(ast.Expression(node.value), relative, "eval"))
+        raise AssertionError(f"{name} not in {relative}")
+
+    def test_steppers_enable_at_the_move(self) -> None:
+        self.assertEqual(self._constant("extras/stepper_enable.py", "ENABLE_DELAY_TIME"), 0.)
+
+    def test_max6675_scale(self) -> None:
+        self.assertAlmostEqual(self._constant("extras/spi_temperature.py", "MAX6675_MULT"), 0.25 * 1.03)
+
+    def test_print_stats_manager_leaves_z_tpwmthrs_alone(self) -> None:
+        text = (REPO_ROOT / "klipper/printers/q2/klippy/extras/print_stats_manager.py").read_text(encoding="utf-8")
+        self.assertFalse([line for line in text.splitlines() if "tpwmthrs" in line and not line.lstrip().startswith("#")])
 
 
 if __name__ == "__main__":
