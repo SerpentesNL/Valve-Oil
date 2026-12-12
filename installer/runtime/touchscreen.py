@@ -41,6 +41,10 @@ CHOICES = (VALVE_OIL, QIDI)
 # Who wrote the choice: the install's prompt or flag, VO UI, the VO screen, or the console.
 SOURCES = ("install", "ui", "screen", "console")
 FALLBACK_FILE = "/run/vo-screen-fallback.json"
+# Dev builds before this time recorded QIDI's app on a Q2 without asking, and no release before it had the VO screen,
+# so QIDI's app recorded earlier counts as no choice and the next install or update records the VO screen. A choice
+# made since stays. changed_at is written in this form (write_choice), so the strings compare as times.
+RESET_BEFORE = "2026-12-12T20:45:00Z"
 # Run as root: start the chosen app. The VO screen's unit may not exist; the start checks pick one of the two.
 START_SHELL = f"systemctl start {VO_SCREEN} 2>/dev/null; systemctl start {QIDI_APP}"
 RUNNING_STATES = frozenset({"active", "activating", "reloading"})
@@ -77,9 +81,19 @@ def read_choice(printer_data_root: Path) -> str:
 
 
 def choice_recorded(printer_data_root: Path) -> bool:
-    """Whether a choice is on record; an install from before the VO screen has none."""
+    """Whether a choice is on record; an install from before the VO screen has none. QIDI's app recorded before
+    RESET_BEFORE counts as none."""
     path = choice_path(printer_data_root)
-    return path.exists() or path.is_symlink()
+    if not (path.exists() or path.is_symlink()):
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True  # it reads as the VO screen
+    if not isinstance(data, dict) or data.get("use") != QIDI:
+        return True
+    changed_at = data.get("changed_at")
+    return isinstance(changed_at, str) and changed_at >= RESET_BEFORE
 
 
 def write_choice(printer_data_root: Path, use: str, source: str) -> None:
