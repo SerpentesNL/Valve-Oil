@@ -55,7 +55,9 @@ def load_module(ffi):
     chelper = types.ModuleType("chelper")
     chelper.get_ffi = lambda: (ffi, ffi)
     return load_extra("box_spool_roll", "extras.vo_box_spool_roll", stand_ins={
-        "extras": extras, "extras.force_move": force_move, "chelper": chelper})
+        "extras": extras, "extras.force_move": force_move, "chelper": chelper,
+        # Klipper before 0.14, without motion_queuing, even after a flow test imported Klipper's.
+        "extras.motion_queuing": None})
 
 
 class Mcu:
@@ -278,10 +280,15 @@ class BoxSpoolRollTests(unittest.TestCase):
             "heater off": dict(target=0.),
             "print paused": dict(print_state="paused"),
             "Box flow running": dict(task=busy),
+            "a spare slot moving": dict(),
         }
         for name, kwargs in cases.items():
             with self.subTest(name):
                 box = Box(**kwargs)
+                if name == "a spare slot moving":
+                    # vo_box_spare_slots moves one slot motor at a time.
+                    box.printer.objects["vo_box_spare_slots"] = types.SimpleNamespace(
+                        holds=lambda slot: False, motors_busy=lambda: True)
                 self.assertEqual(box.run(box.module.ROLL_INTERVAL + 30), [])
 
     def test_roll_starts_after_every_queued_step_without_holding_the_toolhead(self):

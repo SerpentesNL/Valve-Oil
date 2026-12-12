@@ -17,6 +17,7 @@ Run these from Fluidd's console or macro controls after installing and restartin
 | [`SHAPER_CALIBRATE SWEEPING_PERIOD=0`](#input-shaper-calibration) | Input shaper calibration with QIDI's resonance test instead of the newer sweeping one, for one run. |
 | [`SAVE_CONFIG RESTART=0`](#saving-without-a-restart) | Saves calibration results to `printer.cfg` without restarting Klipper. |
 | [`RELOAD_GCODE_MACROS`](#reloading-macros) | Puts macros you edited into use without restarting Klipper. Valve Oil's Klipper only. |
+| [`M300 S<Hz> P<ms>`](#beeper-songs) | Plays a note on the beeper. |
 | [`COMPARE_BELTS_RESPONSES`, `AXES_SHAPER_CALIBRATION`, `CREATE_VIBRATIONS_PROFILE`, `AXES_MAP_CALIBRATION`, `EXCITATE_AXIS_AT_FREQ`, `VO_SHAKETUNE_HOLD`](#shaketune) | Shake&Tune's tools, and Valve Oil UI's live accelerometer view. |
 
 ## Nozzle load-cell check
@@ -234,6 +235,23 @@ After you edit a macro in the config folder, `RELOAD_GCODE_MACROS` puts its new 
 - It reloads only a macro's G-code. A changed variable, description, or `rename_existing` takes a restart, and variables keep the values they have now.
 - A macro you added or removed takes a restart. The console names them.
 - If one of the changed macros has an error, the console says which and where, and no macro changes.
+
+## Beeper songs
+
+The beeper plays notes. `M300 S<Hz> P<ms>` plays a note of `S` hertz for `P` milliseconds, as Marlin's `M300` does, and `S0` is a rest. With no `S` it plays 1000 Hz, and with no `P` it plays for 100 ms. A run of `M300` lines, in a macro or a print file, plays as a tune, and a print waits for its notes as it does for `G4`:
+
+```
+M300 S392 P400
+M300 S311 P300
+M300 S0 P100
+M300 S466 P150
+```
+
+- The beeper plays one note at a time, so a song is a single melody line. A song that jumps between octaves sounds like two parts taking turns.
+- Notes sound clearest from about 300 Hz to 800 Hz. Higher notes get shrill.
+- Notes play from 20 Hz to 5000 Hz. A note outside that range plays at the nearest end, and one shorter than 100 ms plays for 100 ms.
+- The same note twice in a row plays as two notes, with a short gap between them.
+- On a Max 4 with firmware `01.01.06.03` or `01.01.06.04`, the beeper stays on QIDI's on/off setup, and every note plays at the beeper's own pitch. So does a beeper whose `[output_pin beeper]` section you changed in `printer.cfg`. If you set it up as `[pwm_cycle_time beeper]` yourself, Valve Oil uses yours.
 
 ## Bed soak test
 

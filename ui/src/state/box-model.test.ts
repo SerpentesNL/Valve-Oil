@@ -566,3 +566,76 @@ describe('Use QIDI Box on the Box card', () => {
     expect(boxCommands.setting('enable_box', true, box())).toBe('SAVE_VARIABLE VARIABLE=enable_box VALUE=1')
   })
 })
+
+describe('slots a printing print doesn’t use', () => {
+  const SLOT_1B = 1
+  const SPARE_COMMANDS = [...VALVE_OIL_COMMANDS, 'VO_BOX_SLOT_EJECT']
+  // 1B is loaded and at the hub, and the print uses 1B and 2B. 1A and 2A hold filament it doesn't use.
+  const printing = (spare: Record<string, unknown> | null = {}, extra: Status = {}, state = 'printing'): Status => ({
+    ...inlets(0, SLOT_1B, SLOT_2A, SLOT_2B),
+    print_stats: { state },
+    box_extras: { b_endstop_state: 0 },
+    'filament_switch_sensor filament_switch_sensor': { filament_detected: true },
+    ...(spare ? { vo_box_spare_slots: { print_slots: state === 'standby' ? null : [SLOT_1B, SLOT_2B], moving: [], queued: [], ...spare } } : {}),
+    ...extra,
+  })
+  const at = (status: Status, commands = SPARE_COMMANDS) => box({ variables: { slot_sync: 'slot1', last_load_slot: 'slot1' }, commands, lists: DATABASE, status })
+
+  it('ejects one with Valve Oil’s VO_BOX_SLOT_EJECT and edits its filament', () => {
+    const b = at(printing())
+    expect(b.spareSlots).toEqual([0, SLOT_2A])
+    expect(offered(b, SLOT_2A)).toEqual(['edit', 'eject'])
+    expect(boxCommands.eject(b, SLOT_2A)).toBe('VO_BOX_SLOT_EJECT SLOT=4')
+    // Load stays shown and locked, as for every slot while printing.
+    expect(shownButtons(b, slotByIndex(b, SLOT_2A)!)).toEqual({ load: true, unload: false, eject: true, cut: false })
+  })
+
+  it('keeps the print’s slots, the loaded slot, and the external spool locked', () => {
+    const b = at(printing())
+    expect(offered(b, SLOT_2B)).toEqual([])
+    expect(offered(b, SLOT_1B)).toEqual([])
+    expect(offered(b, QIDI_BOX_EXTERNAL_SLOT)).toEqual([])
+    // The loaded slot and the slot at the hub stay locked even when print_slots leaves them out.
+    expect(offered(at(printing({ print_slots: [SLOT_2B] })), SLOT_1B)).toEqual([])
+  })
+
+  it.each<[string, Status]>([
+    ['Valve Oil moves the slot', printing({ moving: [SLOT_2A] })],
+    ['a QIDI Box task runs', printing({}, { multi_color_controller: { task: { current_queue: ['BOX_LOAD'], current_step: 'BOX_LOAD', is_paused: false } } })],
+    ['box_extras reports a tool change', printing({}, { box_extras: { b_endstop_state: 0, is_tool_change: 1 } })],
+    ['multi_color_controller reports a tool change', printing({}, { multi_color_controller: { box: { is_tool_change: true } } })],
+  ])('edits but doesn’t eject while %s', (_, status) => {
+    expect(offered(at(status), SLOT_2A)).toEqual(['edit'])
+  })
+
+  it('still ejects another slot while one moves', () => {
+    expect(offered(at(printing({ moving: [0] })), SLOT_2A)).toEqual(['edit', 'eject'])
+  })
+
+  it('keeps today’s actions and QIDI’s eject while the print is paused', () => {
+    const b = at(printing({}, {}, 'paused'))
+    expect(b.spareSlots).toEqual([])
+    expect(offered(b, SLOT_2A)).toEqual(['edit', 'eject', 'jog', 'load', 'rfid', 'writeTag'])
+    expect(boxCommands.eject(b, SLOT_2A)).toBe('EJECT_FILAMENT_CONTROL SLOT=4')
+  })
+
+  it.each<[string, Status, string[]]>([
+    ['without Valve Oil’s module', printing(null), SPARE_COMMANDS],
+    ['without VO_BOX_SLOT_EJECT', printing(), VALVE_OIL_COMMANDS],
+    ['without print_slots', printing({ print_slots: null }), SPARE_COMMANDS],
+  ])('locks every slot while printing %s', (_, status, commands) => {
+    const b = at(status, commands)
+    expect(offered(b, SLOT_2A)).toEqual([])
+    expect(boxCommands.eject(b, SLOT_2A)).toBe('EJECT_FILAMENT_CONTROL SLOT=4 COLD=1')
+  })
+
+  it('locks every slot while Klipper isn’t ready', () => {
+    expect(offered(box({ klippy: 'shutdown', commands: SPARE_COMMANDS, lists: DATABASE, status: printing() }), SLOT_2A)).toEqual([])
+  })
+
+  it('ejects with QIDI’s flow between prints', () => {
+    const b = at(printing({}, {}, 'standby'))
+    expect(b.spareSlots).toEqual([])
+    expect(boxCommands.eject(b, SLOT_2A)).toBe('EJECT_FILAMENT_CONTROL SLOT=4 COLD=1')
+  })
+})

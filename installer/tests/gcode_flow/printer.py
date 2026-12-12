@@ -42,6 +42,7 @@ if str(KLIPPY) not in sys.path:
 # QIDI's save_variables imports requests for its AI camera upload, which these flows never reach.
 sys.modules.setdefault("requests", types.ModuleType("requests"))
 
+import chelper  # noqa: E402  (Klipper's)
 import configfile  # noqa: E402  (Klipper's)
 import gcode as klipper_gcode  # noqa: E402  (Klipper's)
 import jinja2  # noqa: E402
@@ -309,6 +310,10 @@ class FlowPrinter:
             return self.objects[section]
         if section.split()[0] in KLIPPER_MODULES:
             return self._load(config, section)
+        if section.split()[0] == "pwm_cycle_time":
+            # vo_beeper's beeper, which it adds to the config.
+            self._load_section(config, section)
+            return self.objects[section]
         if default is not configfile.sentinel:
             return default
         raise self.config_error("harness: load_object(%r) has no stand-in" % (section,))
@@ -371,6 +376,10 @@ class FlowPrinter:
         self.add_object("idle_timeout", hardware.IdleTimeout(self))
         self.add_object("virtual_sdcard", sdcard.load(self, config))
         self.add_object("motion_report", hardware.StatusOnly({"live_position": None, "live_velocity": 0.}))
+        # Klipper's C step generation, which Valve Oil's own slot moves append to (hardware.StepGeneration).
+        self.step_generation = hardware.StepGeneration(self.reactor)
+        self.add_object("motion_queuing", self.step_generation)
+        chelper.get_ffi = lambda: (self.step_generation, self.step_generation)
         self.vendor = qidi.Vendor(self, config)
         if self.printer_id == "q2":
             # QIDI's Q2 Klipper's; QIDI's Q2 PRINT_END sends it to forget the last file printed, which no flow reads.
@@ -453,6 +462,8 @@ class FlowPrinter:
             self.add_object(section, hardware.Fan(config.getsection(section), module == "fan_generic"))
         elif module == "output_pin":
             self.add_object(section, hardware.OutputPin(config.getsection(section)))
+        elif module == "pwm_cycle_time":
+            self.add_object(section, hardware.PwmCyclePin(config.getsection(section)))
         elif module == "neopixel":
             self.add_object(section, hardware.Led(config.getsection(section)))
         elif section == "bed_mesh":

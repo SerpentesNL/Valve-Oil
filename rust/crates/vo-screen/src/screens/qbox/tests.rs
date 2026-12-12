@@ -651,3 +651,80 @@ fn earlier_firmware_keeps_qidis_lists_and_adds_same_as_and_in_use() {
         vec!["SAVE_VARIABLE VARIABLE=filament_slot1 VALUE=2\nSAVE_VARIABLE VARIABLE=vendor_slot1 VALUE=2\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=5"]
     );
 }
+
+/// box.json printing with 1A and 1B in the print, and Valve Oil's spare slots and tag writes.
+fn printing_with_spare_slots(moving: serde_json::Value) -> (State, View) {
+    let (mut s, v) = load("box.json");
+    let mut objects = s.printer.objects.clone();
+    objects.push("vo_box_spare_slots".into());
+    s.printer.set_objects(&json!({ "objects": objects }));
+    s.printer.merge(&json!({
+        "print_stats": {"state": "printing"},
+        "vo_box_spare_slots": {"print_slots": [0, 1], "moving": moving, "queued": []}
+    }));
+    s.commands.extend(["VO_BOX_SLOT_EJECT", "VO_BOX_RFID_WRITE"].map(String::from));
+    (s, v)
+}
+
+#[test]
+fn a_slot_the_print_doesnt_use_ejects_through_valve_oil_while_printing() {
+    let (mut s, mut v) = printing_with_spare_slots(json!([]));
+    assert_eq!(model::derive(&s).spare_slots, vec![2, 4]);
+    act(&mut v, &mut s, BoxAction::Select(2));
+    let offered = targets(&s, &v);
+    for a in [BoxAction::Eject(2), BoxAction::Edit(2)] {
+        assert!(offered.contains(&a.clone().into()), "{a:?}");
+    }
+    for a in [BoxAction::Load(2), BoxAction::ReadTag(2), BoxAction::Cut] {
+        assert!(!offered.contains(&a.clone().into()), "{a:?} offered while printing");
+    }
+    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Eject(2))), vec!["VO_BOX_SLOT_EJECT SLOT=2"]);
+    // 1A is in the print and 1B is loaded: both stay locked.
+    for i in [0, 1] {
+        act(&mut v, &mut s, BoxAction::Select(i));
+        let offered = targets(&s, &v);
+        assert!(!offered.contains(&BoxAction::Eject(i).into()) && !offered.contains(&BoxAction::Edit(i).into()));
+        assert!(act(&mut v, &mut s, BoxAction::Eject(i)).is_empty());
+        act(&mut v, &mut s, BoxAction::Edit(i));
+        assert_eq!(v.qbox.page, Page::Slots, "slot {i}'s filament page stays shut");
+    }
+    // While it moves, 1C waits to eject.
+    let (mut s, mut v) = printing_with_spare_slots(json!([2]));
+    act(&mut v, &mut s, BoxAction::Select(2));
+    assert!(!targets(&s, &v).contains(&BoxAction::Eject(2).into()));
+    assert!(act(&mut v, &mut s, BoxAction::Eject(2)).is_empty());
+}
+
+#[test]
+fn a_slot_the_print_doesnt_use_saves_its_filament_while_printing() {
+    let (mut s, mut v) = printing_with_spare_slots(json!([]));
+    act(&mut v, &mut s, BoxAction::Edit(2));
+    assert!(matches!(&v.qbox.page, Page::Edit(e) if e.slot == 2));
+    let offered = targets(&s, &v);
+    assert!(offered.contains(&BoxAction::Step(Step::Color).into()));
+    // Read tag and Write tag turn the spool, so they wait for the print.
+    assert!(!offered.contains(&BoxAction::ReadTag(2).into()) && !offered.contains(&BoxAction::WriteTag.into()));
+    act(&mut v, &mut s, BoxAction::Color(Color::hex(0xE5484D)));
+    assert!(act(&mut v, &mut s, BoxAction::WriteTag).is_empty());
+    assert_eq!(
+        scripts(&act(&mut v, &mut s, BoxAction::Save)),
+        vec!["SAVE_VARIABLE VARIABLE=color_slot2 VALUE=\"['E5484D']\""]
+    );
+    assert_eq!(v.qbox.page, Page::Slots);
+    // Once the print takes the slot, the page locks again.
+    act(&mut v, &mut s, BoxAction::Edit(2));
+    s.printer.merge(&json!({"vo_box_spare_slots": {"print_slots": [0, 1, 2]}}));
+    act(&mut v, &mut s, BoxAction::Color(Color::hex(0x00FF00)));
+    assert!(act(&mut v, &mut s, BoxAction::Save).is_empty());
+}
+
+#[test]
+fn paused_and_between_prints_eject_through_qidi() {
+    let (mut s, mut v) = printing_with_spare_slots(json!([]));
+    s.printer.merge(&json!({"print_stats": {"state": "paused"}}));
+    act(&mut v, &mut s, BoxAction::Select(2));
+    assert!(targets(&s, &v).contains(&BoxAction::Eject(2).into()));
+    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Eject(2))), vec!["EJECT_FILAMENT_CONTROL SLOT=2"]);
+    s.printer.merge(&json!({"print_stats": {"state": "standby"}, "vo_box_spare_slots": {"print_slots": null}}));
+    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Eject(2))), vec!["EJECT_FILAMENT_CONTROL SLOT=2 COLD=1"]);
+}

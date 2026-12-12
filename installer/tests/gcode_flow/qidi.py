@@ -27,6 +27,7 @@ import configparser
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from installer.tests.gcode_flow import hardware
 from installer.tests.gcode_flow.hardware import HarnessGap
 from installer.tests.klipper_fakes import BoxAutoFeed
 
@@ -112,6 +113,9 @@ class BoxSetup:
     # An error a Box motor raises during an unload, such as a homing timeout.
     unload_error: str | None = None
     auto_reload_detect: int = 0
+    # How far back each slot's filament moves on its own motor before its tip passes the inlet sensor, in mm; a slot
+    # not listed never clears.
+    inlet_ends: dict = field(default_factory=dict)
 
     def write_config(self, config_root: Path):
         # The touchscreen app writes "# No Box Config" with no Box, and otherwise a [box_config box<i>] per Box,
@@ -267,6 +271,9 @@ class BoxExtras:
 
     def __init__(self, vendor):
         self.vendor = vendor
+        # Off while QIDI's RELOAD_ALL runs slots to the hub (static-recovered, 2026-12-12, box_extras.so
+        # e0559288...); the inlet callback reads it.
+        self.can_load_slot = True
 
     @property
     def b_endstop_state(self):
@@ -437,15 +444,92 @@ class BoxStepper:
     def __init__(self, vendor, slot, mcu):
         self.vendor = vendor
         self.slot = self.stepper_name = slot
+        self.number = _slot_number(slot)
         self.gcode = vendor.gcode
         self.extruder_stepper = _ExtruderStepper(vendor.printer, _SlotMotor(vendor.printer, slot, mcu))
         self.stepper = self.extruder_stepper.stepper
         self.enabled = False
+        # Plain attributes on the instance (runtime, 2026-10-26: slot_not_unload; the rest static-recovered,
+        # 2026-12-12, box_stepper.so aedb3ea8..., from the inlet callback's attribute reads). QIDI's own drying, the
+        # only thing that sets is_drying, never starts with Valve Oil's box_heat.
+        self.slot_not_unload = True
+        self.is_drying = False
+        self.next_cmd_time = 0.
+        # When each of the slot's homes started, by the reactor's clock.
+        self.homes: list[float] = []
+
+    @property
+    def r_endstop_state(self):
+        """The inlet sensor as QIDI keeps it: 0 with filament at the inlet, 1 clear (harness,
+        openspec/observations/qidi-box/state-and-commands.md)."""
+        return 0 if self.slot in self.vendor.inlets else 1
+
+    @r_endstop_state.setter
+    def r_endstop_state(self, state):
+        if state:
+            self.vendor.inlets.discard(self.slot)
+        else:
+            self.vendor.inlets.add(self.slot)
 
     def get_status(self, eventtime=None):
         # The slot's inlet sensor, r_endstop_state, published as runout_button: 0 with filament at the inlet
         # (harness, openspec/observations/qidi-box/state-and-commands.md). rfid_state isn't modelled.
-        return {"runout_button": 0 if self.slot in self.vendor.inlets else 1}
+        return {"runout_button": self.r_endstop_state}
+
+    def runout_button_callback(self, eventtime, state):
+        """The inlet sensor's callback, registered with Klipper's buttons (static-recovered, 2026-12-12, box_stepper.so
+        aedb3ea8..., Max 4 01.01.07.02; the Plus 5's, Smart 5's, and Q2's builds read the same names): with is_drying
+        set it returns at once. Otherwise it sets r_endstop_state to the state, and while printing with the inlet
+        clear adds 1 to runout_<n>; it saves slot<n> 0 when clear and 3 with filament through box_extras' own save,
+        not G-code. Then, only while box_extras.can_load_slot and slot_not_unload are both set, it sends
+        `RELOAD_ALL RFID=1 FIRST=<n>` and `M400` with run_script(), in any print state. The Q2's build also resets
+        the slot's rotation distance and the Box buffer's state in the printing branch, which isn't modelled."""
+        vendor = self.vendor
+        if self.is_drying:
+            return
+        self.r_endstop_state = state
+        printing = vendor.printer.lookup_object("print_stats").get_status(eventtime)["state"] == "printing"
+        if printing and state:
+            name = "runout_%d" % (self.number,)
+            vendor.save_direct(name, vendor.variables().get(name, 0) + 1)
+        vendor.save_direct(self.slot, 0 if state else 3)
+        if vendor.box_extras.can_load_slot and self.slot_not_unload:
+            self.gcode.run_script("RELOAD_ALL RFID=1 FIRST=%d\nM400\n" % (self.number,))
+
+    def do_home(self, *args):
+        """A slot home toward a sensor; here only when it starts, and a second of Box time."""
+        reactor = self.vendor.printer.get_reactor()
+        self.homes.append(reactor.monotonic())
+        reactor.pause(reactor.monotonic() + 1.)
+
+    def do_move(self, distance, speed, accel, *args):
+        """A slot move of DISTANCE mm, as QIDI's grab do_move(50, 80, 50); here when it starts and how far, and the
+        2 s a 50 mm grab takes."""
+        reactor = self.vendor.printer.get_reactor()
+        self.vendor.qidi_moves.append((self.slot, reactor.monotonic(), distance))
+        reactor.pause(reactor.monotonic() + 2.)
+
+    def slot_load(self):
+        """The run to the hub QIDI's RELOAD_ALL makes between prints (static-recovered, 2026-12-12, box_stepper.so
+        aedb3ea8...): it refuses while printing. With filament at the hub it reports QDE_004_002 and saves the slot
+        -1. Otherwise it homes on the hub (up to 3000 mm at 80 mm/s, 50 mm/s^2), backs off and feeds
+        onto the hub up to 5 times, parks 260 mm back, saves the slot 1 and last_load_slot slot16, disables the
+        motor, and waits for moves. A hub that never triggers reports QDE_004_001 and saves -1. Here the hub
+        triggers and the filament parks behind it, leaving the hub clear."""
+        vendor = self.vendor
+        now = vendor.printer.get_reactor().monotonic()
+        if vendor.printer.lookup_object("print_stats").get_status(now)["state"] == "printing":
+            return False
+        if vendor.hub_slot is not None:
+            vendor.report("QDE_004_002")
+            vendor.save_direct(self.slot, -1)
+            return False
+        vendor.slot_loads.append((self.slot, vendor.box_extras.can_load_slot))
+        self.do_home()
+        vendor.save_direct(self.slot, 1)
+        vendor.save_direct("last_load_slot", EMPTY_SLOT)
+        self.disable_stepper()
+        return True
 
     def sync_unbind_extruder(self):
         if self.extruder_stepper.synced:
@@ -548,16 +632,63 @@ class BoxStepper:
         return True
 
     def slot_unload_single_func(self):
-        """The eject step's pull-back of the slot until its inlet clears (harness 2026-10-31); Box motion only."""
-        self.vendor.inlets.discard(self.slot)
+        """The eject step's pull-back of the slot until its inlet clears (harness 2026-10-31; the rest
+        static-recovered, 2026-12-12, box_stepper.so aedb3ea8...): it waits for moves, and while printing reports
+        QDE_004_004 and returns False. Otherwise it sets slot_not_unload False, saves the slot 3, and homes back on
+        the inlet sensor (up to 3000 mm at 100 mm/s, 50 mm/s^2), reporting QDE_004_003 and saving -1 if it never
+        clears, which isn't modelled. Then it disables the motor and sets slot_not_unload True; the inlet callback
+        saves the slot 0 as the sensor clears. Box motion only."""
+        vendor = self.vendor
+        vendor.printer.lookup_object("toolhead").wait_moves()
+        now = vendor.printer.get_reactor().monotonic()
+        if vendor.printer.lookup_object("print_stats").get_status(now)["state"] == "printing":
+            vendor.report("QDE_004_004")
+            return False
+        self.slot_not_unload = False
+        vendor.save_direct(self.slot, 3)
+        self.do_home()
+        vendor.pull(self.slot)
+        self.disable_stepper()
+        self.slot_not_unload = True
         return True
 
 
 class _SlotMotor:
-    """Klipper's MCU_stepper of a slot motor: resetting its step clock, as a homing end does, goes to its Box."""
+    """Klipper's MCU_stepper of a slot motor: resetting its step clock, as a homing end does, goes to its Box. QIDI's
+    box_stepper gives it a motion queue of its own; a Valve Oil module may hand it another, and every queue it was
+    on is kept, so how far it moved can be read back."""
 
     def __init__(self, printer, slot, mcu):
         self.printer, self.name, self.mcu = printer, slot, mcu
+        self.trapq = hardware.Trapq("qidi-" + slot)
+        self.sk = "qidi-sk"
+        self.trapqs = [self.trapq]
+
+    def get_name(self):
+        return self.name
+
+    def get_trapq(self):
+        return self.trapq
+
+    def set_trapq(self, trapq):
+        old, self.trapq = self.trapq, trapq
+        if trapq is not None and trapq not in self.trapqs:
+            self.trapqs.append(trapq)
+        return old
+
+    def get_stepper_kinematics(self):
+        return self.sk
+
+    def set_stepper_kinematics(self, sk):
+        old, self.sk = self.sk, sk
+        return old
+
+    def set_position(self, pos):
+        pass
+
+    def travel(self, until):
+        """mm the motor moved on any queue by UNTIL, positive toward the toolhead."""
+        return sum(trapq.travel(until) for trapq in self.trapqs)
 
     def get_mcu(self):
         return self.mcu
@@ -589,6 +720,22 @@ class _BoxMcu:
 
     def get_name(self):
         return self.name
+
+    def estimated_print_time(self, eventtime):
+        # The harness's print time is its clock.
+        return eventtime
+
+
+class _CardReader:
+    """box_rfid.so's BoxRFID for two slots: start_rfid_read(stepper) takes the slot's box_stepper and polls the
+    reader while the slot turns (harness, openspec/observations/qidi-box/material-metadata.md). Here the read is
+    recorded and finds no tag."""
+
+    def __init__(self, vendor):
+        self.vendor = vendor
+
+    def start_rfid_read(self, stepper):
+        self.vendor.rfid_reads.append(stepper.slot)
 
 
 class BoxAdapterV1:
@@ -1089,6 +1236,11 @@ class Vendor:
         self.codes: list[str] = []
         # Each QIDI drying command QIDI's own handler ran.
         self.qidi_drying: list[str] = []
+        # Each slot QIDI's RFID read started on, and each slot_load with can_load_slot as it was.
+        self.rfid_reads: list[str] = []
+        self.slot_loads: list[tuple] = []
+        # Each do_move of QIDI's: (slot, when it started, mm).
+        self.qidi_moves: list[tuple] = []
         self.box_extras = None
         self.controller = None
         self.steppers: dict[str, BoxStepper] = {}
@@ -1125,6 +1277,64 @@ class Vendor:
 
     def script(self, script):
         self.gcode.run_script_from_command(script)
+
+    def save_direct(self, name, value):
+        """box_extras' own save_variable, which sends no G-code."""
+        save_variables = self.printer.lookup_object("save_variables")
+        text = '"%s"' % (value,) if isinstance(value, str) else repr(value)
+        save_variables.cmd_SAVE_VARIABLE(self.gcode.create_gcode_command(
+            "SAVE_VARIABLE", "SAVE_VARIABLE", {"VARIABLE": name, "VALUE": text}))
+
+    def cmd_RELOAD_ALL(self, gcmd):
+        """BoxExtras.cmd_RELOAD_ALL (static-recovered, 2026-12-12, box_extras.so e0559288...): it reads only FIRST,
+        and does nothing while printing, checking for printing only. Otherwise, with the hub clear, it runs every slot
+        saved 3 or -1 to the hub in turn, starting its tag read first with auto_read_rfid 1, with can_load_slot off.
+        With filament at the hub it grabs the FIRST slot, do_move(50, 80, 50) then disable_stepper, and saves it 3.
+        Valve Oil's vo_box_spare_slots hands it the command only while a print is paused."""
+        now = self.printer.get_reactor().monotonic()
+        if self.printer.lookup_object("print_stats").get_status(now)["state"] == "printing":
+            return
+        variables = self.variables()
+        if self.hub_slot is None:
+            self.box_extras.can_load_slot = False
+            try:
+                for slot, stepper in sorted(self.steppers.items(), key=lambda item: item[1].number):
+                    if variables.get(slot) in (3, -1):
+                        if variables.get("auto_read_rfid") == 1:
+                            self.printer.lookup_object("box_rfid card_reader_%d" % (stepper.number // 2 + 1,)
+                                                       ).start_rfid_read(stepper)
+                        stepper.slot_load()
+            finally:
+                self.box_extras.can_load_slot = True
+            return
+        stepper = self.steppers.get("slot%s" % (gcmd.get("FIRST", ""),))
+        if stepper is not None:
+            stepper.do_move(50, 80, 50)
+            stepper.disable_stepper()
+            self.save_direct(stepper.slot, 3)
+
+    def _press(self, slot, state):
+        mcu = self.steppers[slot].stepper.get_mcu().get_name()
+        self.printer.lookup_object("buttons").press("%s:inlet_%s" % (mcu, slot), state,
+                                                    self.printer.get_reactor().monotonic())
+
+    def insert(self, slot):
+        """Filament pushed into the slot's inlet."""
+        self.inlets.add(slot)
+        self._press(slot, 0)
+
+    def pull(self, slot):
+        """The slot's filament leaves its inlet sensor."""
+        if slot in self.inlets:
+            self.inlets.discard(slot)
+            self._press(slot, 1)
+
+    def _clock_moved(self, now, step_to):
+        # A slot moved back far enough on Valve Oil's queue clears its inlet sensor.
+        for slot, length in self.setup.inlet_ends.items():
+            if slot in self.inlets and slot in self.steppers \
+                    and -self.steppers[slot].stepper.travel(step_to) >= length:
+                self.pull(slot)
 
     def report(self, code):
         self.codes.append(code)
@@ -1171,13 +1381,26 @@ class Vendor:
             self.box_extras = BoxExtras(self)
             printer.add_object(section, self.box_extras)
             gcode.register_command("INIT_BOX_STATE", self.cmd_INIT_BOX_STATE)
+            gcode.register_command("RELOAD_ALL", self.cmd_RELOAD_ALL)
+            printer.get_reactor().listeners.append(self._clock_moved)
         elif module == "box_config":
             index = int(section.split()[-1][3:])
             mcu = _BoxMcu("mcu_box%d" % (index + 1,))
+            if "buttons" not in printer.objects:
+                printer.objects["buttons"] = hardware.Buttons(config)
+            buttons = printer.lookup_object("buttons")
             for number in range(index * 4, index * 4 + 4):
                 slot = "slot%d" % (number,)
                 self.steppers[slot] = BoxStepper(self, slot, mcu)
                 printer.add_object("box_stepper %s" % (slot,), self.steppers[slot])
+                printer.lookup_object("stepper_enable").add_slot(slot)
+                # Each slot's inlet sensor is a button on its Box's MCU (static-recovered, 2026-12-12: box_stepper.so
+                # registers runout_button_callback through Klipper's buttons.register_buttons).
+                buttons.register_buttons(["%s:inlet_%s" % (mcu.get_name(), slot)],
+                                         self.steppers[slot].runout_button_callback)
+            # box_config generates two RFID readers per Box, each serving two slots (topology-and-control.md).
+            for reader in (index * 2 + 1, index * 2 + 2):
+                printer.add_object("box_rfid card_reader_%d" % (reader,), _CardReader(self))
             printer.add_object(section, _Status({}))
             # box_config builds each Box's heater from box.cfg as heater_generic heater_box<n> (runtime, 2026-10-19).
             heater = "heater_box%d" % (index + 1,)

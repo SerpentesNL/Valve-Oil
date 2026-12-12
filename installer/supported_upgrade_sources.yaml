@@ -84,6 +84,9 @@ allowed_patch_targets:
 - file: config/printer.cfg
   section: filament_switch_sensor filament_switch_sensor
   option: __section__
+- file: config/printer.cfg
+  section: output_pin beeper
+  option: __section__
 - file: config/klipper-macros-qd/pause_resume_cancel.cfg
   section: gcode_macro RESUME
   option: __section__
@@ -137,6 +140,9 @@ allowed_patch_targets:
   option: __section__
 - file: config/klipper-macros-qd/fans.cfg
   section: gcode_macro M107
+  option: __section__
+- file: config/klipper-macros-qd/beep.cfg
+  section: gcode_macro m300
   option: __section__
 - file: config/klipper-macros-qd/filament.cfg
   section: gcode_macro M603

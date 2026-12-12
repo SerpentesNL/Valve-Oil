@@ -77,7 +77,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/valve-oil/qidi
-          key: stock-max4-${{ hashFiles('firmware/max4-thr-valve-oil-v1.json') }}
+          key: stock-max4-${{ hashFiles('firmware/max4-thr-valve-oil-v2.json') }}
       # The printers' Python 3.9 compiles the bundle's runtime (scripts/build_installer_bundle.py, VO_PYC_PYTHON).
       # setup-python has no 3.9 for the runner image, so uv installs a standalone build of it.
       - if: steps.plan.outputs.bundle == 'true'
@@ -170,13 +170,36 @@ jobs:
         name: Run the Rust check
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only rust
 
-  # The dev prerelease, built once the checks for the push pass.
-  publish-dev-installer:
+  # Pushes to dev close together finish their checks in any order. Only the run for dev's newest commit publishes, so
+  # an older run finishing last doesn't move the prerelease back to its commit.
+  dev-newest:
     needs: [check-changed, core-tests, rust]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.newest.outputs.publish }}
+    steps:
+      - name: Check this is dev's newest commit
+        id: newest
+        run: |
+          head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/dev | cut -f1)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dev is at $head now, and its own run publishes."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The dev prerelease, built once the checks for the push pass. Publishes run one at a time.
+  publish-dev-installer:
+    needs: [dev-newest]
+    if: needs.dev-newest.outputs.publish == 'true'
+    runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: publish-dev-installer
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
       - *setup-python

@@ -83,11 +83,11 @@ class InstallerCompatibilityTests(unittest.TestCase):
             json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         self.assertEqual(self.envelope.schema_version, 2)
-        self.assertEqual(len(self.envelope.allowed_patch_targets), 56)
+        self.assertEqual(len(self.envelope.allowed_patch_targets), 58)
         self.assertEqual(len(self.envelope.source_patches), 40)
         self.assertEqual(
             digest,
-            "82da7a7d643fae31511e34e1b3fba8978873ba6038bd1a0127f877e865c864e7",
+            "6e0dd216e5f2eaa11e8f4a104e46a96f0560e50e3a51ab9ea5b64233d012e2a8",
         )
 
     def test_json_twins_are_read_only_for_the_yaml_they_were_made_from(self) -> None:
@@ -284,7 +284,7 @@ class InstallerCompatibilityTests(unittest.TestCase):
                           if printer.target_firmware.board_version("box") not in built_from}, {"q2"})
         q2 = next(printer for printer in self.manifest.printers if printer.id == "q2")
         self.assertEqual([board_manifest_path(REPO_ROOT, q2, board) for board in ("thr", "mcu", "box")],
-                         ["firmware/max4-thr-valve-oil-v1.json", None, "firmware/max4-box-valve-oil-v5.json"])
+                         ["firmware/max4-thr-valve-oil-v2.json", None, "firmware/max4-box-valve-oil-v5.json"])
         q2_firmware = q2.target_firmware.version
         plus5 = next(printer for printer in self.manifest.printers if printer.target_firmware.board_version("closed_loop") is None)
         changes = {

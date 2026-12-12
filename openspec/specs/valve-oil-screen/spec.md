@@ -388,8 +388,8 @@ While the mounted USB drive holds a Valve Oil USB image for the printer, the VO 
 Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, and its RGB light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
 
 #### Scenario: Choosing a tune
-- **WHEN** an operator picks Sonar for the load alert on the VO screen
-- **THEN** the printer saves the same variable as from VO UI, and VO UI shows Sonar
+- **WHEN** an operator picks Robot for the load alert on the VO screen
+- **THEN** the printer saves the same variable as from VO UI, and VO UI shows Robot
 
 ### Requirement: Runout setting on the touchscreen
 Settings → Printer on the VO screen SHALL offer `vo_box_runout_auto_continue` as a switch on the printers where VO UI's Settings → Printer offers it, saved with VO UI's command.
@@ -503,3 +503,10 @@ The VO screen's Brand and Filament pages SHALL scroll when their choices don't f
 #### Scenario: Picking a color
 - **WHEN** an operator picks any palette color
 - **THEN** the palette doesn't move, and the picked color shows its check until the summary shows again
+
+### Requirement: Touchscreen slot actions for slots a print doesn't use
+While a print is printing, the VO screen's Box tab SHALL offer editing the filament and Eject for the Box slots VO UI's Box card offers them for, unavailable when VO UI's are, with VO UI's command.
+
+#### Scenario: A slot the print doesn't use, while printing
+- **WHEN** an operator opens, while a print is printing, a slot with filament the print doesn't use or switch to
+- **THEN** the VO screen offers editing its filament and Eject as VO UI does, and Eject sends VO UI's command

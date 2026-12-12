@@ -392,7 +392,7 @@ def _tool_command(session, python, tool, manifest_name, directory):
         atomic_write_text(directory / (operation + ".stdout"), result.stdout or "", mode=0o600)
         atomic_write_text(directory / (operation + ".stderr"), result.stderr or "", mode=0o600)
         if result.returncode and result.returncode not in allow:
-            raise ThrFirmwareError("THR " + operation + " failed; see recovery files: " + str(directory))
+            raise ThrFirmwareError("THR " + operation + " failed; see recovery files: " + str(directory) + ".")
         return result
     return command
 
@@ -730,8 +730,11 @@ def _describe(version: str | None, thr: dict) -> str:
         return "not connected or Klipper not ready"
     if version == thr["patched_version"]:
         return "Valve Oil's THR firmware (" + version + ")"
+    earlier = {entry["version"] for entry in thr.get("superseded", ())}
+    if version in earlier and version != thr["stock_version"]:
+        return "an earlier build of Valve Oil's THR firmware (" + version + ")"
     if version == thr["stock_version"]:
-        if any(entry["version"] == version for entry in thr.get("superseded", ())):
+        if version in earlier:
             # The earlier build of the fix kept QIDI's version; only reading the board tells them apart.
             return ("QIDI's version (" + version + "): QIDI's THR firmware, or the earlier build of the fix, which "
                     "reports the same version; restore reads the board to tell")
@@ -782,7 +785,8 @@ def run_thr_firmware(*, paths, reporter, action, input_stream=None, environ=None
         reporter.line("Nothing to flash.")
         without_valve_oil()
         return 0
-    if version is not None and version not in {thr["stock_version"], thr["patched_version"]}:
+    if version is not None and version not in {thr["stock_version"], thr["patched_version"],
+                                               *(entry["version"] for entry in thr.get("superseded", ()))}:
         raise ThrFirmwareError("The THR reports firmware Valve Oil doesn't manage (" + version + "); THR firmware "
                                "was not changed.")
     restore = action == "restore"

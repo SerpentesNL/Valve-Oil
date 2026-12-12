@@ -82,7 +82,17 @@ export type BoxState = {
   /** The failed step's console error, then QIDI's Box warnings. */
   problems: string[]
   spoolRoll: SpoolRoll | null
+  /**
+   * Box slots with filament that a printing print doesn't use, which can be edited and ejected while it prints
+   * (vo_box_spare_slots): not in its print_slots, and neither the loaded slot nor the slot at the hub. Empty unless a
+   * print is printing, Klipper is ready, and Valve Oil's module and VO_BOX_SLOT_EJECT are there.
+   */
+  spareSlots: number[]
+  /** Spare slots that eject now: not moving, with no QIDI Box task and no tool change running. */
+  spareEject: number[]
 }
+
+const slotList = (v: unknown): number[] | null => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n)) : null)
 
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
 
@@ -147,6 +157,18 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const enabled = Number(variables.enable_box ?? 0) === 1
   const currentTool = Number(variables.extrude_state)
   const roll = st.vo_box_spool_roll
+  // Valve Oil's spare slots: what the print uses or may switch to, and what it moves now. The toolhead's slot is
+  // always the loaded slot, so leaving that out covers it.
+  const spare = st.vo_box_spare_slots
+  const printSlots = slotList(spare?.print_slots)
+  const spareSlots =
+    ready && printState === 'printing' && printSlots != null && hasCommand(commands, 'VO_BOX_SLOT_EJECT')
+      ? slots.filter((sl) => sl.index !== QIDI_BOX_EXTERNAL_SLOT && sl.present && !printSlots.includes(sl.index) && sl.index !== loadedSlot && sl.index !== hubSlot).map((sl) => sl.index)
+      : []
+  const moving = slotList(spare?.moving) ?? []
+  // box_extras' own is_tool_change, or multi_color_controller's copy when only part of box_extras is subscribed.
+  const toolChange = !!(st.box_extras?.is_tool_change ?? st.multi_color_controller?.box?.is_tool_change)
+  const spareEject = task == null && !toolChange ? spareSlots.filter((i) => !moving.includes(i)) : []
   const fromTag: Record<number, boolean> = {}
   for (const slot of slots) {
     const info = qidiBoxSlotFilament(st, slot.index)
@@ -197,6 +219,8 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     waitingForFilament: (task?.step === 'EXT_BITE' || task?.step === 'EXT_LOAD') && toolheadFilament === false,
     problems: [...new Set([...(lastError ? [lastError.code ? `${lastError.message} (${lastError.code})` : lastError.message] : []), ...warnings])],
     spoolRoll: roll ? { rolling: typeof roll.rolling === 'string' ? roll.rolling : null } : null,
+    spareSlots,
+    spareEject,
   }
 }
 
@@ -266,12 +290,16 @@ export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
     unload = ok
     eject = ok
   }
+  // While printing, a slot the print doesn't use ejects with Valve Oil's VO_BOX_SLOT_EJECT, which doesn't hold the
+  // print, and its filament can be edited.
+  if (box.spareEject.includes(slot.index)) eject = true
+  const spare = box.spareSlots.includes(slot.index)
   return {
     load: (base && box.enabled && !atHubLoaded) || (external && box.toolheadFilament === false) || externalLoadWithBox,
     unload,
     eject,
     rfid: base,
-    edit: !box.busy && slot.present && box.canEditFilament,
+    edit: (!box.busy || spare) && slot.present && box.canEditFilament,
     // A spool on an empty slot's rollers can be tagged before its filament is fed.
     writeTag: box.canWriteTag && isBox && !box.busy,
     jog: box.canJog && isBox && box.jogFree,
@@ -356,7 +384,7 @@ const heaterCommand = (heater: string, target: number) => gcode`SET_HEATER_TEMPE
 export const boxCommands = {
   load: (box: BoxState, slot: number) => (box.hasController ? gcode`LOAD_FILAMENT_CONTROL SLOT=${slot}` : gcode`E_LOAD slot=${slot}`),
   unload: (box: BoxState, slot: number) => (box.hasController ? gcode`UNLOAD_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_UNLOAD slot=${slot}`),
-  eject: (box: BoxState, slot: number) => (box.hasController ? gcode`EJECT_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_BOX slot=${slot}`),
+  eject: (box: BoxState, slot: number) => (box.spareSlots.includes(slot) ? gcode`VO_BOX_SLOT_EJECT SLOT=${slot}` : box.hasController ? gcode`EJECT_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_BOX slot=${slot}`),
   rfid: (box: BoxState, slot: number) => (box.hasController ? gcode`READ_RFID SLOT=${slot}` : gcode`RFID_READ SLOT=slot${slot}`),
   writeTag: (slot: number, filamentId: string, colors: string[]) => gcode`VO_BOX_RFID_WRITE SLOT=${slot} FILAMENT=${filamentId} COLORS=${colors.map((c) => c.replace('#', '').toUpperCase()).join(',')}`,
   cut: () => 'VO_CUT_FILAMENT',

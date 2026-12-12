@@ -16,7 +16,7 @@ from pathlib import Path
 
 FIRMWARE = Path(__file__).resolve().parents[1] / "firmware"
 # One manifest per QIDI THR image; the installer passes the one pinned for the printer's target firmware.
-MANIFESTS = ("max4-thr-valve-oil-v1.json", "smart5-thr-valve-oil-v1.json")
+MANIFESTS = ("max4-thr-valve-oil-v2.json", "smart5-thr-valve-oil-v2.json")
 MANIFEST = FIRMWARE / MANIFESTS[0]
 if __package__:
     from . import thr_bootloaders
