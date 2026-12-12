@@ -12,11 +12,11 @@
 # GREEN_HOLD seconds, then goes back to what VO_LIGHT_EFFECT last set. A wait
 # that ends without filament (Stop, or an error) ends quietly.
 #
-# The beeper is an on/off buzzer, so a tune is rhythm only. Its changes go
-# through output_pin's own scheduling, which keeps them in order with SET_PIN
-# and at least 100 ms apart, so every note and gap is at least MIN_GAP. They
-# are sent HORIZON seconds ahead at most, so a call stops soon after the
-# sensor sees filament. Nothing here moves a motor or waits on the toolhead.
+# Notes play through vo_beeper, which keeps them in order with SET_PIN and
+# M300 and at least 100 ms apart, so every note and gap is at least MIN_GAP.
+# A beeper that can't change pitch plays the tune's rhythm. They are sent
+# HORIZON seconds ahead at most, so a call stops soon after the sensor sees
+# filament. Nothing here moves a motor or waits on the toolhead.
 #
 # A print that pauses without the operator asking gets the same alert: the
 # call when the pause settles, FIRST_REMINDER seconds later, then every
@@ -36,7 +36,7 @@
 # Any other PAUSE alerts, also one inside a macro the operator ran.
 #
 # Saved variables:
-#   vo_load_alert_tune   a TUNES name (default knock), or off
+#   vo_load_alert_tune   a TUNES name (default fanfare), or off
 #   vo_load_alert_light  1 (default) uses the RGB light, 0 doesn't
 #
 # VO_LOAD_ALERT_TEST [TUNE=] [PART=call|answer|both] plays a tune.
@@ -46,55 +46,66 @@ import time
 
 TUNE_VARIABLE = "vo_load_alert_tune"
 LIGHT_VARIABLE = "vo_load_alert_light"
-DEFAULT_TUNE = "knock"
+DEFAULT_TUNE = "fanfare"
 OFF = "off"
 PARTS = ("call", "answer", "both")
 
-# Each tune's call and answer, as (start, length) in ms. Every note and every
-# gap is at least 100 ms.
+# Notes, in Hz.
+G4, A4, B4 = 392, 440, 494
+C5, D5, E5, F5, G5, A5, B5 = 523, 587, 659, 698, 784, 880, 988
+C6 = 1047
+
+# Each tune's call and answer, as (start, length, pitch) with times in ms.
+# Every note and every gap is at least 100 ms.
 TUNES = {
-    # Shave and a haircut... two bits.
-    "knock": {
-        "call": ((0, 100), (430, 100), (645, 100), (860, 100), (1290, 100)),
-        "answer": ((0, 100), (430, 100)),
+    # A bugle call up to a held note, answered by a flourish.
+    "fanfare": {
+        "call": ((0, 120, G4), (220, 120, C5), (440, 120, E5),
+                 (660, 300, G5), (1060, 120, E5), (1280, 500, G5)),
+        "answer": ((0, 120, C5), (220, 120, E5), (440, 120, G5),
+                   (660, 450, C6)),
     },
-    # Three lub-dubs, answered by a quick lub-dub-dub.
-    "heartbeat": {
-        "call": ((0, 130), (230, 100), (900, 130), (1130, 100),
-                 (1800, 130), (2030, 100)),
-        "answer": ((0, 110), (210, 100), (410, 100)),
+    # A three-note doorbell, twice, answered by three rising notes.
+    "chime": {
+        "call": ((0, 300, G5), (400, 300, E5), (800, 600, C5),
+                 (1700, 300, G5), (2100, 300, E5), (2500, 600, C5)),
+        "answer": ((0, 150, C5), (250, 150, E5), (500, 400, G5)),
     },
-    # FEED in Morse code, answered by OK.
-    "morse": {
-        "call": ((0, 100), (200, 100), (400, 300), (800, 100),
-                 (1200, 100),
-                 (1600, 100),
-                 (2000, 300), (2400, 100), (2600, 100)),
-        "answer": ((0, 300), (400, 300), (800, 300),
-                   (1400, 300), (1800, 100), (2000, 300)),
+    # A cuckoo clock calling three times, answered by the cuckoo turned
+    # around.
+    "cuckoo": {
+        "call": ((0, 250, E5), (350, 400, C5), (1100, 250, E5),
+                 (1450, 400, C5), (2200, 250, E5), (2550, 400, C5)),
+        "answer": ((0, 250, C5), (350, 400, E5)),
     },
-    # The 3-2 son clave, answered by two hits.
-    "clave": {
-        "call": ((0, 100), (375, 100), (750, 100), (1250, 100),
-                 (1500, 100)),
-        "answer": ((0, 100), (250, 100)),
+    # Three rising arpeggios to a high note, answered by a level-up.
+    "arcade": {
+        "call": ((0, 100, C5), (200, 100, E5), (400, 100, G5),
+                 (700, 100, D5), (900, 100, F5), (1100, 100, A5),
+                 (1400, 100, E5), (1600, 100, G5), (1800, 100, B5),
+                 (2100, 400, C6)),
+        "answer": ((0, 100, G5), (200, 100, C6), (400, 100, G5),
+                   (600, 300, C6)),
     },
-    # Two pings, each with an echo, answered by three quick pings.
-    "sonar": {
-        "call": ((0, 150), (700, 100), (1800, 150), (2500, 100)),
-        "answer": ((0, 100), (200, 100), (400, 100)),
+    # Chirps up and down, answered by a beep-boop.
+    "robot": {
+        "call": ((0, 100, A5), (200, 100, E5), (400, 100, C6),
+                 (600, 100, G4), (800, 100, D5), (1000, 100, A4),
+                 (1200, 300, E5)),
+        "answer": ((0, 100, C5), (200, 300, G5)),
     },
-    # A ball bouncing to rest, answered by the catch.
-    "bounce": {
-        "call": ((0, 100), (620, 100), (1090, 100), (1460, 100),
-                 (1760, 100), (2010, 100), (2220, 100), (2420, 100)),
-        "answer": ((0, 250),),
+    # Three bars of oom-pah-pah, answered by notes falling home.
+    "waltz": {
+        "call": ((0, 150, C5), (300, 150, E5), (600, 150, E5),
+                 (900, 150, B4), (1200, 150, F5), (1500, 150, F5),
+                 (1800, 150, C5), (2100, 150, E5), (2400, 300, G5)),
+        "answer": ((0, 150, G5), (300, 150, E5), (600, 450, C5)),
     },
 }
 
 WAIT_STEPS = ("EXT_BITE", "EXT_LOAD")
 SENSOR = "filament_switch_sensor filament_switch_sensor"
-BEEPER = "output_pin beeper"
+BEEPER = "vo_beeper"
 IDLE_CHECK = 1.0
 WAIT_CHECK = 0.2
 PLAY_CHECK = 0.1
@@ -139,17 +150,18 @@ TRUE_WORDS = ("1", "true", "yes", "on", "enable", "enabled")
 
 
 def tune_events(tune, part, start=0.):
-    """The beeper's (time, value) changes for a tune's part, from start."""
+    """The beeper's (time, pitch) changes for a tune's part, from start, with
+    0 for off."""
     events = []
-    for on_ms, length_ms in TUNES[tune][part]:
+    for on_ms, length_ms, hz in TUNES[tune][part]:
         on = start + on_ms / 1000.
-        events.append([on, 1])
+        events.append([on, hz])
         events.append([on + length_ms / 1000., 0])
     return events
 
 
 def part_length(tune, part):
-    return max(on + length for on, length in TUNES[tune][part]) / 1000.
+    return max(on + length for on, length, _ in TUNES[tune][part]) / 1000.
 
 
 class LoadAlert:
@@ -161,7 +173,7 @@ class LoadAlert:
         self.has_light = False
         self.timer = None
         self.watching = False
-        # Beeper changes not yet sent, as [print time, value].
+        # Beeper changes not yet sent, as [print time, pitch].
         self.queue = []
         self.pin_on = False
         self.last_sent = 0.
@@ -182,9 +194,7 @@ class LoadAlert:
 
     def _ready(self):
         beeper = self.printer.lookup_object(BEEPER, None)
-        mcu_pin = getattr(beeper, "mcu_pin", None)
-        if mcu_pin is not None and (hasattr(beeper, "gcrq")
-                                    or hasattr(beeper, "_set_pin")):
+        if beeper is not None and beeper.ready():
             self.beeper = beeper
         handlers = getattr(self.gcode, "ready_gcode_handlers", None) or \
             getattr(self.gcode, "base_gcode_handlers", {})
@@ -493,7 +503,7 @@ class LoadAlert:
     def _play(self, tune, part, eventtime):
         if self.beeper is None:
             return False
-        est = self.beeper.mcu_pin.get_mcu().estimated_print_time(eventtime)
+        est = self.beeper.print_time(eventtime)
         start = est + LEAD
         if self.queue:
             start = max(start, self.queue[-1][0] + ANSWER_GAP)
@@ -517,7 +527,7 @@ class LoadAlert:
             self.queue = []
 
     def _pump(self, eventtime):
-        est = self.beeper.mcu_pin.get_mcu().estimated_print_time(eventtime)
+        est = self.beeper.print_time(eventtime)
         # Something held the host up: move what's left later as a whole.
         late = est + LEAD - self.queue[0][0]
         if late > 0.:
@@ -527,16 +537,10 @@ class LoadAlert:
             print_time, value = self.queue.pop(0)
             self._send(print_time, value)
 
-    def _send(self, print_time, value):
-        beeper = self.beeper
+    def _send(self, print_time, hz):
         print_time = max(print_time, self.last_sent + MIN_GAP)
-        if hasattr(beeper, "gcrq"):
-            # Klipper 0.14 and later
-            beeper.gcrq.send_async_request(float(value), print_time)
-        else:
-            beeper._set_pin(print_time, float(value))
-        self.pin_on = bool(value)
-        self.last_sent = print_time
+        self.last_sent = self.beeper.set(print_time, hz)
+        self.pin_on = bool(hz)
 
     # ----------------------------------------------------------------- light
     def _light(self, script):
@@ -564,7 +568,7 @@ class LoadAlert:
                              " or both")
         if self.beeper is None:
             raise gcmd.error("VO_LOAD_ALERT_TEST: this printer has no"
-                             " [output_pin beeper]")
+                             " beeper")
         self._cancel()
         self._play(tune, part, self.reactor.monotonic())
         gcmd.respond_info("VO_LOAD_ALERT_TEST: playing %s (%s)"

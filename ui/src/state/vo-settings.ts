@@ -44,7 +44,7 @@ const has = (object: string) => (c: VoSettingContext) => c.objects.includes(obje
 /** vo_motors_off's choices, in minutes; 0 never turns the motors off. */
 export const MOTORS_OFF_MINUTES = ['0', '5', '10', '30', '60']
 /** vo_load_alert's tunes, as its TUNES has them, then off. */
-export const LOAD_ALERT_TUNES = ['knock', 'heartbeat', 'morse', 'clave', 'sonar', 'bounce', 'off']
+export const LOAD_ALERT_TUNES = ['fanfare', 'chime', 'cuckoo', 'arcade', 'robot', 'waltz', 'off']
 /** vo_hotend_fan_pin's pins (PINS in vo_max4_fans), QIDI's first, in lower case as a choice reads them. */
 export const HOTEND_FAN_PINS = ['thr:pa15', 'thr:pb10']
 
@@ -74,7 +74,7 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_box_fan_hysteresis', group: 'box', kind: 'number', default: 0.5, min: 0, max: 2, step: 0.1, digits: 1, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_heater_pwm_cycle_time', group: 'box', kind: 'number', default: 0.1, min: 0.01, max: 0.1, step: 0.01, digits: 2, unit: 's', restart: true, when: usbBox, doc: 'qidi-box.md#box-heater-switching-speed' },
 
-  { name: 'vo_load_alert_tune', group: 'alerts', kind: 'choice', default: 'knock', options: LOAD_ALERT_TUNES, test: 'VO_LOAD_ALERT_TEST', when: has('vo_load_alert'), doc: 'qidi-box.md#load-alert' },
+  { name: 'vo_load_alert_tune', group: 'alerts', kind: 'choice', default: 'fanfare', options: LOAD_ALERT_TUNES, test: 'VO_LOAD_ALERT_TEST', when: has('vo_load_alert'), doc: 'qidi-box.md#load-alert' },
   { name: 'vo_load_alert_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_load_alert') && c.objects.includes('neopixel RGB'), doc: 'qidi-box.md#load-alert' },
 
   { name: 'vo_resonance_sweep', group: 'calibration', kind: 'switch', default: true, when: has('vo_resonance_sweep'), doc: 'tools.md#input-shaper-calibration' },

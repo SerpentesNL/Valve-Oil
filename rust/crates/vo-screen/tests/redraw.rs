@@ -215,7 +215,7 @@ fn russian_settings_copy_is_visible_without_ellipsis() {
     for name in [
         "settings-screen-ru",
         "settings-screen-failed-ru",
-        "settings-printer-heartbeat-ru",
+        "settings-printer-chime-ru",
         "settings-timelapse-locked-ru",
         "settings-timelapse-parking-ru",
         "settings-timelapse-render-end-ru",

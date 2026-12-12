@@ -435,6 +435,9 @@ install:
     - id: max4_fans
       source: "klipper/extras/max4_fans.py"
       destination: "klippy/extras/vo_max4_fans.py"
+    - id: beeper
+      source: "klipper/extras/beeper.py"
+      destination: "klippy/extras/vo_beeper.py"
     - id: load_alert
       source: "klipper/extras/load_alert.py"
       destination: "klippy/extras/vo_load_alert.py"
@@ -1126,6 +1129,28 @@ patches:
       variants:
         - firmwares: ["q2-01.01.03.04"]
           expected_normalized_sha256: "32b679f25aa6fd37f55be6b9f38b6ecd0145ed266d1ab1c0c49587b3c782cb13"
+
+    # QIDI's beeper is an on/off pin, so it beeps at the buzzer's one pitch. Without it, vo_beeper sets the same pin
+    # up as [pwm_cycle_time beeper], which plays notes. The Max 4's 01.01.06.03 and 01.01.06.04 keep it, since their
+    # [smart_output_pin beeper] looks it up.
+    - id: output_pin_beeper
+      file: "config/printer.cfg"
+      section: "output_pin beeper"
+      variants:
+        - firmwares: ["01.01.06.05", "01.01.07.01", "01.01.07.02", "01.01.02.01", "01.01.02.02", "q2-01.01.03.04"]
+          expected_normalized_sha256: "92cb7441fa8aab3e74330645836c20f212985615f69caa357cd9fe5ccab0ab75"
+        - firmwares: ["smart5-01.01.02.01"]
+          expected_normalized_sha256: "7c5086739462067cfbebc1ce59e18d08838a0ae99fcda20e0b65a4a7a40b1da4"
+
+    # QIDI's M300 beeps at one pitch and leaves 100 ms of silence between notes. vo_beeper's M300 plays the note's
+    # pitch, on every printer.
+    - id: beep_m300
+      file: "config/klipper-macros-qd/beep.cfg"
+      section: "gcode_macro m300"
+      variants:
+        - firmwares: ["01.01.06.03", "01.01.06.04", "01.01.06.05", "01.01.07.01", "01.01.07.02", "01.01.02.01",
+                      "01.01.02.02", "smart5-01.01.02.01"]
+          expected_normalized_sha256: "278cbbd9ac0a193ca8a33ca0ecdb1d8a2467d8b009830147ce6026104a883c43"
 
 postflight:
   verify_lines:

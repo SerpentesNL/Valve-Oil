@@ -831,6 +831,31 @@ class OutputPin:
         return {"value": self.value}
 
 
+class _HostMcu:
+    """An MCU whose print time is the host's clock, as the stand-in toolhead's is."""
+
+    def estimated_print_time(self, eventtime):
+        return eventtime
+
+    def get_mcu(self):
+        return self
+
+
+class PwmCyclePin(OutputPin):
+    """[pwm_cycle_time beeper], which vo_beeper sets the beeper's pin up as. changes holds what vo_beeper scheduled,
+    as (print time, value, cycle time)."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.mcu_pin = _HostMcu()
+        self.last_cycle_time = 0.1
+        self.changes = []
+
+    def _set_pin(self, print_time, value, cycle_time):
+        self.value, self.last_cycle_time = value, cycle_time
+        self.changes.append((print_time, value, cycle_time))
+
+
 class Led:
     """A neopixel. QIDI's module (klipper/klippy/extras/neopixel.py) adds NEOPIXEL_MODE and NEOPIXEL_ENABLE for the
     effects the main board runs; both are recorded on the printer's trace and do nothing else here."""

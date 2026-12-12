@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Fan, Info, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lucide-react'
 import { Segmented } from '../ui'
 import { ColorInput, Note, Slider, objectLabel, send } from '../control/common'
-import { FAN_TYPES, FanRow, LED_TYPES, LedRow, PIN_TYPES, PinRow, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, setLedGcode, typeOf, useOutputs } from '../control/Outputs'
+import { FAN_TYPES, FanRow, LED_TYPES, LedRow, PIN_TYPES, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, setLedGcode, typeOf, useOutputs } from '../control/Outputs'
 import { TemperatureFanRow } from '../control/Thermals'
 import { useHasCommand, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -36,7 +36,7 @@ export function OutputsDeck() {
   const settable = fans.filter((o) => ['fan', 'fan_generic'].includes(typeOf(o))).sort((a, b) => rank(a) - rank(b))
   const tempFans = fans.filter((o) => typeOf(o) === 'temperature_fan')
   const auto = fans.filter((o) => !settable.includes(o) && !tempFans.includes(o))
-  const isPwm = (o: string) => settings[o.toLowerCase()]?.pwm === true || typeOf(o) !== 'output_pin'
+  const isPwm = (o: string) => isPwmPin(o, settings[o.toLowerCase()])
   const switches = pins.filter((o) => !isPwm(o) && !settings[o.toLowerCase()]?.static_value)
   const pwmPins = pins.filter((o) => isPwm(o))
   const hasLights = leds.length > 0 || pwmPins.length > 0

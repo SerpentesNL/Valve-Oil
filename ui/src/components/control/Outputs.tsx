@@ -13,6 +13,8 @@ export const LED_TYPES = ['led', 'neopixel', 'dotstar', 'pca9533', 'pca9632']
 
 export const typeOf = (obj: string) => obj.split(' ')[0]
 export const nameOf = (obj: string) => (obj.includes(' ') ? obj.slice(obj.indexOf(' ') + 1) : obj)
+/** Whether a pin takes a level rather than on or off. The beeper plays notes as a pwm_cycle_time pin, and stays a switch. */
+export const isPwmPin = (obj: string, cfg?: Record<string, unknown>) => nameOf(obj) !== 'beeper' && (cfg?.pwm === true || typeOf(obj) !== 'output_pin')
 
 /** A fan's name as the Fluidd fork shows it: the part fan, and QIDI's chamber_circulation_fan as the exhaust fan. */
 export function fanLabel(obj: string) {
@@ -156,10 +158,9 @@ function PinsCard() {
 export function PinRow({ obj }: { obj: string }) {
   const value = usePrinter((s) => (s.status[obj]?.value as number | undefined) ?? 0)
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] ?? {})
-  const type = typeOf(obj)
   const name = nameOf(obj)
   const scale = (cfg.scale as number | undefined) ?? 1
-  const pwm = cfg.pwm === true || type === 'pwm_tool' || type === 'pwm_cycle_time'
+  const pwm = isPwmPin(obj, cfg)
   const controllable = !cfg.static_value
   const set = (v: number) => send(gcode`SET_PIN PIN=${encodeGcodeParamValue(name)} VALUE=${v}`)
   const label = objectLabel(obj)

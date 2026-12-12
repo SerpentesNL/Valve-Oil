@@ -30,15 +30,15 @@ pub fn motors_off_minutes(p: &Printer) -> u32 {
 
 /// `vo_load_alert_tune`'s choices (`LOAD_ALERT_TUNES` in VO UI's `state/vo-settings.ts`) with VO UI's names.
 pub const TUNES: [(&str, &str); 7] = [
-    ("knock", "Knock"),
-    ("heartbeat", "Heartbeat"),
-    ("morse", "Morse"),
-    ("clave", "Clave"),
-    ("sonar", "Sonar"),
-    ("bounce", "Bounce"),
+    ("fanfare", "Fanfare"),
+    ("chime", "Chime"),
+    ("cuckoo", "Cuckoo"),
+    ("arcade", "Arcade"),
+    ("robot", "Robot"),
+    ("waltz", "Waltz"),
     ("off", "Off"),
 ];
-const TUNE_DEFAULT: &str = "knock";
+const TUNE_DEFAULT: &str = "fanfare";
 
 /// The saved tune as VO UI reads it: one of the choices, or the default for anything else.
 pub fn tune(p: &Printer) -> &'static str {
@@ -221,10 +221,10 @@ mod tests {
     fn reads_the_load_alert_as_vo_ui_does() {
         let mut p = Printer::default();
         p.set_objects(&json!({"objects": ["save_variables", "vo_load_alert"]}));
-        assert_eq!((tune(&p), alert_light(&p)), ("knock", true), "unsaved");
+        assert_eq!((tune(&p), alert_light(&p)), ("fanfare", true), "unsaved");
         assert_eq!(alert_rows(&p), (true, false), "no RGB light");
         for (saved, shown) in
-            [(json!("Sonar "), "sonar"), (json!("off"), "off"), (json!("loud"), "knock"), (json!(3), "knock")]
+            [(json!("Robot "), "robot"), (json!("off"), "off"), (json!("loud"), "fanfare"), (json!(3), "fanfare")]
         {
             p.merge(&json!({"save_variables": {"variables": {"vo_load_alert_tune": saved}}}));
             assert_eq!(tune(&p), shown, "{saved}");
