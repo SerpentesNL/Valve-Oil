@@ -1,13 +1,14 @@
 """vo_load_alert: while QIDI's external spool load waits for filament at the toolhead, the beeper plays a tune's call
 and the RGB light breathes amber; when the sensor sees filament, the answer plays and the light shows green, then goes
-back. Beeper changes go through output_pin's own scheduling, in order, at least 100 ms apart, and never in the past."""
+back. Beeper changes go through vo_beeper, in order, at least 100 ms apart, and never in the past."""
 from __future__ import annotations
 
 import unittest
 
-from installer.tests.klipper_fakes import CommandError, Reactor, load_extra
+from installer.tests.klipper_fakes import BeeperPin, CommandError, ConfigError, Reactor, load_extra
 
 alert = load_extra("load_alert")
+beeper_module = load_extra("beeper")
 
 
 class Status:
@@ -16,53 +17,6 @@ class Status:
 
     def get_status(self, eventtime):
         return self.status
-
-
-class Mcu:
-    """The beeper's MCU, its print time a fixed offset from the host's clock."""
-
-    OFFSET = 1000.
-
-    def __init__(self, reactor):
-        self.reactor = reactor
-
-    def estimated_print_time(self, eventtime):
-        return eventtime + self.OFFSET
-
-
-class McuPin:
-    def __init__(self, mcu):
-        self.mcu = mcu
-
-    def get_mcu(self):
-        return self.mcu
-
-
-class Gcrq:
-    def __init__(self, pin):
-        self.pin = pin
-
-    def send_async_request(self, value, print_time=None):
-        self.pin.record(print_time, value)
-
-
-class Beeper:
-    """output_pin beeper as Klipper 0.14 has it (gcrq), or as QIDI's older Klipper does (_set_pin)."""
-
-    def __init__(self, reactor, v014=True):
-        self.reactor = reactor
-        self.mcu_pin = McuPin(Mcu(reactor))
-        self.sent = []  # (print time, value, print time the host was at)
-        if v014:
-            self.gcrq = Gcrq(self)
-
-    def record(self, print_time, value):
-        self.sent.append((print_time, value, self.mcu_pin.mcu.estimated_print_time(self.reactor.now)))
-
-    def __getattr__(self, name):
-        if name == "_set_pin" and "gcrq" not in self.__dict__:
-            return lambda print_time, value: self.record(print_time, value)
-        raise AttributeError(name)
 
 
 class GCmd:
@@ -144,11 +98,27 @@ class Webhooks:
         self._endpoints[path](WebRequest(script))
 
 
+class BeeperConfig:
+    """[vo_beeper] with no pin, beside the beeper section the test's printer has."""
+
+    def __init__(self, printer):
+        self.printer = printer
+        self.fileconfig = type("FileConfig", (), {"has_section": lambda _, name: name == printer.beeper.section})()
+
+    def get_printer(self):
+        return self.printer
+
+    def get(self, name, default=None):
+        return default
+
+
 class Printer:
-    def __init__(self, *, v014=True, light=True, controller=True, variables=None):
+    config_error = ConfigError
+
+    def __init__(self, *, pin=BeeperPin.PWM, light=True, controller=True, variables=None):
         self.reactor = Reactor()
         self.gcode = GCode(light)
-        self.beeper = Beeper(self.reactor, v014)
+        self.beeper = BeeperPin(self.reactor, pin)
         self.sensor = Status({"filament_detected": True})
         self.task = {"current_step": "", "is_paused": False}
         self.print_stats = Status({"state": "standby"})
@@ -161,7 +131,7 @@ class Printer:
         self.on_pause = []
         self.objects = {
             "gcode": self.gcode,
-            alert.BEEPER: self.beeper,
+            self.beeper.section: self.beeper,
             alert.SENSOR: self.sensor,
             "save_variables": type("SaveVariables", (), {"allVariables": dict(variables or {})})(),
             "print_stats": self.print_stats,
@@ -178,6 +148,8 @@ class Printer:
         self.gcode.register_command("M601", lambda gcmd: self.gcode.command("PAUSE"))
         self.handlers = {}
         self.module = alert.load_config(type("Config", (), {"get_printer": lambda _: self})())
+        self.objects[alert.BEEPER] = beeper_module.load_config(BeeperConfig(self))
+        self.handlers["klippy:connect"]()
         self.handlers["klippy:ready"]()
 
     def vendor_pause(self, gcmd):
@@ -248,7 +220,10 @@ class TuneTableTest(unittest.TestCase):
             for part in ("call", "answer"):
                 events = alert.tune_events(name, part)
                 with self.subTest(tune=name, part=part):
-                    self.assertEqual([value for _, value in events], [1, 0] * (len(events) // 2))
+                    self.assertEqual([bool(value) for _, value in events], [True, False] * (len(events) // 2))
+                    for _, hz in events[::2]:
+                        self.assertGreaterEqual(hz, beeper_module.MIN_HZ)
+                        self.assertLessEqual(hz, beeper_module.MAX_HZ)
                     gaps = [b[0] - a[0] for a, b in zip(events, events[1:])]
                     self.assertGreaterEqual(min(gaps), alert.MIN_GAP - 1e-9)
 
@@ -281,15 +256,15 @@ class LoadAlertTest(unittest.TestCase):
         printer.run(100.5)
         self.assertEqual(printer.beeper.sent, [], "filament pushed in as heating ends gets no call")
         printer.run(105.)
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
         self.assertEqual(printer.gcode.scripts, [alert.WAIT_LIGHT])
         printer.run(125.)
-        self.assertEqual(len(printer.ons()), 2 * notes_of("knock", "call"), "a reminder 20 s on")
+        self.assertEqual(len(printer.ons()), 2 * notes_of("fanfare", "call"), "a reminder 20 s on")
         printer.run(170.)
-        self.assertEqual(len(printer.ons()), 3 * notes_of("knock", "call"), "then every 45 s")
+        self.assertEqual(len(printer.ons()), 3 * notes_of("fanfare", "call"), "then every 45 s")
         printer.push_filament()
         printer.run(175.)
-        self.assertEqual(len(printer.ons()), 3 * notes_of("knock", "call") + notes_of("knock", "answer"))
+        self.assertEqual(len(printer.ons()), 3 * notes_of("fanfare", "call") + notes_of("fanfare", "answer"))
         self.assertEqual(printer.gcode.scripts, [alert.WAIT_LIGHT, alert.DONE_LIGHT, alert.RESTORE_LIGHT])
         self.assertFalse(printer.module.get_status(175.)["waiting"])
         self.assert_safe(printer)
@@ -299,18 +274,18 @@ class LoadAlertTest(unittest.TestCase):
         printer.wait_for_filament()
         printer.run(1000.)
         calls = 1 + 1 + int((alert.REMIND_FOR - alert.FIRST_REMINDER) // alert.REMINDER)
-        self.assertEqual(len(printer.ons()), calls * notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), calls * notes_of("fanfare", "call"))
         self.assertTrue(printer.module.get_status(1000.)["waiting"])
 
     def test_filament_mid_call_cuts_the_call_short_and_answers(self):
-        printer = Printer(variables={"vo_load_alert_tune": "morse"})
+        printer = Printer(variables={"vo_load_alert_tune": "chime"})
         printer.wait_for_filament()
         printer.run(101.5)
         printer.push_filament()
         played = len(printer.ons())
-        self.assertLess(played, notes_of("morse", "call"))
+        self.assertLess(played, notes_of("chime", "call"))
         printer.run(110.)
-        self.assertEqual(len(printer.ons()), played + notes_of("morse", "answer"))
+        self.assertEqual(len(printer.ons()), played + notes_of("chime", "answer"))
         self.assert_safe(printer)
 
     def test_a_wait_that_ends_without_filament_ends_quietly(self):
@@ -319,7 +294,7 @@ class LoadAlertTest(unittest.TestCase):
         printer.run(105.)
         printer.task["current_step"] = ""
         printer.run(130.)
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
         self.assertEqual(printer.gcode.scripts, [alert.WAIT_LIGHT, alert.RESTORE_LIGHT])
         self.assert_safe(printer)
 
@@ -334,7 +309,7 @@ class LoadAlertTest(unittest.TestCase):
         printer.run(120.)
         self.assertEqual(len(printer.ons()), before)
         printer.run(130.)
-        self.assertEqual(len(printer.ons()), before + notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), before + notes_of("fanfare", "call"))
 
     def test_off_and_no_light(self):
         printer = Printer(variables={"vo_load_alert_tune": "off", "vo_load_alert_light": 0})
@@ -357,33 +332,45 @@ class LoadAlertTest(unittest.TestCase):
         printer.wait_for_filament()
         printer.run(105.)
         self.assertEqual(printer.gcode.scripts, [])
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
 
-    def test_qidis_older_output_pin(self):
-        printer = Printer(v014=False, variables={"vo_load_alert_tune": "heartbeat"})
+    def test_the_tune_plays_its_notes(self):
+        printer = Printer(variables={"vo_load_alert_tune": "arcade"})
         printer.wait_for_filament()
         printer.run(105.)
-        self.assertEqual(len(printer.ons()), notes_of("heartbeat", "call"))
+        played = [1. / cycle for (_, value, _), cycle in zip(printer.beeper.sent, printer.beeper.cycles) if value]
+        self.assertEqual([round(hz) for hz in played], [hz for _, _, hz in alert.TUNES["arcade"]["call"]])
+        self.assertTrue(all(value == beeper_module.DUTY for _, value, _ in printer.beeper.sent if value))
         self.assert_safe(printer)
 
+    def test_an_on_off_beeper_plays_the_rhythm(self):
+        for pin in (BeeperPin.V014, BeeperPin.OLD):
+            with self.subTest(pin=pin):
+                printer = Printer(pin=pin, variables={"vo_load_alert_tune": "waltz"})
+                printer.wait_for_filament()
+                printer.run(105.)
+                self.assertEqual(len(printer.ons()), notes_of("waltz", "call"))
+                self.assertEqual({value for _, value, _ in printer.beeper.sent}, {0., 1.})
+                self.assert_safe(printer)
+
     def test_a_host_stall_moves_the_rest_of_the_tune_later(self):
-        printer = Printer(variables={"vo_load_alert_tune": "bounce"})
+        printer = Printer(variables={"vo_load_alert_tune": "arcade"})
         printer.wait_for_filament()
         printer.run(101.1)
         printer.reactor.now += 1.5  # the host was held up
         printer.run(110.)
-        self.assertEqual(len(printer.ons()), notes_of("bounce", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("arcade", "call"))
         self.assert_safe(printer)
 
     def test_test_command(self):
         printer = Printer(controller=False)
-        printer.gcode.command("VO_LOAD_ALERT_TEST", TUNE="clave")
+        printer.gcode.command("VO_LOAD_ALERT_TEST", TUNE="cuckoo")
         printer.run(110.)
-        self.assertEqual(len(printer.ons()), notes_of("clave", "call") + notes_of("clave", "answer"))
+        self.assertEqual(len(printer.ons()), notes_of("cuckoo", "call") + notes_of("cuckoo", "answer"))
         self.assert_safe(printer)
-        printer.gcode.command("VO_LOAD_ALERT_TEST", TUNE="sonar", PART="answer")
+        printer.gcode.command("VO_LOAD_ALERT_TEST", TUNE="robot", PART="answer")
         printer.run(120.)
-        self.assertEqual(len(printer.ons()), notes_of("clave", "call") + notes_of("clave", "answer") + notes_of("sonar", "answer"))
+        self.assertEqual(len(printer.ons()), notes_of("cuckoo", "call") + notes_of("cuckoo", "answer") + notes_of("robot", "answer"))
         with self.assertRaises(CommandError):
             printer.gcode.command("VO_LOAD_ALERT_TEST", TUNE="kazoo")
         with self.assertRaises(CommandError):
@@ -418,14 +405,14 @@ class PauseAlertTest(unittest.TestCase):
         printer.run(100.5)
         self.assertEqual(printer.beeper.sent, [])
         printer.run(103.)
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
         self.assertEqual(printer.gcode.scripts, [alert.WAIT_LIGHT])
         pause = printer.module.get_status(103.)["pause"]
         self.assertEqual((pause["reason"], pause["step"]), ("external_runout", ""))
         self.assertIsInstance(pause["since"], float)
         printer.run(1000.)
         calls = 1 + 1 + int((alert.REMIND_FOR - alert.FIRST_REMINDER) // alert.REMINDER)
-        self.assertEqual(len(printer.ons()), calls * notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), calls * notes_of("fanfare", "call"))
         self.assertEqual(printer.module.get_status(1000.)["pause"]["reason"], "external_runout", "kept while paused")
         printer.resume()
         printer.run(1001.)
@@ -456,7 +443,7 @@ class PauseAlertTest(unittest.TestCase):
                 printer.run(103.)
                 pause = printer.module.get_status(103.)["pause"]
                 self.assertEqual((pause["reason"], pause["step"]), (reason, step))
-                self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+                self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
 
         with self.subTest("step_loss"):
             printer = Printer()
@@ -497,7 +484,7 @@ class PauseAlertTest(unittest.TestCase):
         printer.gcode.register_command("VO_TEST_LOAD", lambda gcmd: printer.gcode.command("PAUSE"))
         printer.webhooks.call("gcode/script", "VO_TEST_LOAD")
         printer.run(103.)
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
         self.assertEqual(printer.module.get_status(103.)["pause"]["reason"], "paused_by_print")
 
     def test_a_pause_resumed_by_the_command_that_paused_gets_no_call(self):
@@ -523,23 +510,23 @@ class PauseAlertTest(unittest.TestCase):
                 printer.run(110.)
                 getattr(printer, end)()
                 printer.run(400.)
-                self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+                self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
                 self.assertEqual(printer.gcode.scripts, [alert.WAIT_LIGHT, alert.RESTORE_LIGHT])
                 self.assertIsNone(printer.module.get_status(400.)["pause"])
 
     def test_a_load_wait_during_the_pause_takes_over(self):
         printer = self.paused(lambda p: p.status_manager.status.update(sub_status="ext_filament_exhausted"))
         printer.run(103.)
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
         printer.wait_for_filament()
         printer.run(110.)
-        self.assertEqual(len(printer.ons()), 2 * notes_of("knock", "call"), "the load's call")
+        self.assertEqual(len(printer.ons()), 2 * notes_of("fanfare", "call"), "the load's call")
         printer.run(126.)
-        self.assertEqual(len(printer.ons()), 3 * notes_of("knock", "call"), "the load's reminder, not the pause's too")
+        self.assertEqual(len(printer.ons()), 3 * notes_of("fanfare", "call"), "the load's reminder, not the pause's too")
         printer.push_filament()
         printer.task["current_step"] = ""
         printer.run(400.)
-        self.assertEqual(len(printer.ons()), 3 * notes_of("knock", "call") + notes_of("knock", "answer"))
+        self.assertEqual(len(printer.ons()), 3 * notes_of("fanfare", "call") + notes_of("fanfare", "answer"))
         self.assertEqual(printer.module.get_status(400.)["pause"]["reason"], "external_runout")
         printer.resume()
         printer.run(401.)
@@ -562,7 +549,7 @@ class PauseAlertTest(unittest.TestCase):
         self.assertEqual(printer.beeper.sent, [])
         printer = self.paused(controller=False)
         printer.run(103.)
-        self.assertEqual(len(printer.ons()), notes_of("knock", "call"))
+        self.assertEqual(len(printer.ons()), notes_of("fanfare", "call"))
 
     def test_a_second_pause_while_paused_changes_nothing(self):
         printer = self.paused(lambda p: p.status_manager.status.update(sub_status="box_filament_exhausted"))

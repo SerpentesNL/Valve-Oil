@@ -624,6 +624,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         }
         deleted = {
             "filament_switch_sensor": (printer_cfg, "filament_switch_sensor filament_switch_sensor"),
+            "output_pin_beeper": (printer_cfg, "output_pin beeper"),
             **{patch_id: ("klipper-macros-qd/gcode_macro.cfg", section) for patch_id, section in (
                 ("gcode_macro_resume", "gcode_macro RESUME"),
                 ("gcode_macro_cut_filament_1", "gcode_macro CUT_FILAMENT_1"),
@@ -2883,11 +2884,16 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                     stock_cycle = klipper_cfg.resolve_unique_option(
                         text, "closed_loop x", "query_cycle").value
                     text = klipper_cfg.set_option_value(text, "closed_loop x", "query_cycle", "5")
-                # The section install deletes sits last, right above Klipper's SAVE_CONFIG block.
-                sensor = klipper_cfg.resolve_unique_section(
-                    text, "filament_switch_sensor filament_switch_sensor").text
-                text = klipper_cfg.delete_section(
-                    text, "filament_switch_sensor filament_switch_sensor")
+                # The sections install deletes sit last, in the manifest's order, right above Klipper's SAVE_CONFIG
+                # block, where uninstall puts them back.
+                deleted = ["filament_switch_sensor filament_switch_sensor"]
+                if any(patch.id == "output_pin_beeper" and any(firmware in v.firmwares for v in patch.variants)
+                       for patch in self.manifest.patches.delete_sections):
+                    deleted.append("output_pin beeper")
+                sections = [klipper_cfg.resolve_unique_section(text, name).text.rstrip("\n") for name in deleted]
+                for name in deleted:
+                    text = klipper_cfg.delete_section(text, name)
+                restored = "\n\n".join(sections)
                 if klipper_cfg.AUTOSAVE_HEADER not in text:
                     text += (
                         f"\n{klipper_cfg.AUTOSAVE_HEADER}\n"
@@ -2896,7 +2902,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                     )
                 regular, header, saved = text.partition(klipper_cfg.AUTOSAVE_HEADER)
                 autosave = header + saved
-                text = regular.rstrip("\n") + "\n\n" + sensor.rstrip("\n") + "\n\n" + autosave
+                text = regular.rstrip("\n") + "\n\n" + restored + "\n\n" + autosave
                 cfg.write_text(text, encoding="utf-8")
                 self._run_install(paths)
                 self._assert_speeds(printer_root, max_velocity="565",
@@ -2943,7 +2949,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                         self.assertEqual(klipper_cfg.resolve_unique_option(
                             uninstalled, f"closed_loop {axis}", "query_cycle").value, stock_cycle)
                 self.assertTrue(uninstalled.endswith(
-                    "\n" + sensor.rstrip("\n") + "\n\n" + autosave))
+                    "\n" + restored + "\n\n" + autosave))
                 self.assertEqual(
                     (paths.managed_klipper_root / "klippy/extras/homing.py").read_bytes(),
                     stock_source,

@@ -1750,7 +1750,7 @@ mod tests {
         let mut app = app("tests/fixtures/settings-printer.json");
         app.state.printer.klippy = Klippy::Ready;
         app.settings_act(Act::Choose(Some(settings::Choose::Tune)));
-        app.settings_act(Act::Tune("morse".into()));
+        app.settings_act(Act::Tune("chime".into()));
         assert_eq!(app.view.settings.choose, None);
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(false));

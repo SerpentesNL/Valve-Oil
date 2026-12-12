@@ -232,14 +232,14 @@ While QIDI's external spool load is in its bite or load step and the toolhead fi
 
 #### Scenario: Filament pushed in after a call
 - **WHEN** an external spool load reaches its load step with the toolhead empty and the default tune
-- **THEN** the beeper knocks shave-and-a-haircut, and when the sensor sees filament it knocks two bits
+- **THEN** the beeper plays Fanfare's bugle call, and when the sensor sees filament it plays Fanfare's flourish
 
 #### Scenario: Load stopped
 - **WHEN** the operator stops the load while it waits
 - **THEN** no answer plays and no further call plays
 
 ### Requirement: External spool load alert tunes
-`vo_load_alert_tune` SHALL be `knock` (the default), `heartbeat`, `morse`, `clave`, `sonar`, `bounce`, or `off`, which plays nothing. Each note and gap SHALL be at least 100 ms, and the beeper SHALL end off. The alert SHALL NOT move a motor, heat, or change QIDI's flow.
+`vo_load_alert_tune` SHALL be `fanfare` (the default), `chime`, `cuckoo`, `arcade`, `robot`, `waltz`, or `off`, which plays nothing. Each tune SHALL play its notes at their own pitches, or its rhythm on a beeper left on/off. Each note and gap SHALL be at least 100 ms, and the beeper SHALL end off. The alert SHALL NOT move a motor, heat, or change QIDI's flow.
 
 #### Scenario: Tune off
 - **WHEN** `vo_load_alert_tune` is `off` and an external spool load waits for filament
@@ -253,11 +253,11 @@ On printers with QIDI's RGB light, while the alert's wait lasts, the light SHALL
 - **THEN** the light breathes amber during the wait, shows green for 2 s, and turns off
 
 ### Requirement: External spool load alert settings and test
-Valve Oil UI SHALL show `vo_load_alert_tune` and, on printers with the RGB light, `vo_load_alert_light` in Settings → Printer, with a Play button that runs `VO_LOAD_ALERT_TEST` for the chosen tune. `VO_LOAD_ALERT_TEST [TUNE=] [PART=call|answer|both]` SHALL play a tune's call, answer, or both on the beeper, defaulting to the saved tune and both. It SHALL refuse an unknown tune or part, and a printer without `[output_pin beeper]`.
+Valve Oil UI SHALL show `vo_load_alert_tune` and, on printers with the RGB light, `vo_load_alert_light` in Settings → Printer, with a Play button that runs `VO_LOAD_ALERT_TEST` for the chosen tune. `VO_LOAD_ALERT_TEST [TUNE=] [PART=call|answer|both]` SHALL play a tune's call, answer, or both on the beeper, defaulting to the saved tune and both. It SHALL refuse an unknown tune or part, and a printer without a beeper.
 
 #### Scenario: Previewing a tune
-- **WHEN** the operator chooses Sonar and presses Play
-- **THEN** the beeper plays Sonar's call, then its answer
+- **WHEN** the operator chooses Robot and presses Play
+- **THEN** the beeper plays Robot's call, then its answer
 
 ### Requirement: Pause alert
 When a print pauses without the operator asking, Valve Oil configuration SHALL play the call of the tune in `vo_load_alert_tune` on the beeper and breathe the RGB light amber when `vo_load_alert_light` is on, once the pause settles (no command running for 1 s), again 20 s later, then every 45 s until 5 minutes on. The alert SHALL end quietly when the print resumes or is cancelled.

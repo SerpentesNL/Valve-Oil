@@ -59,7 +59,6 @@ NAME_EXCEPTIONS: dict[str, dict[str, str]] = {
               "EXTRUSION_AND_FLUSH": _EXTRUSION_AND_FLUSH_REASON},
     "smart5": {"M204": _M204_REASON, "SHAPER_CALIBRATE": _SHAPER_CALIBRATE_REASON, "BEEP": _BEEP_REASON},
     "q2": {
-        "M300": "QIDI's stock _km_beep_if_available calls it, and nothing on this printer defines it.",
         "_KM_IDLE_TIMEOUT": "QIDI's stock idle timeout G-code calls it, and nothing on this printer defines it.",
         "EXTRUSION_AND_FLUSH": ("QIDI's multi_color_controller f87e3141 on 01.01.03.04 registers it, which that "
                                 "firmware's stock PRINT_START calls."),

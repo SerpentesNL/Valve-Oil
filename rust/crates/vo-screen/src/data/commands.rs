@@ -281,11 +281,11 @@ mod tests {
             Call::gcode("SAVE_VARIABLE VARIABLE=vo_load_alert_light VALUE=0".into())
         );
         assert_eq!(
-            vo_choice("vo_load_alert_tune", "sonar"),
-            Call::gcode(r#"SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"sonar"'"#.into())
+            vo_choice("vo_load_alert_tune", "robot"),
+            Call::gcode(r#"SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"robot"'"#.into())
         );
         assert_eq!(vo_choice("x", r#"a"b\"#), Call::gcode(r#"SAVE_VARIABLE VARIABLE=x VALUE='"a\"b\\"'"#.into()));
-        assert_eq!(load_alert_test("morse"), Call::gcode("VO_LOAD_ALERT_TEST TUNE=morse".into()));
+        assert_eq!(load_alert_test("chime"), Call::gcode("VO_LOAD_ALERT_TEST TUNE=chime".into()));
         assert_eq!(
             timelapse_setting("park_time", json!(0.5)),
             Call::new("machine.timelapse.post_settings", json!({"park_time": 0.5}))

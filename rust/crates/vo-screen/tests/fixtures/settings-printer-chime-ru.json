@@ -50,7 +50,7 @@
     "save_variables": {
       "variables": {
         "vo_motors_off_minutes": 10,
-        "vo_load_alert_tune": "heartbeat",
+        "vo_load_alert_tune": "chime",
         "vo_load_alert_light": 1
       }
     }

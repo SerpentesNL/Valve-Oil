@@ -309,6 +309,10 @@ class FlowPrinter:
             return self.objects[section]
         if section.split()[0] in KLIPPER_MODULES:
             return self._load(config, section)
+        if section.split()[0] == "pwm_cycle_time":
+            # vo_beeper's beeper, which it adds to the config.
+            self._load_section(config, section)
+            return self.objects[section]
         if default is not configfile.sentinel:
             return default
         raise self.config_error("harness: load_object(%r) has no stand-in" % (section,))
@@ -453,6 +457,8 @@ class FlowPrinter:
             self.add_object(section, hardware.Fan(config.getsection(section), module == "fan_generic"))
         elif module == "output_pin":
             self.add_object(section, hardware.OutputPin(config.getsection(section)))
+        elif module == "pwm_cycle_time":
+            self.add_object(section, hardware.PwmCyclePin(config.getsection(section)))
         elif module == "neopixel":
             self.add_object(section, hardware.Led(config.getsection(section)))
         elif section == "bed_mesh":

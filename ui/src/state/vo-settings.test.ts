@@ -16,7 +16,7 @@ describe('Valve Oil settings', () => {
     expect(voSettingCommand(setting('vo_start_bed_mesh_profile'), 'default')).toBe(`SAVE_VARIABLE VARIABLE=vo_start_bed_mesh_profile VALUE='"default"'`)
     expect(voSettingCommand(setting('vo_start_bed_mesh_profile'), '')).toBe(`SAVE_VARIABLE VARIABLE=vo_start_bed_mesh_profile VALUE='""'`)
     expect(voSettingCommand(setting('vo_motors_off_minutes'), '30')).toBe('SAVE_VARIABLE VARIABLE=vo_motors_off_minutes VALUE=30')
-    expect(voSettingCommand(setting('vo_load_alert_tune'), 'morse')).toBe(`SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"morse"'`)
+    expect(voSettingCommand(setting('vo_load_alert_tune'), 'chime')).toBe(`SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"chime"'`)
     expect(voSettingCommand(setting('vo_hotend_fan_pin'), 'thr:pb10')).toBe(`SAVE_VARIABLE VARIABLE=vo_hotend_fan_pin VALUE='"thr:pb10"'`)
     expect(voSettingCommand(setting('vo_board_fan_speed'), 80)).toBe('SAVE_VARIABLE VARIABLE=vo_board_fan_speed VALUE=80')
   })
@@ -33,9 +33,9 @@ describe('Valve Oil settings', () => {
     expect(voSettingValue(setting('vo_motors_off_minutes'), { vo_motors_off_minutes: 30 })).toBe('30')
     expect(voSettingValue(setting('vo_motors_off_minutes'), { vo_motors_off_minutes: 0 })).toBe('0')
     expect(voSettingValue(setting('vo_motors_off_minutes'), { vo_motors_off_minutes: 15 })).toBe('5')
-    expect(voSettingValue(setting('vo_load_alert_tune'), {})).toBe('knock')
-    expect(voSettingValue(setting('vo_load_alert_tune'), { vo_load_alert_tune: 'Sonar' })).toBe('sonar')
-    expect(voSettingValue(setting('vo_load_alert_tune'), { vo_load_alert_tune: 'kazoo' })).toBe('knock')
+    expect(voSettingValue(setting('vo_load_alert_tune'), {})).toBe('fanfare')
+    expect(voSettingValue(setting('vo_load_alert_tune'), { vo_load_alert_tune: 'Robot' })).toBe('robot')
+    expect(voSettingValue(setting('vo_load_alert_tune'), { vo_load_alert_tune: 'kazoo' })).toBe('fanfare')
   })
 
   it("reads the Max 4's fan settings as vo_max4_fans does", () => {

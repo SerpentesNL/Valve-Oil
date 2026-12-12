@@ -18,6 +18,67 @@ class CommandError(Exception):
     """Klipper's gcode.CommandError."""
 
 
+class ConfigError(Exception):
+    """Klipper's printer.config_error."""
+
+
+class BeeperMcu:
+    """The beeper's MCU, its print time a fixed offset from the host's clock."""
+
+    OFFSET = 1000.
+
+    def estimated_print_time(self, eventtime):
+        return eventtime + self.OFFSET
+
+
+class _McuPin:
+    def __init__(self, mcu):
+        self.mcu = mcu
+
+    def get_mcu(self):
+        return self.mcu
+
+
+class _Gcrq:
+    def __init__(self, pin):
+        self.pin = pin
+
+    def send_async_request(self, value, print_time=None):
+        self.pin.record(print_time, value)
+
+
+class BeeperPin:
+    """QIDI's beeper pin as Valve Oil drives it: [pwm_cycle_time beeper] (pwm), or [output_pin beeper] as Klipper 0.14
+    has it (v014, through gcrq) or as QIDI's older Klipper does (old). sent holds each change as (print time, value,
+    print time the host was at), and cycles each change's cycle time, None on an on/off pin."""
+
+    PWM, V014, OLD = "pwm", "v014", "old"
+
+    def __init__(self, reactor, kind=PWM):
+        self.reactor, self.kind = reactor, kind
+        self.section = "pwm_cycle_time beeper" if kind == self.PWM else "output_pin beeper"
+        self.mcu_pin = _McuPin(BeeperMcu())
+        self.sent, self.cycles = [], []
+        if kind == self.PWM:
+            self.last_cycle_time = 0.1
+        elif kind == self.V014:
+            self.gcrq = _Gcrq(self)
+
+    def record(self, print_time, value, cycle=None):
+        self.sent.append((print_time, value, self.mcu_pin.mcu.estimated_print_time(self.reactor.now)))
+        self.cycles.append(cycle)
+
+    def __getattr__(self, name):
+        if name == "_set_pin" and self.kind == self.PWM:
+            def set_pin(print_time, value, cycle_time):
+                self.last_cycle_time = cycle_time
+                self.record(print_time, value, cycle_time)
+            return set_pin
+        if name == "_set_pin" and self.kind == self.OLD:
+            return lambda print_time, value: self.record(print_time, value)
+        raise AttributeError(name)
+
+
 class Timer:
     def __init__(self, callback, waketime):
         self.callback, self.waketime = callback, waketime
