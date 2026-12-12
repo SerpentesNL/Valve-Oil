@@ -97,6 +97,18 @@ HOOKS = {
                           "save_variables.variables.slot_sync", "save_variables.variables.last_load_slot"),
         "unproven": ("stepper", "next_cmd_time", "r_endstop_state"),
     },
+    "box_spare_slots": {
+        "methods": ("box_stepper.BoxExtruderStepper.runout_button_callback",
+                    "box_stepper.BoxExtruderStepper.slot_load", "box_stepper.BoxExtruderStepper.drip_move",
+                    "box_rfid.BoxRFID.start_rfid_read", "box_extras.BoxExtras.cmd_RELOAD_ALL"),
+        "status": ("print_stats.state", "multi_color_controller.box.b_endstop_state",
+                   "multi_color_controller.operation.box_button_state",
+                   "save_variables.variables.auto_read_rfid", "save_variables.variables.slot_sync",
+                   "save_variables.variables.last_load_slot"),
+        # It waits in each of box_loaded_slot's MOTION_METHODS the build has, listed there.
+        "unproven": ("can_load_slot", "slot_not_unload", "r_endstop_state", "is_drying", "next_cmd_time",
+                     "mcu_buttons", "callbacks", "bind_stepper"),
+    },
     "box_humidity": {
         "status": ("aht20_f heater_box1.humidity", "aht20_f heater_box1.temperature",
                    "box_extras.boxes.filament_info.index", "box_extras.boxes.filament_info.filament_type",

@@ -42,6 +42,7 @@ if str(KLIPPY) not in sys.path:
 # QIDI's save_variables imports requests for its AI camera upload, which these flows never reach.
 sys.modules.setdefault("requests", types.ModuleType("requests"))
 
+import chelper  # noqa: E402  (Klipper's)
 import configfile  # noqa: E402  (Klipper's)
 import gcode as klipper_gcode  # noqa: E402  (Klipper's)
 import jinja2  # noqa: E402
@@ -371,6 +372,10 @@ class FlowPrinter:
         self.add_object("idle_timeout", hardware.IdleTimeout(self))
         self.add_object("virtual_sdcard", sdcard.load(self, config))
         self.add_object("motion_report", hardware.StatusOnly({"live_position": None, "live_velocity": 0.}))
+        # Klipper's C step generation, which Valve Oil's own slot moves append to (hardware.StepGeneration).
+        self.step_generation = hardware.StepGeneration(self.reactor)
+        self.add_object("motion_queuing", self.step_generation)
+        chelper.get_ffi = lambda: (self.step_generation, self.step_generation)
         self.vendor = qidi.Vendor(self, config)
         if self.printer_id == "q2":
             # QIDI's Q2 Klipper's; QIDI's Q2 PRINT_END sends it to forget the last file printed, which no flow reads.

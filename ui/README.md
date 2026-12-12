@@ -19,7 +19,7 @@ The fake Moonraker (`dev/fake-moonraker.mjs`) models a Max 4 on firmware 01.01.0
 
 | Scenario | State |
 |---|---|
-| `printing` | A two-color print at 62%, with Box 1 heating on a timer |
+| `printing` | A two-color print at 62% using 1B and 2B, with Box 1 heating on a timer. `VO_BOX_SLOT_EJECT` ejects another slot's filament in 3 seconds |
 | `idle` | Ready, with print history and a printer warning |
 | `box-busy` | A Box load running |
 | `box-failed` | A Box unload paused on `QDE_004_008` |

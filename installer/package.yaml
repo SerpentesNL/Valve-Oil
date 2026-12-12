@@ -270,6 +270,7 @@ install:
       - "box_loaded_slot.cfg"
       - "box_slot_jog.cfg"
       - "box_spool_roll.cfg"
+      - "box_spare_slots.cfg"
       - "box_heat.cfg"
       - "box_humidity.cfg"
       - "box_runout_continue.cfg"
@@ -349,6 +350,9 @@ install:
     - id: box_spool_roll
       source: "klipper/extras/box_spool_roll.py"
       destination: "klippy/extras/vo_box_spool_roll.py"
+    - id: box_spare_slots
+      source: "klipper/extras/box_spare_slots.py"
+      destination: "klippy/extras/vo_box_spare_slots.py"
     - id: box_humidity
       source: "klipper/extras/box_humidity.py"
       destination: "klippy/extras/vo_box_humidity.py"

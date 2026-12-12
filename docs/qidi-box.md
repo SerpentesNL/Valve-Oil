@@ -195,9 +195,29 @@ Slots are numbered from 0, so 1A is slot 0 and 2A is slot 4. `SLOT=2 FAST_SPEED_
 - **`FAST_LENGTH`** is used exactly as set. The fast push stops at the toolhead sensor, so setting it past the sensor brings filament to the toolhead at full speed. On a Max 4, filament reached the sensor 1001–1016 mm into the push, and on a Plus 5 about 845 mm.
 - **`UNLOAD_EXTRUDER_LENGTH`** is how far the extruder pulls after its first 30 mm, before the Box takes over. How far the filament needs to clear the sensor varies between printers. If the sensor hasn't cleared by then, the extruder pulls up to 20 mm more before the unload [stops](#filament-caught-at-the-toolhead). If unloads stop that way and the filament comes out freely by hand, raise this setting, or set it back to QIDI's with `VO_BOX_MOTION UNLOAD_EXTRUDER_LENGTH=vendor`.
 
+## Inserting filament
+
+Push filament into a slot's inlet and the slot grabs it at once, 50 mm in, during a print or between prints, and the print never waits for it.
+
+- Between prints, several slots inserted together grab together. With **Detection on insertion** on in the Box settings and no filament at the hub, each slot then runs its filament up to the hub and parks it, one slot at a time, reading its spool tag on the way. If one of them fails, the rest stay grabbed.
+- During a print, or with filament at the hub, the slot stays grabbed and its tag isn't read. Use **Read RFID** once the print ends, or let the next load read it.
+- During a print, slots grab and eject one at a time, in the order you inserted or ejected them. Nobody has yet measured whether the Box's power supply holds up with several slot motors running at once, and a Box that resets stops the print.
+- While a print is paused, inserting filament works as on QIDI's firmware, so a slot you refill during a runout loads as QIDI's resume expects.
+- While the Box is loading, unloading, or changing tools, a grab waits until that's done.
+
 ## Eject
 
 QIDI's eject parks the toolhead over the waste chute, homing X and Y first if needed. When the eject only needs the Box to pull filament back, because nothing is fed past the hub or another slot's filament is loaded, the toolhead now stays where it is. Either way the eject turns the hotend and the extruder motor off afterward.
+
+### Ejecting during a print
+
+While a print is printing, a slot the print doesn't use has **Eject** and its filament's pencil on the Box card in [Valve Oil UI](valve-oil-ui.md) and on the VO screen's **Box** tab, so you can swap a spool without pausing. From the console it's `VO_BOX_SLOT_EJECT SLOT=<n>`, with slots counted from 0 (1A is 0, 1D is 3, 2A is 4). The slot pulls its filament back until the inlet sensor clears, then 50 mm more to free it, and the print carries on throughout.
+
+A slot is in use, and can't be ejected this way, when one of the print's tools maps to it, its filament is loaded or at the hub, or the print could switch to it after a runout, through QIDI's automatic reload or [Continuing by itself](#continuing-by-itself). Until the printer has read which tools the file uses, every mapped slot counts as in use.
+
+- A pause, or a Box load, unload, or tool change, holds the eject until it's done, and it then carries on.
+- While a print is paused, and between prints, **Eject** runs QIDI's eject as usual.
+- If the inlet sensor still sees filament after 3000 mm, the eject stops with `Box slot 1B eject stopped after 3000 mm with filament still at its inlet sensor.` and the slot is marked as failed. Check the filament isn't caught on the spool, then eject it between prints.
 
 ## Cutting the filament
 

@@ -4,8 +4,8 @@
 # slot's filament toward the toolhead (positive DISTANCE) or back toward the
 # spool (negative), whatever the slot, hub, and toolhead sensors read and
 # whatever QIDI's saved slot state says. It refuses only while a print is
-# printing or a QIDI Box task is moving, because those own the slot motors.
-# A paused print, or a Box flow paused on a failed step, moves nothing, so a
+# printing or a QIDI Box task is moving, because those own the slot motors,
+# and while vo_box_spare_slots moves a slot. A paused print, or a Box flow paused on a failed step, moves nothing, so a
 # jog can work stuck filament free before Resume or FLOW_RETRY.
 #
 # The slot motor is borrowed from QIDI's Box code for the move and handed
@@ -86,6 +86,8 @@ class BoxSlotJog:
         state = self._status("print_stats").get("state")
         if state == "printing":
             return "a print is printing"
+        if self._status("vo_box_spare_slots").get("moving"):
+            return "a Box slot is moving"
         # Idle reports flow_id None with an empty queue and step; a flow
         # paused on a failed step keeps them but moves nothing.
         task = self._status("multi_color_controller").get("task")
