@@ -134,6 +134,20 @@ pub fn printer_details(status: &Value) -> String {
         }
         _ => lines.push("Firmware manifest: unreadable".into()),
     }
+    // The manifest gives QIDI's firmware for each board; a board can run Valve Oil's or another build instead.
+    let boards: Vec<String> = super::live::board_versions()
+        .into_iter()
+        .filter(|(_, version)| plain(version))
+        .map(|(board, version)| format!("{board} {version}"))
+        .collect();
+    lines.push(format!(
+        "Boards running: {}",
+        if boards.is_empty() {
+            "unknown".to_string()
+        } else {
+            boards.join(", ")
+        }
+    ));
     match fs::read(host(BOX_CFG)) {
         Ok(bytes) => {
             let content = universal(&String::from_utf8_lossy(&bytes));

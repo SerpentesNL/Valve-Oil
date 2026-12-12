@@ -241,7 +241,8 @@ class Klipper(StatusCase):
                     query = next(request for request in klipper.requests if request["method"] == "objects/query")
                     heaters = {"extruder": None, "heater_bed": None} if klipper_heaters else {}
                     self.assertEqual(query, {"id": 1, "method": "objects/query", "params": {"objects": {
-                        "print_stats": None, "virtual_sdcard": None, "webhooks": None, "heaters": None, **heaters}}})
+                        "print_stats": None, "virtual_sdcard": None, "webhooks": None, "heaters": None,
+                        "mcu": ["mcu_version"], "mcu THR": ["mcu_version"], **heaters}}})
                     klipper_heaters = klipper_heaters or bool(status)
                 finally:
                     klipper.close()

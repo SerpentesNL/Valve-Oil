@@ -602,8 +602,9 @@ def _finding(status: BoardStatus) -> str:
     return f"{status.state.replace('_', ' ')}."
 
 
-def printer_details(paths) -> str:
-    """The printer-support form's "Printer details", from files only, as docs/troubleshooting.md's block prints them.
+def printer_details(paths, urlopen=urllib.request.urlopen) -> str:
+    """The printer-support form's "Printer details", from files and the firmware Klipper reports for each board, as
+    docs/troubleshooting.md's block prints them.
 
     Only values of known shape go in: versions, QIDI's file names, counts, and on/off. Nothing that can carry a
     hostname, user name, address, or network name: the kernel's build string and free text are left out.
@@ -634,6 +635,11 @@ def printer_details(paths) -> str:
                 lines.append("{}: {} ({})".format(*fields))
     except (OSError, ValueError, AttributeError) as exc:
         lines.append("Firmware manifest: unreadable " + type(exc).__name__)
+    # The manifest gives QIDI's firmware for each board; a board can run Valve Oil's or another build instead.
+    running = reported_versions(paths, {"MCU": "mcu", "THR": "mcu THR"}, urlopen) if hasattr(paths, "moonraker_url") else {}
+    boards = [f"{board} {version}" for board, version in running.items()
+              if isinstance(version, str) and _PLAIN.match(version)]
+    lines.append("Boards running: " + (", ".join(boards) or "unknown"))
     try:
         box_cfg = (paths.config_root / "box.cfg").read_text(encoding="utf-8", errors="replace")
         lines.append("USB Boxes in box.cfg: " + str(len(re.findall(r"^\[mcu mcu_box", box_cfg, re.M))))

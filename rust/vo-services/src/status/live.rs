@@ -47,9 +47,17 @@ pub fn quote(text: &str) -> String {
 }
 
 /// Klipper's status of the named objects through Moonraker, or from Klipper's API socket when Moonraker doesn't
-/// answer; what Moonraker answers, even an error, stands. Err for anything that can't be read.
+/// answer; what Moonraker answers, even an error, stands. A name written `object=field` asks for that field only. Err
+/// for anything that can't be read.
 pub fn objects(names: &[&str]) -> Result<Object, ()> {
-    let query = names.iter().map(|name| quote(name)).collect::<Vec<_>>().join("&");
+    let query = names
+        .iter()
+        .map(|name| match name.split_once('=') {
+            Some((object, field)) => format!("{}={}", quote(object), quote(field)),
+            None => quote(name),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
     let status = match moonraker().get_json(&format!("/printer/objects/query?{query}"), ANSWER) {
         Ok(answer) => answer
             .get("result")
@@ -57,7 +65,13 @@ pub fn objects(names: &[&str]) -> Result<Object, ()> {
             .cloned()
             .ok_or(())?,
         Err(Error::Transport(_)) => {
-            let wanted: Map<String, Value> = names.iter().map(|name| (name.to_string(), Value::Null)).collect();
+            let wanted: Map<String, Value> = names
+                .iter()
+                .map(|name| match name.split_once('=') {
+                    Some((object, field)) => (object.to_string(), json!([field])),
+                    None => (name.to_string(), Value::Null),
+                })
+                .collect();
             klipper_api("objects/query", json!({ "objects": wanted }))?
                 .get("status")
                 .cloned()
@@ -98,6 +112,31 @@ static HEATERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The last [`live_printer`] answer and when it was read.
 static LAST: Mutex<Option<(Instant, Live)>> = Mutex::new(None);
 
+/// The boards whose firmware Printer details names, by their firmware manifest key, and their Klipper objects.
+const BOARDS: [(&str, &str); 2] = [("MCU", "mcu"), ("THR", "mcu THR")];
+
+/// The firmware each board in [`BOARDS`] last told Klipper it runs, from the print state's query. A Klipper that can't
+/// reach a board leaves what it last answered.
+static BOARD_VERSIONS: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
+
+/// The firmware the boards last reported, by firmware manifest key; empty before Klipper has answered.
+pub fn board_versions() -> Vec<(&'static str, String)> {
+    BOARD_VERSIONS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+fn remember_board_versions(status: &Object) {
+    let found: Vec<(&'static str, String)> = BOARDS
+        .iter()
+        .filter_map(|(key, name)| text(record(status.get(*name)).get("mcu_version")).map(|version| (*key, version)))
+        .collect();
+    if !found.is_empty() {
+        *BOARD_VERSIONS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = found;
+    }
+}
+
 /// The printer's state read at most `max_age` ago, for an answer that only shows it. What decides an action reads
 /// [`live_printer`].
 pub fn recent(max_age: Duration) -> Live {
@@ -117,7 +156,14 @@ pub fn live_printer() -> Live {
 }
 
 fn read_printer() -> Live {
-    const STATE: [&str; 4] = ["print_stats", "virtual_sdcard", "webhooks", "heaters"];
+    const STATE: [&str; 6] = [
+        "print_stats",
+        "virtual_sdcard",
+        "webhooks",
+        "heaters",
+        "mcu=mcu_version",
+        "mcu THR=mcu_version",
+    ];
     let remembered = HEATERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let mut wanted: Vec<&str> = STATE.to_vec();
     for name in &remembered {
@@ -126,6 +172,7 @@ fn read_printer() -> Live {
         }
     }
     let status = objects(&wanted).ok()?;
+    remember_board_versions(&status);
     let state = record(status.get("print_stats")).get("state").cloned();
     let state = match state {
         Some(Value::String(state)) if !state.is_empty() => state,

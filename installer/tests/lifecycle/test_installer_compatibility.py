@@ -731,6 +731,15 @@ class InstalledStateFileTests(unittest.TestCase):
                 printed = subprocess.run([sys.executable, "-I", "-c", block], env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
                                          capture_output=True, text=True, timeout=60).stdout
                 self.assertEqual(printed.splitlines()[0], f"Valve Oil: {expected}")
+        # Without Klipper's answer the boards' firmware is unknown; with it, a board on Valve Oil's build says so, which
+        # the manifest's QIDI versions don't.
+        self.assertIn("Boards running: unknown", board_firmware.printer_details(paths).splitlines())
+        answer = {"result": {"status": {"mcu": {"mcu_version": "02.01.01.12-valve-oil.1"},
+                                        "mcu THR": {"mcu_version": "02.02.01.08-valve-oil.1"}}}}
+        paths.moonraker_url = "http://moonraker.invalid/printer/objects/query"
+        details = board_firmware.printer_details(
+            paths, urlopen=lambda url, timeout: io.BytesIO(json.dumps(answer).encode()))
+        self.assertIn("Boards running: MCU 02.01.01.12-valve-oil.1, THR 02.02.01.08-valve-oil.1", details.splitlines())
 
 
 def _state(

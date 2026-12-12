@@ -233,13 +233,13 @@ Two parts of QIDI's code asked the toolhead's load cell for a reading at the sam
 
 A board, usually the toolhead board (THR), stopped taking Klipper's commands for several seconds while it went on sending its reports. On the THR the nozzle cools, and Klipper shuts down with an error that names something else, such as `Heater extruder not heating at expected rate`, `Probing failed due to printer shutdown`, or `MCU 'THR' shutdown: Missed scheduling of next digital out event`. The console says so, for example `THR took no commands from Klipper for about 42 s`.
 
-Turn the printer off and reseat the board's cable at both ends. If it keeps happening, [report it](#reporting-a-problem) with the support bundle and say where the toolhead was each time.
+Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen them, push the plug fully in, and tighten them again. If it keeps happening, [report it](#reporting-a-problem) with the support bundle and say where the toolhead was each time.
 
 ### A board's connection keeps losing Klipper's commands
 
 Klipper had to send a board, usually the toolhead board (THR), its commands again and again because the board didn't get them. A healthy board needs no resends. The console says so, for example `Klipper had to resend commands to THR 9 times in the last 10 minutes`, and repeats it at most once an hour. A printer warning, such as `The connection to THR keeps losing Klipper's commands.`, stays until the board has gone an hour without a resend or Klipper restarts. Each loss delays the board's commands, heater changes included. A longer one [stops the board taking commands](#a-board-stopped-taking-klippers-commands) and can end a print.
 
-Turn the printer off and reseat the board's cable at both ends, and check the cable for damage where it bends. If it keeps happening, replace the cable or contact QIDI support.
+Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen them, push the plug fully in, and tighten them again. Check the cable for damage where it bends. If it keeps happening, replace the cable or contact QIDI support.
 
 ### A closed-loop motor driver isn't answering
 
@@ -279,7 +279,7 @@ For a board Valve Oil doesn't support yet, use the link in the installer's outpu
 
 ### Printer details
 
-SSH into the printer, paste this whole block, and copy everything it prints into the issue. It only reads files; it changes nothing and works whether or not Valve Oil is installed.
+SSH into the printer, paste this whole block, and copy everything it prints into the issue. It only reads and changes nothing, and it works whether or not Valve Oil is installed. **Boards running** is the firmware Klipper says each board runs, which can be a Valve Oil build of the QIDI firmware listed above it.
 
 ```bash
 python3 - <<'PY'
@@ -306,6 +306,15 @@ try:
         print(f"{name}: {part.get('version')} ({part.get('file')})")
 except Exception as exc:
     print("Firmware manifest: unreadable", exc.__class__.__name__)
+try:
+    import urllib.request
+    q = "http://127.0.0.1:7125/printer/objects/query?mcu=mcu_version&mcu%20THR=mcu_version"
+    s = json.load(urllib.request.urlopen(q, timeout=5))["result"]["status"]
+    boards = [f"{key} {s[name]['mcu_version']}" for key, name in (("MCU", "mcu"), ("THR", "mcu THR"))
+              if (s.get(name) or {}).get("mcu_version")]
+    print("Boards running:", ", ".join(boards) or "unknown")
+except Exception:
+    print("Boards running: unknown")
 try:
     print("USB Boxes in box.cfg:", len(re.findall(r"^\[mcu mcu_box", open(os.path.join(home, "printer_data/config/box.cfg")).read(), re.M)))
 except OSError:

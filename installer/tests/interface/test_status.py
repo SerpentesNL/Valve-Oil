@@ -69,7 +69,7 @@ class Status(StatusCase):
         return "\n".join(lines)
 
     def empty_status(self) -> dict:
-        details = self.details("Valve Oil: not installed", "Firmware manifest: unreadable",
+        details = self.details("Valve Oil: not installed", "Firmware manifest: unreadable", "Boards running: unknown",
                                "USB Boxes in box.cfg: no box.cfg", f"Kernel: {kernel()}", "Auto-updates: off",
                                "Time zone: Etc/UTC", "Clock: 24-hour, from the time zone (no country)",
                                "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on")
@@ -458,7 +458,7 @@ class Status(StatusCase):
                                        "started_at": "2026-11-23T08:00:00Z", "finished_at": None, "message": "",
                                        "resumed": False, "firmware_update": True, "can_continue": False})
         self.assertFalse(body["busy"])
-        self.assertIn("SOC: 01.01.06.02 (QD_Max_SOC)\nTHR: 1.0.4 (QD_THR.bin)\nUSB Boxes",
+        self.assertIn("SOC: 01.01.06.02 (QD_Max_SOC)\nTHR: 1.0.4 (QD_THR.bin)\nBoards running: unknown\nUSB Boxes",
                       urllib.parse.parse_qs(urllib.parse.urlsplit(body["support"]["issue_url"]).query)[
                           "printer_details"][0])
         # Kept as failed, it can be continued, unless a release found it couldn't carry it on.
@@ -534,6 +534,9 @@ class Status(StatusCase):
         status_file.record_check(self.paths(), enrolled=False, printer=status_file.PrinterInfo(name="QIDI Max 4"),
                                  installed_release="26.11.11.3", pending=(), failed="Could not fetch latest release checksum.")
         self.printer.write(f"{PRINTER_DATA}/config/box.cfg", "[mcu mcu_box1]\nserial: x\n [mcu mcu_box2]\n[mcu mcu_box3]\n")
+        # The firmware manifest names QIDI's firmware; the boards say what they run.
+        self.moonraker.objects["mcu"] = {"mcu_version": "02.01.01.12-valve-oil.1"}
+        self.moonraker.objects["mcu THR"] = {"mcu_version": "02.02.01.08-valve-oil.1"}
         self.start()
         body = self.status()
         self.assertEqual(body["release"], {"installed": "26.11.11.3", "channel": "dev", "commit": "a8dda52"})
@@ -545,7 +548,8 @@ class Status(StatusCase):
         self.assertEqual((query["template"], query["printer"], query["install_source"]),
                          (["bug-report.yml"], ["QIDI Max 4"], ["Dev prerelease"]))
         self.assertEqual(query["printer_details"][0], self.details(
-            "Valve Oil: 26.11.11.3 (dev build a8dda52)", "Firmware manifest: unreadable", "USB Boxes in box.cfg: 2",
+            "Valve Oil: 26.11.11.3 (dev build a8dda52)", "Firmware manifest: unreadable",
+            "Boards running: MCU 02.01.01.12-valve-oil.1, THR 02.02.01.08-valve-oil.1", "USB Boxes in box.cfg: 2",
             f"Kernel: {kernel()}", "Auto-updates: off", "Time zone: Etc/UTC",
             "Clock: 24-hour, from the time zone (no country)", "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on"))
         self.assertNotIn("logs", query)
@@ -694,13 +698,15 @@ class Status(StatusCase):
             return [path for _, path, _ in self.moonraker.requests if path.startswith("/printer/objects/query")]
 
         self.assertEqual(self.codes(self.status()["update_now"]["blocked_by"]), [])
-        self.assertEqual(queries(), ["/printer/objects/query?print_stats&virtual_sdcard&webhooks&heaters",
+        self.assertEqual(queries(), ["/printer/objects/query?print_stats&virtual_sdcard&webhooks&heaters"
+                                     "&mcu=mcu_version&mcu%20THR=mcu_version",
                                      "/printer/objects/query?extruder&heater_bed"])
         objects["heater_bed"]["target"] = 60.0
         self.assertEqual(self.codes(self.status()["update_now"]["blocked_by"]), ["heaters_on"])
         objects["heater_bed"]["target"] = 0.0
         self.assertEqual(self.codes(self.status()["update_now"]["blocked_by"]), [])
-        both = "/printer/objects/query?print_stats&virtual_sdcard&webhooks&heaters&extruder&heater_bed"
+        both = ("/printer/objects/query?print_stats&virtual_sdcard&webhooks&heaters&mcu=mcu_version"
+                "&mcu%20THR=mcu_version&extruder&heater_bed")
         self.assertEqual(queries()[2:], [both, both])
         # A heater Klipper lists anew, or one answered without a target, is asked for on its own, as at the first poll.
         objects["heaters"]["available_heaters"] = ["extruder", "heater_bed", "heater_generic chamber"]

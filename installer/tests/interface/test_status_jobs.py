@@ -475,7 +475,8 @@ class Jobs(StatusCase):
         self.assertEqual(archive.read("valve-oil-status.json").decode(), json.dumps(status_body, indent=2) + "\n")
         self.assertEqual(status_body["printer"]["id"], "max4")
         self.assertEqual(archive.read("printer-details.txt").decode(), "\n".join((
-            "Valve Oil: 26.11.11.3", "USB Boxes in box.cfg: no box.cfg", f"Kernel: {os.uname().release}",
+            "Valve Oil: 26.11.11.3", "Boards running: unknown", "USB Boxes in box.cfg: no box.cfg",
+            f"Kernel: {os.uname().release}",
             "Auto-updates: off", "Time zone: America/Chicago", "Clock: 12-hour, from the time zone (US)",
             "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on")) + "\n")
         klippy = archive.read("logs/klippy.log").decode()
