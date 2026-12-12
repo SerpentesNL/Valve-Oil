@@ -537,6 +537,7 @@ class Status(StatusCase):
         # The firmware manifest names QIDI's firmware; the boards say what they run.
         self.moonraker.objects["mcu"] = {"mcu_version": "02.01.01.12-valve-oil.1"}
         self.moonraker.objects["mcu THR"] = {"mcu_version": "02.02.01.08-valve-oil.1"}
+        self.moonraker.objects["mcu mcu_box1"] = {"mcu_version": "02.03.01.21-valve-oil.5"}
         self.start()
         body = self.status()
         self.assertEqual(body["release"], {"installed": "26.11.11.3", "channel": "dev", "commit": "a8dda52"})
@@ -549,7 +550,8 @@ class Status(StatusCase):
                          (["bug-report.yml"], ["QIDI Max 4"], ["Dev prerelease"]))
         self.assertEqual(query["printer_details"][0], self.details(
             "Valve Oil: 26.11.11.3 (dev build a8dda52)", "Firmware manifest: unreadable",
-            "Boards running: MCU 02.01.01.12-valve-oil.1, THR 02.02.01.08-valve-oil.1", "USB Boxes in box.cfg: 2",
+            "Boards running: MCU 02.01.01.12-valve-oil.1, THR 02.02.01.08-valve-oil.1, BOX1 02.03.01.21-valve-oil.5",
+            "USB Boxes in box.cfg: 2",
             f"Kernel: {kernel()}", "Auto-updates: off", "Time zone: Etc/UTC",
             "Clock: 24-hour, from the time zone (no country)", "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on"))
         self.assertNotIn("logs", query)

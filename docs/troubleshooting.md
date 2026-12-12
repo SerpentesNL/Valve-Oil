@@ -279,7 +279,7 @@ For a board Valve Oil doesn't support yet, use the link in the installer's outpu
 
 ### Printer details
 
-SSH into the printer, paste this whole block, and copy everything it prints into the issue. It only reads and changes nothing, and it works whether or not Valve Oil is installed. **Boards running** is the firmware Klipper says each board runs, which can be a Valve Oil build of the QIDI firmware listed above it.
+SSH into the printer, paste this whole block, and copy everything it prints into the issue. It only reads and changes nothing, and it works whether or not Valve Oil is installed.
 
 ```bash
 python3 - <<'PY'
@@ -308,10 +308,14 @@ except Exception as exc:
     print("Firmware manifest: unreadable", exc.__class__.__name__)
 try:
     import urllib.request
-    q = "http://127.0.0.1:7125/printer/objects/query?mcu=mcu_version&mcu%20THR=mcu_version"
+    names = [("MCU", "mcu"), ("THR", "mcu THR")]
+    try:
+        names += [(f"BOX{n}", f"mcu mcu_box{n}") for n in re.findall(r"^\[mcu mcu_box([0-9]{1,2})\]\s*$", open(os.path.join(config, "box.cfg")).read(), re.M)]
+    except OSError:
+        pass
+    q = "http://127.0.0.1:7125/printer/objects/query?" + "&".join(name.replace(" ", "%20") + "=mcu_version" for _, name in names)
     s = json.load(urllib.request.urlopen(q, timeout=5))["result"]["status"]
-    boards = [f"{key} {s[name]['mcu_version']}" for key, name in (("MCU", "mcu"), ("THR", "mcu THR"))
-              if (s.get(name) or {}).get("mcu_version")]
+    boards = [f"{key} {s[name]['mcu_version']}" for key, name in names if (s.get(name) or {}).get("mcu_version")]
     print("Boards running:", ", ".join(boards) or "unknown")
 except Exception:
     print("Boards running: unknown")
@@ -337,7 +341,7 @@ except Exception as exc:
 PY
 ```
 
-It prints the installed Valve Oil version, QIDI's firmware versions for every board, how many USB Boxes `box.cfg` lists, the kernel, whether automatic updates, zram, and QIDI AI detection are on, whether Valve Oil has saved toolhead board firmware backups, and Klipper's state.
+It prints the installed Valve Oil version, QIDI's firmware versions for every board, the firmware Klipper says the mainboard, the THR, and each USB Box actually run (**Boards running**, which shows a Valve Oil build such as `02.02.01.08-valve-oil.1`), how many USB Boxes `box.cfg` lists, the kernel, whether automatic updates, zram, and QIDI AI detection are on, whether Valve Oil has saved toolhead board firmware backups, and Klipper's state.
 
 ### Logs
 

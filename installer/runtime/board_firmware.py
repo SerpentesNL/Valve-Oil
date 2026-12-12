@@ -635,16 +635,22 @@ def printer_details(paths, urlopen=urllib.request.urlopen) -> str:
                 lines.append("{}: {} ({})".format(*fields))
     except (OSError, ValueError, AttributeError) as exc:
         lines.append("Firmware manifest: unreadable " + type(exc).__name__)
+    try:
+        box_cfg = (paths.config_root / "box.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        box_cfg = None
     # The manifest gives QIDI's firmware for each board; a board can run Valve Oil's or another build instead.
-    running = reported_versions(paths, {"MCU": "mcu", "THR": "mcu THR"}, urlopen) if hasattr(paths, "moonraker_url") else {}
+    names = {"MCU": "mcu", "THR": "mcu THR"}
+    names.update({f"BOX{number}": f"mcu mcu_box{number}"
+                  for number in re.findall(r"^\[mcu mcu_box([0-9]{1,2})\]\s*$", box_cfg or "", re.M)})
+    running = reported_versions(paths, names, urlopen) if hasattr(paths, "moonraker_url") else {}
     boards = [f"{board} {version}" for board, version in running.items()
               if isinstance(version, str) and _PLAIN.match(version)]
     lines.append("Boards running: " + (", ".join(boards) or "unknown"))
-    try:
-        box_cfg = (paths.config_root / "box.cfg").read_text(encoding="utf-8", errors="replace")
-        lines.append("USB Boxes in box.cfg: " + str(len(re.findall(r"^\[mcu mcu_box", box_cfg, re.M))))
-    except OSError:
+    if box_cfg is None:
         lines.append("USB Boxes in box.cfg: no box.cfg")
+    else:
+        lines.append("USB Boxes in box.cfg: " + str(len(re.findall(r"^\[mcu mcu_box", box_cfg, re.M))))
     release = os.uname().release
     lines.append("Kernel: " + (release if re.match(r"^[A-Za-z0-9._+-]{1,80}$", release) else "unrecognized"))
     enrolled = paths.printer_data_root / ".vo_auto_update_enrolled"

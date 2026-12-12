@@ -8,11 +8,10 @@ Issues #412, #544, #680, and #692 were Max 4s whose THR kept losing Klipper's co
 ## What Changes
 
 - The advice for a lossy board link and for a board that stops taking commands, in the console, the printer warning, Diagnostics, and the troubleshooting guide, says to loosen any screws that hold a plug, push the plug fully in, and tighten them again.
-- Printer details gain a `Boards running` line with the firmware the mainboard and the THR report to Klipper, or `unknown` before Klipper has reported it. It shows wherever printer details do: the support bundle, the bug report link, Diagnostics, the installer's support links, and the troubleshooting guide's block.
+- Printer details gain a `Boards running` line with the firmware the mainboard, the THR, and each USB Box report to Klipper, or `unknown` before Klipper has reported it. It shows wherever printer details do: the support bundle, the bug report link, Diagnostics, the installer's support links, and the troubleshooting guide's block.
 
 ## What's left out
 
-- The Boxes' firmware. A printer can have several, under names box.cfg sets, and no report has needed it yet.
 - The VO screen shows neither printer warnings nor printer details, so nothing changes there.
 
 ## Capabilities

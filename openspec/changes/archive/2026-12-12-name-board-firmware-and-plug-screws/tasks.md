@@ -5,7 +5,7 @@
 
 ## 2. Printer details
 
-- [x] 2.1 Valve Oil's status service and the installer add `Boards running` with the firmware the mainboard and THR report to Klipper, or `unknown`.
+- [x] 2.1 Valve Oil's status service and the installer add `Boards running` with the firmware the mainboard, THR, and each USB Box in box.cfg report to Klipper, or `unknown`.
 - [x] 2.2 The status service reads the boards' firmware in its existing print-state query, asking for `mcu_version` only.
 - [x] 2.3 Tests: the bug report link and support bundle with and without the boards' firmware, the installer's printer details with and without Klipper's answer, and the print-state query.
 
