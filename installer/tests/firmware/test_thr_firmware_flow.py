@@ -635,7 +635,7 @@ class ThrFirmwareScriptTests(ThrFirmwareFlowTests.__base__):
                 if case == 'no-answer':
                     # The THR didn't answer, so nothing is written, and the services run again.
                     self.assertEqual(printer.tool_runs, 1)
-                    self.assertIn('THR firmware was not changed', raised.exception.message)
+                    self.assertRegex(raised.exception.message, r'see recovery files: \S+\. THR firmware was not changed\.$')
                 else:
                     self.assertEqual((printer.service_changes, printer.tool_runs), (0, 0))
 
