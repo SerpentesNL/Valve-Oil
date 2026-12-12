@@ -423,7 +423,7 @@ def still_holds(prior, version, pinned):
 
 
 def read_session(paths, reporter, boards, *, environ, input_stream, run, urlopen, sleep, clock, resolve_usb,
-                 thr_manifest="max4-thr-valve-oil-v1.json"):
+                 thr_manifest="max4-thr-valve-oil-v2.json"):
     """Read each board's snapshot with its tool, with Klipper, the touchscreen, and the update timer stopped.
 
     Returns board name -> (report path, report, problem); report is None when the board could not be read. Raises
@@ -482,7 +482,7 @@ def read_session(paths, reporter, boards, *, environ, input_stream, run, urlopen
 
 
 def _read_each(paths, reporter, boards, *, states, service_action, run, roots, tools, python, resolve_usb, reports,
-               thr_manifest="max4-thr-valve-oil-v1.json"):
+               thr_manifest="max4-thr-valve-oil-v2.json"):
     """Stop the services and read each board into `reports`; the caller starts the services again.
 
     The boards are read at the same time: each tool reads one board through its own port (the THR's UART, or the
