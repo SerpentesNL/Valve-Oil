@@ -1067,8 +1067,9 @@ class LinkLoss:
                 "included, reach it late, and a longer loss can stop a print "
                 "with an error such as \"Missed scheduling of next digital "
                 "out event\". Turn the printer off and reseat the board's "
-                "cable at both ends. If it keeps happening, replace the cable "
-                "or contact QIDI support."
+                "cable at both ends. Where screws hold a plug, loosen them, "
+                "push the plug fully in, and tighten them again. If it keeps "
+                "happening, replace the cable or contact QIDI support."
                 % (self.name, len(self.runs), round(LINK_LOSS_WINDOW / 60.),
                    self.total))
 

@@ -227,8 +227,9 @@ SIGNATURES = {
                 "with \"Missed scheduling of next digital out event\" when the waiting commands reached it late."
             ),
             action=(
-                "Turn the printer off and reseat the board's cable at both ends. If it keeps happening, report it with "
-                "the support bundle and say where the toolhead was when it happened."
+                "Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen "
+                "them, push the plug fully in, and tighten them again. If it keeps happening, report it with the "
+                "support bundle and say where the toolhead was when it happened."
             ),
             docs="a-board-stopped-taking-klippers-commands",
         ),
@@ -243,8 +244,9 @@ SIGNATURES = {
                 "rate\"."
             ),
             action=(
-                "Turn the printer off and reseat the board's cable at both ends, and check it for damage where it "
-                "bends. If it keeps happening, replace the cable or contact QIDI support."
+                "Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen "
+                "them, push the plug fully in, and tighten them again. Check the cable for damage where it bends. If "
+                "it keeps happening, replace the cable or contact QIDI support."
             ),
             docs="a-boards-connection-keeps-losing-klippers-commands",
         ),

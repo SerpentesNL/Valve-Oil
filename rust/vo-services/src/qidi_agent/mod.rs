@@ -25,7 +25,7 @@
 
 mod camera_keeper;
 mod errors;
-mod files;
+pub(crate) mod files;
 mod lan;
 mod print_state;
 mod resume;

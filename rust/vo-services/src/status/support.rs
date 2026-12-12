@@ -29,6 +29,7 @@ const MAX_ISSUE_URL: usize = 8000;
 const SUPPORT_LOG_BYTES: u64 = 16 * 1024 * 1024;
 const KMSG: &str = "/dev/kmsg";
 const KERNEL_USB_LOG: &str = "logs/kernel-usb.log";
+const KERNEL_WARNINGS_LOG: &str = "logs/kernel-warnings.log";
 /// More than the kernel keeps: QIDI's kernels keep about 128 KB of messages.
 const MAX_KMSG_BYTES: usize = 4 * 1024 * 1024;
 
@@ -134,6 +135,20 @@ pub fn printer_details(status: &Value) -> String {
         }
         _ => lines.push("Firmware manifest: unreadable".into()),
     }
+    // The manifest gives QIDI's firmware for each board; a board can run Valve Oil's or another build instead.
+    let boards: Vec<String> = super::live::board_versions()
+        .into_iter()
+        .filter(|(_, version)| plain(version))
+        .map(|(board, version)| format!("{board} {version}"))
+        .collect();
+    lines.push(format!(
+        "Boards running: {}",
+        if boards.is_empty() {
+            "unknown".to_string()
+        } else {
+            boards.join(", ")
+        }
+    ));
     match fs::read(host(BOX_CFG)) {
         Ok(bytes) => {
             let content = universal(&String::from_utf8_lossy(&bytes));
@@ -352,11 +367,15 @@ pub fn bundle(status: &Value) -> io::Result<File> {
     if let Some(report) = dated_diagnostics(&diagnostics_report(), status, unix_now()) {
         archive.add_bytes("valve-oil/diagnostics.txt", report.as_bytes())?;
     }
-    match kernel_usb_log() {
-        Ok(Some(text)) => archive.add_bytes(KERNEL_USB_LOG, text.as_bytes())?,
+    match kernel_records() {
+        Ok(Some((records, booted))) => {
+            archive.add_bytes(KERNEL_USB_LOG, usb_lines(&records, booted).as_bytes())?;
+            archive.add_bytes(KERNEL_WARNINGS_LOG, warning_lines(&records, booted).as_bytes())?;
+        }
         Ok(None) => {}
-        Err(error) => log(&format!("Support bundle left out {KERNEL_USB_LOG}: {error}")),
+        Err(error) => log(&format!("Support bundle left out the kernel's messages: {error}")),
     }
+    super::support_extras::add(&mut archive)?;
     let mut file = archive.finish()?;
     file.seek(SeekFrom::Start(0))?;
     Ok(file)
@@ -415,10 +434,9 @@ fn unix_now() -> i64 {
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
-/// The kernel's messages about USB devices, hubs, and drives since the printer started, oldest first, each with its
-/// time in UTC: a USB drive, Box, or board that drops off the bus shows here and nowhere else in the bundle. None when
-/// the kernel's log can't be opened.
-fn kernel_usb_log() -> io::Result<Option<String>> {
+/// The kernel's records since the printer started, as /dev/kmsg gives them, and when the printer started in seconds
+/// since 1970. None when the kernel's log can't be opened.
+fn kernel_records() -> io::Result<Option<(String, f64)>> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut kmsg = match File::options()
         .read(true)
@@ -445,26 +463,55 @@ fn kernel_usb_log() -> io::Result<Option<String>> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |elapsed| elapsed.as_secs_f64());
-    Ok(Some(usb_lines(&String::from_utf8_lossy(&records), now - since_boot)))
+    Ok(Some((String::from_utf8_lossy(&records).into_owned(), now - since_boot)))
 }
 
 /// The USB, hub, and drive records of /dev/kmsg's `<priority>,<sequence>,<microseconds since boot>,<flags>;<message>`
 /// lines, as `<UTC time> [<seconds since boot>] <message>`, under a line that says what they are. `booted` is when the
-/// printer started, in seconds since 1970. The indented lines after a record, its device properties, are left out.
+/// printer started, in seconds since 1970. The indented lines after a record, its device properties, are left out. A
+/// USB drive, Box, or board that drops off the bus shows here and nowhere else in the bundle.
 fn usb_lines(records: &str, booted: f64) -> String {
-    let mut lines = vec![
-        "Kernel messages about USB devices, hubs, and drives since the printer started. Times are UTC, from the \
-         kernel's seconds since it started."
-            .to_string(),
-    ];
+    kernel_lines(
+        records,
+        booted,
+        "Kernel messages about USB devices, hubs, and drives since the printer started.",
+        |_, message| about_usb(message),
+    )
+}
+
+/// The kernel's warnings and errors, and its messages about memory and serial ports at any level, as [`usb_lines`]
+/// gives them: the out-of-memory killer, a serial port such as the THR's losing bytes, storage errors, and crashes.
+fn warning_lines(records: &str, booted: f64) -> String {
+    kernel_lines(
+        records,
+        booted,
+        "Kernel warnings and errors, and messages about memory and serial ports, since the printer started.",
+        |level, message| {
+            let lower = message.to_ascii_lowercase();
+            level <= 4
+                || ["out of memory", "oom", "killed process", "ttys", "overrun"]
+                    .iter()
+                    .any(|word| lower.contains(word))
+        },
+    )
+}
+
+fn kernel_lines(records: &str, booted: f64, title: &str, keep: impl Fn(u32, &str) -> bool) -> String {
+    let mut lines = vec![format!(
+        "{title} Times are UTC, from the kernel's seconds since it started."
+    )];
     for record in records.split('\n') {
         let Some((prefix, message)) = record.split_once(';') else {
             continue;
         };
-        let Some(micros) = prefix.split(',').nth(2).and_then(|field| field.parse::<u64>().ok()) else {
+        let mut fields = prefix.split(',');
+        let Some(level) = fields.next().and_then(|field| field.parse::<u32>().ok()) else {
             continue;
         };
-        if !about_usb(message) {
+        let Some(micros) = fields.nth(1).and_then(|field| field.parse::<u64>().ok()) else {
+            continue;
+        };
+        if !keep(level & 7, message) {
             continue;
         }
         let seconds = micros as f64 / 1e6;
@@ -503,18 +550,28 @@ fn about_usb(message: &str) -> bool {
     })
 }
 
-fn add_tail(archive: &mut ZipWriter, name: &str, path: &PathBuf) -> io::Result<()> {
+fn add_tail(archive: &mut ZipWriter, name: &str, path: &Path) -> io::Result<()> {
+    add_capped(archive, name, path, SUPPORT_LOG_BYTES)
+}
+
+/// The file at `path` as `name`, its last `limit` bytes from the start of a line when it holds more.
+pub(super) fn add_capped(archive: &mut ZipWriter, name: &str, path: &Path, limit: u64) -> io::Result<()> {
     let source = File::open(path)?;
     let info = source.metadata()?;
     let size = info.len();
     let mut reader = BufReader::with_capacity(1024 * 1024, source);
     let mut entry = archive.start(name, info.mtime())?;
-    if size > SUPPORT_LOG_BYTES {
-        reader.seek(SeekFrom::Start(size - SUPPORT_LOG_BYTES))?;
+    if size > limit {
+        reader.seek(SeekFrom::Start(size - limit))?;
         // The rest of a line cut in two.
         let mut cut = Vec::new();
         reader.read_until(b'\n', &mut cut)?;
-        entry.write(format!("[The start of this {} MB file is left out.]\n", size / (1024 * 1024)).as_bytes())?;
+        let left_out = if size >= 1024 * 1024 {
+            format!("{} MB", size / (1024 * 1024))
+        } else {
+            format!("{} KB", size / 1024)
+        };
+        entry.write(format!("[The start of this {left_out} file is left out.]\n").as_bytes())?;
     }
     let mut chunk = vec![0u8; 1024 * 1024];
     loop {
@@ -600,6 +657,26 @@ mod tests {
              2026-12-07T14:31:51Z [28162.900100]   sda: sda1\n\
              2026-12-07T14:31:52Z [28163.000000] FAT-fs (sda1): Volume was not properly unmounted.\n\
              2026-12-07T14:31:52Z [28163.000500] hub 2-1:1.0: port 3 disabled by hub (EMI?), re-enabling...\n"
+        );
+    }
+
+    #[test]
+    fn the_kernel_warnings_log_keeps_warnings_and_memory_and_serial_port_messages() {
+        let records = "6,0,0,-;Booting Linux on physical CPU 0x0000000000\n\
+            6,812,28162856029,-;usb 2-1.3: USB disconnect, device number 15\n\
+            4,813,28162900000,-;EXT4-fs warning (device mmcblk0p6): ext4_dx_add_entry: Directory index full!\n\
+            6,814,28163000000,-;ttyS4: 1 input overrun(s)\n\
+            3,815,28163000500,-;Out of memory: Killed process 1015 (python3) total-vm:150000kB\n\
+            6,816,28163044339,-;mmc1: new HS200 MMC card at address 0001\n";
+        let booted = 1_796_625_749.0;
+        assert_eq!(
+            warning_lines(records, booted),
+            "Kernel warnings and errors, and messages about memory and serial ports, since the printer started. \
+             Times are UTC, from the kernel's seconds since it started.\n\
+             2026-12-07T14:31:51Z [28162.900000] EXT4-fs warning (device mmcblk0p6): ext4_dx_add_entry: Directory index \
+             full!\n\
+             2026-12-07T14:31:52Z [28163.000000] ttyS4: 1 input overrun(s)\n\
+             2026-12-07T14:31:52Z [28163.000500] Out of memory: Killed process 1015 (python3) total-vm:150000kB\n"
         );
     }
 

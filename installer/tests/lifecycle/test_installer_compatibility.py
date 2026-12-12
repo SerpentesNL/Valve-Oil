@@ -731,6 +731,26 @@ class InstalledStateFileTests(unittest.TestCase):
                 printed = subprocess.run([sys.executable, "-I", "-c", block], env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
                                          capture_output=True, text=True, timeout=60).stdout
                 self.assertEqual(printed.splitlines()[0], f"Valve Oil: {expected}")
+        # Without Klipper's answer the boards' firmware is unknown; with it, a board on Valve Oil's build says so, which
+        # the manifest's QIDI versions don't.
+        self.assertIn("Boards running: unknown", board_firmware.printer_details(paths).splitlines())
+        answer = {"result": {"status": {"mcu": {"mcu_version": "02.01.01.12-valve-oil.1"},
+                                        "mcu THR": {"mcu_version": "02.02.01.08-valve-oil.1"},
+                                        "mcu mcu_box2": {"mcu_version": "02.03.01.21-valve-oil.5"}}}}
+        (paths.config_root / "box.cfg").write_text("[mcu mcu_box1]\nserial: x\n[mcu mcu_box2]\n", encoding="utf-8")
+        asked = []
+
+        def urlopen(url, timeout):
+            asked.append(url)
+            return io.BytesIO(json.dumps(answer).encode())
+
+        paths.moonraker_url = "http://moonraker.invalid/printer/objects/query"
+        details = board_firmware.printer_details(paths, urlopen=urlopen)
+        # A Box Klipper didn't answer for is left out.
+        self.assertIn("Boards running: MCU 02.01.01.12-valve-oil.1, THR 02.02.01.08-valve-oil.1, "
+                      "BOX2 02.03.01.21-valve-oil.5", details.splitlines())
+        self.assertEqual(asked, ["http://moonraker.invalid/printer/objects/query?mcu=mcu_version&mcu%20THR=mcu_version"
+                                 "&mcu%20mcu_box1=mcu_version&mcu%20mcu_box2=mcu_version"])
 
 
 def _state(

@@ -815,11 +815,13 @@ class CommandStallTest(unittest.TestCase):
             "level": "warning",
             "title": "The connection to THR keeps losing Klipper's commands.",
             "message": "A longer loss can stop a print. Turn the printer off and reseat the board's cable at both ends. "
-                       "If it keeps happening, replace the cable or contact QIDI support.",
+                       "Where screws hold a plug, loosen them, push the plug fully in, and tighten them again. If it "
+                       "keeps happening, replace the cable or contact QIDI support.",
         })
         self.assertTrue(self.messages[0].endswith(
-            "Turn the printer off and reseat the board's cable at both ends. If it keeps happening, replace the cable "
-            "or contact QIDI support."), self.messages[0])
+            "Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen them, "
+            "push the plug fully in, and tighten them again. If it keeps happening, replace the cable or contact QIDI "
+            "support."), self.messages[0])
 
         # Losses now and then keep it, through a pause and between prints, though they come too far apart to report
         # again.

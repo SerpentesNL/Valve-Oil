@@ -233,13 +233,13 @@ Two parts of QIDI's code asked the toolhead's load cell for a reading at the sam
 
 A board, usually the toolhead board (THR), stopped taking Klipper's commands for several seconds while it went on sending its reports. On the THR the nozzle cools, and Klipper shuts down with an error that names something else, such as `Heater extruder not heating at expected rate`, `Probing failed due to printer shutdown`, or `MCU 'THR' shutdown: Missed scheduling of next digital out event`. The console says so, for example `THR took no commands from Klipper for about 42 s`.
 
-Turn the printer off and reseat the board's cable at both ends. If it keeps happening, [report it](#reporting-a-problem) with the support bundle and say where the toolhead was each time.
+Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen them, push the plug fully in, and tighten them again. If it keeps happening, [report it](#reporting-a-problem) with the support bundle and say where the toolhead was each time.
 
 ### A board's connection keeps losing Klipper's commands
 
 Klipper had to send a board, usually the toolhead board (THR), its commands again and again because the board didn't get them. A healthy board needs no resends. The console says so, for example `Klipper had to resend commands to THR 9 times in the last 10 minutes`, and repeats it at most once an hour. A printer warning, such as `The connection to THR keeps losing Klipper's commands.`, stays until the board has gone an hour without a resend or Klipper restarts. Each loss delays the board's commands, heater changes included. A longer one [stops the board taking commands](#a-board-stopped-taking-klippers-commands) and can end a print.
 
-Turn the printer off and reseat the board's cable at both ends, and check the cable for damage where it bends. If it keeps happening, replace the cable or contact QIDI support.
+Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen them, push the plug fully in, and tighten them again. Check the cable for damage where it bends. If it keeps happening, replace the cable or contact QIDI support.
 
 ### A closed-loop motor driver isn't answering
 
@@ -273,13 +273,13 @@ Open a [GitHub issue](https://github.com/thelegendtubaguy/valve-oil/issues/new/c
 
 The quickest way is **Open an issue** under **Report a problem**, in the **Valve Oil** section of Fluidd's Settings or on Valve Oil UI's [Updates](valve-oil-ui.md#updates) screen. It downloads a support bundle, `valve-oil-support-<printer>-<time>.zip`, then opens the bug report form with the printer details filled in. Drag the zip into the form's **Logs and files**. **Download support bundle** on Valve Oil UI's [Diagnostics](valve-oil-ui.md#diagnostics) tab downloads the same bundle on its own.
 
-The bundle holds the printer's logs, the kernel's messages about USB devices and drives, which show a USB drive, Box, or board dropping off the printer's USB, the output of the last update, add-on change, and QIDI firmware update, the newest install and uninstall logs, the USB installer's hand-off log, the [memory log](#the-printer-running-low-on-memory) with a list of what holds the printer's memory as the bundle is made, the last [Diagnostics](#diagnostics) report with when it ran and on which release, and the printer details. Logs can show the printer's network addresses, so look through it before you attach it. It doesn't include what the installer printed over SSH, so paste that in yourself.
+The bundle holds the printer's logs, the kernel's messages about USB devices and drives, which show a USB drive, Box, or board dropping off the printer's USB, the kernel's warnings and errors and its messages about memory and serial ports, what the toolhead, mainboard, and Box firmware tools printed in their last three runs, the printer's Klipper config files, the last print's record and its slicer settings, how long the printer has been up, its free disk space, and whether its services are running and how often they restarted, the output of the last update, add-on change, and QIDI firmware update, the newest install and uninstall logs, the USB installer's hand-off log, the [memory log](#the-printer-running-low-on-memory) with a list of what holds the printer's memory as the bundle is made, the last [Diagnostics](#diagnostics) report with when it ran and on which release, and the printer details. Logs and config files can show the printer's network addresses, and the last print's name is in it, so look through it before you attach it. It doesn't include what the installer printed over SSH, so paste that in yourself.
 
 For a board Valve Oil doesn't support yet, use the link in the installer's output or in the board's printer warning instead. It opens the support form with the board's report filled in.
 
 ### Printer details
 
-SSH into the printer, paste this whole block, and copy everything it prints into the issue. It only reads files; it changes nothing and works whether or not Valve Oil is installed.
+SSH into the printer, paste this whole block, and copy everything it prints into the issue. It only reads and changes nothing, and it works whether or not Valve Oil is installed.
 
 ```bash
 python3 - <<'PY'
@@ -307,6 +307,19 @@ try:
 except Exception as exc:
     print("Firmware manifest: unreadable", exc.__class__.__name__)
 try:
+    import urllib.request
+    names = [("MCU", "mcu"), ("THR", "mcu THR")]
+    try:
+        names += [(f"BOX{n}", f"mcu mcu_box{n}") for n in re.findall(r"^\[mcu mcu_box([0-9]{1,2})\]\s*$", open(os.path.join(config, "box.cfg")).read(), re.M)]
+    except OSError:
+        pass
+    q = "http://127.0.0.1:7125/printer/objects/query?" + "&".join(name.replace(" ", "%20") + "=mcu_version" for _, name in names)
+    s = json.load(urllib.request.urlopen(q, timeout=5))["result"]["status"]
+    boards = [f"{key} {s[name]['mcu_version']}" for key, name in names if (s.get(name) or {}).get("mcu_version")]
+    print("Boards running:", ", ".join(boards) or "unknown")
+except Exception:
+    print("Boards running: unknown")
+try:
     print("USB Boxes in box.cfg:", len(re.findall(r"^\[mcu mcu_box", open(os.path.join(home, "printer_data/config/box.cfg")).read(), re.M)))
 except OSError:
     print("USB Boxes in box.cfg: no box.cfg")
@@ -328,7 +341,7 @@ except Exception as exc:
 PY
 ```
 
-It prints the installed Valve Oil version, QIDI's firmware versions for every board, how many USB Boxes `box.cfg` lists, the kernel, whether automatic updates, zram, and QIDI AI detection are on, whether Valve Oil has saved toolhead board firmware backups, and Klipper's state.
+It prints the installed Valve Oil version, QIDI's firmware versions for every board, the firmware Klipper says the mainboard, the THR, and each USB Box actually run (**Boards running**, which shows a Valve Oil build such as `02.02.01.08-valve-oil.1`), how many USB Boxes `box.cfg` lists, the kernel, whether automatic updates, zram, and QIDI AI detection are on, whether Valve Oil has saved toolhead board firmware backups, and Klipper's state.
 
 ### Logs
 

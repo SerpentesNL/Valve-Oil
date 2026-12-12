@@ -269,9 +269,10 @@ class PrinterWarnings:
             "title": "The connection to %s keeps losing Klipper's commands."
                      % name,
             "message": "A longer loss can stop a print. Turn the printer off"
-                       " and reseat the board's cable at both ends. If it"
-                       " keeps happening, replace the cable or contact QIDI"
-                       " support.",
+                       " and reseat the board's cable at both ends. Where"
+                       " screws hold a plug, loosen them, push the plug fully"
+                       " in, and tighten them again. If it keeps happening,"
+                       " replace the cable or contact QIDI support.",
         } for name in lossy(eventtime)]
 
     def _support(self, warning, name, report):

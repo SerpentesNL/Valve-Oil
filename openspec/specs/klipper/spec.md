@@ -264,7 +264,7 @@ Valve Oil's configuration SHALL report an MCU whose commands Klipper keeps resen
 
 #### Scenario: Klipper keeps resending an MCU its commands
 - **WHEN** Klipper's resends to one MCU, by its serial counters read once a second, come in 3 or more separate runs of readings within 10 minutes
-- **THEN** the console and `klippy.log` name the MCU, how many runs the last 10 minutes held and how many Klipper has had since it started, and say to reseat the board's cable and, if it keeps happening, to replace the cable or contact QIDI support
+- **THEN** the console and `klippy.log` name the MCU, how many runs the last 10 minutes held and how many Klipper has had since it started, and say to reseat the board's cable, loosening any screws that hold a plug and tightening them again once it's fully in, and, if it keeps happening, to replace the cable or contact QIDI support
 - **AND** while the link stays that way, the report comes again at most once an hour
 - **AND** Diagnostics reports each such report with the MCU and its count
 

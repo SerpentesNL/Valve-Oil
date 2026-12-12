@@ -47,9 +47,17 @@ pub fn quote(text: &str) -> String {
 }
 
 /// Klipper's status of the named objects through Moonraker, or from Klipper's API socket when Moonraker doesn't
-/// answer; what Moonraker answers, even an error, stands. Err for anything that can't be read.
+/// answer; what Moonraker answers, even an error, stands. A name written `object=field` asks for that field only. Err
+/// for anything that can't be read.
 pub fn objects(names: &[&str]) -> Result<Object, ()> {
-    let query = names.iter().map(|name| quote(name)).collect::<Vec<_>>().join("&");
+    let query = names
+        .iter()
+        .map(|name| match name.split_once('=') {
+            Some((object, field)) => format!("{}={}", quote(object), quote(field)),
+            None => quote(name),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
     let status = match moonraker().get_json(&format!("/printer/objects/query?{query}"), ANSWER) {
         Ok(answer) => answer
             .get("result")
@@ -57,7 +65,13 @@ pub fn objects(names: &[&str]) -> Result<Object, ()> {
             .cloned()
             .ok_or(())?,
         Err(Error::Transport(_)) => {
-            let wanted: Map<String, Value> = names.iter().map(|name| (name.to_string(), Value::Null)).collect();
+            let wanted: Map<String, Value> = names
+                .iter()
+                .map(|name| match name.split_once('=') {
+                    Some((object, field)) => (object.to_string(), json!([field])),
+                    None => (name.to_string(), Value::Null),
+                })
+                .collect();
             klipper_api("objects/query", json!({ "objects": wanted }))?
                 .get("status")
                 .cloned()
@@ -98,6 +112,56 @@ static HEATERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The last [`live_printer`] answer and when it was read.
 static LAST: Mutex<Option<(Instant, Live)>> = Mutex::new(None);
 
+/// The boards whose firmware Printer details names, by their firmware manifest key, and their Klipper objects. The
+/// USB Boxes in box.cfg follow, numbered as box.cfg numbers them (`BOX1` for `mcu mcu_box1`).
+const BOARDS: [(&str, &str); 2] = [("MCU", "mcu"), ("THR", "mcu THR")];
+const BOX_CFG: &str = "/home/qidi/printer_data/config/box.cfg";
+
+/// The firmware each board last told Klipper it runs, from the print state's query. A Klipper that can't reach any
+/// board leaves what they last answered.
+static BOARD_VERSIONS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// The firmware the boards last reported, by firmware manifest key; empty before Klipper has answered.
+pub fn board_versions() -> Vec<(String, String)> {
+    BOARD_VERSIONS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// Each board's key and Klipper object: the mainboard, the THR, and each USB Box box.cfg names.
+fn boards() -> Vec<(String, String)> {
+    let mut boards: Vec<(String, String)> = BOARDS
+        .iter()
+        .map(|(key, name)| (key.to_string(), name.to_string()))
+        .collect();
+    if let Ok(text) = fs::read_to_string(host(BOX_CFG)) {
+        for line in text.lines() {
+            let Some(number) = line
+                .strip_prefix("[mcu mcu_box")
+                .and_then(|rest| rest.trim_end().strip_suffix(']'))
+                .filter(|number| (1..=2).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit()))
+            else {
+                continue;
+            };
+            boards.push((format!("BOX{number}"), format!("mcu mcu_box{number}")));
+        }
+    }
+    boards
+}
+
+fn remember_board_versions(boards: &[(String, String)], status: &Object) {
+    let found: Vec<(String, String)> = boards
+        .iter()
+        .filter_map(|(key, name)| {
+            text(record(status.get(name)).get("mcu_version")).map(|version| (key.clone(), version))
+        })
+        .collect();
+    if !found.is_empty() {
+        *BOARD_VERSIONS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = found;
+    }
+}
+
 /// The printer's state read at most `max_age` ago, for an answer that only shows it. What decides an action reads
 /// [`live_printer`].
 pub fn recent(max_age: Duration) -> Live {
@@ -119,13 +183,17 @@ pub fn live_printer() -> Live {
 fn read_printer() -> Live {
     const STATE: [&str; 4] = ["print_stats", "virtual_sdcard", "webhooks", "heaters"];
     let remembered = HEATERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let boards = boards();
+    let firmware: Vec<String> = boards.iter().map(|(_, name)| format!("{name}=mcu_version")).collect();
     let mut wanted: Vec<&str> = STATE.to_vec();
+    wanted.extend(firmware.iter().map(String::as_str));
     for name in &remembered {
         if !wanted.contains(&name.as_str()) {
             wanted.push(name);
         }
     }
     let status = objects(&wanted).ok()?;
+    remember_board_versions(&boards, &status);
     let state = record(status.get("print_stats")).get("state").cloned();
     let state = match state {
         Some(Value::String(state)) if !state.is_empty() => state,
