@@ -1010,7 +1010,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--flash-thr-fifo", action="store_true", help=argparse.SUPPRESS)
     # Every install now turns QIDI's AI detection off; the old opt-in is accepted and does nothing.
     parser.add_argument("--disable-ai-detection", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--use-vo-screen", action="store_true", help="Install: use the VO screen, Valve Oil's touchscreen app (the default for a new install, except on a Q2).")
+    parser.add_argument("--use-vo-screen", action="store_true", help="Install: use the VO screen, Valve Oil's touchscreen app (the default for a new install).")
     parser.add_argument("--keep-stock-screen", action="store_true", help="Install: keep QIDI's touchscreen app instead of the VO screen.")
     # screen: the touchscreen switch the status service runs for VO UI and the VO screen (screen_switch.py).
     parser.add_argument("--use", choices=["valve_oil", "qidi"], help=argparse.SUPPRESS)

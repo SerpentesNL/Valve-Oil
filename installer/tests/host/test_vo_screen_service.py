@@ -419,6 +419,27 @@ class InstallChoiceTests(unittest.TestCase):
                     self.assertEqual("QIDI's touchscreen app stays on: the VO screen draws only on" in output.getvalue(),
                                      recorded == touchscreen.VALVE_OIL)
 
+    def test_qidis_app_recorded_before_the_reset_gives_way_to_the_vo_screen(self):
+        path = touchscreen.choice_path(self.paths.printer_data_root)
+        for use, changed_at, kept in ((touchscreen.QIDI, "2026-12-11T07:30:00Z", False),
+                                      (touchscreen.QIDI, None, False),
+                                      (touchscreen.QIDI, touchscreen.RESET_BEFORE, True),
+                                      (touchscreen.VALVE_OIL, "2026-12-11T07:30:00Z", True)):
+            with self.subTest(use=use, changed_at=changed_at):
+                record = {"use": use, "source": "install"}
+                if changed_at is not None:
+                    record["changed_at"] = changed_at
+                path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+                update = self.overview(new_install=False)
+                self.assertFalse(any(question.id == install_flow.VO_SCREEN for question in update.questions))
+                self.assertEqual(install_flow.screen_choice(update, install_flow.Answers()),
+                                 None if kept else touchscreen.VALVE_OIL)
+                self.assertEqual(install_flow.vo_screen_after(update, install_flow.Answers()),
+                                 use == touchscreen.VALVE_OIL or not kept)
+        # QIDI's app chosen now stays.
+        touchscreen.write_choice(self.paths.printer_data_root, touchscreen.QIDI, "ui")
+        self.assertIsNone(install_flow.screen_choice(self.overview(new_install=False), install_flow.Answers()))
+
     def test_a_record_that_cant_be_read_is_left(self):
         # It reads as the VO screen, the default, so the install leaves it.
         touchscreen.choice_path(self.paths.printer_data_root).write_text("{", encoding="utf-8")
