@@ -1104,7 +1104,7 @@ class BoardAdmissionTests(unittest.TestCase):
 
     def test_smart5_gets_its_own_thr_image_and_its_mainboard_is_left_alone(self):
         # The Smart 5's THR runs 02.02.01.09 under its own manifest; its i.MX RT mainboard isn't read or flashed.
-        smart5_thr = json.loads((REPO_ROOT / "firmware/smart5-thr-valve-oil-v1.json").read_text())
+        smart5_thr = json.loads((REPO_ROOT / "firmware/smart5-thr-valve-oil-v2.json").read_text())
         paths, printer, reporter = self.fixture({"thr": ("admitted", "stock"), "box1": ("admitted", "stock")},
                                                 firmware="01.01.02.01", soc_prefix="S5_SOC_",
                                                 specs={"thr": smart5_thr["thr"]})
@@ -1115,7 +1115,7 @@ class BoardAdmissionTests(unittest.TestCase):
         self.assertTrue(admission.admitted and block_qidi_package_updates(admission))
         self.assertEqual(sorted(printer.snapshots), ["box1", "thr"])
         thr_read = printer.commands["thr"]
-        self.assertEqual(thr_read[thr_read.index("--manifest") + 1], "smart5-thr-valve-oil-v1.json")
+        self.assertEqual(thr_read[thr_read.index("--manifest") + 1], "smart5-thr-valve-oil-v2.json")
         calls, delivery = self.deliver(paths, printer, reporter, board_printer, admission)
         self.assertEqual(calls, [("thr", None, smart5_thr["thr"]["patched_sha256"]), ("box", (1,), None)])
         self.assertEqual({status.state for status in delivery.admission.boards}, {board_firmware.CURRENT})
@@ -1135,7 +1135,7 @@ class BoardAdmissionTests(unittest.TestCase):
                          (board_firmware.NEEDS_IMAGE, board_firmware.QIDI_APPLICATION, "KLP_MCU_MKS_V2_1.1.3"))
         self.assertIsNone(board_firmware.box_note(box, board_printer))
         thr_read = printer.commands["thr"]
-        self.assertEqual(thr_read[thr_read.index("--manifest") + 1], "max4-thr-valve-oil-v1.json")
+        self.assertEqual(thr_read[thr_read.index("--manifest") + 1], "max4-thr-valve-oil-v2.json")
         calls, delivery = self.deliver(paths, printer, reporter, board_printer, admission)
         self.assertEqual(calls, [("thr", None, max4_thr["thr"]["patched_sha256"]), ("box", (1,), None)])
         self.assertEqual([result.board for result in delivery.results], ["thr", "box1"])

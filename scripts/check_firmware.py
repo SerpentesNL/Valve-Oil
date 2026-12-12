@@ -25,9 +25,9 @@ sys.path.insert(0, str(REPO_ROOT))
 from scripts.vo_cache import cache_dir  # noqa: E402
 
 BUILD = REPO_ROOT / "build"
-THR_MANIFEST = REPO_ROOT / "firmware/max4-thr-valve-oil-v1.json"
+THR_MANIFEST = REPO_ROOT / "firmware/max4-thr-valve-oil-v2.json"
 CACHE = cache_dir("qidi")
-PATCHED = REPO_ROOT / "dist/max4-thr-valve-oil-v1"
+PATCHED = REPO_ROOT / "dist/max4-thr-valve-oil-v2"
 REPEAT = BUILD / "thr-repeat"
 
 

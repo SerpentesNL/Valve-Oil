@@ -6,7 +6,7 @@ Valve Oil puts its own firmware on the printer's boards, with fixes for QIDI's: 
 
 | Board | QIDI Max 4 | QIDI Plus 5 | QIDI Smart 5 | QIDI Q2 |
 |---|---|---|---|---|
-| Toolhead board (THR) | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.08-valve-oil.1` | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.08-valve-oil.1` | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.09-valve-oil.1` | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.08-valve-oil.1` |
+| Toolhead board (THR) | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.08-valve-oil.2` | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.08-valve-oil.2` | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.09-valve-oil.2` | [Valve Oil's](#toolhead-accelerometer-fix), `02.02.01.08-valve-oil.2` |
 | Mainboard | [Valve Oil's](#mainboard-closed-loop-reply-fix), `02.01.01.12-valve-oil.1` | QIDI's, `02.01.01.12` | QIDI's, `02.01.01.110`, [left alone](#mainboard-closed-loop-reply-fix) | QIDI's, `02.01.01.09`, [left alone](#mainboard-closed-loop-reply-fix) |
 | USB QIDI Box | [Valve Oil's](#qidi-box-firmware), `02.03.01.21-valve-oil.5` | [Valve Oil's](#qidi-box-firmware), `02.03.01.21-valve-oil.5` | [Valve Oil's](#qidi-box-firmware), `02.03.01.21-valve-oil.5` | [Valve Oil's](#qidi-box-firmware), `02.03.01.21-valve-oil.5` |
 | Closed-loop X/Y motor drivers | [QIDI's, updated with a QIDI firmware update](#closed-loop-motor-drivers) | none | none | none |
@@ -28,6 +28,8 @@ A board whose bootloader or firmware Valve Oil doesn't recognize is never flashe
 ## Toolhead accelerometer fix
 
 QIDI's toolhead board (THR) firmware reads its accelerometer incorrectly, which affects input shaper calibration. That's true of the THR firmware on every supported printer and QIDI firmware. Valve Oil's THR firmware fixes it.
+
+Valve Oil's THR firmware also stops waiting on the load cell under the nozzle when it doesn't answer. Klipper then shuts down with `CS1237 timeout`, where QIDI's firmware hangs until the THR resets itself and Klipper loses it. On the Max 4, Plus 5, and Q2, it also has the load-cell homing fix QIDI made in the Smart 5's THR firmware.
 
 > [!IMPORTANT]
 > **After the THR is flashed, run input shaper calibration before bed leveling or printing.** Your saved calibration stays in use, but it was measured with QIDI's firmware. Fluidd shows the warning `Run input shaper calibration.` until a new calibration is saved. Run input shaper calibration on its own, since the screen's calibration page runs bed leveling first when both are checked.
