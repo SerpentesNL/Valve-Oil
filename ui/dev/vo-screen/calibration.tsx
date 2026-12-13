@@ -1,36 +1,26 @@
-import { Circle, LoaderCircle, SlidersHorizontal } from 'lucide-react'
-import { Frame } from './main'
+import { SettingsFrame } from './system'
 
-const steps = [
-  ['Input shaper', 'Required'],
-  ['Full bed leveling', 'Next after input shaper'],
-  ['Print Z offset', 'Use Tune during a first-layer print'],
-] as const
+const steps = ['Input shaper', 'Phase correction', 'Full bed mesh', 'Print Z offset']
+const examples = {
+  shaper: [0, ['Not calibrated', 'Not calibrated', 'Not run here', 'Run full bed mesh first.'], 'Shakes the toolhead along X and then Y, measures how the printer resonates, and saves the input shaper that cancels it. Takes about 5 minutes.', 'Calibrate input shaper'],
+  running: [0, ['Measuring resonance…', 'Not calibrated', 'Not run here', 'Run full bed mesh first.'], 'Shakes the toolhead along X and then Y, measures how the printer resonates, and saves the input shaper that cancels it. Takes about 5 minutes.', null],
+  bed: [2, ['Done', 'Done', 'Not run here', 'Run full bed mesh first.'], 'Levels the bed with Z tilt. Takes a full bed mesh and saves it as a bed profile named "default". Takes about 7 minutes. Run input shaper and phase correction first.', 'Run full bed mesh'],
+  interrupted: [2, ['Done', 'Done', 'Not confirmed', 'Run full bed mesh first.'], 'Connection was lost. Check the saved mesh in Valve Oil UI before confirming the bed result.', 'I checked the saved mesh'],
+  print: [3, ['Done', 'Done', 'Done', 'Adjust in Print → Tune during a print'], "Start a print and watch the first layer. If it's too high or too low, adjust Z offset in Print → Tune while it prints. The printer keeps the new offset when the print ends.", null],
+} as const
 
-export function Calibration({ running = false, interrupted = false }: { running?: boolean; interrupted?: boolean } = {}) {
-  const detail = interrupted
-    ? 'Connection or Klipper restarted before the save was confirmed. Check the printer before manually running this step again.'
-    : running
-      ? 'Input shaper calibration is running. Keep clear of the printer.'
-      : 'Turns off heaters, homes with G28, runs SHAPER_CALIBRATE, then saves without requesting a restart.'
+export function Calibration({ step }: { step: keyof typeof examples }) {
+  const [current, statuses, detail, action] = examples[step]
   return (
-    <Frame tab="calibration">
-      <div className="flex h-full flex-col">
-        <div className="flex items-center gap-2 text-[20px] font-bold"><SlidersHorizontal size={22} /> Full calibration</div>
-        <div className="mt-3 flex flex-col gap-2">
-          {steps.map(([name, status], i) => (
-            <div key={name} className={`card flex h-[58px] items-center gap-3 px-3! ${i === 0 ? 'shadow-[inset_0_0_0_1.5px_var(--accent)]!' : ''}`}>
-              {i === 0 && running ? <LoaderCircle size={20} className="text-accent-ink" /> : <Circle size={18} className="text-ink-3" />}
-              <div><div className="text-[16px] font-bold">{i + 1}. {name}</div><div className="text-[13px] text-ink-2">{status}</div></div>
-            </div>
-          ))}
+    <SettingsFrame pane="calibration">
+      {steps.map((title, index) => (
+        <div key={title} className="card flex h-[50px] flex-col justify-center px-3.5!">
+          <div className="text-[16px] font-bold">{index + 1}. {title}</div>
+          <div className={`text-[13px] ${statuses[index] === 'Done' ? 'text-good' : index === current ? 'text-accent-ink' : 'text-ink-2'}`}>{statuses[index]}</div>
         </div>
-        <div className="mt-4 text-[13px] leading-snug text-ink-2">{detail}</div>
-        <div className="mt-auto flex items-center justify-between gap-3">
-          <span className="text-[12px] text-ink-3">Available only when Klipper is ready, no print or other operation runs, and heater targets are 0°C.</span>
-          <button className={`btn btn-primary h-[48px] min-w-[220px] text-[15px]! ${running ? 'opacity-50' : ''}`}>{running ? 'Running…' : 'Run input shaper'}</button>
-        </div>
-      </div>
-    </Frame>
+      ))}
+      <div className="text-[13px] leading-snug text-ink-2">{detail}</div>
+      {action && <button className="btn btn-primary mt-auto ml-auto h-12 w-[260px] text-[15px]!">{action}</button>}
+    </SettingsFrame>
   )
 }

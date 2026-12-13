@@ -348,25 +348,29 @@ export function install(fake) {
   }
 
   // SAVE_CONFIG RESTART=0: printer.cfg written, Klipper's settings unchanged until it restarts.
-  function saveWithoutRestart() {
-    if (pending.items.input_shaper) set('vo_printer_warnings', { warnings: [] })
-    for (const [section, values] of Object.entries(pending.items)) {
-      if (section === 'input_shaper') for (const [k, v] of Object.entries(values)) SETTINGS.input_shaper[k] = k.startsWith('shaper_freq') ? Number(v) : v
+  function savePending() {
+    const { input_shaper, probe_air } = pending.items
+    if (probe_air) SETTINGS.probe_air.z_offset = Number(probe_air.z_offset)
+    if (input_shaper) {
+      for (const [key, value] of Object.entries(input_shaper)) {
+        SETTINGS.input_shaper[key] = key.startsWith('shaper_freq') ? Number(value) : value
+      }
+      set('vo_macro_status', { input_shaper: { loaded: true, unshaped_axes: '', saved: true } })
+      const warnings = st().vo_printer_warnings.warnings.filter((w) => !w.id.startsWith('input_shaper_'))
+      set('vo_printer_warnings', { warnings })
     }
     pending.items = {}
     pending.removed = false
+  }
+
+  function saveWithoutRestart() {
+    savePending()
     publishPending()
     pushConsole('// Saved without restarting.')
   }
 
   async function saveConfig() {
-    // What SAVE_CONFIG writes becomes the config Klipper starts with.
-    for (const [section, values] of Object.entries(pending.items)) {
-      if (section === 'input_shaper') for (const [k, v] of Object.entries(values)) SETTINGS.input_shaper[k] = k.startsWith('shaper_freq') ? Number(v) : v
-      if (section === 'probe_air') SETTINGS.probe_air.z_offset = Number(values.z_offset)
-    }
-    pending.items = {}
-    pending.removed = false
+    savePending()
     pushConsole('// fake: SAVE_CONFIG wrote printer.cfg; Klipper restarts')
     fake.state.klippy = 'startup'
     fake.broadcast('notify_klippy_disconnected', [])
@@ -879,7 +883,7 @@ export function install(fake) {
       configfile: { ...(status.configfile ?? {}), save_config_pending: pending.removed || Object.keys(pending.items).length > 0, save_config_pending_items: { ...pending.items }, warnings: [] },
     })
     status.toolhead = { axis_minimum: [-2, -5, -5, 0], axis_maximum: [392, 410, 342, 0], ...status.toolhead }
-    status.vo_macro_status = { box_available: true, vendor_flow: true, loaded_slot: 'slot1', max_accel: 30000, ...status.vo_macro_status, input_shaper: { loaded: true, unshaped_axes: '', saved: true } }
+    status.vo_macro_status = { box_available: true, vendor_flow: true, loaded_slot: 'slot1', max_accel: 30000, ...status.vo_macro_status, input_shaper: { loaded: true, unshaped_axes: '', saved: !status.vo_printer_warnings.warnings.some((w) => w.id === 'input_shaper_uncalibrated') } }
     if (scenario === 'bed-soak' && soak.state !== 'running') setTimeout(() => startSoak({ BED: '100', CHAMBER: '45', PROBE_COUNT: '5' }), 500)
   })
 }

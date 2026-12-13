@@ -267,8 +267,6 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
     let current = step(s, view);
     let phase = has_phase(s);
     let area = CONTENT;
-    widgets::text(ui, area.x, area.y, 26.0, ui.tr("Full calibration"), TextStyle::new(20.0, BOLD), ui.theme.ink);
-
     let shaper_status = running(view, Step::InputShaper, "Measuring resonance…").unwrap_or(if shaper_ready(s, view) {
         "Done"
     } else {
@@ -297,7 +295,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
     rows.push((Step::Bed, "Full bed mesh", bed_status));
     rows.push((Step::ZOffset, "Print Z offset", offset_status));
 
-    let mut y = area.y + 34.0;
+    let mut y = area.y;
     for (index, (row, title, status)) in rows.into_iter().enumerate() {
         let r = Rect::new(area.x, y, area.w, 50.0);
         widgets::card(ui, r);
@@ -406,7 +404,7 @@ pub fn from_fixture(v: &Value) -> CalibrationView {
         Some("running-bed") => Phase::Running(Step::Bed),
         Some("done-shaper") => Phase::Done(Step::InputShaper),
         Some("done-bed") => Phase::Done(Step::Bed),
-        Some("interrupted") => Phase::Interrupted(Step::Bed),
+        Some("interrupted-bed") => Phase::Interrupted(Step::Bed),
         Some("failed") => Phase::Failed(v["message"].as_str().unwrap_or("Calibration command failed.").into()),
         _ => Phase::Ready,
     };

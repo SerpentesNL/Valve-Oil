@@ -60,12 +60,6 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, look: &Look, local: &Local) {
     let hits = ui.hit_count();
     draw_rows(ui, s, look, scroll, note.as_deref());
     crate::screens::files::mask(ui, viewport(), crate::screens::frame::RAIL, 800.0);
-    if extra > 0.0 {
-        let v = viewport();
-        let height = v.h * v.h / (v.h + extra);
-        let r = Rect::new(v.right() - 5.0, v.y + scroll / extra * (v.h - height), 3.0, height);
-        ui.push(Step::Box { r, radius: 1.5, fill: ui.theme.ink_3, ring: None });
-    }
     ui.clip_hits(hits, viewport());
 }
 

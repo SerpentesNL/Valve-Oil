@@ -159,7 +159,6 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         "files" => Tab::Files,
         "box" => Tab::Box,
         "control" => Tab::Control,
-        "calibration" => Tab::Calibration,
         "settings" => Tab::Settings,
         _ => Tab::Home,
     };
@@ -173,7 +172,6 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     let (files, setup) = files_fixture(&mut s, v, dir);
     let qbox = crate::screens::qbox::view_from_json(&v["view"]["box"], &s);
     let control = crate::screens::control::from_fixture(&v["view"]["control"]);
-    let calibration = crate::screens::calibration::from_fixture(&v["view"]["calibration"]);
     s.system = crate::data::system::System::from_fixture(v);
     let settings = crate::screens::settings::Local::from_fixture(&v["view"]);
     let standby = v["view"]["standby"].as_bool().unwrap_or(false);
@@ -199,24 +197,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             None => crate::screens::probe_notice::Ack::Idle,
         },
     };
-    (
-        s,
-        View {
-            tab,
-            dialog,
-            files,
-            setup,
-            print,
-            qbox,
-            control,
-            calibration,
-            preheat,
-            settings,
-            standby,
-            toast,
-            probe_notice,
-        },
-    )
+    (s, View { tab, dialog, files, setup, print, qbox, control, preheat, settings, standby, toast, probe_notice })
 }
 
 /// Files and the print setup: `files` holds the folder as `server.files.get_directory` answers (with its `path`)

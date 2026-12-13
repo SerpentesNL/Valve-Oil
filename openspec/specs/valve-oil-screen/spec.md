@@ -220,6 +220,11 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 - **WHEN** the VO screen runs on a Smart 5
 - **THEN** every screen fits its panel, its text is readable, and its buttons are large enough to tap with a finger
 
+#### Scenario: Scrolling in Settings
+- **WHEN** an operator swipes through Screen, Time zone or Timelapse in Settings
+- **THEN** the rows scroll without a scrollbar, as in Files
+- **AND** while more Time zone or Timelapse rows lie below, the last shown row fades into the card
+
 #### Scenario: Language row and lower Screen settings
 - **WHEN** an operator opens Settings → Screen on the 800×480 panel
 - **THEN** Language is a full-width row below Brightness, and a drag reveals every lower Screen setting, warning, printer-name control, and accent swatch without exposing touch targets outside the visible content area

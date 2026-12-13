@@ -893,11 +893,11 @@ impl App {
                 }
             }
             Action::Calibration(calibration::Act::Run) => {
-                let step = calibration::step(&self.state, &self.view.calibration);
+                let step = calibration::step(&self.state, &self.view.settings.calibration);
                 if step != calibration::Step::ZOffset
                     && calibration::blocked(&self.state, step).is_none()
                     && !matches!(
-                        self.view.calibration.phase,
+                        self.view.settings.calibration.phase,
                         calibration::Phase::Homing(_)
                             | calibration::Phase::Running(_)
                             | calibration::Phase::Interrupted(calibration::Step::Bed)
@@ -909,19 +909,19 @@ impl App {
             Action::Calibration(calibration::Act::ConfirmRun) => {
                 let dialog = self.view.dialog.take();
                 if let Some(Dialog::Calibration(step)) = dialog {
-                    if calibration::step(&self.state, &self.view.calibration) != step {
+                    if calibration::step(&self.state, &self.view.settings.calibration) != step {
                         return;
                     }
                 } else {
                     return;
                 }
-                if let Some(call) = calibration::run(&self.state, &mut self.view.calibration) {
-                    self.request(call.method, call.params, Req::Calibration(self.view.calibration.command_id));
+                if let Some(call) = calibration::run(&self.state, &mut self.view.settings.calibration) {
+                    self.request(call.method, call.params, Req::Calibration(self.view.settings.calibration.command_id));
                 }
             }
             Action::Calibration(calibration::Act::ConfirmBed) => {
                 if self.state.connected && self.state.printer.klippy == Klippy::Ready {
-                    calibration::confirm_bed(&mut self.view.calibration);
+                    calibration::confirm_bed(&mut self.view.settings.calibration);
                 }
             }
             Action::Calibration(calibration::Act::OpenPrintTune) if self.state.printer.job_active() => self.open_tune(),
@@ -941,7 +941,9 @@ impl App {
         let standby = self.view.standby;
         let printer = &mut self.state.printer;
         printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
-        printer.watch_calibration = !standby && self.view.tab == Tab::Calibration;
+        printer.watch_calibration = !standby
+            && self.view.tab == Tab::Settings
+            && self.view.settings.pane == crate::screens::settings::Pane::Calibration;
         printer.asleep = standby.then_some(match self.state.system.prefs.screensaver {
             crate::data::system::Saver::Logo => Asleep::Status,
             crate::data::system::Saver::Spools => Asleep::Boxes,
@@ -1119,7 +1121,7 @@ impl App {
             }
             Incoming::Disconnected => {
                 self.state.connected = false;
-                calibration::interrupted(&mut self.view.calibration);
+                calibration::interrupted(&mut self.view.settings.calibration);
                 self.klippy_lost();
                 self.pending.clear();
                 self.forget_requests();
@@ -1396,9 +1398,9 @@ impl App {
                 }
             },
             Req::Action => {}
-            Req::Calibration(id) if id == self.view.calibration.command_id => {
+            Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
                 // After the page's own G28, the step's command follows under the same id.
-                if let Some(call) = calibration::completed(&self.state, &mut self.view.calibration) {
+                if let Some(call) = calibration::completed(&self.state, &mut self.view.settings.calibration) {
                     self.request(call.method, call.params, Req::Calibration(id));
                 }
                 self.dirty = true;
@@ -1515,9 +1517,9 @@ impl App {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
             }
-            Req::Calibration(id) if id == self.view.calibration.command_id => {
+            Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
                 self.note(format_args!("calibration refused: {message}"));
-                calibration::failed(&mut self.view.calibration, message);
+                calibration::failed(&mut self.view.settings.calibration, message);
                 self.dirty = true;
             }
             Req::Calibration(_) => {}
@@ -1582,7 +1584,7 @@ impl App {
                 self.state.printer.klippy =
                     if method == "notify_klippy_shutdown" { Klippy::Shutdown } else { Klippy::Disconnected };
                 self.klippy_lost();
-                calibration::interrupted(&mut self.view.calibration);
+                calibration::interrupted(&mut self.view.settings.calibration);
                 self.caselight_klippy_lost();
                 self.klippy_changed();
                 self.dirty = true;

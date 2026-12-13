@@ -6,6 +6,7 @@ import { useHasBed } from '../components/tune/bed-tools'
 import { HomingStatus } from '../components/tune/HomingStatus'
 import { SaveConfigNotice } from '../components/tune/SaveConfigNotice'
 import { meshPreview } from '../components/tune/mesh'
+import { supportsCalibration } from '../components/tune/full-calibration'
 import { tuneTab, tuneTabs, type TuneTab } from '../components/tune/tabs'
 import { t } from '../i18n'
 
@@ -20,7 +21,7 @@ registerObjects((name) => name === 'bed_screws')
 
 export function TuneScreen() {
   const sub = useSubPath()[0]
-  const has = { full: useHasCommand('SHAPER_CALIBRATE') && useHasCommand('BED_MESH_CALIBRATE'), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
+  const has = { full: usePrinter(supportsCalibration), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
   const tab = tuneTab(sub, has)
   // The Smart 5's drivers have no angle to read, so the module reports it unsupported there.
   const phaseSupported = useObject('vo_phase_correction').supported !== false

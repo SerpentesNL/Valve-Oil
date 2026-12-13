@@ -19,12 +19,11 @@ pub const BAR: f32 = 56.0;
 /// The area screens lay out in: the frame's `main` with its 12 px padding.
 pub const CONTENT: Rect = Rect::new(RAIL + 12.0, BAR + 12.0, 800.0 - RAIL - 24.0, 480.0 - BAR - 24.0);
 
-const TABS: [(Tab, Icon, &str); 6] = [
+const TABS: [(Tab, Icon, &str); 5] = [
     (Tab::Home, Icon::House, "Home"),
     (Tab::Files, Icon::Folder, "Files"),
     (Tab::Box, Icon::Box, "Box"),
     (Tab::Control, Icon::Move, "Control"),
-    (Tab::Calibration, Icon::Layers, "Calibrate"),
     (Tab::Settings, Icon::SlidersHorizontal, "Settings"),
 ];
 
@@ -68,7 +67,7 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
     let t = ui.theme;
     let (rail_color, line, ink, ink_2, inset, accent) = (t.rail, t.line, t.ink, t.ink_2, t.inset, t.accent);
 
-    // The rail: six compact items fit below the 52 px logo.
+    // The rail: 84 wide with its 1 px border, 6 px padding across and 8 down, items 4 apart.
     ui.push(Step::Box { r: Rect::new(0.0, 0.0, RAIL - 1.0, 480.0), radius: 0.0, fill: rail_color, ring: None });
     ui.push(Step::Box { r: Rect::new(RAIL - 1.0, 0.0, 1.0, 480.0), radius: 0.0, fill: line, ring: None });
     if let Some(logo) = &look.logo {
@@ -78,10 +77,9 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         ui.push(Step::Image { image: logo.clone(), x: x as i32, y: y as i32, clip, radii: [0.0; 4], opacity: 1.0 });
     }
     for (i, (tab, icon, name)) in TABS.iter().enumerate() {
-        let r = Rect::new(6.0, 64.0 + i as f32 * 68.0, 71.0, 60.0);
+        let r = Rect::new(6.0, 64.0 + i as f32 * 72.0, 71.0, 68.0);
         let label = match ui.tr(name) {
             "Управление" => "Управ-\nление",
-            "Калибровка" => "Калиб-\nровка",
             "Настройки" => "Настрой-\nки",
             label => label,
         };

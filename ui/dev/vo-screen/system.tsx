@@ -7,10 +7,8 @@ import {
   Droplets,
   Eye,
   Flame,
-  Info,
   Lock,
   Minus,
-  Monitor,
   Pencil,
   Plus,
   RefreshCw,
@@ -138,17 +136,12 @@ export function BoxHeating() {
 
 // ---- Settings ------------------------------------------------------------------------------------------------------------------
 
-type Pane = 'screen' | 'updates' | 'network' | 'about'
-const PANES: { id: Pane; label: string; icon: ReactNode }[] = [
-  { id: 'screen', label: 'Screen', icon: <Monitor size={17} /> },
-  { id: 'updates', label: 'Updates', icon: <RefreshCw size={17} /> },
-  { id: 'network', label: 'Network', icon: <Wifi size={17} /> },
-  { id: 'about', label: 'About', icon: <Info size={17} /> },
-]
+const PANES = ['Screen', 'Updates', 'Network', 'Printer', 'Calibration', 'About'] as const
+type Pane = Lowercase<typeof PANES[number]>
 
 export function SettingsFrame({ pane, children }: { pane: Pane; children: ReactNode }) {
   return (
-    <Frame tab="settings" title={<Segments value={pane} options={PANES.map((p) => ({ value: p.id, label: <>{p.icon}{p.label}</> }))} />}>
+    <Frame tab="settings" title={<Segments value={pane} options={PANES.map((label) => ({ value: label.toLowerCase(), label }))} />}>
       <div className="flex h-full min-w-0 flex-col gap-3">{children}</div>
     </Frame>
   )
@@ -345,4 +338,3 @@ export function Standby({ icon }: { icon?: boolean }) {
     </div>
   )
 }
-

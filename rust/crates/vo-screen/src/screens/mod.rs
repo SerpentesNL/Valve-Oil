@@ -41,7 +41,6 @@ pub enum Tab {
     Files,
     Box,
     Control,
-    Calibration,
     Settings,
 }
 
@@ -73,8 +72,6 @@ pub struct View {
     /// The Box tab's Box, slot, and page.
     pub qbox: qbox::BoxView,
     pub control: control::ControlView,
-    /// Full input-shaper, bed, and print Z-offset calibration.
-    pub calibration: calibration::CalibrationView,
     /// Preheat, over Home.
     pub preheat: Option<preheat::Preheat>,
     /// Settings' tab, the keyboard, and its questions.
@@ -352,7 +349,6 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             qbox::over(&mut ui, s, &view.qbox);
         }
         Tab::Control => control::draw(&mut ui, s, &view.control),
-        Tab::Calibration => calibration::draw(&mut ui, s, &view.calibration),
     }
     if files_tab {
         let area = frame::frame(&mut ui, s, look, view, &bar);

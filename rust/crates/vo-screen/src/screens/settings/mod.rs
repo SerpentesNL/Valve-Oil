@@ -32,6 +32,7 @@ pub enum Pane {
     Updates,
     Network,
     Printer,
+    Calibration,
     About,
 }
 
@@ -95,6 +96,8 @@ pub enum Choose {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Local {
     pub pane: Pane,
+    /// Full calibration's progress, kept while the operator moves between pages.
+    pub calibration: super::calibration::CalibrationView,
     pub edit: Option<Edit>,
     pub time_zone: Option<TimeZonePage>,
     pub ask: Option<Ask>,
@@ -128,6 +131,7 @@ impl Local {
             Some("updates") => Pane::Updates,
             Some("network") => Pane::Network,
             Some("printer") => Pane::Printer,
+            Some("calibration") => Pane::Calibration,
             Some("about") => Pane::About,
             _ => Pane::Screen,
         };
@@ -177,6 +181,7 @@ impl Local {
         };
         Local {
             pane,
+            calibration: super::calibration::from_fixture(&v["calibration"]),
             edit,
             time_zone,
             ask,
@@ -276,12 +281,13 @@ pub enum Act {
 }
 
 /// The tabs in the top bar, as the mockup's `Segments`.
-const PANES: [(Pane, Icon, &str); 5] = [
-    (Pane::Screen, Icon::Monitor, "Screen"),
-    (Pane::Updates, Icon::RefreshCw, "Updates"),
-    (Pane::Network, Icon::Wifi, "Network"),
-    (Pane::Printer, Icon::Printer, "Printer"),
-    (Pane::About, Icon::Info, "About"),
+const PANES: [(Pane, &str); 6] = [
+    (Pane::Screen, "Screen"),
+    (Pane::Updates, "Updates"),
+    (Pane::Network, "Network"),
+    (Pane::Printer, "Printer"),
+    (Pane::Calibration, "Calibration"),
+    (Pane::About, "About"),
 ];
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
@@ -308,15 +314,16 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
     }
     let tabs = PANES
         .iter()
-        .map(|(pane, icon, name)| Segment {
-            label: Label::new(ui.tr(name), 15.0).icon(*icon, 17.0),
+        .map(|(pane, name)| Segment {
+            label: Label::new(ui.tr(name), 15.0),
             on: local.pane == *pane,
             action: Action::Settings(Act::Pane(*pane)),
             enabled: true,
         })
         .collect::<Vec<_>>();
-    // VO UI's 16 px either side, narrowed only when the names don't fit left of the clock, as Russian's don't.
-    let pad = if segments::width(ui, &tabs, 16.0) <= title.w { 16.0 } else { 8.0 };
+    // Leave room for both the clock and Stop while a print is running.
+    let spare = title.w - segments::width(ui, &tabs, 0.0);
+    let pad = (spare / (2 * tabs.len()) as f32).min(16.0);
     segments::segments(ui, title.x, title.center_y() - 22.0, 38.0, pad, tabs);
     match local.pane {
         Pane::Screen => {} // The scrolling rows are drawn before the frame; titles and dialogs stay above it.
@@ -326,6 +333,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
             printer::draw(ui, s);
             printer::choices(ui, s, local.choose);
         }
+        Pane::Calibration => super::calibration::draw(ui, s, &local.calibration),
         Pane::About => about::draw(ui, s),
     }
     if let Some(ask) = &local.ask {

@@ -1,5 +1,11 @@
 import type { PrinterState } from '../../state/printer'
 import type { PhaseStatus } from './phase-correction'
+import { hasCommand } from '../../state/klipper-commands'
+
+/** Tune → Full calibration shows where the printer can measure input shaper and take a bed mesh. */
+export function supportsCalibration({ commands }: Pick<PrinterState, 'commands'>) {
+  return hasCommand(commands, 'SHAPER_CALIBRATE') && hasCommand(commands, 'BED_MESH_CALIBRATE')
+}
 
 /** These warning IDs come from Valve Oil's printer_warnings Klipper object. */
 export const SHAPER_WARNINGS = ['input_shaper_after_thr_firmware', 'input_shaper_uncalibrated', 'input_shaper_off'] as const
