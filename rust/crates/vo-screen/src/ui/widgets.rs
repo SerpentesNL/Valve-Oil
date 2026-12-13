@@ -118,6 +118,22 @@ pub fn card<A: Clone + PartialEq>(ui: &mut Ui<A>, r: Rect) {
     ui.push(Step::Box { r, radius: 14.0, fill, ring: Some(Ring::outset(line, 1.0)) });
 }
 
+/// The bottom of a card's scrolling rows fading into the card, which shows more rows lie below. `bottom` is where
+/// the shown rows end, at or above the card's bottom; the fade stays clear of the card's rounded corners.
+pub fn fade_bottom<A: Clone + PartialEq>(ui: &mut Ui<A>, card: Rect, bottom: f32) {
+    const HEIGHT: f32 = 40.0;
+    const BAND: f32 = 2.0;
+    const MOST: f32 = 0.8;
+    let surface = ui.theme.surface;
+    let (x, w) = (card.x + 14.0, card.w - 28.0);
+    let bands = (HEIGHT / BAND) as usize;
+    for i in 0..bands {
+        let alpha = MOST * (i as f32 + 0.5) / bands as f32;
+        let r = Rect::new(x, bottom - HEIGHT + i as f32 * BAND, w, BAND);
+        ui.push(Step::Box { r, radius: 0.0, fill: surface.with_alpha(alpha), ring: None });
+    }
+}
+
 /// A plain rounded box.
 pub fn rounded<A: Clone + PartialEq>(ui: &mut Ui<A>, r: Rect, radius: f32, fill: Color) {
     ui.push(Step::Box { r, radius, fill, ring: None });
