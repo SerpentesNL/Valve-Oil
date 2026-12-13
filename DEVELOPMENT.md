@@ -26,7 +26,7 @@ Run both again to pick up newer dev changes.
 
 I'd love to hear from you even when everything went perfectly. It tells me things work for people other than me.
 
-Slice and print as you normally would, but note the printer, filament, and slicer settings you used, then watch the print start. Open a [dev branch feedback issue](https://github.com/thelegendtubaguy/valve-oil/issues/new?template=dev-branch-feedback.yml) with how it went.
+Slice and print as you normally would, but note the printer, filament, and slicer settings you used, then watch the print start. Tell me how it went in the [Tuba Makes Discord](https://l.tubaguy.com/tmdiscord). If something failed, open a [bug report](https://github.com/thelegendtubaguy/valve-oil/issues/new?template=bug-report.yml) and pick **Dev prerelease** under how you installed.
 
 ## Working on the code
 
