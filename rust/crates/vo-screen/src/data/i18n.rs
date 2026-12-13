@@ -103,6 +103,8 @@ pub fn text(language: Language, source: &str) -> &str {
         "Measuring motor ripple…" => "Идёт измерение пульсаций моторов…",
         "Measuring resonance…" => "Идёт измерение резонансов…",
         "Hz" => "Гц",
+        "Calibrate again" => "Откалибровать заново",
+        "Mesh again" => "Снять сетку заново",
         "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 12 minutes." => "Двигает головку по диагонали каждого мотора X и Y на разных скоростях, измеряет пульсации каждого мотора и сохраняет коррекцию, которая их гасит. Занимает около 12 минут.",
         "Not calibrated" => "Не откалибровано",
         "Not confirmed" => "Не подтверждено",

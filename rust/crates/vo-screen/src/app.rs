@@ -915,28 +915,18 @@ impl App {
             }
             Action::Calibration(calibration::Act::Run) => {
                 let step = calibration::step(&self.state, &self.view.settings.calibration);
-                if step != calibration::Step::ZOffset
-                    && calibration::blocked(&self.state, step).is_none()
-                    && !matches!(
-                        self.view.settings.calibration.phase,
-                        calibration::Phase::Homing(_)
-                            | calibration::Phase::Running(_)
-                            | calibration::Phase::Interrupted(calibration::Step::Bed)
-                    )
-                {
+                if calibration::can_run(&self.state, &self.view.settings.calibration, step) {
+                    self.view.dialog = Some(Dialog::Calibration(step));
+                }
+            }
+            Action::Calibration(calibration::Act::Again(step)) => {
+                if calibration::can_run(&self.state, &self.view.settings.calibration, step) {
                     self.view.dialog = Some(Dialog::Calibration(step));
                 }
             }
             Action::Calibration(calibration::Act::ConfirmRun) => {
-                let dialog = self.view.dialog.take();
-                if let Some(Dialog::Calibration(step)) = dialog {
-                    if calibration::step(&self.state, &self.view.settings.calibration) != step {
-                        return;
-                    }
-                } else {
-                    return;
-                }
-                if let Some(call) = calibration::run(&self.state, &mut self.view.settings.calibration) {
+                let Some(Dialog::Calibration(step)) = self.view.dialog.take() else { return };
+                if let Some(call) = calibration::run(&self.state, &mut self.view.settings.calibration, step) {
                     let id = self.view.settings.calibration.command_id;
                     self.calibration_request(call, id);
                 }

@@ -51,6 +51,8 @@ pub struct CalibrationView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Run,
+    /// Run a step that's already done again.
+    Again(Step),
     ConfirmRun,
     ConfirmBed,
     OpenPrintTune,
@@ -205,23 +207,45 @@ pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
     }
 }
 
-/// Starts the next step: its G28 first where the printer isn't homed, else its command.
-pub fn run(s: &State, view: &mut CalibrationView) -> Option<Call> {
-    let next = step(s, view);
-    if blocked(s, next).is_some()
-        || matches!(next, Step::ZOffset)
-        || busy(view)
-        || view.phase == Phase::Interrupted(Step::Bed)
-    {
+fn order(step: Step) -> u8 {
+    match step {
+        Step::InputShaper => 0,
+        Step::Phase => 1,
+        Step::Bed => 2,
+        Step::ZOffset => 3,
+    }
+}
+
+/// Whether `target` can start now: the next step, or one already done whose earlier steps are done too. A bed mesh
+/// that wasn't confirmed is checked before it runs again.
+pub fn can_run(s: &State, view: &CalibrationView, target: Step) -> bool {
+    target != Step::ZOffset
+        && (target != Step::Phase || has_phase(s))
+        && order(target) <= order(step(s, view))
+        && blocked(s, target).is_none()
+        && !busy(view)
+        && !(target == Step::Bed && view.phase == Phase::Interrupted(Step::Bed))
+}
+
+/// Starts `target`: its G28 first where the printer isn't homed, else its command. The step counts as done again only
+/// once this run finishes.
+pub fn run(s: &State, view: &mut CalibrationView, target: Step) -> Option<Call> {
+    if !can_run(s, view, target) {
         return None;
+    }
+    match target {
+        Step::InputShaper => view.shaper_done = false,
+        Step::Phase => view.phase_done = false,
+        Step::Bed => view.bed_done = false,
+        Step::ZOffset => {}
     }
     view.command_id = view.command_id.wrapping_add(1);
     if s.printer.text("toolhead", "homed_axes") != "xyz" {
-        view.phase = Phase::Homing(next);
+        view.phase = Phase::Homing(target);
         return Some(Call::gcode("G28".into()));
     }
-    view.phase = Phase::Running(next);
-    script(s, next)
+    view.phase = Phase::Running(target);
+    script(s, target)
 }
 
 /// The printer answered the running command. After the page's G28 it gives the step's own command to send next.
@@ -344,6 +368,17 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
     for (index, (row, title, status)) in rows.into_iter().enumerate() {
         let r = Rect::new(area.x, y, area.w, 50.0);
         widgets::card(ui, r);
+        if row != current && status == "Done" && can_run(s, view, row) {
+            let label = if row == Step::Bed { "Mesh again" } else { "Calibrate again" };
+            widgets::button(
+                ui,
+                Rect::new(r.right() - 216.0, r.y + 6.0, 210.0, 38.0),
+                ButtonKind::Plain,
+                Label::new(ui.tr(label), 14.0),
+                action(Act::Again(row)),
+                true,
+            );
+        }
         let title = format!("{}. {}", index + 1, ui.tr(title));
         widgets::text(ui, r.x + 14.0, r.y + 7.0, 20.0, &title, TextStyle::new(16.0, BOLD), ui.theme.ink);
         let color = if status == "Done" {
@@ -502,7 +537,7 @@ mod tests {
     fn homes_first_then_sends_the_step() {
         let s = idle(json!({"vo_printer_warnings":{"warnings":[{"id":"input_shaper_after_thr_firmware"}]}}));
         let mut view = CalibrationView::default();
-        assert_eq!(run(&s, &mut view), Some(Call::gcode("G28".into())));
+        assert_eq!(run(&s, &mut view, Step::InputShaper), Some(Call::gcode("G28".into())));
         assert_eq!(view.phase, Phase::Homing(Step::InputShaper));
         assert_eq!(completed(&s, &mut view), script(&s, Step::InputShaper));
         assert_eq!(view.phase, Phase::Running(Step::InputShaper));
@@ -544,5 +579,31 @@ mod tests {
         assert_eq!(step(&s, &CalibrationView::default()), Step::Bed);
         let s = idle(json!({"vo_printer_warnings":{"warnings":[{"id":"input_shaper_after_thr_firmware"}]}}));
         assert_eq!(step(&s, &CalibrationView::default()), Step::InputShaper);
+    }
+
+    #[test]
+    fn a_done_step_runs_again_once_the_steps_before_it_are_done() {
+        let s = idle(json!({"toolhead":{"homed_axes":"xyz"}, "bed_mesh":{"profiles":{"default":{}}}}));
+        let mut view = CalibrationView::default();
+        assert_eq!(step(&s, &view), Step::ZOffset);
+        for target in [Step::InputShaper, Step::Phase, Step::Bed] {
+            assert!(can_run(&s, &view, target), "{target:?}");
+        }
+        assert!(!can_run(&s, &view, Step::ZOffset));
+        // A mesh run again counts once it finishes, not from the saved one before it.
+        assert_eq!(run(&s, &mut view, Step::Bed), script(&s, Step::Bed));
+        assert!(!can_run(&s, &view, Step::InputShaper), "one step at a time");
+        interrupted(&mut view);
+        assert_eq!(step(&s, &view), Step::Bed);
+        assert!(!can_run(&s, &view, Step::Bed), "an unconfirmed mesh is checked first");
+        assert!(can_run(&s, &view, Step::InputShaper));
+        // A later step waits for an earlier one that isn't done.
+        let s = idle(
+            json!({"vo_printer_warnings":{"warnings":[{"id":"input_shaper_after_thr_firmware"}]}, "bed_mesh":{"profiles":{"default":{}}}}),
+        );
+        let view = CalibrationView::default();
+        assert!(can_run(&s, &view, Step::InputShaper));
+        assert!(!can_run(&s, &view, Step::Bed));
+        assert!(!can_run(&s, &view, Step::Phase));
     }
 }

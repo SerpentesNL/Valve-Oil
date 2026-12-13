@@ -16,7 +16,7 @@ Valve Oil UI and the VO touchscreen SHALL offer a full calibration path, includi
 
 #### Scenario: Existing calibrated printer
 - **WHEN** the printer has a saved input shaper with no recalibration warning, motors that need no phase correction, and a saved `default` mesh
-- **THEN** those steps show as done and the path leads to print Z offset
+- **THEN** those steps show as done, each with a way to run it again, and the path leads to print Z offset
 
 #### Scenario: Following measurements
 - **WHEN** input shaper sweeps or the bed mesh probes during full calibration
