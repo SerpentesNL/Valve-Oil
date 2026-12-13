@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runoutStatus } from './runout'
+import { backupCommand, backupSource, moveBackup, runoutStatus } from './runout'
 
 // vo_box_runout_continue as Klipper reports it after 1C, T2's PETG slot, ran out with 2D holding the same filament.
 const BOX = { runout: true, source: 'box', tool: 2, runout_slot: 2, family: 'PETG', choices: [7, 16], suggested: 7, continuing: -1, error: '' }
@@ -32,4 +32,16 @@ describe('runoutStatus', () => {
     expect(runoutStatus({ ...BOX, runout_slot: -1 }, 'paused')).toBeNull()
     expect(runoutStatus(undefined, 'paused')).toBeNull()
   })
+})
+
+it('keeps the saved order separate from the draft and removes editing while paused', () => {
+  const r = { backup_editable: true, backup_candidates: { 0: [1, 3, 5] }, backup_orders: { 0: [3, 1] } }
+  const { order, candidates } = backupSource(r, 0)
+  expect(candidates).toEqual([1, 3, 5])
+  const next = moveBackup([...order, 5], 5, 0)
+  expect(backupCommand(0, next)).toBe('VO_BOX_BACKUPS SLOT=0 ORDER=5,3,1')
+  expect(backupCommand(0, [])).toBe('VO_BOX_BACKUPS SLOT=0 ORDER=clear')
+  expect(backupSource({ ...r, backup_editable: false }, 0)).toEqual({ order: [3, 1], candidates: null })
+  expect(backupSource(undefined, 0).candidates).toBeNull()
+  expect(backupSource(r, 1).candidates).toBeNull()
 })

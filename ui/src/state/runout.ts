@@ -39,3 +39,28 @@ export function runoutStatus(r: Record<string, unknown> | undefined, printState:
     error: typeof r.error === 'string' ? r.error : '',
   }
 }
+
+/** Read the choices from Klipper, not from QIDI's color-based reload groups. */
+export function backupSource(r: Record<string, unknown> | undefined, source: number) {
+  const slots = (field: unknown) => {
+    if (!field || typeof field !== 'object') return null
+    const values: unknown = (field as Record<number, unknown>)[source]
+    return Array.isArray(values) && values.every((n) => isSlot(n) && n !== source && n !== QIDI_BOX_EXTERNAL_SLOT)
+      ? values as number[] : null
+  }
+  const candidates = slots(r?.backup_candidates)
+  const order = slots(r?.backup_orders) ?? []
+  return { order, candidates: r?.backup_editable === true ? candidates : null }
+}
+
+export function moveBackup(order: number[], slot: number, to: number) {
+  const from = order.indexOf(slot)
+  if (from < 0 || from === to || to < 0 || to >= order.length) return order
+  const next = order.slice()
+  next.splice(from, 1)
+  next.splice(to, 0, slot)
+  return next
+}
+
+export const backupCommand = (slot: number, order: number[]) =>
+  `VO_BOX_BACKUPS SLOT=${slot} ORDER=${order.join(',') || 'clear'}`

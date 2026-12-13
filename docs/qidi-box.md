@@ -444,6 +444,14 @@ If the slot doesn't load, the print stays paused, the tool keeps the slot it had
 
 From the console, `VO_RUNOUT_CONTINUE SLOT=<n>` does the same, with slots counted from 0 (1A is 0, 1D is 3, 2A is 4) and the external spool as 16. It's refused unless the print is paused because a spool ran out and the slot is in the list.
 
+### Choosing backups
+
+Between prints, select a loaded slot in **QIDI Box** in Valve Oil UI or on the VO screen and open **Backups**. Add one or more loaded slots, drag them into order and tap **Save**. Pick the same filament type. Generic PETG can continue with Elegoo PETG, even in a different color. The color changes wherever the print switches spools.
+
+For example, set 1D first and 1B second for 1A. When 1A runs out, the printer loads 1D. If 1D runs out too, it loads 1B. It skips slots that are empty or no longer match. If no backup remains or a load fails, the print stays paused for you to choose what to do.
+
+The printer keeps the order for that slot across prints. It takes priority over both automatic settings below, even when they're off. Remove all the backups and save to go back to those settings.
+
 ### Continuing by itself
 
 To run a print through several partly used spools, turn on **Continue after a runout** in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or the VO screen's [Settings → Printer](vo-screen.md#printer-settings), or run `SAVE_VARIABLE VARIABLE=vo_box_runout_auto_continue VALUE=1`. When a slot runs out and QIDI's automatic reload doesn't take over, the print then carries on by itself from another loaded slot, with no pause alert. Fill the Box with spools of one filament type in whatever colors you have, and the print uses them one after another.

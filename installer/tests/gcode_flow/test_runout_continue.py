@@ -103,7 +103,9 @@ class RunoutContinueTests(checks.FlowTestCase):
         every loaded slot when the filament that ran out has no type, then the external spool."""
         printer, _ = self.runout("max4")
         status = printer.status("vo_box_runout_continue")
-        self.assertEqual(status, {"runout": True, "source": "box", "tool": 0, "runout_slot": 0, "family": "",
+        self.assertEqual(status, {"backup_orders": {}, "backup_candidates": {}, "backup_editable": False,
+                                  "ordered_runout": False,
+                                  "runout": True, "source": "box", "tool": 0, "runout_slot": 0, "family": "",
                                   "choices": [1, 2, 16], "suggested": -1, "continuing": -1, "error": ""})
 
     def test_the_pause_alert_names_a_runout_and_not_the_operators_pause(self):
@@ -515,6 +517,68 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         self.assertEqual(printer.variables()["value_t0"], "slot2")
         self.assertIn("1B ran out. Continuing from the next PLA slot automatically.", "\n".join(printer.responses.lines))
 
+    def test_save_reorder_and_clear_only_filled_slots_of_the_same_type(self):
+        slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE), slot2=(PLA_BASIC, WHITE),
+                          slot3=(PLA_CF, BLACK))
+        printer = FlowPrinter("max4", box=box(inlets=frozenset({"slot0", "slot1", "slot2", "slot3"})), variables=slots)
+
+        def status():
+            return printer.status("vo_box_runout_continue")
+
+        self.assertEqual(status()["backup_candidates"]["0"], [1, 2])
+        printer.command("VO_BOX_BACKUPS SLOT=0 ORDER=1,2")
+        printer.command("VO_BOX_BACKUPS SLOT=0 ORDER=2,1")
+        saved = printer.lookup_object("save_variables")
+        with patch.object(saved, "allVariables", {}):
+            getattr(saved, "loadVariables")()
+            self.assertEqual(status()["backup_orders"], {"0": [2, 1]})
+        printer.vendor.inlets.discard("slot1")
+        for order in ("1", "0", "2,2", "3", "4", "16", "-1", "2,"):
+            with self.subTest(order=order), self.assertRaises(printer.command_error):
+                printer.command(f"VO_BOX_BACKUPS SLOT=0 ORDER={order}")
+        self.assertEqual(status()["backup_orders"], {"0": [2, 1]})
+        printer.command("VO_BOX_BACKUPS SLOT=0 ORDER=clear")
+        self.assertEqual(status()["backup_orders"], {})
+        self.assertFalse(status()["ordered_runout"])
+
+    def test_explicit_order_beats_both_defaults_and_stops_at_the_end(self):
+        slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE), slot2=(PLA_MATTE, BLACK),
+                          slot3=(PLA_BASIC, WHITE))
+        setup = box(inlets=frozenset({"slot0", "slot1", "slot2", "slot3"}))
+        orders = {"0": [3, 1], "3": [2], "1": [2]}
+        printer = self.runout(slots=slots, setup=setup, variables={"vo_box_backups": orders, "auto_reload_detect": 1},
+                              runouts=("slot0", "slot3", "slot1"))
+        self.assertEqual(printer.variables()["value_t0"], "slot1")
+        self.assertEqual(printer.variables()["vo_box_backups"], orders)
+        self.assertTrue(printer.status("pause_resume")["is_paused"])
+        self.assertIn("No loaded PLA backup remains", printer.status("vo_box_runout_continue")["error"])
+        self.assertEqual([c.name for c in printer.trace if c.name in ("RESUME", "AUTO_RELOAD_FILAMENT")],
+                         ["RESUME", "RESUME"])
+        with self.assertRaisesRegex(printer.command_error, "between prints"):
+            printer.command("VO_BOX_BACKUPS SLOT=0 ORDER=clear")
+        printer.command("VO_RUNOUT_CONTINUE SLOT=2")
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+
+    def test_order_skips_empty_and_changed_slots_with_global_continue_off(self):
+        slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_CF, WHITE), slot2=(PLA_BASIC, BLACK))
+        for printer_id in FIRMWARE:
+            with self.subTest(printer=printer_id):
+                printer = self.runout(printer_id, slots, auto=False, variables={"vo_box_backups": {"0": [3, 1, 2]}})
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.variables()["value_t0"], "slot2")
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+
+    def test_order_keeps_remaining_slots_in_use_until_the_print_ends(self):
+        slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE), slot2=(PLA_BASIC, WHITE))
+        printer = self.runout(slots=slots, auto=False, variables={"vo_box_backups": {"0": [2, 1]}},
+                              runouts=("slot0", "slot2"), setup=box(inlets=frozenset({"slot0", "slot2"})))
+        spare = printer.lookup_object("vo_box_spare_slots")
+        spare.file_tools = {0}
+        self.assertIn(1, spare.compute_print_slots(printer.reactor.monotonic()))
+        self.assertTrue(printer.status("vo_box_runout_continue")["ordered_runout"])
+        printer.command("CANCEL_PRINT")
+        self.assertFalse(printer.status("vo_box_runout_continue")["ordered_runout"])
+
     def test_off_by_default(self):
         printer = self.runout(slots=filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE)), auto=False)
         self.assertTrue(printer.status("pause_resume")["is_paused"])
@@ -535,10 +599,16 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
                 self.assertNotIn("LOAD_FILAMENT_CONTROL", [c.name for c in printer.trace])
 
     def test_a_failed_load_stays_paused_and_isnt_tried_again(self):
+        self.check_failed_load(AUTO)
+
+    def test_failed_ordered_load_does_not_try_the_next_backup(self):
+        self.check_failed_load({"vo_box_backups": {"0": [1, 2]}})
+
+    def check_failed_load(self, settings):
         """1B doesn't load. The print stays paused on 1A with QIDI's reason, the next slot isn't tried by itself, and
         the operator can still pick one."""
         slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE), slot2=(PLA_BASIC, WHITE))
-        printer = FlowPrinter("max4", box=box(), variables={**AUTO, **slots})
+        printer = FlowPrinter("max4", box=box(), variables={**slots, **settings})
         printer.vendor.unload_error = "Communication timeout during homing"
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 

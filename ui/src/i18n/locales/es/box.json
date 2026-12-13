@@ -1,4 +1,10 @@
 {
+  "backups": {
+    "title": "Repuestos",
+    "move": "Arrastra o usa las flechas",
+    "none": "No hay bobinas compatibles",
+    "unavailable": "No disponible"
+  },
   "external_spool": "Bobina externa",
   "external_short": "Ext",
   "box_n": "Box {{n}}",

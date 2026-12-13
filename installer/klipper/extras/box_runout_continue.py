@@ -65,11 +65,13 @@ EXTERNAL_RUNOUT = "ext_filament_exhausted"
 # load that failed while the print stays paused.
 PAUSE_ENDS = ("printing", "print_start", "cancelling", "print_completing")
 EXTERNAL_SLOT = 16
+SLOT_KEYS = frozenset(str(n) for n in range(EXTERNAL_SLOT))
 SENSOR = "filament_switch_sensor filament_switch_sensor"
 FILAMENT_LIST = "officiall_filas_list.cfg"
 BOX_ON_FOR_RUNOUT = "vo_box_on_for_runout"
 BOX_OFF_FOR_EXTERNAL = "vo_box_off_for_external_tool"
 AUTO_CONTINUE = "vo_box_runout_auto_continue"
+BACKUPS = "vo_box_backups"
 # The sub status of a plain Box runout, the one an automatic continue follows.
 BOX_RUNOUT = "box_filament_exhausted"
 WATCH_TIME = 1.0
@@ -153,6 +155,12 @@ class BoxRunoutContinue:
         # whether one was tried; both clear when the print resumes or ends.
         self.auto_due = False
         self.auto_tried = False
+        # tool -> (current physical slot, untried suffix). An empty suffix
+        # still overrides every other source's order until this print ends.
+        self.remaining = {}
+        self.gcode.register_command(
+            "VO_BOX_BACKUPS", self.cmd_VO_BOX_BACKUPS,
+            desc="Set the backup slots for SLOT in ORDER, or ORDER=clear")
         self.timer = None
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler(
@@ -193,6 +201,8 @@ class BoxRunoutContinue:
             self.auto_due = False
 
     def _main_status(self, old, new):
+        if new in ("print_start", "cancelling", "print_completing"):
+            self.remaining.clear()
         if new in PAUSE_ENDS:
             self.runout_seen = None
             self.auto_due = self.auto_tried = False
@@ -213,7 +223,78 @@ class BoxRunoutContinue:
         return getattr(self.save_vars, "allVariables", None) or {}
 
     def auto_enabled(self):
-        return _truthy(self.variables().get(AUTO_CONTINUE, 0))
+        return self.active_order() is not None or _truthy(
+            self.variables().get(AUTO_CONTINUE, 0))
+
+    def orders(self):
+        saved = self.variables().get(BACKUPS, {})
+        if not isinstance(saved, dict):
+            return {}
+        return {key: order for key, order in saved.items()
+                if isinstance(key, str) and key in SLOT_KEYS
+                and isinstance(order, list) and 0 < len(order) < EXTERNAL_SLOT
+                and all(type(n) is int and 0 <= n < EXTERNAL_SLOT
+                        and str(n) != key for n in order)
+                and len(set(order)) == len(order)}
+
+    def order_for(self, tool, slot, orders):
+        current = self.remaining.get(tool)
+        if current and current[0] == slot:
+            return current[1]
+        return orders.get(str(slot))
+
+    def active_order(self):
+        tool = self.tool()
+        if tool is not None:
+            return self.order_for(tool, self.tool_slot(tool), self.orders())
+        return None
+
+    def backup_editable(self, eventtime):
+        state = self._status("print_stats", eventtime).get("state")
+        return (state in ("standby", "complete", "cancelled", "error")
+                and not self._paused() and self.continuing is None
+                and self.box_count() > 0)
+
+    def available_types(self, eventtime):
+        spare = self._status("vo_box_spare_slots", eventtime)
+        busy = set(spare.get("moving", ())) | set(spare.get("queued", ()))
+        resolved = self._resolved(eventtime)
+        types = {}
+        for n in range(self.box_count() * 4):
+            if n not in busy and self.inlet_filament(n):
+                kind = self.filament(n, eventtime, resolved)[0]
+                if kind:
+                    types[n] = kind
+        return types
+
+    def backup_candidates(self, eventtime):
+        groups = {}
+        for n, kind in self.available_types(eventtime).items():
+            groups.setdefault(" ".join(kind.upper().split()), []).append(n)
+        return {str(n): [other for other in group if other != n]
+                for group in groups.values() for n in group}
+
+    def cmd_VO_BOX_BACKUPS(self, gcmd):
+        now = self._now()
+        if not self.backup_editable(now):
+            raise gcmd.error("Choose Box backups between prints.")
+        slot = gcmd.get_int("SLOT", minval=0, maxval=self.box_count() * 4 - 1)
+        key = str(slot)
+        orders = self.orders()
+        raw = gcmd.get("ORDER")
+        if raw.lower() == "clear":
+            orders.pop(key, None)
+        else:
+            parts = raw.split(",")
+            candidates = self.backup_candidates(now).get(key, [])
+            if (len(parts) > len(candidates) or len(set(parts)) != len(parts)
+                    or any(n not in SLOT_KEYS or int(n) not in candidates
+                           for n in parts)):
+                raise gcmd.error("Choose different loaded Box slots of the"
+                                 " same filament type as %s." % slot_label(slot))
+            orders[key] = [int(n) for n in parts]
+        self.gcode.run_script_from_command(
+            'SAVE_VARIABLE VARIABLE=%s VALUE="%s"' % (BACKUPS, orders))
 
     def _now(self):
         return self.reactor.monotonic()
@@ -408,7 +489,12 @@ class BoxRunoutContinue:
         slot = self.runout_slot(source) if source else None
         choices, suggested, wanted = (self.choices(source, eventtime)
                                       if source else ([], None, ""))
+        editable = self.backup_editable(eventtime)
         return {
+            "backup_orders": self.orders(),
+            "backup_candidates": self.backup_candidates(eventtime) if editable else {},
+            "backup_editable": editable,
+            "ordered_runout": self.active_order() is not None,
             "runout": source is not None,
             "source": source or "",
             "tool": -1 if tool is None else tool,
@@ -477,6 +563,16 @@ class BoxRunoutContinue:
         if not kind:
             self._auto_stopped(gcmd, "%s has no filament set, so no slot holds"
                                " the same filament type." % (ran_label,))
+            return
+        order = self.active_order()
+        if order is not None:
+            available = self.available_types(eventtime)
+            for i, number in enumerate(order):
+                if number != ran_slot and same_type(available.get(number), kind):
+                    self._continue_slot(gcmd, "box", tool, number)
+                    self.remaining[tool] = (number, order[i + 1:])
+                    return
+            self._auto_stopped(gcmd, "No loaded %s backup remains." % kind)
             return
         choices, _, _ = self.choices("box", eventtime)
         resolved = self._resolved(eventtime)

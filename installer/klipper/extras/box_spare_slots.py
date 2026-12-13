@@ -585,6 +585,14 @@ class BoxSpareSlots:
                         used.add(other)
                     if auto and _same(mine[0], theirs[0]):
                         used.add(other)
+        runout = self.printer.lookup_object("vo_box_runout_continue", None)
+        if runout is not None:
+            orders = runout.orders()
+            for tool in tools:
+                slot = self._tool_slot(tool, variables)
+                for backup in runout.order_for(tool, slot, orders) or ():
+                    if backup in self.slots:
+                        used.add(backup)
         return sorted(used)
 
     def _print_slots_key(self):
@@ -598,7 +606,7 @@ class BoxSpareSlots:
                 tuple(repr(variables.get(name)) for name in (
                     "slot_sync", "last_load_slot", "vo_box_hub_slot",
                     "auto_reload_detect", "vo_box_runout_auto_continue",
-                    "box_count")),
+                    "box_count", "vo_box_backups")),
                 tuple(self._inlet(slot) for slot in sorted(self.slots)),
                 self._hub_clear(), getattr(autofeed, "bind_stepper", None))
 
