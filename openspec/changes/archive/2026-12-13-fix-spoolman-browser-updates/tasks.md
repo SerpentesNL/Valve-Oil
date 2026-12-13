@@ -11,7 +11,7 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Run the repository's changed-path checks, validate the OpenSpec change, and verify the resulting build.
+- [x] 3.1 Run the repository's changed-path checks, validate the OpenSpec change, and verify the resulting build.
 - [x] 3.2 Install the candidate on the Max 4 using the supported update path and verify in the printer's browser that Spoolman remains connected, its card works without a cross-origin request, and the printer remains ready.
 
 ## Workflow follow-up
