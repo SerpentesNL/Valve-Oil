@@ -246,13 +246,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimeZonePage) {
             ui.hit(row, Action::Settings(Act::Zone(name.to_string())));
         }
     }
-
-    // Where the list is scrolled to, when it doesn't all fit.
-    if places.len() > shown {
-        let track = r.inset_xy(0.0, 6.0);
-        let h = (track.h * shown as f32 / places.len() as f32).max(24.0);
-        let room = track.h - h;
-        let y = track.y + room * top as f32 / (places.len() - shown) as f32;
-        ui.push(Step::Box { r: Rect::new(r.right() - 7.0, y, 4.0, h), radius: 2.0, fill: t.line_strong, ring: None });
+    if top + shown < places.len() {
+        widgets::fade_bottom(ui, r, r.y + shown as f32 * ROW);
     }
 }
