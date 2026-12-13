@@ -101,6 +101,7 @@
   },
   "calibrate": {
     "homed": "Home hecho",
+    "homing": "Haciendo home…",
     "homed_axes": "Home hecho en {{axes}}",
     "not_homed": "Sin home",
     "need_home": "La mayoría de estas herramientas necesitan que la impresora haga home.",

@@ -1,6 +1,8 @@
 # Changelog
 
 ## 26.12.06.1
+- The VO screen's last-print card now has room for the full **Print again** label. Its duplicate **Files** button is gone; Files is still in the side navigation. **Print again** is now hidden while a print can't start, and for QIDI's power-loss copy of an interrupted print, as in Valve Oil UI.
+- Tune and Control show **Homing…** while a home sent from Valve Oil UI runs. Before, they showed the printer homed before the home finished.
 - **Print again** on Home's last print, in Valve Oil UI and on the VO screen, is now hidden once that print's file is deleted or replaced by another file of the same name. Before, it opened a file that wasn't there, or printed the new one.
 - [Valve Oil's Klipper](docs/klipper.md) now runs on the Q2 with firmware `01.01.03.04`. Install and update choose it where no choice was made, as on the other printers, and you can go back to QIDI's Klipper at any time.
 - Filament pushed into a QIDI Box slot is now grabbed at once, during a print too. During a print QIDI's Box code left it at the inlet, and between prints each slot waited for the one before it to run all the way to the hub. Between prints several slots now grab together, and with **Detection on insertion** on and the hub clear they then run to the hub one at a time and read their tags. During a print, slots grab and eject one at a time. While a print prints, a slot it doesn't use now has **Eject** and its filament's pencil in Valve Oil UI and on the VO screen, or `VO_BOX_SLOT_EJECT SLOT=<n>` from the console, so you can swap its spool without pausing. See [Inserting filament](docs/qidi-box.md#inserting-filament) and [Ejecting during a print](docs/qidi-box.md#ejecting-during-a-print).

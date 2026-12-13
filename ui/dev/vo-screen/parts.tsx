@@ -497,9 +497,8 @@ function ReadyToday() {
       <div className="section-label">Ready to print</div>
       <div className="mt-1 truncate text-[20px] font-bold">planter_ribbed</div>
       <div className="text-[14px] text-ink-2">Last print, finished 2 days ago · 4 h 12 m · PLA</div>
-      <div className="mt-auto flex gap-3">
-        <button className="btn btn-primary h-[52px] flex-1 text-[16px]!"><RotateCcw size={18} /> Print again</button>
-        <button className="btn h-[52px] flex-1 text-[16px]!"><Folder size={18} /> Files</button>
+      <div className="mt-auto">
+        <button className="btn btn-primary h-[52px] w-full text-[16px]!"><RotateCcw size={18} /> Print again</button>
       </div>
     </div>
   )
@@ -519,9 +518,8 @@ export function ReadyThumb() {
         <div className="mt-1 truncate text-[20px] font-bold">planter_ribbed</div>
         <div className="num text-[14px] text-ink-2">4 h 12 m · 38 g PLA · 0.20 mm</div>
         <div className="text-[14px] text-ink-3">2 days ago</div>
-        <div className="mt-auto flex gap-2">
-          <button className="btn btn-primary h-[52px] flex-[1.4] text-[16px]!"><RotateCcw size={18} /> Print again</button>
-          <button className="btn h-[52px] flex-1 text-[16px]!"><Folder size={18} /> Files</button>
+        <div className="mt-auto">
+          <button className="btn btn-primary h-[52px] w-full text-[16px]!"><RotateCcw size={18} /> Print again</button>
         </div>
       </div>
     </div>
