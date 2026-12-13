@@ -31,9 +31,9 @@ export type HomingStatus = {
 }
 
 /** Tune's homing status. It says only what is homed, never that the printer is ready. */
-export function homingStatus(homedAxes: string, printState: string | undefined, idleState: string | undefined): HomingStatus {
+export function homingStatus(homedAxes: string, printState: string | undefined, idleState: string | undefined, homing = false): HomingStatus {
   const axes = ['x', 'y', 'z'].filter((a) => homedAxes.includes(a))
-  const homed = axes.length === 3
+  const homed = axes.length === 3 && !homing
   const busy = printState === 'printing' || printState === 'paused' || idleState === 'Printing'
-  return { homed, axes: homed ? '' : axes.join(' ').toUpperCase(), hint: !homed, canHome: !busy }
+  return { homed, axes: homed || homing ? '' : axes.join(' ').toUpperCase(), hint: !homed && !homing, canHome: !busy && !homing }
 }
