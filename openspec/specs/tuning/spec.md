@@ -505,6 +505,11 @@ The full calibration path on either interface SHALL show an action as in progres
 - **WHEN** homing, resonance measurement, heating, nozzle cleaning, leveling, or mesh probing has not finished
 - **THEN** the path shows the active step and does not send its command again
 
+#### Scenario: Following measurements on the printer
+- **WHEN** the printer reports a resonance sweep or a mesh point during full calibration
+- **THEN** the touchscreen shows the vibrating head and waves during the sweep or highlights the measured locations on the bed, counting repeated samples at one location only once
+- **AND** time alone never adds measurements, and animation stops when the guide is hidden, the panel sleeps or measurement stops
+
 #### Scenario: Returning to the guide
 - **WHEN** an operator leaves the guide and returns during a run
 - **THEN** the same operation remains in progress and a late reply from an interrupted run cannot complete a later one

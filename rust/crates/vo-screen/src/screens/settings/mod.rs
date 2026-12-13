@@ -97,6 +97,7 @@ pub enum Choose {
 pub struct Local {
     pub pane: Pane,
     pub calibration: super::calibration::Progress,
+    pub motion: super::calibration::Motion,
     pub edit: Option<Edit>,
     pub time_zone: Option<TimeZonePage>,
     pub ask: Option<Ask>,
@@ -181,6 +182,7 @@ impl Local {
         Local {
             pane,
             calibration: super::calibration::Progress::from_fixture(&v["calibration"]),
+            motion: Default::default(),
             edit,
             time_zone,
             ask,
@@ -332,7 +334,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
             printer::draw(ui, s);
             printer::choices(ui, s, local.choose);
         }
-        Pane::Calibration => super::calibration::draw(ui, s, &local.calibration),
+        Pane::Calibration => super::calibration::draw(ui, s, &local.calibration, &local.motion),
         Pane::About => about::draw(ui, s),
     }
     if let Some(ask) = &local.ask {

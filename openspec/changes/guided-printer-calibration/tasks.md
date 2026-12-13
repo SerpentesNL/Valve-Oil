@@ -29,6 +29,12 @@
 - [x] 5.4 Exercise the revised browser flow with fake Moonraker, render the panels, rebuild the program and run the changed-path checks.
 - [x] 5.5 Check the automatic handoff, failure and interruption, and verify that the run ends at the bed save on both interfaces.
 
+## 6. Touchscreen measurement animation
+
+- [x] 6.1 Drive the head, waves and mesh from printer reports. Check repeated samples, unrelated probes and missing events.
+- [x] 6.2 Check redraw area and cadence on both panel sizes, including navigation, standby and stopped measurements. Rebuild the ARM program.
+- [ ] 6.3 Check the animation and screen load during a supervised Max 4 run.
+
 ## Workflow follow-up
 
 - The tuning spec has been synced. Archive the change after the PR is merged.

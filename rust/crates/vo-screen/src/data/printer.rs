@@ -174,7 +174,8 @@ const ASLEEP: &[(&str, Option<&[&str]>)] = &[
     ("vo_load_alert", Some(&["pause"])),
 ];
 /// Configuration sections kept from `configfile.settings`: heater limits and the bed's size.
-const SETTINGS: &[&str] = &["extruder", "heater_bed", "stepper_x", "stepper_y", super::lights::CASELIGHT_PIN];
+const SETTINGS: &[&str] =
+    &["extruder", "heater_bed", "stepper_x", "stepper_y", "bed_mesh", super::lights::CASELIGHT_PIN];
 /// Objects subscribed only while Control's Move tab shows them, since the toolhead's position changes with every move.
 /// `idle_timeout` says whether Klipper is busy, which a move without homing waits out.
 const SUBSCRIBE_MOVES: &[(&str, &[&str])] = &[

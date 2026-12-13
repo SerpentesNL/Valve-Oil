@@ -58,6 +58,8 @@ Control's **Move** tab moves only homed axes, unless you turn on **No homing**, 
 
 Fit a clean plate, clear the bed and turn off the heaters. Open **Settings → Calibration**, choose **Start calibration** and confirm once. The printer measures vibrations on both axes and then levels the bed automatically. It heats the nozzle and bed, cleans the nozzle, **resets the print Z offset to zero** and saves the mesh.
 
+During a sweep, the screen shows the axis and test frequency. The waves illustrate vibration, not its amplitude. During probing, the head follows the last reported point. Green dots mark sampled locations. A full grid does not confirm a save.
+
 You can leave the tab while the printer works. When the screen shows **Calibration complete**, choose **Done** to return to Settings. If the printer restarts or disconnects before confirming the bed save, check the mesh in the browser under **Tune → Bed**. The screen won't repeat the operation.
 
 ## Time zone

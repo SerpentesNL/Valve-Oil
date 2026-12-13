@@ -9,8 +9,60 @@ const examples = {
   done: ['Calibration complete', 'The printer saved the input shaper settings and bed mesh.', 'Done'],
 } as const
 
+// Still frames for the two running examples in the touchscreen gallery.
+function Measurement({ bed }: { bed: boolean }) {
+  const point = (n: number) => {
+    const row = Math.floor(n / 9)
+    const col = row % 2 ? 8 - n % 9 : n % 9
+    return { x: 318 + (col - row) * 28.75, y: 58 + (col + row) * 10.125 }
+  }
+  const { x, y } = bed ? point(40) : { x: 329, y: 184 }
+  return <>
+    <svg viewBox="0 0 636 242" className="w-full text-ink-2" aria-hidden>
+      {bed ? <>
+        <path d="M318 48 576 139 318 230 60 139Z" stroke="currentColor" fill="none" />
+        {Array.from({ length: 9 }, (_, i) => <g key={i} stroke="currentColor" opacity=".4">
+          <path d={`M${318 + i * 28.75} ${58 + i * 10.125}l-230 81`} />
+          <path d={`M${318 - i * 28.75} ${58 + i * 10.125}l230 81`} />
+        </g>)}
+        {Array.from({ length: 81 }, (_, i) => <circle key={i} cx={point(i).x} cy={point(i).y} r={i <= 40 ? 4 : 3}
+          className={i <= 40 ? 'fill-good' : 'fill-current'} />)}
+        <circle cx={x} cy={y} r="8" className="stroke-accent" strokeWidth="2" fill="none" />
+      </> : <>
+        <rect x="46" y="100" width="544" height="12" rx="5" fill="currentColor" />
+        {[-1, 1].map(side => <g key={side} className="fill-accent">
+          {Array.from({ length: 24 }, (_, i) => {
+            const h = 6 + (29 + 19 * Math.cos((i - 1) * Math.PI / 6)) * (1 - i / 25)
+            return <rect key={i} x={316 + side * (64 + i * 8)} y={106 - h} width="4" height={2 * h} rx="2" />
+          })}
+        </g>)}
+        <path d="M148 201h340" stroke="currentColor" strokeWidth="4" />
+      </>}
+      <g transform={`translate(${x} ${y - 11}) scale(${bed ? 0.8 : 1.77})`}>
+        <path d="M-9 -13H9L3 0H-3Z" className="fill-accent" />
+        <rect x="-12" y="-20" width="24" height="8" rx="2" fill="currentColor" />
+        <rect x="-20" y="-54" width="40" height="36" rx="6" className="fill-ink" />
+        <rect x="-14" y="-50" width="28" height="24" rx="4" className="fill-surface" />
+        <circle cy="-38" r="7" fill="currentColor" />
+      </g>
+    </svg>
+    <strong className="text-center text-xl text-accent-ink">{bed ? '41 / 81' : 'X   53 Hz'}</strong>
+  </>
+}
+
 export function Calibration({ step }: { step: keyof typeof examples }) {
   const [title, detail, action] = examples[step]
+  if (step === 'shaper' || step === 'bed') {
+    return <SettingsFrame pane="calibration">
+      <section className="card flex flex-1 flex-col p-7!">
+        <h2 className="m-0 flex items-center justify-between text-2xl font-bold">{title}
+          <span className="text-lg text-accent-ink">{step === 'bed' ? 2 : 1} / 2</span>
+        </h2>
+        <Measurement bed={step === 'bed'} />
+        <p className="m-0 mt-auto text-center text-lg text-ink-2">{detail}</p>
+      </section>
+    </SettingsFrame>
+  }
   return (
     <SettingsFrame pane="calibration">
       <section className="card flex flex-1 flex-col p-7!">
@@ -18,9 +70,9 @@ export function Calibration({ step }: { step: keyof typeof examples }) {
         <p className="mt-2 text-lg text-ink-2">{detail}</p>
         <div className="my-auto grid gap-3">
           {(['shaper', 'bed'] as const).map((op) => {
-            const saved = step === 'done' || (op === 'shaper' && (step === 'bed' || step === 'interrupted'))
+            const saved = step === 'done' || (op === 'shaper' && step === 'interrupted')
             const Icon = saved ? Check : op === 'shaper' ? Move : Layers
-            return <div key={op} className={`flex items-center gap-4 text-lg ${step === op ? 'text-accent-ink' : ''}`}>
+            return <div key={op} className="flex items-center gap-4 text-lg">
               <span className={`grid size-12 place-items-center rounded-full ${saved ? 'text-good bg-good/10' : 'bg-accent/10'}`}><Icon /></span>
               {op === 'shaper' ? 'Input shaper' : 'Bed leveling'}
               {saved && <span className="ml-auto text-good">Saved</span>}

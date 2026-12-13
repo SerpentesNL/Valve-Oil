@@ -99,6 +99,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Input shaper" => "Компенсация вибраций",
         "Bed leveling" => "Выравнивание стола",
         "Measuring vibrations" => "Измерение вибраций",
+        "Hz" => "Гц",
         "Keep clear of the toolhead." => "Не касайтесь печатающей головки.",
         "Saving measurements" => "Сохранение замеров",
         "Wait for the printer to save both axes." => "Дождитесь сохранения замеров по обеим осям.",

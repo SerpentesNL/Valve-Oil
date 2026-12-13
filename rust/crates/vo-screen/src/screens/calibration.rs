@@ -1,5 +1,9 @@
 //! Full calibration. One confirmation covers both existing printer routines.
 
+mod drawing;
+mod motion;
+pub use motion::Motion;
+
 use super::frame::CONTENT;
 use super::Action;
 use crate::data::commands::Call;
@@ -171,7 +175,7 @@ pub fn confirm(ui: &mut Ui<Action>, screen: Rect) {
     );
 }
 
-pub fn draw(ui: &mut Ui<Action>, s: &State, progress: &Progress) {
+pub fn draw(ui: &mut Ui<Action>, s: &State, progress: &Progress, motion: &Motion) {
     use Operation::{Bed, Shaper};
     use Progress::*;
     let (title, detail) = match progress {
@@ -194,6 +198,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, progress: &Progress) {
         _ => ui.theme.ink,
     };
     widgets::text(ui, r.x, r.y, 36.0, ui.tr(title), TextStyle::new(26.0, BOLD), color);
+    if let Running(op) = progress {
+        if drawing::draw(ui, r, *op, motion, ui.tr(detail)) {
+            return;
+        }
+    }
     let style = TextStyle::new(18.0, CONTROL);
     for (i, line) in widgets::wrap(ui, ui.tr(detail), &style, r.w, 2).iter().enumerate() {
         widgets::text(ui, r.x, r.y + 44.0 + i as f32 * 24.0, 24.0, line, style, ui.theme.ink_2);

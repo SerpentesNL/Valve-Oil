@@ -1,8 +1,8 @@
 //! The event loop. Moonraker's thread, the touchscreen's thread, and short-lived workers (thumbnails, the status
 //! service) send [`Event`]s; the loop applies each to the state, carries out what touches ask, and draws a frame when
 //! something changed. Klipper's status comes once a second and takes the charts' sample with it, so each update makes
-//! one frame ([`pace`]); a touch's shows at once, and a finger's drag at most once a frame of the panel. Only Control →
-//! Lights' effect preview between prints and the Clock screensaver animate, each on a timer of its own; otherwise, with
+//! one frame ([`pace`]); a touch's shows at once, and a finger's drag at most once a frame of the panel. The lights
+//! preview, calibration measurements and the Clock screensaver animate only while visible. Otherwise, with
 //! nothing changing, the loop sleeps until the next second's temperature sample.
 
 mod pace;
@@ -417,7 +417,7 @@ impl App {
         }
     }
 
-    /// The loop's own timers: a drag waiting for its frame, and Control → Lights' effect preview.
+    /// The loop's own timers for dragging and visible animations.
     fn timers(&mut self, now: Instant) {
         if self.view.settings.calibration.deadline().is_some_and(|until| now >= until) {
             self.advance_calibration(now);
@@ -425,6 +425,14 @@ impl App {
         if self.drag.is_some() && self.drag_at.is_none_or(|at| now >= at) {
             self.drag_now(now);
         }
+        let visible = self.view.tab == Tab::Settings
+            && self.view.settings.pane == screens::settings::Pane::Calibration
+            && !self.view.standby
+            && !self.view.settings.picker
+            && self.view.dialog.is_none()
+            && !self.state.printer.job_active()
+            && matches!(self.view.settings.calibration, calibration::Progress::Running(_));
+        self.dirty |= self.view.settings.motion.tick(now, visible);
         if self.light_animating() {
             if self.light_preview_at.is_none_or(|at| now >= at) {
                 self.state.now = format::now();
@@ -487,6 +495,7 @@ impl App {
     fn wake_at(&self) -> Instant {
         [
             self.view.settings.calibration.deadline(),
+            self.view.settings.motion.due(),
             self.gestures.hold_due(),
             self.view.print.due(),
             self.view.control.due(),
@@ -629,6 +638,7 @@ impl App {
         // Forget the pending RPC by its Moonraker id. A delayed reply cannot finish a later run.
         self.pending.retain(|_, req| !matches!(req, Req::Calibration));
         self.view.settings.calibration.disconnected();
+        self.view.settings.motion = calibration::Motion::default();
         if matches!(self.view.dialog, Some(Dialog::Calibration)) {
             self.view.dialog = None;
         }
@@ -648,6 +658,7 @@ impl App {
                 self.view.dialog = None;
                 if progress.allowed(&self.state) {
                     *progress = Progress::Running(Operation::Shaper);
+                    self.view.settings.motion = calibration::Motion::default();
                     let call = Operation::Shaper.command();
                     self.request(call.method, call.params, Req::Calibration);
                 }
@@ -662,6 +673,7 @@ impl App {
 
     fn advance_calibration(&mut self, now: Instant) {
         if let Some(call) = self.view.settings.calibration.advance(&self.state, now) {
+            self.view.settings.motion = calibration::Motion::bed(&self.state.printer);
             self.request(call.method, call.params, Req::Calibration);
         }
         self.dirty = true;
@@ -1418,6 +1430,7 @@ impl App {
             },
             Req::Action => {}
             Req::Calibration => {
+                self.view.settings.motion = calibration::Motion::default();
                 self.view.settings.calibration.finish(Ok(()));
                 self.advance_calibration(Instant::now());
             }
@@ -1534,6 +1547,7 @@ impl App {
             }
             Req::Calibration => {
                 self.note(format_args!("calibration refused: {message}"));
+                self.view.settings.motion = calibration::Motion::default();
                 self.view.settings.calibration.finish(Err(message));
                 self.dirty = true;
             }
@@ -1642,6 +1656,10 @@ impl App {
             // Console lines, for a failed Box step's error; the next frame shows it.
             "notify_gcode_response" => {
                 if let Some(line) = params[0].as_str() {
+                    let settings = &mut self.view.settings;
+                    if matches!(settings.calibration, calibration::Progress::Running(_)) {
+                        settings.motion.report(&settings.calibration, line, Instant::now());
+                    }
                     self.state.console.push(line.to_string());
                     self.trim_console();
                 }
