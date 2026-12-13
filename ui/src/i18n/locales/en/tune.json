@@ -101,6 +101,7 @@
   },
   "calibrate": {
     "homed": "Homed",
+    "homing": "Homing…",
     "homed_axes": "Homed {{axes}}",
     "not_homed": "Not homed",
     "need_home": "Most of these tools need the printer homed.",

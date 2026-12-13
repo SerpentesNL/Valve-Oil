@@ -13,6 +13,7 @@
     "not_homed": "Not homed",
     "axes_not_homed": "{{axes}} not homed",
     "homed": "Homed",
+    "homing": "Homing…",
     "move_xy": "Move X and Y",
     "move_z": "Move Z",
     "home_xy": "Home X and Y",
