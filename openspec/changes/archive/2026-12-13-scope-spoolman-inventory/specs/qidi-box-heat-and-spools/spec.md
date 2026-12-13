@@ -13,7 +13,7 @@ When Moonraker is connected to Spoolman, Valve Oil UI SHALL show current spool d
 
 #### Scenario: Filament or vendor details change
 - **WHEN** a filament or vendor used by a listed spool changes in Spoolman
-- **THEN** Valve Oil UI shows the changed details without reloading the page
+- **THEN** Valve Oil UI shows the changed details the next time the picker opens or either connection restarts, without reloading the page
 
 #### Scenario: Printer or Spoolman connection restarts
 - **WHEN** Moonraker reconnects or its connection to Spoolman recovers
@@ -21,16 +21,22 @@ When Moonraker is connected to Spoolman, Valve Oil UI SHALL show current spool d
 
 #### Scenario: Older Moonraker has no spool change notifications
 - **WHEN** Moonraker can read Spoolman but does not publish spool changes to Valve Oil UI
-- **THEN** Valve Oil UI still refreshes spool details while the page is in use, including spools assigned to Box slots that are absent from the regular list
+- **THEN** Valve Oil UI still refreshes spool details every 30 seconds while the page is in view and Spoolman can be read, including spools assigned to Box slots that are absent from the regular list
 
 #### Scenario: Spoolman unavailable to Moonraker
-- **WHEN** Moonraker cannot read the configured Spoolman inventory
-- **THEN** Valve Oil UI shows that Spoolman is unavailable and retries while in view, even without a connection change
+- **WHEN** Moonraker reports that it cannot reach Spoolman, or a read through Moonraker fails
+- **THEN** Valve Oil UI shows that Spoolman is unavailable and sends no Spoolman requests on a timer
+- **AND** it reads Spoolman again once Moonraker reports it back or the printer reconnects, and after a failed read also when the page comes back into view
+
+#### Scenario: Spoolman sends a spool the UI cannot show
+- **WHEN** one spool in Spoolman's list lacks the fields Valve Oil UI needs
+- **THEN** that spool is left out and the rest of the list shows
 
 #### Scenario: An operator leaves the picker
 - **WHEN** only the active spool and Box slots are in view
-- **THEN** the card keeps those spools current without repeatedly downloading the entire catalog
-- **AND** a hidden page stops polling and catches up on return
+- **THEN** the card reads those spools when they are assigned and keeps them current from Moonraker's spool changes, without polling or downloading the entire catalog
+- **AND** the picker reads the entire catalog once when it opens
+- **AND** a hidden page reads nothing and catches up on return
 
 #### Scenario: An old connection replies late
 - **WHEN** the printer reconnects with a different inventory, even one reusing spool IDs

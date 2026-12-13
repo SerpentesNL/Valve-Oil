@@ -23,6 +23,8 @@ beforeEach(() => {
   replies.clear()
   replies.set('server.config', { config: { spoolman: { server: 'https://inventory.example/shop' } } })
   replies.set('server.spoolman.get_spool_id', { spool_id: null })
+  // A Moonraker without Valve Oil's patch, which doesn't forward spool changes; tests of the patched one say so.
+  replies.set('server.spoolman.status', { spoolman_connected: true })
   replies.set('/v1/info', { response: { version: '0.22' }, error: null })
   replies.set('/v1/spool', { response: [spool(1), spool(2)], error: null })
   fake.answer = (method, params) => replies.get(String(params.path ?? method))
@@ -36,6 +38,7 @@ afterEach(() => {
 it('merges the last change per spool into a pending snapshot and ignores incomplete events', async () => {
   replies.delete('/v1/spool')
   cleanup.push(startSpoolman())
+  await tick()
   change('added', spool(3))
   change('updated', { ...spool(3), remaining_weight: 100 })
   change('deleted', { id: 1 })
@@ -94,7 +97,9 @@ it('does not resurrect a deleted spool when its archived copy arrives late', asy
 
 it('isolates pending active, link, inventory and version replies across a printer reconnect', async () => {
   replies.clear()
+  replies.set('server.spoolman.status', { spoolman_connected: true })
   cleanup.push(startSpoolman())
+  await tick()
   replies.set('server.config', { config: { spoolman: { server: 'http://shop.example:7912' } } })
   replies.set('/v1/info', { version: '0.27' })
   replies.set('server.spoolman.get_spool_id', { spool_id: 2 })
@@ -112,6 +117,7 @@ it('isolates pending active, link, inventory and version replies across a printe
 it('keeps active notifications newer than a pending read or write', async () => {
   replies.delete('server.spoolman.get_spool_id')
   cleanup.push(startSpoolman())
+  await tick()
   notify('notify_active_spool_set', { spool_id: 2 })
   sent('server.spoolman.get_spool_id')[0].resolve({ spool_id: 1 })
   await tick()
@@ -137,18 +143,86 @@ it('starts tracking a newly activated catalog spool and stops once cleared', asy
   expect(requests('/v1/spool/1')).toHaveLength(2)
 })
 
-it('recovers after a failed proxy read without needing a status event or server.config', async () => {
+const lookAway = async () => {
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  await tick()
+}
+
+it('retries a failed proxy read when the page comes back into view, never on a timer', async () => {
   replies.delete('server.config')
   replies.set('/v1/spool', { response: null, error: { status_code: 503, message: 'Offline' } })
   cleanup.push(startSpoolman())
   await tick()
   expect(getSpoolman()).toMatchObject({ connected: false, error: 'Offline' })
-  replies.set('/v1/spool', [{ id: 1 }])
-  await tick(5000)
-  expect(getSpoolman().connected).toBe(false)
   replies.set('/v1/spool', [])
-  await tick(5000)
+  await tick(120_000)
+  expect(requests('/v1/spool')).toHaveLength(1)
+  await lookAway()
   expect(getSpoolman()).toMatchObject({ connected: true, error: null, spools: [] })
+})
+
+it('leaves out a spool it cannot show and keeps the rest of the list', async () => {
+  replies.set('/v1/spool', [spool(1), { id: 2, archived: false }, spool(3)])
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: true, spools: [spool(1), spool(3)] })
+})
+
+it("reads nothing from Spoolman while Moonraker says it can't reach it, and reads it once Moonraker says it's back", async () => {
+  replies.set('server.spoolman.status', { spoolman_connected: false })
+  fake.printer.status.vo_spoolman = { spools: { slot0: 1 } }
+  cleanup.push(startSpoolman())
+  await tick(120_000)
+  await lookAway()
+  await tick(120_000)
+  expect(requests('/v1/spool')).toHaveLength(0)
+  expect(requests('/v1/spool/1')).toHaveLength(0)
+  expect(getSpoolman().connected).toBe(false)
+  replies.set('server.spoolman.status', { spoolman_connected: true })
+  notify('notify_spoolman_status_changed', { spoolman_connected: true })
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: true, spools: [spool(1), spool(2)] })
+})
+
+it('with a Moonraker that forwards spool changes, keeps assigned spools current without polling', async () => {
+  replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
+  fake.printer.status.vo_spoolman = { spools: { slot0: 1, slot16: 7 } }
+  replies.set('/v1/spool/7', spool(7, true))
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(7, true)])
+  const reads = sent('server.spoolman.proxy').length
+  await tick(120_000)
+  // Back in view with nothing missed, it reads nothing either.
+  await lookAway()
+  expect(sent('server.spoolman.proxy')).toHaveLength(reads)
+  change('updated', { ...spool(1), remaining_weight: 42 })
+  expect(getSpoolman().spools[0]).toEqual({ ...spool(1), remaining_weight: 42 })
+  // The picker reads the whole list once when it opens, and isn't polled while open.
+  cleanup.push(watchCatalog())
+  await tick(120_000)
+  expect(requests('/v1/spool')).toHaveLength(2)
+  expect(getSpoolman().catalogReady).toBe(true)
+})
+
+it('with a Moonraker that forwards spool changes, catches up on a refresh it missed while hidden', async () => {
+  replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
+  cleanup.push(startSpoolman())
+  await tick()
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  replies.set('/v1/spool/5', spool(5, true))
+  fake.printer.status.vo_spoolman = { spools: { slot0: 5 } }
+  refreshAssignments()
+  await tick()
+  expect(requests('/v1/spool/5')).toHaveLength(0)
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(5, true)])
 })
 
 it('stops work when disconnected, hidden or unmounted and shares one subscription across cards', async () => {

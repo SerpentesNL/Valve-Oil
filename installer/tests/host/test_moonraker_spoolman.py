@@ -137,6 +137,8 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
             self.assertEqual(deleted, [None])
             self.assertNotIn(7, manager.pending_reports)
             self.assertEqual(server.events[-1], ("vo_spoolman:spool_changed", removed))
+            status = await manager._handle_status_request(None)
+            self.assertIs(status["vo_spool_changes"], True)
         asyncio.run(run())
 
     def find(self, response=None, connected=True, **params):

@@ -23,8 +23,8 @@ export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
 }
 const patch = (p: Partial<SpoolmanState>) => store.set((s) => ({ ...s, ...p }))
 
+// Only for a Moonraker that doesn't forward Spoolman's spool changes.
 const REFRESH_MS = 30_000
-const RETRY_MS = 5000
 
 class InvalidSpoolmanResponse extends TypeError {
   constructor() {
@@ -37,11 +37,12 @@ async function proxy(path: string) {
   return unwrapProxy(reply)
 }
 
+/** The spool, null when Spoolman has none by that ID, or undefined when its reply isn't one. */
 async function readSpool(id: number) {
   try {
     const spool = await proxy(`/v1/spool/${id}`)
     if (spool === null || (isSpool(spool) && spool.id === id)) return spool
-    throw new InvalidSpoolmanResponse()
+    return undefined
   } catch (e) {
     if (e instanceof RpcError && e.code === 404) return null
     throw e
@@ -70,6 +71,31 @@ class Inventory {
   private changes?: Map<number, RawSpool | null>
   private queued = false
   private activeRevision = 0
+  // Moonraker forwards Spoolman's spool changes, so nothing needs polling.
+  private live = false
+  // A refresh came while the page was hidden.
+  private missed = false
+
+  /** Asks Moonraker whether it reaches Spoolman and forwards its changes, then reads the inventory. */
+  async start() {
+    let status: { spoolman_connected?: unknown; vo_spool_changes?: unknown } | undefined
+    try {
+      status = await client.call('server.spoolman.status')
+    } catch {}
+    if (session !== this) return
+    // Nothing is read until Moonraker says Spoolman is back.
+    if (status?.spoolman_connected === false) return void (session = undefined)
+    this.live = status?.vo_spool_changes === true
+    if (!document.hidden) void this.links()
+    void this.refresh()
+  }
+
+  /** The page is back in view: what was missed while hidden, a read that failed, or the polling. */
+  visible() {
+    const { connected } = store.get()
+    if (!connected) void this.links()
+    if (this.missed || !this.live || !connected) void this.refresh()
+  }
 
   async links() {
     // Management links are optional. Neither request gates the inventory.
@@ -113,7 +139,9 @@ class Inventory {
 
   async refresh() {
     clearTimeout(this.timer)
-    if (document.hidden || session !== this) return
+    if (session !== this) return
+    if (document.hidden) return void (this.missed = true)
+    this.missed = false
     if (this.changes) {
       this.queued = true
       return
@@ -127,8 +155,9 @@ class Inventory {
       const active = !connected ? this.active('server.spoolman.get_spool_id') : undefined
       const [list] = await Promise.all([full ? proxy('/v1/spool') : spools, active])
       if (session !== this) return
-      if (!Array.isArray(list) || !list.every(isSpool)) throw new InvalidSpoolmanResponse()
-      const rows = new Map(list.map((s) => [s.id, s]))
+      if (!Array.isArray(list)) throw new InvalidSpoolmanResponse()
+      // A spool Spoolman sent in a shape this page can't show is left out, not the whole list.
+      const rows = new Map(list.filter(isSpool).map((s) => [s.id, s]))
       // Archived assignments are absent from the regular list. Never poll past assignments.
       const ids = [...assignedIds()].filter((id) => !changes.has(id) && (!full || !rows.has(id)))
       const details = await Promise.allSettled(ids.map(readSpool))
@@ -136,7 +165,7 @@ class Inventory {
         const id = ids[i]
         if (changes.has(id)) continue
         if (detail.status === 'rejected') throw detail.reason
-        apply(rows, id, detail.value)
+        if (detail.value !== undefined) apply(rows, id, detail.value)
       }
       if (session !== this) return
       // Only the last event per ID matters, including a deletion during a detail read.
@@ -146,16 +175,18 @@ class Inventory {
       if (session === this) patch({ connected: false, error: e instanceof InvalidSpoolmanResponse ? null : errorText(e), catalogReady: false })
     } finally {
       this.changes = undefined
-      if (session === this && !document.hidden) this.schedule()
+      if (session === this) this.schedule()
     }
   }
 
+  // A refresh asked for during a read runs after it. Polling is only for a Moonraker that doesn't forward changes, and
+  // never while Spoolman can't be read.
   private schedule() {
-    const { connected } = store.get()
-    const delay = this.queued ? 0 : REFRESH_MS
-    this.queued = false
-    if (!connected || pickers || assignedIds().size) {
-      this.timer = setTimeout(() => void this.refresh(), connected ? delay : RETRY_MS)
+    if (this.queued) {
+      this.queued = false
+      this.timer = setTimeout(() => void this.refresh(), 0)
+    } else if (!this.live && store.get().connected && (pickers || assignedIds().size)) {
+      this.timer = setTimeout(() => void this.refresh(), REFRESH_MS)
     }
   }
 }
@@ -166,8 +197,7 @@ function connect(online: boolean) {
   store.set(empty)
   if (!online || client.state !== 'open') return
   session = new Inventory()
-  if (!document.hidden) void session.links()
-  void session.refresh()
+  void session.start()
 }
 
 export function refreshAssignments() {
@@ -187,8 +217,7 @@ let unsubscribe: () => void
 export function startSpoolman() {
   if (++cards === 1) {
     const visibility = () => {
-      if (!document.hidden && !store.get().connected) void session?.links()
-      void session?.refresh()
+      if (!document.hidden) session?.visible()
     }
     const off = [
       client.onState((state) => connect(state === 'open')),

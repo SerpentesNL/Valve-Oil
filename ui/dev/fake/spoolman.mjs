@@ -317,6 +317,8 @@ export function install(fake) {
 
   const proxyError = (status_code, message) => ({ response: null, error: { status_code, message } })
   fake.handle({
+    // Valve Oil's patched Moonraker says it forwards spool changes; legacy is one that doesn't.
+    'server.spoolman.status': () => ({ spoolman_connected: reachable, pending_reports: [], spool_id: active, ...(mode === 'legacy' ? {} : { vo_spool_changes: true }) }),
     'server.spoolman.get_spool_id': () => ({ spool_id: active }),
     'server.spoolman.post_spool_id': async (p) => {
       const id = p.spool_id == null ? null : Number(p.spool_id)

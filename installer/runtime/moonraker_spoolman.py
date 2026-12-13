@@ -145,6 +145,8 @@ FIND_PATCHED = (
     "",
     "    async def _handle_status_request(self, web_request: WebRequest) -> Dict[str, Any]:",
 )
+# Spool changes from Spoolman's websocket go to Moonraker's clients, so a browser that can't reach Spoolman still sees
+# them, and the status reply says so: Valve Oil UI polls only a Moonraker without it.
 NOTIFY_STOCK = ('        self.server.register_notification("spoolman:spoolman_status_changed")',)
 NOTIFY_PATCHED = NOTIFY_STOCK + ('        self.server.register_notification("vo_spoolman:spool_changed", "vo_spoolman_changed")',)
 DECODE_STOCK = (
@@ -155,6 +157,8 @@ DECODE_STOCK = (
 DECODE_PATCHED = DECODE_STOCK[:2] + (
     '        self.server.send_event("vo_spoolman:spool_changed", event)',
 ) + DECODE_STOCK[2:]
+CHANGES_STOCK = ('            "pending_reports": pending,',)
+CHANGES_PATCHED = CHANGES_STOCK + ('            "vo_spool_changes": True,',)
 # Patched by releases before 26.12.06.1, which had no tag lookup.
 EARLIER_BLOCKS = (
     (IMPORT_STOCK, IMPORT_PATCHED),
@@ -166,7 +170,7 @@ EARLIER_BLOCKS = (
     (REQUEST_STOCK, REQUEST_PATCHED),
 )
 PREVIOUS_BLOCKS = EARLIER_BLOCKS + ((REMOTE_STOCK, REMOTE_PATCHED), (FIND_STOCK, FIND_PATCHED))
-BLOCKS = PREVIOUS_BLOCKS + ((NOTIFY_STOCK, NOTIFY_PATCHED), (DECODE_STOCK, DECODE_PATCHED))
+BLOCKS = PREVIOUS_BLOCKS + ((NOTIFY_STOCK, NOTIFY_PATCHED), (DECODE_STOCK, DECODE_PATCHED), (CHANGES_STOCK, CHANGES_PATCHED))
 
 
 class MoonrakerSpoolmanError(InstallerError):
