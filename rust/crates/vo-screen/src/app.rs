@@ -107,7 +107,7 @@ enum Req {
     SpoolWeight,
     Action,
     /// One full-calibration command, whose reply alone confirms the saved step.
-    Calibration(u64),
+    Calibration,
     /// A home or a move without homing from Control, counted until Klipper finishes it.
     Move,
     /// A spool tag write, with its slot and filament for the toast when its card was closed.
@@ -621,6 +621,44 @@ impl App {
         self.trim_at = Some(Instant::now() + TRIM_AFTER);
     }
 
+    fn interrupt_calibration(&mut self) {
+        // Forget the pending RPC by its Moonraker id. A delayed reply cannot finish a later run.
+        self.pending.retain(|_, req| !matches!(req, Req::Calibration));
+        self.view.settings.calibration.disconnected();
+        if matches!(self.view.dialog, Some(Dialog::Calibration(_))) {
+            self.view.dialog = None;
+        }
+        self.state.printer.status.remove("configfile");
+    }
+
+    fn calibration_act(&mut self, act: calibration::Act) {
+        use calibration::{Act, Operation, Progress};
+        if self.view.tab != Tab::Settings || self.view.settings.pane != screens::settings::Pane::Calibration {
+            return;
+        }
+        let progress = &mut self.view.settings.calibration;
+        match act {
+            Act::Ask(op) if progress.allowed(&self.state, op) => self.view.dialog = Some(Dialog::Calibration(op)),
+            Act::Confirm(op) if self.view.dialog == Some(Dialog::Calibration(op)) => {
+                self.view.dialog = None;
+                if progress.allowed(&self.state, op) {
+                    *progress = Progress::Running(op);
+                    let call = op.command();
+                    self.request(call.method, call.params, Req::Calibration);
+                }
+            }
+            Act::Restart if !matches!(progress, Progress::Running(_)) => *progress = Progress::MeasureAgain,
+            Act::MeshChecked
+                if *progress == Progress::Interrupted(Operation::Bed)
+                    && progress.allowed(&self.state, Operation::Bed) =>
+            {
+                *progress = Progress::FirstLayer
+            }
+            Act::AdjustZ if *progress == Progress::FirstLayer && self.state.printer.job_active() => self.open_tune(),
+            _ => {}
+        }
+    }
+
     fn request(&mut self, method: &str, params: Value, why: Req) {
         let id = self.mr.request(method, params);
         self.pending.insert(id, why);
@@ -892,38 +930,7 @@ impl App {
                     self.toast(toast);
                 }
             }
-            Action::Calibration(calibration::Act::Run) => {
-                let step = calibration::step(&self.state, &self.view.calibration);
-                if step != calibration::Step::ZOffset
-                    && calibration::blocked(&self.state, step).is_none()
-                    && !matches!(
-                        self.view.calibration.phase,
-                        calibration::Phase::Running(_) | calibration::Phase::Interrupted(calibration::Step::Bed)
-                    )
-                {
-                    self.view.dialog = Some(Dialog::Calibration(step));
-                }
-            }
-            Action::Calibration(calibration::Act::ConfirmRun) => {
-                let dialog = self.view.dialog.take();
-                if let Some(Dialog::Calibration(step)) = dialog {
-                    if calibration::step(&self.state, &self.view.calibration) != step {
-                        return;
-                    }
-                } else {
-                    return;
-                }
-                if let Some(call) = calibration::run(&self.state, &mut self.view.calibration) {
-                    self.request(call.method, call.params, Req::Calibration(self.view.calibration.command_id));
-                }
-            }
-            Action::Calibration(calibration::Act::ConfirmBed) => {
-                if self.state.connected && self.state.printer.klippy == Klippy::Ready {
-                    calibration::confirm_bed(&mut self.view.calibration);
-                }
-            }
-            Action::Calibration(calibration::Act::OpenPrintTune) if self.state.printer.job_active() => self.open_tune(),
-            Action::Calibration(_) => {}
+            Action::Calibration(act) => self.calibration_act(act),
             Action::Klipper(a) => self.klipper_act(a),
             Action::Settings(a) => self.settings_act(a),
             Action::ProbeNotice(a) => self.probe_notice_act(a),
@@ -939,7 +946,9 @@ impl App {
         let standby = self.view.standby;
         let printer = &mut self.state.printer;
         printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
-        printer.watch_calibration = !standby && self.view.tab == Tab::Calibration;
+        printer.watch_calibration = !standby
+            && self.view.tab == Tab::Settings
+            && self.view.settings.pane == screens::settings::Pane::Calibration;
         printer.asleep = standby.then_some(match self.state.system.prefs.screensaver {
             crate::data::system::Saver::Logo => Asleep::Status,
             crate::data::system::Saver::Spools => Asleep::Boxes,
@@ -970,6 +979,10 @@ impl App {
             return;
         }
         self.narrow_since = None;
+        // Never start from a cached pending-save flag after returning to Calibration.
+        if want["objects"].get("configfile") != sent["objects"].get("configfile") {
+            printer.status.remove("configfile");
+        }
         let want = want.clone();
         for _ in 0..if narrowing { 2 } else { 1 } {
             self.request("printer.objects.subscribe", want.clone(), Req::Resubscribe);
@@ -1117,7 +1130,6 @@ impl App {
             }
             Incoming::Disconnected => {
                 self.state.connected = false;
-                calibration::interrupted(&mut self.view.calibration);
                 self.klippy_lost();
                 self.pending.clear();
                 self.forget_requests();
@@ -1159,6 +1171,7 @@ impl App {
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
     fn klippy_lost(&mut self) {
+        self.interrupt_calibration();
         self.listing = false;
         self.listing_ready = false;
         self.subscribed = None;
@@ -1394,10 +1407,10 @@ impl App {
                 }
             },
             Req::Action => {}
-            Req::Calibration(id) if id == self.view.calibration.command_id => {
-                calibration::completed(&mut self.view.calibration)
+            Req::Calibration => {
+                self.view.settings.calibration.finish(Ok(()));
+                self.dirty = true;
             }
-            Req::Calibration(_) => {}
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
             Req::Files(r) => self.files_reply(r, v),
             Req::Print(why) => self.print_reply(why),
@@ -1509,12 +1522,11 @@ impl App {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
             }
-            Req::Calibration(id) if id == self.view.calibration.command_id => {
+            Req::Calibration => {
                 self.note(format_args!("calibration refused: {message}"));
-                calibration::failed(&mut self.view.calibration, message);
+                self.view.settings.calibration.finish(Err(message));
                 self.dirty = true;
             }
-            Req::Calibration(_) => {}
             Req::Files(r) => self.files_refused(r, message),
             Req::ProbeNotice => {
                 self.note(format_args!("refused: {message}"));
@@ -1576,7 +1588,6 @@ impl App {
                 self.state.printer.klippy =
                     if method == "notify_klippy_shutdown" { Klippy::Shutdown } else { Klippy::Disconnected };
                 self.klippy_lost();
-                calibration::interrupted(&mut self.view.calibration);
                 self.caselight_klippy_lost();
                 self.klippy_changed();
                 self.dirty = true;
@@ -1631,6 +1642,9 @@ impl App {
 
     /// Reads what a status change makes necessary: the printing file's metadata, unless Moonraker refused it lately.
     fn after_status(&mut self) {
+        if self.state.printer.klippy != Klippy::Ready {
+            self.interrupt_calibration();
+        }
         let now = Instant::now();
         if self.state.spoolman {
             let ids: std::collections::BTreeSet<u64> = crate::data::spoolman::slot_spools(&self.state.printer)
@@ -1738,6 +1752,63 @@ mod tests {
         app.state = state;
         app.view = view;
         app
+    }
+
+    #[test]
+    fn calibration_rechecks_confirmation_and_ignores_late_replies() {
+        use calibration::{Act, Operation::Shaper, Progress};
+        let mut app = app();
+        (app.state, app.view) = crate::fixture::load(Path::new("tests/fixtures/calibration-ru.json")).unwrap();
+        let ask = Action::Calibration(Act::Ask(Shaper));
+        let confirm = Action::Calibration(Act::Confirm(Shaper));
+        app.act(ask.clone());
+        assert_eq!(app.view.dialog, Some(Dialog::Calibration(Shaper)));
+        app.state.printer.merge(&json!({"extruder":{"target":190}}));
+        app.act(confirm.clone());
+        assert_eq!(app.view.settings.calibration, Progress::Ready);
+        let run = |app: &mut App| {
+            app.state.printer.merge(&json!({"extruder":{"target":0},"configfile":{"save_config_pending":false}}));
+            app.act(ask.clone());
+            app.act(confirm.clone());
+            app.act(ask.clone());
+            assert!(app.view.dialog.is_none());
+            let mut ids = app.pending.iter().filter_map(|(id, req)| matches!(req, Req::Calibration).then_some(*id));
+            let id = ids.next().unwrap();
+            assert_eq!(ids.next(), None);
+            id
+        };
+        let first = run(&mut app);
+        app.act(Action::Tab(Tab::Home));
+        app.act(Action::Tab(Tab::Settings));
+        assert_eq!(app.view.settings.calibration, Progress::Running(Shaper));
+        app.notify("notify_klippy_disconnected", json!([]));
+        assert_eq!(app.view.settings.calibration, Progress::Interrupted(Shaper));
+        app.state.printer.klippy = Klippy::Ready;
+        let second = run(&mut app);
+        app.moonraker(Incoming::Reply { id: first, result: Ok(json!("ok")) });
+        assert_eq!(app.view.settings.calibration, Progress::Running(Shaper));
+        app.moonraker(Incoming::Reply { id: second, result: Err((400, "Probe failed".into())) });
+        assert_eq!(app.view.settings.calibration, Progress::Failed(Shaper, "Probe failed".into()));
+        let last = run(&mut app);
+        app.moonraker(Incoming::Reply { id: last, result: Ok(json!("ok")) });
+        assert_eq!(app.view.settings.calibration, Progress::Ready);
+        let bed = Action::Calibration(Act::Ask(calibration::Operation::Bed));
+        app.act(bed.clone());
+        assert!(app.view.dialog.is_none(), "the shaper warning is still active");
+        app.state
+            .printer
+            .merge(&json!({"vo_macro_status":{"input_shaper":{"saved":true}},"vo_printer_warnings":{"warnings":[]}}));
+        for name in ["manual_probe", "bed_screws"] {
+            app.state.printer.objects.push(name.into());
+            app.state.printer.merge(&json!({(name):{"is_active":false}}));
+            app.act(bed.clone());
+            assert_eq!(app.view.dialog, Some(Dialog::Calibration(calibration::Operation::Bed)));
+            app.state.printer.merge(&json!({(name):{"is_active":true}}));
+            app.act(Action::Calibration(Act::Confirm(calibration::Operation::Bed)));
+            assert_eq!(app.view.settings.calibration, Progress::Ready);
+            assert!(!app.pending.values().any(|req| matches!(req, Req::Calibration)));
+            app.state.printer.merge(&json!({(name):{"is_active":false}}));
+        }
     }
 
     fn thumb() -> Decoded {

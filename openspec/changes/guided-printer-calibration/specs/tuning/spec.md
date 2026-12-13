@@ -5,6 +5,11 @@
 ### Requirement: Guided full calibration follows the printer's safe sequence
 Valve Oil UI and the VO touchscreen SHALL offer a full calibration path, including after installation, in the order input shaper, full bed leveling, and print Z offset. The path SHALL use the installed printer's calibration commands rather than treating an isolated mesh measurement as full bed leveling. Existing individual tools SHALL remain available.
 
+#### Scenario: Finding and following calibration
+- **WHEN** an operator opens Settings → Calibration on the VO screen or Tune → Full calibration in the browser
+- **THEN** the guide shows the next action and what to prepare, without adding a main navigation item or showing firmware commands
+- **AND** localized controls remain readable on both touchscreen sizes and narrow browsers
+
 #### Scenario: After a toolhead firmware flash
 - **WHEN** Valve Oil UI reports that input shaper needs recalibration after a toolhead firmware flash
 - **THEN** its warning opens the full calibration path, where input shaper runs before full bed leveling and print Z offset is last
@@ -19,6 +24,10 @@ The full calibration path on either interface SHALL show an action as in progres
 #### Scenario: A calibration is still moving
 - **WHEN** homing, resonance measurement, heating, nozzle cleaning, leveling, or mesh probing has not finished
 - **THEN** the path shows the active step and does not send its command again
+
+#### Scenario: Returning to the guide
+- **WHEN** an operator leaves the guide and returns during a run
+- **THEN** the same operation remains in progress and a late reply from an interrupted run cannot complete a later one
 
 #### Scenario: Connection lost after a bed save
 - **WHEN** the printer disconnects or restarts before it confirms the bed routine

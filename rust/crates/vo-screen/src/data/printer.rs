@@ -119,8 +119,6 @@ const SUBSCRIBE: &[&str] = &[
     "vo_start_stages",
     "vo_box_runout_continue",
     "vo_box_heat",
-    "vo_macro_status",
-    "vo_printer_warnings",
     super::lights::CASELIGHT_PIN,
     super::control::POLAR_COOLER,
     super::lights::LIGHT_MACRO,
@@ -252,11 +250,15 @@ impl Printer {
         if SUBSCRIBE.contains(&name) || SUBSCRIBE_TYPES.iter().any(|t| name.starts_with(t)) || name == BOX_EXTRAS {
             return Some(Value::Null);
         }
-        if pages && self.watch_calibration && name == "idle_timeout" {
-            return Some(json!(["state"]));
-        }
-        if pages && self.watch_calibration && name == "configfile" {
-            return Some(json!(["save_config_pending"]));
+        if pages && self.watch_calibration {
+            match name {
+                "idle_timeout" => return Some(json!(["state"])),
+                "configfile" => return Some(json!(["save_config_pending"])),
+                "manual_probe" | "bed_screws" => return Some(json!(["is_active"])),
+                "vo_macro_status" => return Some(json!(["input_shaper"])),
+                "vo_printer_warnings" => return Some(json!(["warnings"])),
+                _ => {}
+            }
         }
         let fields = SUBSCRIBE_TYPE_FIELDS
             .iter()
@@ -602,8 +604,15 @@ mod tests {
         assert_eq!(sub["objects"]["toolhead"], json!(["position", "homed_axes", "axis_minimum", "axis_maximum"]));
         assert_eq!(sub["objects"]["idle_timeout"], json!(["state"]));
         let mut calibrating = max4();
+        calibrating.objects.extend(["bed_screws".into(), "manual_probe".into(), "configfile".into()]);
+        assert!(calibrating.subscription()["objects"].get("bed_screws").is_none());
         calibrating.watch_calibration = true;
-        assert_eq!(calibrating.subscription()["objects"]["idle_timeout"], json!(["state"]));
+        let sub = calibrating.subscription();
+        assert_eq!(sub["objects"]["idle_timeout"], json!(["state"]));
+        assert_eq!(sub["objects"]["configfile"], json!(["save_config_pending"]));
+        for name in ["bed_screws", "manual_probe"] {
+            assert_eq!(sub["objects"][name], json!(["is_active"]));
+        }
     }
 
     #[test]

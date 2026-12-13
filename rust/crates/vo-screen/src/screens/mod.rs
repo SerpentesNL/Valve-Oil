@@ -41,7 +41,6 @@ pub enum Tab {
     Files,
     Box,
     Control,
-    Calibration,
     Settings,
 }
 
@@ -53,7 +52,7 @@ pub enum Dialog {
     /// Cancel the print.
     Cancel,
     /// Ask before moving the printer or resetting its print Z offset.
-    Calibration(calibration::Step),
+    Calibration(calibration::Operation),
     /// Resume the print a power cut or a Klipper stop interrupted.
     ResumePrint,
     /// Discard that print, so it isn't offered again.
@@ -73,8 +72,6 @@ pub struct View {
     /// The Box tab's Box, slot, and page.
     pub qbox: qbox::BoxView,
     pub control: control::ControlView,
-    /// Full input-shaper, bed, and print Z-offset calibration.
-    pub calibration: calibration::CalibrationView,
     /// Preheat, over Home.
     pub preheat: Option<preheat::Preheat>,
     /// Settings' tab, the keyboard, and its questions.
@@ -352,7 +349,6 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             qbox::over(&mut ui, s, &view.qbox);
         }
         Tab::Control => control::draw(&mut ui, s, &view.control),
-        Tab::Calibration => calibration::draw(&mut ui, s, &view.calibration),
     }
     if files_tab {
         let area = frame::frame(&mut ui, s, look, view, &bar);
@@ -395,30 +391,7 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 Action::CancelNow,
             )
         }
-        Some(Dialog::Calibration(step)) => {
-            let (question, detail, start) = match step {
-                calibration::Step::InputShaper => {
-                    ("Calibrate input shaper?", "The toolhead will home and shake on both axes.", "Start calibration")
-                }
-                calibration::Step::Bed => (
-                    "Run full bed leveling?",
-                    "Clear the bed. The routine heats, moves and resets the saved print Z offset to 0.",
-                    "Start leveling",
-                ),
-                calibration::Step::ZOffset => unreachable!("Print Z offset is adjusted during a print"),
-            };
-            let (question, detail, back, start) = (ui.tr(question), ui.tr(detail), ui.tr("Back"), ui.tr(start));
-            widgets::confirm_body(
-                &mut ui,
-                screen,
-                question,
-                detail,
-                Label::new(back, 16.0),
-                (Label::new(start, 16.0), ButtonKind::Primary),
-                Action::Dismiss,
-                Action::Calibration(calibration::Act::ConfirmRun),
-            )
-        }
+        Some(Dialog::Calibration(op)) => calibration::confirm(&mut ui, screen, op),
         // VO UI's confirmations for the power-loss resume; Resume keeps VO UI's safety check.
         Some(Dialog::ResumePrint) => {
             let (question, back, resume) = (ui.tr("Resume this print?"), ui.tr("Back"), ui.tr("Resume print"));

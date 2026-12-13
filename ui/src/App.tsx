@@ -23,7 +23,7 @@ import { client, usePrinter } from './state/printer'
 import { useJobActive, useResuming, jobProgress } from './state/job'
 import { useBoxBusy, useBoxPresent } from './state/box'
 import { useWarnings } from './state/warnings'
-import { shaperWarning } from './components/tune/full-calibration'
+import { shaperWarning, supportsCalibration } from './components/tune/full-calibration'
 import { Toasts, attempt } from './components/toast'
 import { UploadsPanel } from './components/Upload'
 import { BedScrewsDialog, ManualProbeDialog } from './components/tune/HelperDialogs'
@@ -495,6 +495,7 @@ function Warnings() {
   const sub = useSubPath()[0]
   // Klipper's word that an update is running repeats the update banner, or on Updates its card.
   const running = useUpdateRunning()
+  const canCalibrate = usePrinter(supportsCalibration)
   const warnings = useWarnings().filter((w) => !(running && w.id === 'valve_oil_update_running'))
   if (!warnings.length) return null
   return (
@@ -507,7 +508,7 @@ function Warnings() {
             {w.message && <span className="text-ink-2"> {w.message}</span>}
             {/* A board's issue link (checked by voPrinterWarnings). */}
             {w.url && more(w.url, t('app.warnings.support_issue'), true)}
-            {shaperWarning(w.id) && (route !== 'tune' || sub !== 'full') && more(href('tune', 'full'), t('app.warnings.calibrate'))}
+            {canCalibrate && shaperWarning(w.id) && (route !== 'tune' || (sub && sub !== 'full')) && more(href('tune', 'full'), t('app.warnings.calibrate'))}
             {/* Valve Oil's update warnings, and a board it can't support yet, whose Boards entry says what to report. */}
             {(w.id.startsWith('valve_oil_') || w.id.includes('_firmware_unsupported')) && route !== 'updates' && more(href('updates'), t('app.details'))}
             {/* QIDI's Klipper runs although Valve Oil's is chosen: the Klipper settings try again or go back. */}

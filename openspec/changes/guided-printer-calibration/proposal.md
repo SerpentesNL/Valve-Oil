@@ -6,7 +6,7 @@ A Max 4 operator found only separate homing, mesh, leveling, and motion tools on
 
 ## What Changes
 
-- Add a guided full-calibration entry on Valve Oil UI's Tune page and the VO touchscreen, reachable from Valve Oil's input-shaper warnings after installation.
+- Add a guided full-calibration entry on Valve Oil UI's Tune page and a Calibration tab in the VO touchscreen's Settings. Link web input-shaper warnings to Tune. Keep both main navigation menus unchanged.
 - Lead through input shaper, QIDI's complete bed-leveling routine, and the print Z offset, in that order. Show the steps, prerequisites, active operation, result, and any uncertain state following a connection loss or Klipper restart.
 - Use supported printer commands and existing print-Z-offset controls. Confirm the full-bed routine's heat, movement, saved-Z-offset reset, and save before starting it.
 - Keep the existing individual Bed, Probe, and Motion tools for repeat calibration and diagnosis.
@@ -23,4 +23,4 @@ None.
 
 ## Impact
 
-Valve Oil UI's Tune screen, the VO touchscreen's new calibration page and its mockup, warning links, localization, tests, rebuilt screen program, and operator documentation. No QIDI stock macros or Klipper modules change. Optional PID, phase correction, probe diagnostics, and manual bed screw adjustments are not part of QIDI's combined printer calibration and remain separate tools.
+Valve Oil UI's Tune screen, the VO touchscreen's Settings tab and its mockup, warning links, localization, tests, rebuilt screen program, and operator documentation. No QIDI stock macros or Klipper modules change. Optional PID, phase correction, probe diagnostics, and manual bed screw adjustments are not part of QIDI's combined printer calibration and remain separate tools.

@@ -3,6 +3,7 @@ import { Loading, Segmented } from '../components/ui'
 import { href, useSubPath } from '../lib/router'
 import { registerObjects, useHasCommand, useObject, usePrinter } from '../state/printer'
 import { useHasBed } from '../components/tune/bed-tools'
+import { supportsCalibration } from '../components/tune/full-calibration'
 import { HomingStatus } from '../components/tune/HomingStatus'
 import { SaveConfigNotice } from '../components/tune/SaveConfigNotice'
 import { meshPreview } from '../components/tune/mesh'
@@ -20,7 +21,7 @@ registerObjects((name) => name === 'bed_screws')
 
 export function TuneScreen() {
   const sub = useSubPath()[0]
-  const has = { full: useHasCommand('SHAPER_CALIBRATE') && useHasCommand('M4029'), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
+  const has = { full: usePrinter(supportsCalibration), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
   const tab = tuneTab(sub, has)
   // The Smart 5's drivers have no angle to read, so the module reports it unsupported there.
   const phaseSupported = useObject('vo_phase_correction').supported !== false
@@ -36,14 +37,12 @@ export function TuneScreen() {
           homing status takes the next row. */}
       <div className="page-head">
         <h1>{t('tune.screen.title')}</h1>
-        <div className="max-2xl:order-last max-2xl:basis-full">
-          <HomingStatus />
-        </div>
-        <div className="ml-auto">
+        {tab !== 'full' && <div className="max-2xl:order-last max-2xl:basis-full"><HomingStatus /></div>}
+        <div className="ml-auto min-w-0 max-w-full max-sm:[&_.seg]:flex-wrap max-sm:[&_.seg>*]:grow max-sm:[&_.seg>*]:justify-center">
           <Segmented label={t('tune.screen.title')} value={tab} options={tuneTabs(has).map((v) => ({ value: v, label: labels[v], href: href('tune', v) }))} />
         </div>
       </div>
-      <SaveConfigNotice />
+      {tab !== 'full' && <SaveConfigNotice />}
       <Suspense fallback={<Loading className="py-16" size={24} />}>
         {tab === 'full' && <FullCalibration />}
         {tab === 'bed' && <BedTab />}

@@ -56,13 +56,13 @@ Control's **Move** tab moves only homed axes, unless you turn on **No homing**, 
 
 ## Full calibration
 
-The rail's **Calibrate** page guides three ordered steps while Klipper is ready, Moonraker is connected, and no print or other G-code operation is running. Input shaper also requires every printer heater target to be 0°C. The page checks the commands exposed by the printer, so it does not offer a missing QIDI routine. Each command asks for confirmation; full bed leveling warns that it heats the printer and resets the saved print Z offset to 0.
+Open **Settings → Calibration** after installing Valve Oil or flashing the toolhead. The screen shows the next step and asks before moving or heating the printer.
 
-1. **Input shaper** turns off heaters, homes with `G28`, runs `SHAPER_CALIBRATE`, then saves with `SAVE_CONFIG RESTART=0`. A saved input-shaper calibration is kept unless Valve Oil reports that a THR firmware update made it stale.
-2. **Full bed leveling** sends QIDI's `M4029 R=0`; it homes, cleans the nozzle, levels and meshes the bed, saves, and resets the saved print Z offset. QIDI Q2 firmware may restart even though it ignores `R=0`.
-3. Start a first-layer print and use the existing **Print → Tune** Z-offset controls.
+1. **Input shaper**. Clear the bed and turn off all heaters. Choose **Measure vibrations**. If the printer already has a saved result and no warning to repeat the measurement, you can go straight to bed leveling.
+2. **Bed leveling**. Fit a clean plate and choose **Level bed**. The printer heats the bed and nozzle, cleans the nozzle, levels the bed, saves a new mesh and **resets the print Z offset to zero**.
+3. **First layer**. Choose a first-layer test file. During the print, open **Print → Tune** and adjust Z until the lines touch without gaps or ridges.
 
-The screen only marks a calibration command complete after Moonraker replies. If Moonraker or Klipper disconnects or restarts first, it marks the save as unconfirmed and never retries automatically. For bed leveling, check the saved mesh in Valve Oil UI and confirm on the screen before continuing to print Z offset. For input shaper, check the printer before manually running that step again.
+You can leave the tab while the printer works. If it restarts or loses the connection before confirming a save, the screen won't repeat the operation. For bed leveling, check the new mesh in the web interface under **Tune → Bed**. Choose **Mesh checked** only if it was saved. Otherwise, check the printer before repeating the step.
 
 ## Time zone
 

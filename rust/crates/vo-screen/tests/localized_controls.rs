@@ -40,7 +40,7 @@ fn check_content(items: &[Item], r: Rect, renderer: &Renderer, padding: f32) {
 }
 
 fn button(frame: &Frame<Action>, label: &str, renderer: &Renderer) -> Rect {
-    for (index, item) in frame.items.iter().enumerate() {
+    for (index, item) in frame.items.iter().enumerate().rev() {
         let Step::Box { r, radius: 10.0, .. } = item.step else { continue };
         let rest = &frame.items[index + 1..];
         let end = rest.iter().position(|item| matches!(item.step, Step::Box { .. })).unwrap_or(rest.len());
@@ -64,18 +64,62 @@ fn button(frame: &Frame<Action>, label: &str, renderer: &Renderer) -> Rect {
 }
 
 #[test]
-fn full_calibration_actions_fit_in_both_languages() {
+fn calibration_labels_fit_their_touch_targets() {
+    use screens::calibration::{Act, Operation, Progress};
+    use screens::{Dialog, Tab};
     let renderer = Renderer::new();
-    for (name, action) in
-        [("calibration-ru", "Run input shaper"), ("calibration-interrupted-ru", "I checked the saved mesh")]
-    {
-        for language in [Language::English, Language::Russian] {
-            let (mut state, view) = fixture::load(&path(name)).expect("fixture");
-            state.system.prefs.language = language;
-            let look = Look::new(&state.identity);
-            let frame = screens::build(&state, &look, &view, &renderer.fonts, None);
-            button(&frame, i18n::text(language, action), &renderer);
+    for language in [Language::English, Language::Russian] {
+        let (mut state, mut view) = fixture::load(&path("calibration-ru")).unwrap();
+        assert_eq!(state.system.prefs.language, Language::Russian);
+        state.system.prefs.language = language;
+        let look = Look::new(&state.identity);
+        let check = |s: &_, v: &_, label, action| {
+            let frame = screens::build(s, &look, v, &renderer.fonts, None);
+            let b = button(&frame, i18n::text(language, label), &renderer);
+            let mut header: Vec<_> = frame
+                .items
+                .iter()
+                .filter_map(|item| match &item.step {
+                    Step::Text { x, text, style, .. } if item.bounds.y < 48 && *x > 90.0 => {
+                        Some((*x, *x + renderer.fonts.measure(text, style), text))
+                    }
+                    _ => None,
+                })
+                .collect();
+            header.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert!(header.iter().any(|(_, _, text)| **text == i18n::text(language, "Calibration")));
+            for pair in header.windows(2) {
+                assert!(pair[0].1 + 6.0 <= pair[1].0, "overlapping header labels: {pair:?}");
+            }
+            assert_eq!(frame.hit_at(b.center_x(), b.center_y()), Some(action));
+            for item in &frame.items {
+                if let Step::Text { text, .. } = &item.step {
+                    assert!(!text.ends_with('…'), "truncated: {text}");
+                }
+            }
+        };
+        assert_eq!(view.tab, Tab::Settings);
+        for (op, label) in [(Operation::Shaper, "Measure vibrations"), (Operation::Bed, "Level bed")] {
+            if op == Operation::Bed {
+                state.printer.merge(&serde_json::json!({"vo_macro_status":{"input_shaper":{"saved":true}}, "vo_printer_warnings":{"warnings":[]}}));
+            }
+            check(&state, &view, label, Action::Calibration(Act::Ask(op)));
+            view.dialog = Some(Dialog::Calibration(op));
+            check(
+                &state,
+                &view,
+                if op == Operation::Shaper { "Measure" } else { label },
+                Action::Calibration(Act::Confirm(op)),
+            );
+            view.dialog = None;
         }
+        view.settings.calibration = Progress::Interrupted(Operation::Bed);
+        check(&state, &view, "Mesh checked", Action::Calibration(Act::MeshChecked));
+        check(&state, &view, "Level again", Action::Calibration(Act::Ask(Operation::Bed)));
+        view.settings.calibration = Progress::FirstLayer;
+        check(&state, &view, "Choose file", Action::Tab(Tab::Files));
+        state.printer.merge(&serde_json::json!({"print_stats":{"state":"printing"}}));
+        check(&state, &view, "Adjust Z", Action::Calibration(Act::AdjustZ));
     }
 }
 

@@ -1,36 +1,35 @@
-import { Circle, LoaderCircle, SlidersHorizontal } from 'lucide-react'
-import { Frame } from './main'
+import { SettingsFrame } from './system'
 
-const steps = [
-  ['Input shaper', 'Required'],
-  ['Full bed leveling', 'Next after input shaper'],
-  ['Print Z offset', 'Use Tune during a first-layer print'],
-] as const
+const steps = ['Input shaper', 'Bed leveling', 'First layer']
+const examples = {
+  shaper: [0, 'Clear the bed. The printer will measure vibrations on both axes.', 'Measure vibrations'],
+  bed: [1, 'Fit a clean build plate and remove any prints or tools.', 'Level bed'],
+  running: [1, 'Leveling the bed. Keep clear of the hot nozzle and moving parts.'],
+  interrupted: [1, 'Connection lost. Check the new mesh in the web interface under Tune → Bed.', 'Mesh checked'],
+  print: [2, 'Print a first-layer test. Adjust Z in Tune until the lines touch without ridges.', 'Choose file'],
+} as const
 
-export function Calibration({ running = false, interrupted = false }: { running?: boolean; interrupted?: boolean } = {}) {
-  const detail = interrupted
-    ? 'Connection or Klipper restarted before the save was confirmed. Check the printer before manually running this step again.'
-    : running
-      ? 'Input shaper calibration is running. Keep clear of the printer.'
-      : 'Turns off heaters, homes with G28, runs SHAPER_CALIBRATE, then saves without requesting a restart.'
+export function Calibration({ step }: { step: keyof typeof examples }) {
+  const [current, detail, action] = examples[step]
   return (
-    <Frame tab="calibration">
-      <div className="flex h-full flex-col">
-        <div className="flex items-center gap-2 text-[20px] font-bold"><SlidersHorizontal size={22} /> Full calibration</div>
-        <div className="mt-3 flex flex-col gap-2">
-          {steps.map(([name, status], i) => (
-            <div key={name} className={`card flex h-[58px] items-center gap-3 px-3! ${i === 0 ? 'shadow-[inset_0_0_0_1.5px_var(--accent)]!' : ''}`}>
-              {i === 0 && running ? <LoaderCircle size={20} className="text-accent-ink" /> : <Circle size={18} className="text-ink-3" />}
-              <div><div className="text-[16px] font-bold">{i + 1}. {name}</div><div className="text-[13px] text-ink-2">{status}</div></div>
+    <SettingsFrame pane="calibration">
+      {steps.map((title, index) => (
+        <section key={title} className={`card flex flex-col justify-center gap-3 p-5 ${index === current ? 'flex-1' : 'h-20'}`}>
+          <div className="flex items-center justify-between font-bold">
+            <span className={index === current ? 'text-accent-ink' : 'text-ink-2'}>{index + 1}. {title}</span>
+            {index < current && <span className="text-ink-2">Saved</span>}
+          </div>
+          {index === current && <>
+            <div className="text-ink-2">{detail}</div>
+            <div className="flex justify-end gap-3">
+              {step === 'bed' && <button className="btn">Measure again</button>}
+              {step === 'print' && <button className="btn">Start over</button>}
+              {step === 'interrupted' && <button className="btn">Level again</button>}
+              {action && <button className="btn btn-primary h-14">{action}</button>}
             </div>
-          ))}
-        </div>
-        <div className="mt-4 text-[13px] leading-snug text-ink-2">{detail}</div>
-        <div className="mt-auto flex items-center justify-between gap-3">
-          <span className="text-[12px] text-ink-3">Available only when Klipper is ready, no print or other operation runs, and heater targets are 0°C.</span>
-          <button className={`btn btn-primary h-[48px] min-w-[220px] text-[15px]! ${running ? 'opacity-50' : ''}`}>{running ? 'Running…' : 'Run input shaper'}</button>
-        </div>
-      </div>
-    </Frame>
+          </>}
+        </section>
+      ))}
+    </SettingsFrame>
   )
 }

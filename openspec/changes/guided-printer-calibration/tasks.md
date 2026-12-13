@@ -21,6 +21,13 @@
 
 - [x] 4.1 Run the changed-path project checks and the web build, and inspect the new flow at desktop and mobile widths with the fake printer.
 
+## 5. Calibration usability and command lifecycle
+
+- [x] 5.1 Move VO calibration into Settings and remove the extra rail item, including in the mockup and operator instructions.
+- [x] 5.2 Guide one action at a time on both surfaces. Check localized controls and dialogs at both panel sizes, including a saved shaper and a first-layer print.
+- [x] 5.3 Recheck prerequisites on confirmation, separate failures from unknown results, and test navigation, stale replies and disconnects.
+- [x] 5.4 Exercise the revised browser flow with fake Moonraker, render the panels, rebuild the program and run the changed-path checks.
+
 ## Workflow follow-up
 
 - The tuning spec has been synced. Archive the change after the PR is merged.

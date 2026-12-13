@@ -1,34 +1,98 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createStore } from '../../lib/store'
 import type { PrinterState } from '../../state/printer'
-import { BED_SCRIPT, calibrationBlock, savedShaper, SHAPER_SCRIPT, shaperWarning } from './full-calibration'
+import { calibrationBlock, calibrationSession, currentStep, supportsCalibration } from './full-calibration'
 
-const ready = (status: PrinterState['status'] = {}): PrinterState => ({ conn: 'open', klippy: 'ready', status } as PrinterState)
+function ready(status: PrinterState['status'] = {}): Pick<PrinterState, 'conn' | 'klippy' | 'status' | 'commands'> {
+  return {
+    conn: 'open', klippy: 'ready', commands: ['SHAPER_CALIBRATE', 'SAVE_CONFIG', 'M4029'],
+    status: {
+      print_stats: { state: 'standby' }, idle_timeout: { state: 'Ready' }, configfile: { save_config_pending: false },
+      extruder: { target: 0 }, heater_bed: { target: 0 }, vo_printer_warnings: { warnings: [] },
+      vo_macro_status: { input_shaper: { saved: true } }, ...status,
+    },
+  }
+}
+const yes = async () => true
 
 describe('full printer calibration', () => {
-  it('uses the documented order without the stock combined M4032 macro', () => {
-    expect(SHAPER_SCRIPT).toBe('G28\nSHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0')
-    expect(BED_SCRIPT).toBe('M4029 R=0')
+  it('requires both routines and a save command', () => {
+    for (const missing of ready().commands) expect(supportsCalibration({ ...ready(), commands: ready().commands.filter((c) => c !== missing) })).toBe(false)
   })
-  it('recognizes the post-THR and uncalibrated warnings but not unrelated warnings', () => {
-    for (const id of ['input_shaper_after_thr_firmware', 'input_shaper_uncalibrated', 'input_shaper_off']) expect(shaperWarning(id)).toBe(true)
-    expect(shaperWarning('closed_loop_driver')).toBe(false)
-    expect(shaperWarning('valve_oil_update_running')).toBe(false)
+  it('only skips shaper when the saved result is usable', async () => {
+    for (const id of ['input_shaper_after_thr_firmware', 'input_shaper_uncalibrated', 'input_shaper_off']) {
+      const p = createStore(ready({ vo_printer_warnings: { warnings: [{ id }] } }))
+      const send = vi.fn(async () => 'ok')
+      const session = calibrationSession(p, send)
+      await session.run('bed', yes)
+      expect(send).not.toHaveBeenCalled()
+      await session.run('shaper', yes)
+      expect(send).toHaveBeenCalledWith('TURN_OFF_HEATERS\nG28\nSHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0')
+      expect(currentStep(p.get(), session.progress.get())).toBe('shaper')
+      p.set(ready({ vo_printer_warnings: { warnings: [{ id: 'closed_loop_driver' }] } }))
+      expect(currentStep(p.get(), session.progress.get())).toBe('bed')
+    }
   })
-  it('does not trust an old factory shaper after a THR firmware change', () => {
-    const config = { input_shaper: { shaper_freq_x: 54.4, shaper_freq_y: 36.2 } }
-    expect(savedShaper(config, [])).toBe(true)
-    expect(savedShaper(config, ['input_shaper_after_thr_firmware'])).toBe(false)
-    expect(savedShaper(config, ['input_shaper_uncalibrated'])).toBe(false)
-    expect(savedShaper({ input_shaper: { shaper_freq_x: 0, shaper_freq_y: 36.2 } }, [])).toBe(false)
+  it('blocks unsafe and incomplete snapshots, but the bed may already be warm', () => {
+    const unsafe: PrinterState['status'][] = [
+      { print_stats: { state: 'paused' } }, { print_stats: { state: 'printing' } }, { idle_timeout: { state: 'Printing' } },
+      { multi_color_controller: { task: { current_queue: ['load'] } } }, { configfile: { save_config_pending: true } },
+      { configfile: {} }, { idle_timeout: {} }, { manual_probe: { is_active: true } }, { bed_screws: { is_active: true } },
+    ]
+    for (const change of unsafe) expect(calibrationBlock(ready(change), 'bed')).not.toBeNull()
+    expect(calibrationBlock(ready({ 'heater_generic chamber': { target: 45 } }), 'shaper')).toBe('heating')
+    expect(calibrationBlock(ready({ heater_bed: { target: 60 } }), 'bed')).toBeNull()
   })
-  it('blocks prints, other commands, offline Klipper, heating, and unsaved changes', () => {
-    expect(calibrationBlock({ ...ready(), conn: 'closed' }, true)).toBe('offline')
-    expect(calibrationBlock({ ...ready(), klippy: 'startup' }, true)).toBe('offline')
-    expect(calibrationBlock(ready({ print_stats: { state: 'paused' } }), false)).toBe('printing')
-    expect(calibrationBlock(ready({ idle_timeout: { state: 'Printing' } }), false)).toBe('busy')
-    expect(calibrationBlock(ready({ 'heater_generic chamber': { target: 45 } }), true)).toBe('heating')
-    expect(calibrationBlock(ready({ heater_bed: { target: 60 } }), false)).toBe(null)
-    expect(calibrationBlock(ready({ configfile: { save_config_pending: true } }), false)).toBe('pending')
-    expect(calibrationBlock(ready({ idle_timeout: { state: 'Ready' } }), true)).toBe(null)
+  it('rechecks after confirmation, including a disconnect followed by a reconnect', async () => {
+    const p = createStore(ready())
+    const send = vi.fn(async () => 'ok')
+    const session = calibrationSession(p, send)
+    await session.run('bed', async () => false)
+    await session.run('bed', async () => {
+      p.set({ ...ready(), conn: 'closed' })
+      p.set(ready())
+      return true
+    })
+    await session.run('bed', async () => {
+      p.set(ready({ configfile: { save_config_pending: true } }))
+      return true
+    })
+    expect(send).not.toHaveBeenCalled()
+  })
+  it('keeps the active run across navigation and ignores an earlier reply after restart', async () => {
+    const p = createStore(ready())
+    let finish!: () => void
+    const send = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
+    const session = calibrationSession(p, send)
+    const first = session.run('bed', yes)
+    await session.run('bed', yes)
+    expect(send).toHaveBeenCalledExactlyOnceWith('M4029 R=0')
+    const late = finish
+    p.set({ ...ready(), klippy: 'startup' })
+    p.set(ready())
+    expect(session.progress.get().phase).toBe('interrupted')
+    expect(send).toHaveBeenCalledTimes(1)
+    // Losing the connection in a retry dialog must not discard the mesh review.
+    await session.run('bed', async () => {
+      p.set({ ...ready(), conn: 'closed' })
+      p.set(ready())
+      return true
+    })
+    expect(session.progress.get()).toEqual({ phase: 'interrupted', op: 'bed' })
+    expect(send).toHaveBeenCalledTimes(1)
+    const second = session.run('bed', yes)
+    await Promise.resolve()
+    late()
+    await first
+    expect(session.progress.get().phase).toBe('running')
+    finish()
+    await second
+    expect(currentStep(p.get(), session.progress.get())).toBe('offset')
+  })
+  it('does not let a failed bed run pass as a reviewed mesh', async () => {
+    const session = calibrationSession(createStore(ready()), async () => { throw new Error('Probe failed') })
+    await session.run('bed', yes)
+    session.checkedMesh()
+    expect(session.progress.get()).toEqual({ phase: 'failed', op: 'bed', error: 'Probe failed' })
   })
 })
