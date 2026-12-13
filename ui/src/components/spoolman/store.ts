@@ -220,6 +220,18 @@ export async function setActiveSpool(id: number | null) {
   await session.active('server.spoolman.post_spool_id', id == null ? {} : { spool_id: id })
 }
 
+/**
+ * Sets the filament left on a spool, in grams, and puts the spool Spoolman returns into the list. Spoolman refuses it
+ * when it knows neither the spool's nor its filament's initial weight, and its message is thrown. A spool deleted in
+ * Spoolman leaves the list.
+ */
+export async function setSpoolWeight(id: number, grams: number) {
+  const reply = await client.call('server.spoolman.proxy', { request_method: 'PATCH', path: `/v1/spool/${id}`, body: { remaining_weight: grams }, use_v2_response: true })
+  const spool = unwrapProxy(reply)
+  if (spool === null) session?.changed({ resource: 'spool', type: 'deleted', payload: { id } })
+  else if (isSpool(spool) && spool.id === id) session?.changed({ resource: 'spool', type: 'updated', payload: spool })
+}
+
 /** Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. */
 export async function setSlotSpool(slot: number, id: number | null) {
   await runGcode(`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`)

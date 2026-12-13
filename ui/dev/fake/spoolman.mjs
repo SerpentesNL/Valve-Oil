@@ -9,7 +9,8 @@
 //
 // `VO_SPOOLMAN CONNECTED=0` and `=1` take Spoolman away and back at runtime. While printing, the active spool uses
 // about a gram every 10 s. vo_spoolman is there either way; with --spoolman, 1A, 1B, 2A, and the external spool
-// start with spools, and 1B is loaded. 1A's and 1B's spools have tags.
+// start with spools, and 1B is loaded. 1A's and 1B's spools have tags. Spool 12 and its filament have no weight, so
+// Spoolman refuses to set the filament left on it.
 //
 // `VO_SPOOLMAN_TAG SLOT=<n> TAG=<name>` stands in for vo_box_rfid's report of QIDI's read of a slot, as when a spool is
 // inserted; without TAG the read found none. A new tag clears the slot's spool and lists it as needing one, a tag
@@ -37,6 +38,7 @@ const FILAMENTS = [
   { id: 8, vendor: 'elegoo', name: 'Rapid PETG', material: 'PETG', density: 1.27, color_hex: '1BAF7A', extruder: 240, bed: 75 },
   { id: 9, vendor: 'qidi', name: 'PLA-CF', material: 'PLA-CF', density: 1.21, color_hex: '3A3F47', extruder: 230, bed: 60 },
   { id: 10, vendor: 'elegoo', name: 'TPU 95A', material: 'TPU', density: 1.21, color_hex: 'EB6834', extruder: 230, bed: 45 },
+  { id: 11, vendor: 'esun', name: 'PLA Sample', material: 'PLA', density: 1.24, color_hex: '6B8E23', extruder: 215, bed: 60, weight: null },
 ]
 
 function filament(id) {
@@ -49,7 +51,7 @@ function filament(id) {
     material: f.material,
     density: f.density,
     diameter: 1.75,
-    weight: 1000,
+    weight: f.weight === undefined ? 1000 : f.weight,
     spool_weight: VENDORS[f.vendor].empty_spool_weight,
     color_hex: f.color_hex,
     ...(f.multi_color_hexes ? { multi_color_hexes: f.multi_color_hexes, multi_color_direction: 'coaxial' } : {}),
@@ -71,12 +73,13 @@ const SEED = [
   [9, 9, 499, 45, 7, 'External', null, 'Hardened nozzle only'],
   [10, 10, 120.5, 80, 50, 'Shelf', null, null],
   [11, 1, 1000, 200, 150, null, null, 'Used up', true],
+  [12, 11, 0, null, null, 'Shelf', null, 'No weight in Spoolman'],
 ]
 const spools = SEED.map(([id, f, used, first, last, location, lot, comment, archived = false]) => ({
   id,
   registered: days(220 - id * 5),
   filament: f,
-  initial_weight: 1000,
+  initial_weight: f === 11 ? null : 1000,
   used_weight: used,
   first_used: first == null ? null : days(first),
   last_used: last == null ? null : days(last),
@@ -88,9 +91,13 @@ const spools = SEED.map(([id, f, used, first, last, location, lot, comment, arch
 
 const length = (g, f) => (g / f.density / ((Math.PI / 4) * f.diameter ** 2)) * 1000
 
+/** The spool's initial weight, or else its filament's, as Spoolman works out what's left; null when it knows neither. */
+const initialWeight = (s) => s.initial_weight ?? filament(s.filament).weight
+
 /** A spool as Spoolman's API returns it, with its weights and lengths worked out. */
 function view(s) {
   const f = filament(s.filament)
+  const initial = initialWeight(s)
   const out = {
     id: s.id,
     registered: s.registered,
@@ -99,9 +106,9 @@ function view(s) {
     initial_weight: s.initial_weight,
     spool_weight: f.spool_weight,
     used_weight: Math.round(s.used_weight * 100) / 100,
-    remaining_weight: Math.max(0, Math.round((s.initial_weight - s.used_weight) * 100) / 100),
+    remaining_weight: initial == null ? null : Math.max(0, Math.round((initial - s.used_weight) * 100) / 100),
     used_length: Math.round(length(s.used_weight, f) * 10) / 10,
-    remaining_length: Math.max(0, Math.round(length(s.initial_weight - s.used_weight, f) * 10) / 10),
+    remaining_length: initial == null ? null : Math.max(0, Math.round(length(initial - s.used_weight, f) * 10) / 10),
     archived: s.archived,
     extra: {},
   }
@@ -327,9 +334,25 @@ export function install(fake) {
     },
     'server.spoolman.proxy': async (p) => {
       if (!reachable) return proxyError(503, 'Spoolman server not reachable')
-      if ((p.request_method ?? 'GET').toUpperCase() !== 'GET') return proxyError(405, 'The fake Spoolman only answers GET')
+      const method = (p.request_method ?? 'GET').toUpperCase()
       const [path, query = ''] = String(p.path ?? '').split('?')
       await new Promise((r) => setTimeout(r, 120))
+      if (method === 'PATCH') {
+        // Setting the filament left, as Spool selection does: Spoolman takes remaining_weight only when it knows the
+        // spool's or its filament's initial weight, and records it as the weight used.
+        const id = /^\/v1\/spool\/(\d+)$/.exec(path)?.[1]
+        const s = id && spools.find((x) => x.id === Number(id))
+        if (!s) return proxyError(404, id ? `No spool with ID ${id} found.` : 'Not Found')
+        const grams = p.body?.remaining_weight
+        if (Object.keys(p.body ?? {}).join() !== 'remaining_weight') return proxyError(400, 'The fake Spoolman only sets remaining_weight')
+        if (typeof grams !== 'number' || !(grams >= 0)) return proxyError(422, 'remaining_weight must be a number of at least 0')
+        const initial = initialWeight(s)
+        if (initial == null) return proxyError(400, 'remaining_weight can only be set when the spool or its filament has a weight.')
+        s.used_weight = Math.max(0, initial - grams)
+        if (mode !== 'legacy') broadcast('notify_vo_spoolman_changed', [{ type: 'updated', resource: 'spool', date: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), payload: view(s) }])
+        return { response: view(s), error: null }
+      }
+      if (method !== 'GET') return proxyError(405, 'The fake Spoolman only answers GET and PATCH')
       if (path === '/v1/info') return { response: { version: '0.22.1', debug_mode: false, automatic_backups: true, data_dir: '/home/app/.local/share/spoolman', logs_dir: '/home/app/.local/share/spoolman', backups_dir: '/home/app/.local/share/spoolman/backups', db_type: 'sqlite', git_commit: 'fake', build_date: '2025-06-01T00:00:00Z' }, error: null }
       if (path === '/v1/spool') {
         const archived = /allow_archived=true/.test(query + (p.query ?? ''))
@@ -359,8 +382,9 @@ export function install(fake) {
   setInterval(() => {
     if (!reachable || active == null || st().print_stats?.state !== 'printing') return
     const s = spools.find((x) => x.id === active)
-    if (!s || s.used_weight >= s.initial_weight) return
-    s.used_weight = Math.min(s.initial_weight, s.used_weight + 0.2)
+    const initial = s && initialWeight(s)
+    if (!s || (initial != null && s.used_weight >= initial)) return
+    s.used_weight = initial == null ? s.used_weight + 0.2 : Math.min(initial, s.used_weight + 0.2)
     s.last_used = new Date().toISOString().replace(/\.\d+Z$/, 'Z')
     s.first_used ??= s.last_used
     if (mode !== 'legacy') broadcast('notify_vo_spoolman_changed', [{ type: 'updated', resource: 'spool', date: s.last_used, payload: view(s) }])

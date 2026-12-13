@@ -29,6 +29,7 @@ import { SCREENSAVER } from './screensaver'
 import { TIME_ZONE } from './time-zone'
 import { EXTRUDE } from './extrude'
 import { USB_INSTALL } from './usb-install'
+import { SPOOLMAN } from './spoolman'
 import { ChoiceSheet, ColSpark, Keypad, PARTS, PrintCard } from './parts'
 
 const params = new URLSearchParams(location.search)
@@ -276,6 +277,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   ...TIME_ZONE,
   ...EXTRUDE,
   ...USB_INSTALL,
+  ...SPOOLMAN,
 }
 
 function Index() {

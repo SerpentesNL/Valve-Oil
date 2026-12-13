@@ -17,6 +17,7 @@ pub mod power_loss;
 pub mod printer;
 pub mod qbox;
 pub mod saver;
+pub mod spoolman;
 pub mod start_stages;
 pub mod state;
 pub mod status_service;

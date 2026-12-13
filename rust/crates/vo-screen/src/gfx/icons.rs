@@ -19,6 +19,7 @@ pub enum Icon {
     ArrowRight,
     ArrowUp,
     ArrowUpFromLine,
+    ArrowUpNarrowWide,
     ArrowUpToLine,
     Box,
     Check,
@@ -61,6 +62,7 @@ pub enum Icon {
     RotateCcw,
     Router,
     Scissors,
+    Search,
     SlidersHorizontal,
     Snowflake,
     Square,
@@ -95,6 +97,10 @@ const DATA: &[(Icon, &str)] = &[
     (Icon::ArrowRight, r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#),
     (Icon::ArrowUp, r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#),
     (Icon::ArrowUpFromLine, r#"<path d="m18 9-6-6-6 6"/><path d="M12 3v14"/><path d="M5 21h14"/>"#),
+    (
+        Icon::ArrowUpNarrowWide,
+        r#"<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/>"#,
+    ),
     (Icon::ArrowUpToLine, r#"<path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>"#),
     (
         Icon::Box,
@@ -213,6 +219,7 @@ const DATA: &[(Icon, &str)] = &[
         Icon::Scissors,
         r#"<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>"#,
     ),
+    (Icon::Search, r#"<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>"#),
     (
         Icon::SlidersHorizontal,
         r#"<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>"#,

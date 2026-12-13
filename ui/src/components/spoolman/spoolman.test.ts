@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLoopback, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, type RawSpool } from './spoolman'
+import { isLoopback, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
 
 const vendor = { id: 1, registered: '2025-01-01T00:00:00Z', name: 'QIDI', empty_spool_weight: 180 }
 const filament = { id: 1, registered: '2025-01-01T00:00:00Z', density: 1.24, diameter: 1.75, name: 'PLA Basic', material: 'PLA', vendor, weight: 1000, color_hex: '1d1d1f' }
@@ -99,5 +99,14 @@ describe('slotSpools', () => {
     expect([...s.needsSpool]).toEqual([3])
     expect(slotSpools({ loaded_slot: null, spools: {} })).toEqual({ loadedSlot: null, spools: new Map(), needsSpool: new Set() })
     expect(slotSpools(undefined)).toBeNull()
+  })
+})
+
+describe('wholeGrams', () => {
+  it('takes whole grams from 0 to the most the spool holds', () => {
+    expect(wholeGrams('0', 1000)).toBe(0)
+    expect(wholeGrams(' 420 ', 1000)).toBe(420)
+    expect(wholeGrams('1000', 1000)).toBe(1000)
+    for (const text of ['', '1001', '-1', '12.5', '1e3', 'abc']) expect(wholeGrams(text, 1000)).toBeNull()
   })
 })

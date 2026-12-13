@@ -33,9 +33,9 @@ import { FILAMENT_PALETTE } from '../../src/components/box/filament-palette'
 import BOX_EN from '../../src/i18n/locales/en/box.json'
 import DATABASE from '../../src/qidi/__tests__/fixtures/filament-0.4.json'
 
-const chosen = 'bg-accent-tint! text-accent-ink! shadow-[inset_0_0_0_1.5px_var(--accent)]!'
+export const chosen = 'bg-accent-tint! text-accent-ink! shadow-[inset_0_0_0_1.5px_var(--accent)]!'
 
-function Back({ children }: { children: ReactNode }) {
+export function Back({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
       <button className="btn h-[38px] w-[44px] p-0!">
@@ -48,7 +48,7 @@ function Back({ children }: { children: ReactNode }) {
 
 // ---- Home ---------------------------------------------------------------------------------------------------------------
 
-function HeaterTile({ h, now, target, line, vals }: { h: typeof NOZZLE; now: number; target?: number; line: string; vals: number[] }) {
+export function HeaterTile({ h, now, target, line, vals }: { h: typeof NOZZLE; now: number; target?: number; line: string; vals: number[] }) {
   return (
     <div className={`card flex flex-col gap-1.5 p-3! ${target ? 'shadow-[inset_0_0_0_1.5px_var(--accent)]!' : ''}`}>
       <div className="flex items-center gap-2 text-[14px] font-semibold text-ink-2">
@@ -66,7 +66,7 @@ function HeaterTile({ h, now, target, line, vals }: { h: typeof NOZZLE; now: num
 }
 
 /** Preheat while every heater is off; Cool down once any has a target. */
-function HeatTile({ heating }: { heating?: boolean }) {
+export function HeatTile({ heating }: { heating?: boolean }) {
   return (
     <button className={`btn h-full w-full flex-col gap-1.5! p-0! text-[15px]! ${heating ? '' : 'btn-primary'}`}>
       {heating ? <Snowflake size={26} /> : <Flame size={26} />}
@@ -98,7 +98,7 @@ function Loaded() {
   )
 }
 
-function LastPrint() {
+export function LastPrint() {
   return (
     <div className="card flex h-full gap-4 p-4!">
       <div className="h-full w-[150px] flex-none overflow-hidden rounded-xl bg-inset">
@@ -131,7 +131,7 @@ function FanRead({ name, pct }: { name: string; pct: number }) {
 }
 
 /** Fans, and a Box's heat while one heats, with the time left on a timed heat. The whole strip opens Control → Fans. */
-function FansStrip({ boxHeat }: { boxHeat?: boolean }) {
+export function FansStrip({ boxHeat }: { boxHeat?: boolean }) {
   return (
     <div className="card flex h-[58px] items-center gap-4 px-4!">
       <span className="section-label">Fans</span>
@@ -244,7 +244,7 @@ const SLOTS = [
   { label: '1D', type: '', brand: '', name: '', color: '', tool: 'T3' },
 ]
 
-function Act({ icon, children, primary }: { icon: ReactNode; children: ReactNode; primary?: boolean }) {
+export function Act({ icon, children, primary }: { icon: ReactNode; children: ReactNode; primary?: boolean }) {
   return <button className={`btn h-[52px] gap-1.5! px-0! text-[15px]! ${primary ? 'btn-primary' : ''}`}>{icon} {children}</button>
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fake, notify, reconnect, resetFake, sent } from '../../state/test-moonraker'
-import { getSpoolman, refreshAssignments, setActiveSpool, startSpoolman, watchCatalog } from './store'
+import { getSpoolman, refreshAssignments, setActiveSpool, setSpoolWeight, startSpoolman, watchCatalog } from './store'
 
 vi.mock('../../state/printer', async () => (await import('../../state/test-moonraker')).printerMock)
 
@@ -175,4 +175,21 @@ it('stops work when disconnected, hidden or unmounted and shares one subscriptio
   await tick(60_000)
   expect(requests('/v1/spool')).toHaveLength(2)
   expect(fake.stateFns.size).toBe(0)
+})
+
+it("sets a spool's filament left through Moonraker's proxy, and puts Spoolman's reply in the list", async () => {
+  cleanup.push(startSpoolman())
+  await tick()
+  replies.set('/v1/spool/2', { response: { ...spool(2), remaining_weight: 420 }, error: null })
+  await setSpoolWeight(2, 420)
+  expect(requests('/v1/spool/2').map((c) => c.params)).toEqual([{ request_method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 420 }, use_v2_response: true }])
+  expect(getSpoolman().spools).toEqual([spool(1), { ...spool(2), remaining_weight: 420 }])
+})
+
+it("throws Spoolman's message when it refuses the weight, and leaves the list as it was", async () => {
+  cleanup.push(startSpoolman())
+  await tick()
+  replies.set('/v1/spool/1', { response: null, error: { status_code: 400, message: 'Spool has no initial weight' } })
+  await expect(setSpoolWeight(1, 300)).rejects.toThrow('Spool has no initial weight')
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2)])
 })

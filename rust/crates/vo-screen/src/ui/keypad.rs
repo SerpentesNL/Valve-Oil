@@ -43,9 +43,14 @@ pub const MAX_DIGITS: usize = 3;
 /// The entry after `key`: digits are added up to [`MAX_DIGITS`] (a leading 0 replaced), Delete takes the last off.
 /// Off, Cancel, Set, and the card leave it as it is; the caller acts on them.
 pub fn press(entry: &str, key: Key) -> String {
+    press_to(entry, key, MAX_DIGITS)
+}
+
+/// [`press`] for an entry of up to `max` digits, such as a weight in grams.
+pub fn press_to(entry: &str, key: Key, max: usize) -> String {
     match key {
         Key::Digit(d) if entry == "0" => d.to_string(),
-        Key::Digit(d) if entry.len() < MAX_DIGITS => format!("{entry}{d}"),
+        Key::Digit(d) if entry.len() < max => format!("{entry}{d}"),
         Key::Delete => entry[..entry.len().saturating_sub(1)].to_string(),
         _ => entry.to_string(),
     }
@@ -167,5 +172,7 @@ mod tests {
         assert_eq!(press("", Key::Delete), "");
         assert_eq!(press("25", Key::Set), "25");
         assert_eq!(press("25", Key::Card), "25");
+        assert_eq!(press_to("1000", Key::Digit(5), 5), "10005");
+        assert_eq!(press_to("10005", Key::Digit(5), 5), "10005");
     }
 }

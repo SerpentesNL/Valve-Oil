@@ -45,12 +45,28 @@ pub struct Thumb {
     pub part: (f32, f32),
 }
 
-/// The active Spoolman spool.
+pub use super::spoolman::Spool;
+
+/// Spoolman's spool list for the spool page.
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct Spool {
-    pub id: u64,
-    pub remaining_weight: Option<f64>,
-    pub initial_weight: Option<f64>,
+pub enum SpoolList {
+    /// Not asked for: the spool page isn't showing.
+    #[default]
+    Closed,
+    Loading,
+    /// The unarchived spools.
+    Loaded(Vec<Spool>),
+    /// Spoolman, or Moonraker, couldn't give it, with the error when there was one.
+    Failed(String),
+}
+
+impl SpoolList {
+    pub fn spools(&self) -> &[Spool] {
+        match self {
+            SpoolList::Loaded(list) => list,
+            _ => &[],
+        }
+    }
 }
 
 #[derive(Default)]
@@ -90,6 +106,13 @@ pub struct State {
     /// timelapse enabled keeps the case light on for its frames.
     pub timelapse: super::timelapse::Timelapse,
     pub spool: Option<Spool>,
+    /// The spools the Box slots have (`vo_spoolman`), by ID, read one at a time.
+    pub slot_spools: std::collections::BTreeMap<u64, Spool>,
+    /// Spoolman's list, while the Box tab's spool page shows.
+    pub spool_list: SpoolList,
+    /// Fluidd's sort order for the list and its two warnings, read as the spool page opens.
+    pub spool_sort: super::spoolman::SortOrder,
+    pub spool_warn: super::spoolman::Warn,
     /// The Files screen's folder, results, and thumbnails, and the print setup's file.
     pub files: super::files::Files,
     /// Valve Oil's status, the Wi-Fi, the VO screen's own settings, and versions, for Settings and Klipper stopped.

@@ -56,6 +56,12 @@
     "confirm": "Confirmar",
     "continue": "Continuar"
   },
+  "weight": {
+    "edit": "Indicar el filamento restante",
+    "title": "Filamento restante en la bobina #{{id}}",
+    "range": "De 0 a {{max}} g",
+    "set": "Aplicar"
+  },
   "sort": {
     "filament_name": "Filamento",
     "id": "ID",
