@@ -49,12 +49,12 @@ describe('full calibration results', () => {
     const fit = (name: string, freq: number, vibrs: number, max_accel: number) => ({ name, freq, vibrs, smoothing: 0.05, max_accel, vals: [] })
     const result = (axis: string, low: string, perf: string, shapers: object[]) =>
       parseResult({ format: 'vo-shaketune-result', tool: 'input_shaper', params: { axis }, data: { shapers, recommended: [{ role: 'performance', type: perf }, { role: 'low_vibrations', type: low }] } })
-    const run = [result('x', 'mzv', 'zv', [fit('mzv', 53.8, 0.023, 12000), fit('zv', 59.6, 0.091, 13300)]), result('y', 'ei', 'mzv', [fit('ei', 40.2, 0.04, 7000), fit('mzv', 41.2, 0.06, 9000)])]
+    const run = [result('x', 'mzv', 'zv', [fit('mzv', 53.8, 0.0036777, 12000), fit('zv', 59.6, 0.091, 13300)]), result('y', 'ei', 'mzv', [fit('ei', 40.2, 0.04, 7000), fit('mzv', 41.2, 0.07, 9000)])]
     // Y was switched to its performance shaper in Motion afterwards.
     const inUse = { x: { type: 'mzv', freq: 53.8, damping: 0.1 }, y: { type: 'mzv', freq: 41.2, damping: 0.1 } }
     expect(shaperTiles(inUse, run)).toEqual([
-      { axis: 'x', type: 'mzv', freq: 53.8, cut: 98, maxAccel: 12000 },
-      { axis: 'y', type: 'mzv', freq: 41.2, cut: 94, maxAccel: 9000 },
+      { axis: 'x', type: 'mzv', freq: 53.8, cut: 99.6, maxAccel: 12000 },
+      { axis: 'y', type: 'mzv', freq: 41.2, cut: 93, maxAccel: 9000 },
     ])
     // A shaper no run chose shows without figures.
     expect(shaperTiles({ x: { type: 'ei', freq: 60, damping: 0.1 } }, run)).toEqual([{ axis: 'x', type: 'ei', freq: 60, cut: null, maxAccel: null }])

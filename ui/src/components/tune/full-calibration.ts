@@ -64,7 +64,8 @@ export function shaperTiles(inUse: Partial<Record<'x' | 'y', ShaperInUse>>, run:
     if (!used || !(used.freq > 0)) return []
     const data = run.find((r) => r?.tool === 'input_shaper' && r.data.axis === axis)
     const fit = data?.tool === 'input_shaper' ? [data.data.lowVibration, data.data.performance].find((s) => usesShaper(used, s)) : undefined
-    const cut = fit && Number.isFinite(fit.vibrations) ? Math.round(100 - fit.vibrations * 100) : null
+    // Rounded down to a tenth, so a shaper that leaves 0.4% doesn't read as 100% less.
+    const cut = fit && Number.isFinite(fit.vibrations) ? Math.floor(1000 - fit.vibrations * 1000 + 1e-9) / 10 : null
     return [{ axis, type: used.type, freq: used.freq, cut, maxAccel: fit?.maxAccel ?? null }]
   })
 }

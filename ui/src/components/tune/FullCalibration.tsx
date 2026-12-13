@@ -112,7 +112,7 @@ function ShaperResults() {
       {axes.map((a) => (
         <div key={a.axis} className="tile grid gap-1">
           <span className="text-[12px] font-semibold text-ink-3">{a.axis.toUpperCase()}</span>
-          {a.cut != null && <span className="text-[22px] leading-tight font-bold text-ink">{t('tune.full.shaper_cut', { pct: a.cut })}</span>}
+          {a.cut != null && <span className="text-[22px] leading-tight font-bold text-ink">{t('tune.full.shaper_cut', { pct: a.cut.toFixed(1) })}</span>}
           <span className="text-[12.5px] text-ink-2">
             {t('tune.full.shaper_used', { type: a.type.toUpperCase(), freq: a.freq.toFixed(1) })}
             {a.maxAccel != null && ` ${t('tune.full.shaper_accel', { accel: Math.round(a.maxAccel / 100) * 100 })}`}
