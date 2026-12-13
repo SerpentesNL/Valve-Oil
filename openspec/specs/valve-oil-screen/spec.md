@@ -223,6 +223,7 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 #### Scenario: Scrolling in Settings
 - **WHEN** an operator swipes through Screen, Time zone or Timelapse in Settings
 - **THEN** the rows scroll without a scrollbar, as in Files
+- **AND** while more Time zone or Timelapse rows lie below, the last shown row fades into the card
 
 #### Scenario: Language row and lower Screen settings
 - **WHEN** an operator opens Settings → Screen on the 800×480 panel

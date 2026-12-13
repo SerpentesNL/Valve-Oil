@@ -4,7 +4,7 @@ On the VO screen, a bright strip runs down the right edge of Settings → Screen
 
 ## What Changes
 
-Remove the scrollbars from Screen, Time zone and Timelapse. Give Timelapse rows the same width whether they scroll or not.
+Remove the scrollbars from Screen, Time zone and Timelapse. Give Timelapse rows the same width whether they scroll or not. Fade the last shown row in Time zone and Timelapse while more rows lie below.
 
 ## Capabilities
 

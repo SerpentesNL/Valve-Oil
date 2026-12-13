@@ -96,6 +96,9 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimelapsePage) {
         let at = Rect::new(c.x, c.y + i as f32 * ROW, c.w, ROW);
         setting(ui, s, r, at, i == 0);
     }
+    if top + shown < rows.len() {
+        widgets::fade_bottom(ui, card, card.bottom());
+    }
 }
 
 /// One setting's row.

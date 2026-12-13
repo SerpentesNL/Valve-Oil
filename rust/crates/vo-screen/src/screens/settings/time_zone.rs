@@ -246,4 +246,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimeZonePage) {
             ui.hit(row, Action::Settings(Act::Zone(name.to_string())));
         }
     }
+    if top + shown < places.len() {
+        widgets::fade_bottom(ui, r, r.y + shown as f32 * ROW);
+    }
 }

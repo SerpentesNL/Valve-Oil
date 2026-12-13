@@ -28,7 +28,7 @@ Switching isn't possible while a print is running, paused, or starting, while Va
 
 ## Brightness and sleep
 
-Swipe up in **Settings → Screen** to reach the printer name and accent color. The same gesture scrolls the lists in **Time zone** and **Timelapse**.
+Drag **Settings → Screen** up to reach the printer name and accent color.
 
 Set the VO screen's brightness, from 50% to 100%, **Sleep when idle**, **Sleep during prints**, and **Turn off case light on sleep** in Valve Oil UI's **Settings → Touchscreen**. On the VO screen, **Settings → Screen** also selects **Language** (English or Russian); its other controls match Valve Oil UI, while the case-light setting is on **Control → Lights**. They don't change QIDI's app.
 
