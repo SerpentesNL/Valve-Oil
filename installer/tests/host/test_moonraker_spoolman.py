@@ -183,6 +183,19 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
             with self.subTest(params=params):
                 self.assertEqual(self.find(Response(body=[]), **params), ([], []))
 
+    def test_upgrade_from_spool_events_without_the_status_flag(self):
+        patched = moonraker_spoolman.patch_spoolman(STOCK)
+        relay = STOCK
+        for stock, change in moonraker_spoolman.RELAY_BLOCKS:
+            relay = relay.replace("\n".join(stock) + "\n", "\n".join(change) + "\n", 1)
+        self.assertIn('self.server.send_event("vo_spoolman:spool_changed", event)', relay)
+        self.assertNotIn('"vo_spool_changes"', relay)
+        for newline in ("\n", "\r\n"):
+            upgraded = moonraker_spoolman.patch_spoolman(relay.replace("\n", newline))
+            self.assertEqual(upgraded, patched.replace("\n", newline))
+        with self.assertRaises(moonraker_spoolman.MoonrakerSpoolmanError):
+            moonraker_spoolman.patch_spoolman(relay.replace("self.server.send_event", "self.custom_event"))
+
     def test_earlier_releases_patch_gains_the_lookup_and_others_are_left_alone(self):
         patched = moonraker_spoolman.patch_spoolman(STOCK)
         self.assertEqual(moonraker_spoolman.patch_spoolman(patched), patched)

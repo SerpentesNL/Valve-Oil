@@ -364,14 +364,16 @@ EARLIER_BLOCKS = (
     (REQUEST_STOCK, REQUEST_PATCHED),
 )
 PREVIOUS_BLOCKS = EARLIER_BLOCKS + ((REMOTE_STOCK, REMOTE_PATCHED), (FIND_STOCK, FIND_PATCHED))
-BLOCKS = PREVIOUS_BLOCKS + ((NOTIFY_STOCK, NOTIFY_PATCHED), (DECODE_STOCK, DECODE_PATCHED), (CHANGES_STOCK, CHANGES_PATCHED))
+# The first builds that relayed spool events didn't advertise them in the status reply.
+RELAY_BLOCKS = PREVIOUS_BLOCKS + ((NOTIFY_STOCK, NOTIFY_PATCHED), (DECODE_STOCK, DECODE_PATCHED))
+BLOCKS = RELAY_BLOCKS + ((CHANGES_STOCK, CHANGES_PATCHED),)
 
 
 class MoonrakerSpoolmanError(InstallerError):
     pass
 
 
-def patch_spoolman(text: str) -> str:
+def patch_spoolman(text: str, *, relay_only: bool = False) -> str:
     newline = "\r\n" if "\r\n" in text else "\n"
     blocks = [(newline.join(stock) + newline, newline.join(patched) + newline) for stock, patched in BLOCKS]
 
@@ -388,14 +390,19 @@ def patch_spoolman(text: str) -> str:
     if scans in text and remote in text:
         text = text.replace(scans, newline.join(FIND_PATCHED) + newline, 1)
         text = text.replace(remote, newline.join(REMOTE_PATCHED) + newline, 1)
-    for boundary in (len(BLOCKS), len(PREVIOUS_BLOCKS), len(EARLIER_BLOCKS), 0):
+    for boundary in (len(BLOCKS), len(RELAY_BLOCKS), len(PREVIOUS_BLOCKS), len(EARLIER_BLOCKS), 0):
         if recognized and all((is_patched if i < boundary else is_stock)(*block)
                               for i, block in enumerate(blocks)):
             result = text
-            for stock, patched in blocks[boundary:]:
+            # Reproduce the first relay build from the saved original for an exact ownership check.
+            end = len(RELAY_BLOCKS) if relay_only else len(blocks)
+            if boundary > end:
+                break
+            for stock, patched in blocks[boundary:end]:
                 result = result.replace(stock, patched, 1)
-            result = result.replace(newline.join(FIND_PATCHED) + newline, scans, 1)
-            result = result.replace(newline.join(REMOTE_PATCHED) + newline, remote, 1)
+            if not relay_only:
+                result = result.replace(newline.join(FIND_PATCHED) + newline, scans, 1)
+                result = result.replace(newline.join(REMOTE_PATCHED) + newline, remote, 1)
             compile(result, "spoolman.py", "exec")
             return result
     raise MoonrakerSpoolmanError("Moonraker spoolman.py does not match the reviewed QIDI source; preserving it.")
