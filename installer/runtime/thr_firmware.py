@@ -377,7 +377,7 @@ def flash_thr_firmware(
         reporter.line("Klipper is still stopped (" + stopped + ").")
     if not firmware_may_have_changed:
         return CURRENT
-    reporter.line("Run input shaper calibration now, before bed leveling or printing: your saved calibration was measured with the old THR firmware. The installer has not run calibration.")
+    reporter.line("Run input shaper calibration now, before bed leveling or printing. Your saved calibration was measured with the old THR firmware. The installer has not run calibration.")
     return FLASHED
 
 
