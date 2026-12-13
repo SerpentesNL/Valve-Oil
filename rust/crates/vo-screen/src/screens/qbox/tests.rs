@@ -70,9 +70,16 @@ fn a_loaded_path_explains_the_missing_read_in_both_views() {
             act(&mut v, &mut s, BoxAction::Edit(1));
             edit(&v);
         }
-        let label = texts(&s, &v).join(" ");
-        assert!(label.contains(hint), "{label}");
-        assert!(!targets(&s, &v).contains(&BoxAction::ReadTag(1).into()));
+        let frame = build(&s, &Look::new(&s.identity), &v, &Fonts::new(), None);
+        let note = frame
+            .items
+            .iter()
+            .find(|item| matches!(&item.step, crate::ui::step::Step::Text { text, .. } if text == hint))
+            .expect("single-line unload hint");
+        let button = if editing { BoxAction::Save } else { BoxAction::Load(1) };
+        let (row, _) = frame.hits.iter().find(|(_, action)| *action == button.clone().into()).unwrap();
+        assert!(note.bounds.bottom() as f32 <= row.y);
+        assert!(!frame.hits.iter().any(|(_, action)| *action == BoxAction::ReadTag(1).into()));
         assert!(act(&mut v, &mut s, BoxAction::ReadTag(1)).is_empty());
     }
     set_vars(&mut s, &[("slot_sync", json!("slot-1"))]);

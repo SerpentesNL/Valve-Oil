@@ -356,8 +356,13 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         }),
         None => widgets::card(ui, r),
     }
-    let inner = r.inset(12.0);
-    let (text_area, buttons) = inner.split_bottom(52.0, 8.0);
+    let (text_area, buttons) = if model::slot_actions(b, slot).rfid_needs_unload {
+        let (area, row) = r.inset4(8.0, 12.0, 12.0, 12.0).split_bottom(52.0, lh(13.0) + 4.0);
+        super::parts::rfid_hint(ui, b, row);
+        (area, row)
+    } else {
+        r.inset(12.0).split_bottom(52.0, 8.0)
+    };
     if b.task.is_some() {
         operation(ui, text_area, b, slot);
     } else {
@@ -400,8 +405,6 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
             (kind, Label::new(ui.tr(label), 15.0).icon(icon, 18.0), action, on)
         })
         .collect();
-    let buttons =
-        if model::slot_actions(b, slot).rfid_needs_unload { super::parts::rfid_hint(ui, b, buttons) } else { buttons };
     widgets::button_row(ui, buttons, 8.0, &actions);
 }
 

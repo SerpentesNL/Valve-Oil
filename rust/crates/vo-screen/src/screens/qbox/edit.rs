@@ -572,7 +572,7 @@ fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slo
         if slot.index != EXTERNAL_SLOT {
             let style = TextStyle::new(15.0, widgets::CONTROL);
             if a.rfid_needs_unload {
-                left = parts::rfid_hint(ui, b, bottom).x;
+                parts::rfid_hint(ui, b, bottom);
             } else {
                 let w = 20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Read tag"), &style) + 20.0;
                 widgets::button(

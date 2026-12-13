@@ -50,7 +50,8 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
     setCutting(false)
   }
   return (
-    <div className={row ? 'mt-3.5' : ''}>
+    <div className={a.rfidHint ? 'mt-1' : row ? 'mt-3.5' : ''}>
+      {a.rfidHint && <div role="status" className="mb-1.5 text-[12.5px] text-ink-2">{a.rfidHint}</div>}
       {row && (
         <div className="flex flex-wrap items-center gap-1.5">
           {shown.load && (
@@ -86,7 +87,6 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         </div>
       )}
       {a.hint && <div className="tone-warn mt-2.5 rounded-lg px-3 py-2 text-[12.5px] text-ink">{a.hint}</div>}
-      {a.rfidHint && <div role="status" className="mt-2 text-[12.5px] text-ink-2">{a.rfidHint}</div>}
       {!isBox && externalSpoolLoads(box) && !box.busy && box.toolheadFilament == null && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.no_toolhead_sensor')}</div>}
       {box.printState === 'printing' && loads && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.printing_hint')}</div>}
       {!box.canEditFilament && box.filamentDatabaseInvalid && <div className="mt-2 text-[12.5px] text-bad">{t('box.slot.database_invalid')}</div>}

@@ -11,17 +11,11 @@ use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
 
-/// Use the space freed by Read tag, leaving the slot details and any warnings visible.
-pub fn rfid_hint(ui: &mut Ui<Action>, b: &BoxModel, row: Rect) -> Rect {
-    let (note, rest) = row.split_left(206.0, 12.0);
-    let st = TextStyle::new(13.0, CONTROL);
-    let lines = widgets::wrap(ui, &model::rfid_hint(b, ui.locale()), &st, note.w, 2);
-    let mut y = row.center_y() - lines.len() as f32 * lh(13.0) / 2.0;
-    for line in lines {
-        widgets::text(ui, note.x, y, lh(13.0), &line, st, ui.theme.ink_2);
-        y += lh(13.0);
-    }
-    rest
+/// Keep the entire row available for the slot controls.
+pub fn rfid_hint(ui: &mut Ui<Action>, b: &BoxModel, row: Rect) {
+    let h = lh(13.0);
+    let hint = model::rfid_hint(b, ui.locale());
+    widgets::text(ui, row.x, row.y - 4.0 - h, h, &hint, TextStyle::new(13.0, CONTROL), ui.theme.ink_2);
 }
 
 /// VO UI's `Spool` for a slot, `size` across and centred at (cx, cy): the filament's color and windings, the loaded
