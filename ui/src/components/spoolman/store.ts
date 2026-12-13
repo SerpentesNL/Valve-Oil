@@ -1,19 +1,17 @@
 // Spoolman state, as the Fluidd fork's Spoolman store keeps it: the active spool from Moonraker, the spool list through
-// Moonraker's Spoolman proxy, and live spool changes from Spoolman's own websocket, with why that websocket failed.
+// Moonraker's Spoolman proxy, and live spool changes from Spoolman's own websocket when the browser can open it.
 //
 // Everything Moonraker proxies is read on the printer, so: Spoolman's address is read once per Moonraker connection;
 // the list is read again when Moonraker's link to Spoolman comes back, at most every LIST_EVERY_MS (a later reload
 // waits its turn, 5 s while the card says Spoolman is unavailable); spools missing from the list are read one at a time, once, and one Spoolman doesn't have isn't
 // asked for again until the list is read again. Spoolman's own websocket opens again after it drops, and the list is
-// read again then, for the changes it missed.
+// read again then, for the changes it missed. If the browser cannot reach Spoolman directly, the list keeps updating
+// through Moonraker instead.
 import { createStore, useStore } from '../../lib/store'
 import { client, printer, runGcode } from '../../state/printer'
 import { isActive } from '../../state/job'
 import { errorText } from '../../lib/browser'
 import { applySocketMessage, spoolmanSocketUrl, spoolmanUrl, unwrapProxy, type RawSpool, type SocketMessage, type SpoolmanInfo } from './spoolman'
-
-/** Why Spoolman's websocket failed, as Fluidd's diagnoseHttpEndpoint finds it. */
-export type SocketDiagnostic = 'mixed-content' | 'cors' | 'reachable' | 'unreachable'
 
 export type SpoolmanState = {
   /** The spool list loaded, so Spoolman is reachable through Moonraker. */
@@ -26,10 +24,9 @@ export type SpoolmanState = {
   /** Spoolman's address as the browser reaches it, from moonraker.conf. */
   url: string | null
   socketOpen: boolean
-  socketDiagnostic: SocketDiagnostic | null
 }
 
-const store = createStore<SpoolmanState>({ connected: false, error: null, spools: [], activeSpool: null, info: null, url: null, socketOpen: false, socketDiagnostic: null })
+const store = createStore<SpoolmanState>({ connected: false, error: null, spools: [], activeSpool: null, info: null, url: null, socketOpen: false })
 
 export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
   return useStore(store, selector)
@@ -78,12 +75,13 @@ function loadSpools(): Promise<void> {
     }
     const list = r.response
     notFound.clear()
-    // Spools read one at a time aren't in the list; they stay, and Spoolman's websocket keeps them current.
+    // Spools read one at a time aren't in the list; they stay, and the websocket keeps them current when available.
+    const listed = new Set(list.map((x) => x.id))
     store.set((s) => {
-      const listed = new Set(list.map((x) => x.id))
       const kept = s.spools.filter((x) => readOne.has(x.id) && !listed.has(x.id))
       return { ...s, spools: kept.length ? [...list, ...kept] : list, connected: true, error: null }
     })
+    if (!store.get().socketOpen) for (const id of readOne) if (!listed.has(id)) void refreshSpool(id)
     openSocket()
   })().finally(() => (listReading = null))
   return listReading
@@ -158,7 +156,6 @@ async function relinked() {
 
 // ---- Spoolman's own websocket, for spool changes Moonraker doesn't pass on ----
 let socket: WebSocket | null = null
-let diagnoseAbort: AbortController | null = null
 // After an open websocket drops, as when Spoolman restarts, it opens again after a wait that grows to a minute.
 const REOPEN_MS = [2000, 5000, 15_000, 30_000, 60_000]
 let reopenTimer: ReturnType<typeof setTimeout> | undefined
@@ -184,7 +181,6 @@ function openSocket() {
   try {
     ws = new WebSocket(spoolmanSocketUrl(url))
   } catch {
-    patch({ socketOpen: false, socketDiagnostic: 'unreachable' })
     return
   }
   socket = ws
@@ -192,8 +188,7 @@ function openSocket() {
   ws.onopen = () => {
     opened = true
     reopens = 0
-    diagnoseAbort?.abort()
-    patch({ socketOpen: true, socketDiagnostic: null })
+    patch({ socketOpen: true })
     if (dropped) (dropped = false), reloadSpools()
   }
   ws.onclose = () => {
@@ -201,9 +196,7 @@ function openSocket() {
     socket = null
     patch({ socketOpen: false })
     if (!opened) {
-      diagnose(url)
-      // Spoolman still down after a drop: try again later. A websocket that never opened since the list loaded has
-      // its reason shown instead, and opens again with the next list read.
+      // The list keeps loading through Moonraker; retry the browser socket with the next list read.
       if (dropped) reopenLater()
     } else {
       dropped = true
@@ -230,30 +223,6 @@ function closeSocket() {
   dropped = false
   ws?.close()
   patch({ socketOpen: false })
-}
-
-/**
- * Fluidd's diagnoseHttpEndpoint: a page served over HTTPS can't reach an HTTP Spoolman; a probe that fails with CORS
- * but succeeds without it means Spoolman refuses this page's origin; failing both means it's unreachable from here.
- */
-async function diagnose(url: string) {
-  if (location.protocol === 'https:' && url.startsWith('http://')) return patch({ socketDiagnostic: 'mixed-content' })
-  diagnoseAbort?.abort()
-  const abort = (diagnoseAbort = new AbortController())
-  const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(5000)])
-  const probe = `${url.replace(/\/+$/, '')}/api/v1/info?t=${Date.now()}`
-  try {
-    await fetch(probe, { signal, cache: 'no-cache' })
-    return patch({ socketDiagnostic: 'reachable' })
-  } catch {
-    if (abort.signal.aborted) return
-  }
-  try {
-    await fetch(probe, { signal, mode: 'no-cors', cache: 'no-cache' })
-    patch({ socketDiagnostic: 'cors' })
-  } catch {
-    if (!abort.signal.aborted) patch({ socketDiagnostic: 'unreachable' })
-  }
 }
 
 // ---- actions ----
@@ -308,12 +277,12 @@ export function startSpoolman() {
     if (ok) relinked()
     else (patch({ connected: false }), closeSocket())
   })
-  // Without Spoolman's websocket the remaining weight would stay where it was when the page opened, so during a print
-  // the active spool is read again through Moonraker now and then. Fluidd doesn't; it shows the stale weight.
+  // When the browser's direct socket is blocked, keep the list current through Moonraker instead.
   setInterval(() => {
     if (document.hidden) return
     const s = store.get()
     const state = printer.get().status.print_stats?.state
+    if (s.connected && !s.socketOpen) reloadSpools()
     if (s.connected && !s.socketOpen && s.activeSpool != null && isActive(state)) refreshSpool(s.activeSpool)
   }, PRINT_POLL_MS)
 }

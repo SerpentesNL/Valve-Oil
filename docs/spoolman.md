@@ -6,7 +6,7 @@
 
 ## Setting it up
 
-1. Run Spoolman on a computer the printer can reach. For live browser updates, allow the addresses you open Valve Oil or Fluidd at in Spoolman's `SPOOLMAN_CORS_ORIGIN`, separated by commas. Filament use is recorded even without this browser setting.
+1. Run Spoolman on a computer the printer can reach. For instant browser updates, the browser must be able to access Spoolman's WebSocket; allow the addresses you open Valve Oil or Fluidd at in Spoolman's `SPOOLMAN_CORS_ORIGIN`, separated by commas. An authentication proxy in front of Spoolman can still deny the browser's connection. When it does, Valve Oil refreshes the spool list through Moonraker every 30 seconds instead. Filament use is recorded even without direct browser access.
 2. In Valve Oil, open **Settings → Add-ons → Spoolman**. With the printer idle, enter the Spoolman address (for example `http://spoolman.local:7912`) and choose **Save and connect**. The printer checks the address before saving and restarts Moonraker. Once it connects, use the Spoolman card on Home to assign your spools. If Moonraker doesn't restart, the address you had is put back.
 
 For `https://`, use the hostname on a certificate the printer trusts. If Spoolman is behind a reverse proxy, include its path prefix if it has one (for example `https://print.example.com/spoolman`). The proxy must also allow WebSocket upgrades to `/api/v1/spool` under that prefix. Otherwise the address can be saved but Spoolman will stay disconnected.

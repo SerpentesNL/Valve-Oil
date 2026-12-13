@@ -6,20 +6,12 @@ import { Card, SectionLabel } from '../ui'
 import { fmtAgo } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
-import { ensureSpool, startSpoolman, useSpoolman, type SocketDiagnostic } from './store'
+import { ensureSpool, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
 import { fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
-import { t, type MessageKey } from '../../i18n'
+import { t } from '../../i18n'
 import { usePhoneFold } from '../home-deck/fold'
-
-// Fluidd's wording, with the page named for this UI instead of Fluidd.
-const LIVE_UPDATES: Record<SocketDiagnostic, MessageKey> = {
-  cors: 'spoolman.live.cors',
-  'mixed-content': 'spoolman.live.mixed_content',
-  unreachable: 'spoolman.live.unreachable',
-  reachable: 'spoolman.live.reachable',
-}
 
 const sentence = (parts: (string | null)[]) => {
   const text = parts.filter(Boolean).join(' · ')
@@ -46,7 +38,6 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   const raw = useSpoolman((s) => s.spools)
   const activeId = useSpoolman((s) => s.activeSpool)
   const url = useSpoolman((s) => s.url)
-  const diagnostic = useSpoolman((s) => s.socketDiagnostic)
   const spoolmanModule = usePrinter((s) => s.status.vo_spoolman)
   const klippyReady = usePrinter((s) => s.klippy === 'ready')
   const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
@@ -98,7 +89,6 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
         </button>
       }
     >
-      {connected && diagnostic && <Note tone="warn">{t(LIVE_UPDATES[diagnostic])}</Note>}
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
