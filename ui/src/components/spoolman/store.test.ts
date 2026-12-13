@@ -1,158 +1,269 @@
-// What the Spoolman store asks Moonraker for, and its own websocket to Spoolman, on a page with fake timers.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { fake, notify, reconnect, resetFake, sent } from '../../state/test-moonraker'
+import { getSpoolman, refreshAssignments, setActiveSpool, setSpoolWeight, startSpoolman, watchCatalog } from './store'
 
-class FakeSocket {
-  static OPEN = 1
-  static CONNECTING = 0
-  static all: FakeSocket[] = []
-  readyState = FakeSocket.CONNECTING
-  onopen: (() => void) | null = null
-  onclose: (() => void) | null = null
-  onmessage: ((e: { data: string }) => void) | null = null
-  constructor(public url: string) {
-    FakeSocket.all.push(this)
-  }
-  open() {
-    this.readyState = FakeSocket.OPEN
-    this.onopen?.()
-  }
-  drop() {
-    this.readyState = 3
-    this.onclose?.()
-  }
-  close() {
-    this.readyState = 3
-  }
-}
+vi.mock('../../state/printer', async () => (await import('../../state/test-moonraker')).printerMock)
 
-const spool = (id: number, archived = false) => ({ id, archived, filament: { material: 'PLA' }, remaining_weight: 500 })
+const filament = { id: 1, density: 1.24, diameter: 1.75, material: 'PLA' }
+const spool = (id: number, archived = false) => ({ id, archived, filament, remaining_weight: 500 })
+const change = (type: string, payload: unknown) => notify('notify_vo_spoolman_changed', { resource: 'spool', type, payload })
+const requests = (path: string) => sent('server.spoolman.proxy').filter((c) => c.params.path === path)
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+const page = Object.assign(new EventTarget(), { hidden: false })
+const cleanup: (() => void)[] = []
+const replies = new Map<string, unknown>()
 
-async function page(spools: { list: number[]; extra: number[] }) {
-  vi.resetModules()
-  FakeSocket.all = []
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('document', { hidden: false, addEventListener: () => {}, removeEventListener: () => {} })
-  vi.stubGlobal('WebSocket', FakeSocket)
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('no')))
-  const { client } = await import('../../state/printer')
-  const asked: string[] = []
-  const sent: Record<string, unknown>[] = []
-  vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: Record<string, unknown>) => {
-    const path = String(params?.path ?? '')
-    asked.push(method === 'server.spoolman.proxy' ? `proxy ${path}` : method)
-    if (params?.request_method === 'PATCH') {
-      sent.push(params)
-      // Spool 1 has no initial weight, so Spoolman refuses a remaining weight for it.
-      if (path === '/v1/spool/1') return { response: null, error: { status_code: 400, message: 'Spool has no initial weight' } } as never
-      const id = Number(/(\d+)$/.exec(path)![1])
-      return { response: { ...spool(id), remaining_weight: (params.body as { remaining_weight: number }).remaining_weight }, error: null } as never
-    }
-    if (method === 'server.config') return { config: { spoolman: { server: 'http://spoolman.lan:7912' } } } as never
-    if (method === 'server.spoolman.get_spool_id') return { spool_id: 7 } as never
-    if (path === '/v1/info') return { response: { version: '0.22' }, error: null } as never
-    if (path === '/v1/spool') return { response: spools.list.map((id) => spool(id)), error: null } as never
-    const one = /^\/v1\/spool\/(\d+)$/.exec(path)
-    if (one) return (spools.extra.includes(Number(one[1])) ? { response: spool(Number(one[1]), true), error: null } : { response: null, error: 'Not found' }) as never
-    return {} as never
-  })
-  client.state = 'open'
-  const store = await import('./store')
-  const notify = (method: string, params: unknown[]) => (client as unknown as { onMessage: (raw: string) => void }).onMessage(JSON.stringify({ method, params }))
-  const count = (what: string) => asked.filter((a) => a === what).length
-  // What's left on each spool the page holds, as a component reads it.
-  const left = () => renderToStaticMarkup(createElement(() => store.useSpoolman((s) => s.spools.map((x) => `${x.id}:${x.remaining_weight}`)).join(' ')))
-  return { store, asked, sent, count, notify, left }
-}
-
-beforeEach(() => vi.useFakeTimers())
+beforeEach(() => {
+  resetFake()
+  vi.useFakeTimers()
+  page.hidden = false
+  vi.stubGlobal('document', page)
+  vi.stubGlobal('WebSocket', vi.fn())
+  vi.stubGlobal('fetch', vi.fn())
+  replies.clear()
+  replies.set('server.config', { config: { spoolman: { server: 'https://inventory.example/shop' } } })
+  replies.set('server.spoolman.get_spool_id', { spool_id: null })
+  // A Moonraker without Valve Oil's patch, which doesn't forward spool changes; tests of the patched one say so.
+  replies.set('server.spoolman.status', { spoolman_connected: true })
+  replies.set('/v1/info', { response: { version: '0.22' }, error: null })
+  replies.set('/v1/spool', { response: [spool(1), spool(2)], error: null })
+  fake.answer = (method, params) => replies.get(String(params.path ?? method))
+})
 afterEach(() => {
+  for (const stop of cleanup.splice(0).reverse()) stop()
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
-it('reads a spool missing from the list once, and one Spoolman lacks only after the next list read', async () => {
-  const p = await page({ list: [1, 2], extra: [7] })
-  p.store.startSpoolman()
-  await vi.advanceTimersByTimeAsync(0)
-  // The active spool (7) is archived; two asks at once send one request.
-  p.store.ensureSpool(7)
-  p.store.ensureSpool(7)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(p.count('proxy /v1/spool/7')).toBe(1)
-  p.store.ensureSpool(7)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(p.count('proxy /v1/spool/7')).toBe(1)
-
-  // A slot mapped to a deleted spool: asked once, not at every tool change.
-  for (let i = 0; i < 5; i++) {
-    p.store.ensureSpool(99)
-    await vi.advanceTimersByTimeAsync(0)
-  }
-  expect(p.count('proxy /v1/spool/99')).toBe(1)
+it('merges the last change per spool into a pending snapshot and ignores incomplete events', async () => {
+  replies.delete('/v1/spool')
+  cleanup.push(startSpoolman())
+  await tick()
+  change('added', spool(3))
+  change('updated', { ...spool(3), remaining_weight: 100 })
+  change('deleted', { id: 1 })
+  change('updated', { id: 2 })
+  requests('/v1/spool')[0].resolve([spool(1), spool(2)])
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(2), { ...spool(3), remaining_weight: 100 }])
+  change('updated', spool(2, true))
+  change('updated', spool(4))
+  change('added', null)
+  change('deleted', { id: 3 })
+  expect(getSpoolman().spools).toEqual([spool(2, true), spool(4)])
+  expect(fetch).not.toHaveBeenCalled()
+  expect(WebSocket).not.toHaveBeenCalled()
 })
 
-it('keeps a spool read on its own across list reloads, and reloads the list at most every 30 s when Moonraker relinks', async () => {
-  const p = await page({ list: [1, 2], extra: [7] })
-  p.store.startSpoolman()
-  await vi.advanceTimersByTimeAsync(0)
-  p.store.ensureSpool(7)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(p.count('proxy /v1/spool')).toBe(1)
-  expect(p.count('server.config')).toBe(1)
-
-  // Three relinks in ten seconds: one more list read, after 30 s, and no more config reads.
-  for (let i = 0; i < 3; i++) {
-    p.notify('notify_spoolman_status_changed', [{ spoolman_connected: true }])
-    await vi.advanceTimersByTimeAsync(3000)
-  }
-  expect(p.count('proxy /v1/spool')).toBe(1)
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(p.count('proxy /v1/spool')).toBe(2)
-  expect(p.count('server.config')).toBe(1)
-  expect(p.store.spoolIds()).toEqual([1, 2, 7])
-  expect(p.count('proxy /v1/spool/7')).toBe(1)
+it('refreshes current assignments without downloading a catalog until the picker needs it', async () => {
+  fake.printer.status.vo_spoolman = { spools: { slot0: 1, slot16: 7 } }
+  replies.set('server.spoolman.get_spool_id', { spool_id: 1 })
+  replies.set('/v1/spool/7', spool(7, true))
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(7, true)])
+  const renamed = { ...spool(1), filament: { ...filament, vendor: { name: 'New' } } }
+  replies.set('/v1/spool/1', renamed)
+  replies.set('/v1/spool/7', { response: null, error: { status_code: 404, message: 'Not found' } })
+  await tick(30_000)
+  expect(requests('/v1/spool')).toHaveLength(1)
+  expect(requests('/v1/spool/1')).toHaveLength(1)
+  expect(getSpoolman().spools).toEqual([renamed, spool(2)])
+  fake.printer.status.vo_spoolman = { spools: { slot0: 1 } }
+  replies.set('/v1/spool', [renamed, spool(3)])
+  cleanup.push(watchCatalog())
+  await tick()
+  expect(getSpoolman().spools).toEqual([renamed, spool(3)])
+  replies.delete('/v1/spool')
+  await tick(30_000)
+  change('deleted', { id: 3 })
+  requests('/v1/spool')[2].resolve([renamed, spool(3)])
+  await tick()
+  expect(getSpoolman().spools).toEqual([renamed])
+  expect(requests('/v1/spool/7')).toHaveLength(2)
 })
 
-it("opens Spoolman's websocket again after it drops, and reads the list for what it missed", async () => {
-  const p = await page({ list: [1], extra: [] })
-  p.store.startSpoolman()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(FakeSocket.all).toHaveLength(1)
-  FakeSocket.all[0].open()
-  await vi.advanceTimersByTimeAsync(40_000)
+it('does not resurrect a deleted spool when its archived copy arrives late', async () => {
+  cleanup.push(startSpoolman())
+  await tick()
+  fake.printer.status.vo_spoolman = { spools: { slot1: 7 } }
+  refreshAssignments()
+  await tick()
+  change('deleted', { id: 7 })
+  requests('/v1/spool/7')[0].resolve(spool(7, true))
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2)])
+})
 
-  // Spoolman restarts.
-  FakeSocket.all[0].drop()
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(FakeSocket.all).toHaveLength(2)
-  // Still down: tried again later, waiting longer each time.
-  FakeSocket.all[1].drop()
-  await vi.advanceTimersByTimeAsync(4999)
-  expect(FakeSocket.all).toHaveLength(2)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(FakeSocket.all).toHaveLength(3)
-  const lists = p.count('proxy /v1/spool')
-  FakeSocket.all[2].open()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(p.count('proxy /v1/spool')).toBe(lists + 1)
+it('isolates pending active, link, inventory and version replies across a printer reconnect', async () => {
+  replies.clear()
+  replies.set('server.spoolman.status', { spoolman_connected: true })
+  cleanup.push(startSpoolman())
+  await tick()
+  replies.set('server.config', { config: { spoolman: { server: 'http://shop.example:7912' } } })
+  replies.set('/v1/info', { version: '0.27' })
+  replies.set('server.spoolman.get_spool_id', { spool_id: 2 })
+  replies.set('/v1/spool', [spool(2)])
+  reconnect()
+  await tick()
+  sent('server.config')[0].resolve({ config: { spoolman: { server: 'https://old.example' } } })
+  requests('/v1/info')[0].resolve({ version: '0.21' })
+  sent('server.spoolman.get_spool_id')[0].resolve({ spool_id: 1 })
+  requests('/v1/spool')[0].resolve([spool(1)])
+  await tick()
+  expect(getSpoolman()).toMatchObject({ activeSpool: 2, spools: [spool(2)], url: 'http://shop.example:7912/', version: '0.27' })
+})
+
+it('keeps active notifications newer than a pending read or write', async () => {
+  replies.delete('server.spoolman.get_spool_id')
+  cleanup.push(startSpoolman())
+  await tick()
+  notify('notify_active_spool_set', { spool_id: 2 })
+  sent('server.spoolman.get_spool_id')[0].resolve({ spool_id: 1 })
+  await tick()
+  expect(getSpoolman().activeSpool).toBe(2)
+  const write = setActiveSpool(1)
+  notify('notify_active_spool_set', { spool_id: null })
+  sent('server.spoolman.post_spool_id')[0].resolve({ spool_id: 1 })
+  await write
+  expect(getSpoolman().activeSpool).toBeNull()
+})
+
+it('starts tracking a newly activated catalog spool and stops once cleared', async () => {
+  cleanup.push(startSpoolman())
+  await tick(60_000)
+  expect(requests('/v1/spool')).toHaveLength(1)
+  replies.set('/v1/spool/1', { ...spool(1), remaining_weight: 42 })
+  notify('notify_active_spool_set', { spool_id: 1 })
+  await tick(30_000)
+  expect(requests('/v1/spool/1')).toHaveLength(2)
+  expect(getSpoolman().spools[0].remaining_weight).toBe(42)
+  notify('notify_active_spool_set', { spool_id: null })
+  await tick(60_000)
+  expect(requests('/v1/spool/1')).toHaveLength(2)
+})
+
+const lookAway = async () => {
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  await tick()
+}
+
+it('retries a failed proxy read when the page comes back into view, never on a timer', async () => {
+  replies.delete('server.config')
+  replies.set('/v1/spool', { response: null, error: { status_code: 503, message: 'Offline' } })
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: false, error: 'Offline' })
+  replies.set('/v1/spool', [])
+  await tick(120_000)
+  expect(requests('/v1/spool')).toHaveLength(1)
+  await lookAway()
+  expect(getSpoolman()).toMatchObject({ connected: true, error: null, spools: [] })
+})
+
+it('leaves out a spool it cannot show and keeps the rest of the list', async () => {
+  replies.set('/v1/spool', [spool(1), { id: 2, archived: false }, spool(3)])
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: true, spools: [spool(1), spool(3)] })
+})
+
+it("reads nothing from Spoolman while Moonraker says it can't reach it, and reads it once Moonraker says it's back", async () => {
+  replies.set('server.spoolman.status', { spoolman_connected: false })
+  fake.printer.status.vo_spoolman = { spools: { slot0: 1 } }
+  cleanup.push(startSpoolman())
+  await tick(120_000)
+  await lookAway()
+  await tick(120_000)
+  expect(requests('/v1/spool')).toHaveLength(0)
+  expect(requests('/v1/spool/1')).toHaveLength(0)
+  expect(getSpoolman().connected).toBe(false)
+  replies.set('server.spoolman.status', { spoolman_connected: true })
+  notify('notify_spoolman_status_changed', { spoolman_connected: true })
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: true, spools: [spool(1), spool(2)] })
+})
+
+it('with a Moonraker that forwards spool changes, keeps assigned spools current without polling', async () => {
+  replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
+  fake.printer.status.vo_spoolman = { spools: { slot0: 1, slot16: 7 } }
+  replies.set('/v1/spool/7', spool(7, true))
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(7, true)])
+  const reads = sent('server.spoolman.proxy').length
+  await tick(120_000)
+  // Back in view with nothing missed, it reads nothing either.
+  await lookAway()
+  expect(sent('server.spoolman.proxy')).toHaveLength(reads)
+  change('updated', { ...spool(1), remaining_weight: 42 })
+  expect(getSpoolman().spools[0]).toEqual({ ...spool(1), remaining_weight: 42 })
+  // The picker reads the whole list once when it opens, and isn't polled while open.
+  cleanup.push(watchCatalog())
+  await tick(120_000)
+  expect(requests('/v1/spool')).toHaveLength(2)
+  expect(getSpoolman().catalogReady).toBe(true)
+})
+
+it('with a Moonraker that forwards spool changes, catches up on a refresh it missed while hidden', async () => {
+  replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
+  cleanup.push(startSpoolman())
+  await tick()
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  replies.set('/v1/spool/5', spool(5, true))
+  fake.printer.status.vo_spoolman = { spools: { slot0: 5 } }
+  refreshAssignments()
+  await tick()
+  expect(requests('/v1/spool/5')).toHaveLength(0)
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(5, true)])
+})
+
+it('stops work when disconnected, hidden or unmounted and shares one subscription across cards', async () => {
+  const stop = startSpoolman()
+  const other = startSpoolman()
+  await tick()
+  stop()
+  notify('notify_spoolman_status_changed', { spoolman_connected: false })
+  change('added', spool(8))
+  await tick(60_000)
+  expect(getSpoolman().connected).toBe(false)
+  expect(requests('/v1/spool')).toHaveLength(1)
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  notify('notify_spoolman_status_changed', { spoolman_connected: true })
+  await tick(60_000)
+  expect(requests('/v1/spool')).toHaveLength(1)
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  await tick()
+  expect(getSpoolman().connected).toBe(true)
+  other()
+  reconnect()
+  await tick(60_000)
+  expect(requests('/v1/spool')).toHaveLength(2)
+  expect(fake.stateFns.size).toBe(0)
 })
 
 it("sets a spool's filament left through Moonraker's proxy, and puts Spoolman's reply in the list", async () => {
-  const p = await page({ list: [1, 2], extra: [] })
-  p.store.startSpoolman()
-  await vi.advanceTimersByTimeAsync(0)
-  await p.store.setSpoolWeight(2, 420)
-  expect(p.sent).toEqual([{ request_method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 420 }, use_v2_response: true }])
-  expect(p.left()).toBe('1:500 2:420')
+  cleanup.push(startSpoolman())
+  await tick()
+  replies.set('/v1/spool/2', { response: { ...spool(2), remaining_weight: 420 }, error: null })
+  await setSpoolWeight(2, 420)
+  expect(requests('/v1/spool/2').map((c) => c.params)).toEqual([{ request_method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 420 }, use_v2_response: true }])
+  expect(getSpoolman().spools).toEqual([spool(1), { ...spool(2), remaining_weight: 420 }])
 })
 
 it("throws Spoolman's message when it refuses the weight, and leaves the list as it was", async () => {
-  const p = await page({ list: [1, 2], extra: [] })
-  p.store.startSpoolman()
-  await vi.advanceTimersByTimeAsync(0)
-  await expect(p.store.setSpoolWeight(1, 300)).rejects.toThrow('Spool has no initial weight')
-  expect(p.left()).toBe('1:500 2:500')
+  cleanup.push(startSpoolman())
+  await tick()
+  replies.set('/v1/spool/1', { response: null, error: { status_code: 400, message: 'Spool has no initial weight' } })
+  await expect(setSpoolWeight(1, 300)).rejects.toThrow('Spool has no initial weight')
+  expect(getSpoolman().spools).toEqual([spool(1), spool(2)])
 })

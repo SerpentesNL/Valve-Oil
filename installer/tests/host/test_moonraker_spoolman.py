@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 import sys
 import types
 import unittest
@@ -48,7 +49,7 @@ class Server:
     """What Moonraker's Spoolman component looks up and registers at load."""
 
     def __init__(self, loop, response):
-        self.loop, self.remote_methods = loop, {}
+        self.loop, self.remote_methods, self.events, self.notifications = loop, {}, [], []
         self.http_client, self.klippy_apis = HttpClient(response), KlippyApis()
 
     def get_event_loop(self):
@@ -64,8 +65,11 @@ class Server:
     def register_remote_method(self, name, callback):
         self.remote_methods[name] = callback
 
-    def register_notification(self, *args):
-        pass
+    def register_notification(self, event, notify_name=None):
+        self.notifications.append((event, f"notify_{notify_name or event.split(':')[-1]}"))
+
+    def send_event(self, name, payload):
+        self.events.append((name, payload))
 
     def register_event_handler(self, *args):
         pass
@@ -81,6 +85,7 @@ def load(text):
     common.HistoryFieldData = lambda *args, **kwargs: types.SimpleNamespace(tracker=None)
     utils = types.ModuleType("moonraker.utils")
     utils.json_wrapper = types.ModuleType("moonraker.utils.json_wrapper")
+    setattr(utils.json_wrapper, "loads", json.loads)
     tornado = types.ModuleType("tornado")
     tornado.version_info = (6, 3, 3)
     tornado.websocket = types.ModuleType("tornado.websocket")
@@ -109,6 +114,32 @@ def load(text):
 
 class MoonrakerSpoolmanTests(unittest.TestCase):
     component = load(moonraker_spoolman.patch_spoolman(STOCK))
+
+    def test_upstream_spool_change_reaches_moonraker_clients(self):
+        async def run():
+            server = Server(asyncio.get_running_loop(), None)
+            config = types.SimpleNamespace(get_server=lambda: server, get=lambda name: "https://spoolman.example",
+                                           getint=lambda name, default=None, minval=None: default)
+            manager = self.component.SpoolManager(config)
+            self.assertIn(("vo_spoolman:spool_changed", "notify_vo_spoolman_changed"), server.notifications)
+            change = {"resource": "spool", "type": "updated", "payload": {"id": 7, "remaining_weight": 490}}
+            manager._decode_message(json.dumps(change))
+            filament = {"resource": "filament", "type": "updated", "payload": {"id": 2}}
+            manager._decode_message(json.dumps(filament))
+            manager._decode_message(json.dumps({"resource": "setting", "type": "updated", "payload": {"id": 1}}))
+            self.assertEqual(server.events, [("vo_spoolman:spool_changed", change)])
+            deleted = []
+            manager.spool_id = 7
+            manager.pending_reports[7] = 15
+            manager.set_active_spool = deleted.append
+            removed = {"resource": "spool", "type": "deleted", "payload": {"id": 7}}
+            manager._decode_message(json.dumps(removed))
+            self.assertEqual(deleted, [None])
+            self.assertNotIn(7, manager.pending_reports)
+            self.assertEqual(server.events[-1], ("vo_spoolman:spool_changed", removed))
+            status = await manager._handle_status_request(None)
+            self.assertIs(status["vo_spool_changes"], True)
+        asyncio.run(run())
 
     def find(self, response=None, connected=True, **params):
         """Klipper's vo_spoolman_find_tag call for one read; the Spoolman URLs asked and the G-code answered."""
@@ -157,6 +188,10 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
             earlier = earlier.replace("\n".join(stock) + "\n", "\n".join(change) + "\n", 1)
         self.assertNotIn("vo_spoolman_find_tag", earlier)
         self.assertEqual(moonraker_spoolman.patch_spoolman(earlier), patched)
+        previous = STOCK
+        for stock, change in moonraker_spoolman.PREVIOUS_BLOCKS:
+            previous = previous.replace("\n".join(stock) + "\n", "\n".join(change) + "\n", 1)
+        self.assertEqual(moonraker_spoolman.patch_spoolman(previous), patched)
         crlf = STOCK.replace("\n", "\r\n")
         self.assertEqual(moonraker_spoolman.patch_spoolman(crlf), patched.replace("\n", "\r\n"))
         partial = STOCK.replace("\n".join(moonraker_spoolman.PING_STOCK), "\n".join(moonraker_spoolman.PING_PATCHED))

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 26.12.06.1
+- Valve Oil UI now shows spool changes through the printer, even when only the printer can reach [Spoolman](docs/spoolman.md). The card recovers after a failed read without a page reload.
 - The VO screen's last-print card now has room for the full **Print again** label. Its duplicate **Files** button is gone; Files is still in the side navigation. **Print again** is now hidden while a print can't start, and for QIDI's power-loss copy of an interrupted print, as in Valve Oil UI.
 - Tune and Control show **Homing…** while a home sent from Valve Oil UI runs. Before, they showed the printer homed before the home finished.
 - **Print again** on Home's last print, in Valve Oil UI and on the VO screen, is now hidden once that print's file is deleted or replaced by another file of the same name. Before, it opened a file that wasn't there, or printed the new one.

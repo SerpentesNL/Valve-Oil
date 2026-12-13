@@ -25,12 +25,6 @@
   "loaded": "loaded",
   "target_external": "The spool you select becomes the external spool's spool.",
   "target_slot": "The spool you select becomes {{slot}}'s spool.",
-  "live": {
-    "cors": "Live updates from Spoolman aren't working. Spoolman is blocking this page's browser origin - check your Spoolman configuration to allow it.",
-    "mixed_content": "Live updates from Spoolman aren't working. This page is served over HTTPS but the Spoolman address uses HTTP, so the browser blocks the direct connection.",
-    "unreachable": "Live updates from Spoolman aren't working. This browser can't reach the Spoolman server directly.",
-    "reachable": "Live updates from Spoolman aren't working. The direct connection to Spoolman failed for an unknown reason."
-  },
   "row": {
     "vendor": "Vendor",
     "material": "Material",

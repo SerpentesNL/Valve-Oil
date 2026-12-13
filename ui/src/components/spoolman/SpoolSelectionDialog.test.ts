@@ -38,6 +38,8 @@ async function page() {
   client.state = 'open'
   const store = await import('./store')
   store.startSpoolman()
+  // The open dialog asks for the whole list, which markup rendering doesn't do.
+  store.watchCatalog()
   await vi.advanceTimersByTimeAsync(0)
   const { SpoolSelectionDialog, SpoolWeightDialog } = await import('./SpoolSelectionDialog')
   const { toSpool } = await import('./spoolman')

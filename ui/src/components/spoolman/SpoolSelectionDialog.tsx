@@ -2,7 +2,7 @@
 // Valve Oil's Moonraker patch the active spool also becomes the loaded Box slot's spool. Opened for a slot, it gives that
 // slot its spool through vo_spoolman instead, loaded or not. The spool it opened on has a pencil for the filament left on
 // it, when Spoolman knows its initial weight.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, Search } from 'lucide-react'
 import { CancelButton, Choices, Dialog, Empty, confirm } from '../ui'
 import { attempt } from '../toast'
@@ -10,7 +10,7 @@ import { fmtAgo } from '../../lib/format'
 import { printer } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
 import { FLUIDD, useDbItem } from '../../state/database'
-import { setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman } from './store'
+import { getSpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, fmtWeight, materials, selectableSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
 import { t } from '../../i18n'
@@ -21,8 +21,19 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   const raw = useSpoolman((s) => s.spools)
   const active = useSpoolman((s) => s.activeSpool)
   const url = useSpoolman((s) => s.url)
-  const version = useSpoolman((s) => s.info?.version)
+  const version = useSpoolman((s) => s.version)
+  const ready = useSpoolman((s) => s.catalogReady)
   const connected = useSpoolman((s) => s.connected)
+  const picker = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!open) return
+    const stop = watchCatalog()
+    picker.current = stop
+    return () => {
+      picker.current = null
+      stop()
+    }
+  }, [open])
   const spools = useMemo(() => raw.map(toSpool), [raw])
   const [order, setOrder] = useDbItem<SortOrder>(FLUIDD, 'uiSettings.spoolman.selectionDialogSortOrder', DEFAULT_SORT)
   const [unit] = useDbItem<'weight' | 'length'>(FLUIDD, 'uiSettings.spoolman.remainingFilamentUnit', 'weight')
@@ -51,13 +62,19 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   const sortKey = order.key ?? DEFAULT_SORT.key!
   const sortOptions = [...SORT_KEYS.map((k) => ({ key: k.key, label: t(k.msg) })), ...(SORT_KEYS.some((k) => k.key === sortKey) ? [] : [{ key: sortKey, label: sortKey }])]
 
+  const spool = spools.find((s) => s.id === selected && !s.archived)
   const select = async () => {
-    const spool = spools.find((s) => s.id === selected)
+    const opened = picker.current
+    if (!ready || !opened) return
     if (!spool) {
       if (!(await confirm({ title: t('spoolman.select.confirm'), body: t(CHECK_TEXT.no_spool), confirm: t('spoolman.select.continue') }))) return
     } else if ((!slot || slot.loaded) && !(await checksPass(spool, { mismatch: warnMismatch, notEnough: warnNotEnough }))) return
+    // A confirmation can outlive the catalog or the selected spool.
+    const current = getSpoolman()
+    if (opened !== picker.current || !current.catalogReady || (spool && !current.spools.some((s) => s.id === spool.id && !s.archived))) return
     setBusy(true)
     const ok = await attempt(() => (slot ? setSlotSpool(slot.slot, spool?.id ?? null) : setActiveSpool(spool?.id ?? null)).then(() => true))
+    if (opened !== picker.current) return
     setBusy(false)
     if (ok) onClose()
   }
@@ -76,7 +93,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
             </a>
           )}
           <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={busy} onClick={select}>
+          <button className="btn btn-primary" disabled={busy || !ready} onClick={select}>
             {t('spoolman.select.select')}
           </button>
         </>
@@ -107,7 +124,9 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
         </div>
       )}
       <div className="mt-3 grid max-h-[min(56dvh,520px)] gap-1 overflow-auto">
-        {list.length === 0 ? (
+        {!ready ? (
+          <Empty>{t('common.loading')}</Empty>
+        ) : list.length === 0 ? (
           <Empty>{t('spoolman.select.none')}</Empty>
         ) : (
           list.map((s) => {
