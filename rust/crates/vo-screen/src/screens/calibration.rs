@@ -117,6 +117,16 @@ fn phase_active(s: &State) -> bool {
     s.printer.get(PHASE_OBJECT, "active").as_bool() == Some(true) || !s.printer.get(PHASE_OBJECT, "phase").is_null()
 }
 
+/// A full bed mesh saved as the profile this page saves, "default".
+fn saved_mesh(s: &State) -> bool {
+    s.printer.get("bed_mesh", "profiles").get("default").is_some()
+}
+
+/// A mesh taken here, or a saved one, unless this page's own mesh was interrupted and wants checking.
+fn bed_ready(s: &State, view: &CalibrationView) -> bool {
+    view.bed_done || (saved_mesh(s) && view.phase != Phase::Interrupted(Step::Bed))
+}
+
 fn shaper_ready(s: &State, view: &CalibrationView) -> bool {
     view.shaper_done || !needs_shaper(s)
 }
@@ -130,7 +140,7 @@ pub fn step(s: &State, view: &CalibrationView) -> Step {
         Step::InputShaper
     } else if has_phase(s) && (view.phase == Phase::Interrupted(Step::Phase) || !phase_ready(s, view)) {
         Step::Phase
-    } else if !view.bed_done {
+    } else if !bed_ready(s, view) {
         Step::Bed
     } else {
         Step::ZOffset
@@ -280,7 +290,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
     } else {
         "Not calibrated"
     });
-    let bed_status = running(view, Step::Bed, "Probing the bed…").unwrap_or(if view.bed_done {
+    let bed_status = running(view, Step::Bed, "Probing the bed…").unwrap_or(if bed_ready(s, view) {
         "Done"
     } else if view.phase == Phase::Interrupted(Step::Bed) {
         "Not confirmed"
@@ -288,7 +298,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
         "Not run here"
     });
     let offset_status =
-        if view.bed_done { "Adjust in Print → Tune during a print" } else { "Run full bed mesh first." };
+        if bed_ready(s, view) { "Adjust in Print → Tune during a print" } else { "Run full bed mesh first." };
     let mut rows = vec![(Step::InputShaper, "Input shaper", shaper_status)];
     if phase {
         rows.push((Step::Phase, "Phase correction", phase_status));
@@ -488,6 +498,11 @@ mod tests {
     fn saved_calibrations_are_kept_unless_a_warning_or_motor_says_otherwise() {
         let s = idle(json!({}));
         assert_eq!(step(&s, &CalibrationView::default()), Step::Bed);
+        let meshed = idle(json!({"bed_mesh":{"profiles":{"kamp":{}, "default":{}}}}));
+        assert_eq!(step(&meshed, &CalibrationView::default()), Step::ZOffset);
+        let interrupted = CalibrationView { phase: Phase::Interrupted(Step::Bed), ..CalibrationView::default() };
+        assert_eq!(step(&meshed, &interrupted), Step::Bed);
+        assert_eq!(step(&idle(json!({"bed_mesh":{"profiles":{"kamp":{}}}})), &CalibrationView::default()), Step::Bed);
         let s = idle(json!({"vo_phase_correction":{"motors":{"stepper_x":{"why":"not calibrated"}}}}));
         assert_eq!(step(&s, &CalibrationView::default()), Step::Phase);
         let s =

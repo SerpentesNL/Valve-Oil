@@ -184,7 +184,7 @@ const SUBSCRIBE_MOVES: &[(&str, &[&str])] = &[
 ];
 
 /// Objects subscribed only while Calibration shows: whether Klipper is busy or homed, a pending save, and what says a
-/// calibration is saved or needed.
+/// calibration is saved or needed, the saved mesh profiles among them.
 const SUBSCRIBE_CALIBRATION: &[(&str, &[&str])] = &[
     ("idle_timeout", &["state"]),
     ("toolhead", &["homed_axes"]),
@@ -192,6 +192,7 @@ const SUBSCRIBE_CALIBRATION: &[(&str, &[&str])] = &[
     ("vo_macro_status", &["input_shaper"]),
     ("vo_printer_warnings", &["warnings"]),
     ("vo_phase_correction", &["supported", "active", "phase", "motors"]),
+    ("bed_mesh", &["profiles"]),
 ];
 
 /// Whether a heater object's history is kept: the heaters the screens list and chart.

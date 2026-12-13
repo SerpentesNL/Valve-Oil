@@ -14,7 +14,7 @@ import { useResults, useRunResults } from './motion/results'
 import { consoleLines } from './calibrate'
 import { meshColor } from './mesh'
 import { TuneCamera, useTuneCamera } from './TuneCamera'
-import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarningActive } from './full-calibration'
+import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarningActive } from './full-calibration'
 
 type Operation = 'shaper' | 'phase' | 'bed'
 type BedResult = 'not-run' | 'confirmed' | 'unconfirmed'
@@ -183,7 +183,9 @@ export function FullCalibration({ phase }: { phase: boolean }) {
   const { shaperDone, phaseDone, bedResult, active, homing, bedFrom, error } = useStore(progress, (state) => state)
   const shaperReady = shaperDone || saved
   const phaseReady = !phase || phaseDone || !phaseNeeded(phaseState)
-  const bedReady = bedResult === 'confirmed'
+  // A saved "default" mesh counts, as a saved shaper does. One this page couldn't confirm still asks for a check.
+  const meshSaved = usePrinter(savedMesh)
+  const bedReady = bedResult === 'confirmed' || (bedResult === 'not-run' && meshSaved)
   const busy = active !== null || phaseState.active
   const blockText = (reason: ReturnType<typeof calibrationBlock>) => (!busy && reason ? t(`tune.full.block_${reason}`) : null)
   const running = (step: Operation): StepState | null => (active === step ? { tone: 'running', label: homing ? t('tune.full.homing') : t(`tune.full.${step}_running`) } : null)

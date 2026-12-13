@@ -27,6 +27,12 @@ export function savedShaper(state: PrinterState) {
   return state.status.vo_macro_status?.input_shaper?.saved === true && !shaperWarningActive(state)
 }
 
+/** A full bed mesh saved as the profile Full calibration saves, "default". */
+export function savedMesh(state: Pick<PrinterState, 'status'>) {
+  const profiles: unknown = state.status.bed_mesh?.profiles
+  return typeof profiles === 'object' && profiles !== null && 'default' in profiles
+}
+
 /** Whether a motor still needs phase correction calibrated: never calibrated, or its driver setup changed since. */
 export function phaseNeeded(status: PhaseStatus) {
   return status.motors.some((m) => m.why === 'not calibrated' || m.why === 'setup changed')

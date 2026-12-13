@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from '../../state/printer'
-import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarning } from './full-calibration'
+import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarning } from './full-calibration'
 import { parseResult } from './shaketune'
 import { phaseStatus } from './phase-correction'
 
@@ -67,5 +67,10 @@ describe('full calibration results', () => {
     expect(meshLayout({ mesh_min: [10, 10], mesh_max: [380, 380], probe_count: [9, 9] })).toEqual({ min: [10, 10], max: [380, 380], count: [9, 9] })
     expect(meshLayout({ mesh_min: '10,10', mesh_max: '380,380', probe_count: 5 })).toEqual({ min: [10, 10], max: [380, 380], count: [5, 5] })
     expect(meshLayout({})).toBeNull()
+  })
+  it('counts a saved default mesh profile', () => {
+    expect(savedMesh({ status: { bed_mesh: { profiles: { kamp: {}, default: {} } } } })).toBe(true)
+    expect(savedMesh({ status: { bed_mesh: { profiles: { kamp: {} } } } })).toBe(false)
+    expect(savedMesh({ status: {} })).toBe(false)
   })
 })
