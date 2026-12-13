@@ -15,7 +15,7 @@ use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
 pub fn rfid_hint(ui: &mut Ui<Action>, b: &BoxModel, row: Rect) {
     let h = lh(13.0);
     let hint = model::rfid_hint(b, ui.locale());
-    widgets::text(ui, row.x, row.y - 4.0 - h, h, &hint, TextStyle::new(13.0, CONTROL), ui.theme.ink_2);
+    widgets::text(ui, row.x, row.y - 8.0 - h, h, &hint, TextStyle::new(13.0, CONTROL), ui.theme.ink_2);
 }
 
 /// VO UI's `Spool` for a slot, `size` across and centred at (cx, cy): the filament's color and windings, the loaded
