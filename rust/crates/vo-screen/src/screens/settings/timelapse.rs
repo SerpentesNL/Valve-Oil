@@ -16,7 +16,6 @@ use crate::screens::Action;
 use crate::ui::frame::Ui;
 use crate::ui::picker::{self, Choice};
 use crate::ui::segments::{self, Segment};
-use crate::ui::step::Step;
 use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
 
@@ -93,20 +92,9 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimelapsePage) {
     let count = rows.len().saturating_sub(top).min(shown);
     let card = Rect::new(c.x, c.y, c.w, count as f32 * ROW);
     widgets::card(ui, card);
-    let scrolls = rows.len() > shown;
-    // Room at the right for the scroll bar when the tab scrolls.
-    let w = if scrolls { c.w - 12.0 } else { c.w };
     for (i, r) in rows.iter().skip(top).take(shown).enumerate() {
-        let at = Rect::new(c.x, c.y + i as f32 * ROW, w, ROW);
+        let at = Rect::new(c.x, c.y + i as f32 * ROW, c.w, ROW);
         setting(ui, s, r, at, i == 0);
-    }
-    if scrolls {
-        let t = ui.theme;
-        let track = Rect::new(c.right() - 10.0, card.y + 8.0, 4.0, card.h - 16.0);
-        ui.push(Step::Box { r: track, radius: 2.0, fill: t.inset, ring: None });
-        let h = track.h * shown as f32 / rows.len() as f32;
-        let y = track.y + (track.h - h) * top as f32 / last_top(rows.len()).max(1) as f32;
-        ui.push(Step::Box { r: Rect::new(track.x, y, track.w, h), radius: 2.0, fill: t.ink_3, ring: None });
     }
 }
 
