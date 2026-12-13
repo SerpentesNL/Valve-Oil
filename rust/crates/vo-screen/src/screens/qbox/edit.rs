@@ -554,6 +554,19 @@ fn same_as_card(ui: &mut Ui<Action>, s: &State, db: Option<&[Filament]>, e: &Edi
 fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slot, bottom: Rect, enabled: bool) {
     let a = model::slot_actions(b, slot);
     let mut left = bottom.x;
+    if super::can_scan(s, b, slot.index) {
+        let style = TextStyle::new(15.0, widgets::CONTROL);
+        let w = 20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Read tag"), &style) + 20.0;
+        widgets::button(
+            ui,
+            Rect::new(left, bottom.y, w, 52.0),
+            ButtonKind::Plain,
+            Label::new(ui.tr("Read tag"), 15.0).icon(Icon::Nfc, 18.0),
+            BoxAction::Scan(slot.index).into(),
+            true,
+        );
+        left += w + 12.0;
+    }
     let primary = if e.tag_only {
         let style = TextStyle::new(16.0, widgets::CONTROL);
         let w = (20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Write tag"), &style) + 20.0).max(160.0);
@@ -573,7 +586,7 @@ fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slo
             let style = TextStyle::new(15.0, widgets::CONTROL);
             if a.rfid_needs_unload {
                 parts::rfid_hint(ui, b, bottom);
-            } else {
+            } else if !super::can_scan(s, b, slot.index) {
                 let w = 20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Read tag"), &style) + 20.0;
                 widgets::button(
                     ui,

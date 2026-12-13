@@ -265,7 +265,11 @@ class Controller:
     def __init__(self, printer):
         self.save_vars = self.box_adapter = None
         self.init_reads = 0
+        self.operation = {}
         printer.commands["INIT_RFID_READ"] = self.cmd_READ_RFID_INIT
+
+    def get_status(self, now):
+        return {"task": {}, "operation": self.operation}
 
     def ready(self):
         self.save_vars = self.box_adapter = types.SimpleNamespace(allVariables={}, box_count=1)
@@ -281,6 +285,8 @@ class Printer:
         self.shutdown = False
         self.command_error = CommandError
         self.controller = Controller(self)
+        self.print_state = "standby"
+        self.stats = types.SimpleNamespace(get_status=lambda now: {"state": self.print_state})
         # Slot 7's spool sits on the rollers with no filament fed, unless a test feeds it.
         self.save_variables = types.SimpleNamespace(allVariables={"slot7": 0, "filament_slot7": "QFA90",
                                                                   "color_slot7": ["228332"]})
@@ -307,7 +313,8 @@ class Printer:
         self.events.append((event, *params))
 
     def lookup_object(self, name, default=None):
-        return {"gcode": self, "multi_color_controller": self.controller, "save_variables": self.save_variables,
+        return {"gcode": self, "print_stats": self.stats, "multi_color_controller": self.controller,
+                "save_variables": self.save_variables,
                 "box_stepper slot7": self.slot7, "vo_box_slot_jog": self.jog}.get(name, default)
 
     def register_command(self, name, handler, desc=None):
@@ -640,6 +647,100 @@ class BoxRfidTests(unittest.TestCase):
         self.module()
         with self.assertRaises(CommandError):
             self.printer.commands["VO_BOX_RFID_REPORT"](Gcmd(SLOT=7, SECONDS=1))
+
+    def test_unfed_scan_waits_for_a_choice_even_when_one_tag_dominates(self):
+        first = Tag("classic", block4=box_rfid.qidi_block("QFA94", ["C8CCD2"]))
+        second = Tag("classic", uid=bytes.fromhex("0badcafe"), block4=box_rfid.qidi_block("QFA94", ["C5C6C5"]))
+        module = self.module(first)
+        p = self.printer
+        p.save_variables.allVariables.update(slot_sync="slot6", last_load_slot="slot6")
+        self.assertEqual(module.get_status(0)["scan_slots"], [7])
+        p.jog.on_turn = lambda: setattr(self.reader, "tag", second if module.job["polls"] <= 3 else first)
+        p.commands["VO_BOX_RFID_SCAN"](Gcmd(SLOT=7, RUN=0))
+        job = module.get_status(0)["job"]
+        common, rare = job["tags"]
+        self.assertGreater(common["hits"], rare["hits"])
+        self.assertEqual(rare["hits"], 3)
+        self.assertEqual(rare["sets_name"], "Elegoo PLA")
+        self.assertNotIn(second.uid.hex(), json.dumps(job).lower())
+        self.assertEqual(p.jog.moves, [(7, -box_rfid.WRITE_TURN)])
+        self.assertEqual(p.save_variables.allVariables["last_load_slot"], "slot6")
+        self.assertFalse(p.events or self.rfid.saved)
+        accept = p.commands["VO_BOX_RFID_ACCEPT"]
+        for slot, token, tag in [(6, job["scan_id"], rare["tag"]), (7, "stale", rare["tag"]), (7, job["scan_id"], "bad")]:
+            with self.assertRaises(CommandError):
+                accept(Gcmd(SLOT=slot, SCAN=token, TAG=tag))
+        self.assertFalse(p.events)
+        choice = Gcmd(SLOT=7, SCAN=job["scan_id"], TAG=rare["tag"])
+        accept(choice)
+        with self.assertRaises(CommandError):
+            accept(choice)
+        event, = p.events  # the selected tag only
+        self.assertEqual(event[:4], (box_rfid.SLOT_READ_EVENT, 7, rare["tag"], "0BADCAFE"))
+        self.assertEqual(event[4]["colors"], ["C5C6C5"])
+        self.assertEqual(module.job["result"], rare["tag"])
+        # Feed the exact event to the real slot handler with a connected Moonraker stand-in.
+        from installer.tests.klipper import test_spoolman
+        relay = test_spoolman.Printer({"box_count": 2, "enable_box": 1, "slot_sync": "slot6",
+                                       "vo_spoolman_spools": {"slot6": 9}})
+        owner = test_spoolman.spoolman.load_config(types.SimpleNamespace(get_printer=lambda: relay))
+        relay.handlers["klippy:ready"]()
+        relay.webhooks.finds_tags = True
+        relay.handlers[event[0]](*event[1:])
+        request, = relay.webhooks.finds
+        self.assertEqual((request["slot"], request["uid"], request["weight"], request["report"]),
+                         (7, "0BADCAFE", None, True))
+        self.assertEqual(request["profile"]["colors"], ["C5C6C5"])
+        self.assertEqual(owner.spools(), {6: 9})
+        self.assertFalse(module.scan_uids)
+
+    def test_unfed_scan_never_starts_or_continues_on_an_occupied_inlet_or_print(self):
+        module = self.module(Tag("ntag", ANYCUBIC))
+        p = self.printer
+        scan = p.commands["VO_BOX_RFID_SCAN"]
+        for state, inlet, owner in [("paused", 1, "slot6"), ("printing", 1, "slot6"), ("standby", 0, "slot6"),
+                                    ("standby", 1, "slot7")]:
+            p.print_state, p.slot7.r_endstop_state = state, inlet
+            p.save_variables.allVariables["slot_sync"] = owner
+            self.assertFalse(module.get_status(0)["scan_slots"])
+            with self.assertRaises(CommandError):
+                scan(Gcmd(SLOT=7, RUN=0))
+        p.save_variables.allVariables["slot_sync"] = "slot6"
+        p.controller.operation["box_button_state"] = 1
+        with self.assertRaises(CommandError):
+            scan(Gcmd(SLOT=7, RUN=0))
+        self.assertFalse(p.jog.moves)
+        p.controller.operation.clear()
+        p.jog.on_turn = lambda: setattr(p.slot7, "r_endstop_state", 0)
+        with self.assertRaises(CommandError):
+            scan(Gcmd(SLOT=7, RUN=0))
+        self.assertTrue(module.job["error"])
+        self.assertFalse(module.job["running"] or module.scan_uids or p.events)
+        self.assertEqual(module.job["polls"], 1)
+
+    def test_unfed_scan_expires_and_cannot_replay_or_override_a_new_assignment(self):
+        module = self.module(Tag("ntag", ANYCUBIC))
+        p = self.printer
+        for run in range(4):
+            scan = p.commands["VO_BOX_RFID_SCAN"]
+            scan(Gcmd(SLOT=7, RUN=run))
+            job = module.job
+            choice = Gcmd(SLOT=7, SCAN=job["scan_id"], TAG=job["tags"][0]["tag"])
+            with self.assertRaises(CommandError):
+                scan(Gcmd(SLOT=7, RUN=run))
+            if run == 0:
+                p.reactor.advance(121.)
+            elif run == 1:
+                p.save_variables.allVariables["vo_spoolman_spools"] = {"slot7": 2}
+            elif run == 2:
+                p.print_state = "paused"
+                p.reactor.advance(2.)
+                p.print_state = "standby"
+            else:
+                p.commands["VO_BOX_RFID_TEST"](Gcmd(SLOT=7, ACTION="SCAN", SECONDS=1))
+            with self.assertRaises(CommandError):
+                p.commands["VO_BOX_RFID_ACCEPT"](choice)
+            self.assertFalse(p.events or module.scan_uids)
 
     def test_test_tool_writes_only_blank_and_qidi_tags_and_reads_them_back(self):
         test = lambda **params: self.printer.commands["VO_BOX_RFID_TEST"](Gcmd(SLOT=7, **params))

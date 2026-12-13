@@ -61,6 +61,8 @@ export type BoxState = {
   canCut: boolean
   /** Valve Oil can write spool tags (VO_BOX_RFID_WRITE), with the firmware filament database whose IDs tags carry. */
   canWriteTag: boolean
+  scanSlots: number[]
+  scanJob?: ScanJob
   /** Slots whose filament the Box set from the spool's RFID tag. */
   fromTag: Record<number, boolean>
   /** Tool names (T0…) mapped to each slot. */
@@ -112,7 +114,9 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const printState = (st.print_stats?.state ?? 'standby') as string
   const task = qidiBoxTask(st)
   const ready = s.klippy === 'ready'
-  const busy = !ready || printState === 'printing' || !!st.box_extras?.box_button_state || task != null
+  const scanJob = st.vo_box_rfid?.job as ScanJob | undefined
+  const scanning = scanJob?.running === true && scanJob.action === 'scan' && scanJob.test === false
+  const busy = !ready || scanning || printState === 'printing' || !!st.box_extras?.box_button_state || task != null
   const toolheadFilament = st['filament_switch_sensor filament_switch_sensor']?.filament_detected ?? null
   // With no Box, whatever is at the toolhead came from the external spool.
   const loadedSlot = boxCount === 0 ? (toolheadFilament === true ? QIDI_BOX_EXTERNAL_SLOT : null) : qidiBoxLoadedSlot(st, slots)
@@ -205,8 +209,13 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     canCold: hasCommand(commands, 'VO_CUT_FILAMENT'),
     canTimeHeat: s.objects.includes('vo_box_heat') && hasCommand(commands, 'BOX_START_DRYING'),
     canJog: hasCommand(commands, 'VO_BOX_SLOT_JOG'),
-    jogFree: ready && printState !== 'printing' && !st.box_extras?.box_button_state && (task == null || task.paused),
+    jogFree: ready && !scanning && printState !== 'printing' && !st.box_extras?.box_button_state && (task == null || task.paused),
     canCut: hasCommand(commands, 'VO_CUT_FILAMENT'),
+    scanJob,
+    scanSlots: !busy && s.conn === 'open' && !s.connLost && ['standby', 'cancelled', 'complete'].includes(printState)
+      && hasCommand(commands, 'VO_BOX_RFID_SCAN') && hasCommand(commands, 'VO_BOX_RFID_ACCEPT')
+      && Array.isArray(st.vo_box_rfid?.scan_slots) && scanJob?.running === false && Number.isSafeInteger(scanJob.run)
+      ? st.vo_box_rfid.scan_slots : [],
     canWriteTag: hasCommand(commands, 'VO_BOX_RFID_WRITE') && hasController && !!lists.database?.length,
     fromTag,
     toolsBySlot,
@@ -242,7 +251,7 @@ function stepText(s: QidiBoxStepText, failed: boolean): string {
 
 // ---- actions: the commands the Fluidd fork sends ----
 
-export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; rfidHint: string | null; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null }
+export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; scan: boolean; rfidHint: string | null; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null }
 
 /**
  * With no Box connected, the external spool loads and unloads through QIDI's controller, as from the touchscreen:
@@ -276,6 +285,7 @@ export const externalIdle = (box: BoxState, slot: QidiBoxSlot) =>
 export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   const base = !box.busy && isBox && slot.present
+  const scan = isBox && !slot.present && box.scanSlots.includes(slot.index)
   // READ_RFID refuses a loaded path even when reading another slot (QDE_004_011).
   const needsUnload = base && box.hasController && (box.loadedSlot != null || box.hubSensor === 0)
   const loaded = box.loadedSlot ?? box.hubSlot
@@ -301,7 +311,8 @@ export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
     load: (base && box.enabled && !atHubLoaded) || (external && box.toolheadFilament === false) || externalLoadWithBox,
     unload,
     eject,
-    rfid: base && !needsUnload,
+    rfid: scan || (base && !needsUnload),
+    scan,
     rfidHint: !needsUnload ? null : loaded != null && loaded < QIDI_BOX_EXTERNAL_SLOT
       ? t('box.slot.unload_to_read_slot', { slot: qidiBoxSlotLabel(loaded) })
       : t('box.slot.unload_to_read'),
@@ -387,11 +398,32 @@ const cold = (box: BoxState) => (box.canCold && box.printState !== 'paused' ? ' 
 
 const heaterCommand = (heater: string, target: number) => gcode`SET_HEATER_TEMPERATURE HEATER=${heater.replace(/^heater_generic /, '')} TARGET=${target}`
 
+type ScanTag = { tag: string; hits: number; sets_name?: string; brand?: string; material?: string; colors?: string[] }
+type ScanJob = {
+  run: number; running: boolean; action?: string; test?: boolean; slot?: string; scan_id?: string | null
+  tags?: ScanTag[]; error?: string | null; result?: unknown
+}
+
+/** Never adopt a diagnostic job or another slot's result, even if it has the expected run number. */
+export function scanResult(box: BoxState, slot: QidiBoxSlot, after: number) {
+  const job = box.scanJob
+  if (job?.run === after) return 'waiting'
+  if (!job || job.run !== after + 1 || job.slot !== slot.label || job.action !== 'scan' || job.test !== false) return 'expired'
+  if (job.running) return 'running'
+  if (job.error) return 'failed'
+  if (!slotActions(box, slot).scan || job.result !== null || !job.scan_id || !/^[a-f0-9]{16}$/.test(job.scan_id) || !Array.isArray(job.tags)) return 'expired'
+  const tags = job.tags.filter((t) => /^[a-f0-9]{8}$/.test(t.tag) && Number.isSafeInteger(t.hits) && t.hits > 0)
+  return tags.length ? { id: job.scan_id, tags } : 'empty'
+}
+
 export const boxCommands = {
   load: (box: BoxState, slot: number) => (box.hasController ? gcode`LOAD_FILAMENT_CONTROL SLOT=${slot}` : gcode`E_LOAD slot=${slot}`),
   unload: (box: BoxState, slot: number) => (box.hasController ? gcode`UNLOAD_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_UNLOAD slot=${slot}`),
   eject: (box: BoxState, slot: number) => (box.spareSlots.includes(slot) ? gcode`VO_BOX_SLOT_EJECT SLOT=${slot}` : box.hasController ? gcode`EJECT_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_BOX slot=${slot}`),
   rfid: (box: BoxState, slot: number) => (box.hasController ? gcode`READ_RFID SLOT=${slot}` : gcode`RFID_READ SLOT=slot${slot}`),
+  scan: (slot: number, run: number) => gcode`VO_BOX_RFID_SCAN SLOT=${slot} RUN=${run}`,
+  // Quote hex IDs like 123e4567 so the web console doesn't mistake them for exponential notation.
+  acceptScan: (slot: number, scan: string, tag: string) => gcode`VO_BOX_RFID_ACCEPT SLOT=${slot} SCAN="${scan}" TAG="${tag}"`,
   writeTag: (slot: number, filamentId: string, colors: string[]) => gcode`VO_BOX_RFID_WRITE SLOT=${slot} FILAMENT=${filamentId} COLORS=${colors.map((c) => c.replace('#', '').toUpperCase()).join(',')}`,
   cut: () => 'VO_CUT_FILAMENT',
   jog: (slot: number, mm: number) => gcode`VO_BOX_SLOT_JOG SLOT=${slot} DISTANCE=${mm}`,

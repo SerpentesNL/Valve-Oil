@@ -73,7 +73,7 @@ While an install or update has Klipper stopped, the touchscreen shows Valve Oil'
 
 An install restarts Klipper once the printer is idle, without asking. If a print or a heater has started by then, it leaves Klipper alone and says so.
 
-At the end, without asking, it flashes [Valve Oil's board firmware](firmware.md) to each board that doesn't have it yet: the THR, the Max 4's mainboard, and each USB Box. Klipper and the touchscreen stop for a minute or two while it does. Keep the printer and every Box powered on until the installer finishes. **After the THR is flashed, run input shaper calibration before bed leveling or printing.**
+At the end, without asking, it flashes [Valve Oil's board firmware](firmware.md) to each board that doesn't have it yet: the THR, the Max 4's mainboard, and each USB Box. Klipper and the touchscreen stop for a minute or two while it does. Keep the printer and every Box powered on until the installer finishes. **After the THR is flashed, open [Tune → Full calibration](valve-oil-ui.md) in Valve Oil UI or [Settings → Calibration](vo-screen.md#full-calibration) on the VO screen. Run its steps in order, from input shaper to the print Z offset.**
 
 While Valve Oil is installed, the touchscreen no longer offers QIDI's online firmware updates. Valve Oil delivers them instead. See [QIDI's own firmware updates](#qidis-own-firmware-updates).
 
@@ -213,7 +213,7 @@ On an older firmware listed there, any install or update, automatic ones include
 
 **It takes 10 to 30 minutes, and the printer can't be used.** The touchscreen shows **Updating Firmware**, and Fluidd can't reach the printer for part of it. **Don't turn the printer off.** It carries on if your SSH session disconnects, and continues by itself if the power goes off, but a board that loses power while it's being flashed may not come back by itself.
 
-**Afterwards, home the printer and run input shaper calibration before bed leveling or printing.**
+**Afterwards, use [Tune → Full calibration](valve-oil-ui.md) or the [VO screen's Settings → Calibration tab](vo-screen.md#full-calibration) to run input shaper and the rest of the calibration in order before printing.**
 
 **Your configuration.** QIDI's package replaces the config folder with QIDI's stock files, as a QIDI update from the touchscreen does. Valve Oil backs up your configuration first, and doesn't install QIDI's package without that backup. Then it puts back what you changed, compared with QIDI's stock files for the firmware you had:
 

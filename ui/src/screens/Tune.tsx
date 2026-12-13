@@ -6,6 +6,7 @@ import { useHasBed } from '../components/tune/bed-tools'
 import { HomingStatus } from '../components/tune/HomingStatus'
 import { SaveConfigNotice } from '../components/tune/SaveConfigNotice'
 import { meshPreview } from '../components/tune/mesh'
+import { supportsCalibration } from '../components/tune/full-calibration'
 import { tuneTab, tuneTabs, type TuneTab } from '../components/tune/tabs'
 import { t } from '../i18n'
 
@@ -13,18 +14,19 @@ import { t } from '../i18n'
 const BedTab = lazy(() => import('../components/tune/BedTab').then((m) => ({ default: m.BedTab })))
 const ProbeTab = lazy(() => import('../components/tune/ProbeTab').then((m) => ({ default: m.ProbeTab })))
 const MotionPanel = lazy(() => import('../components/tune/motion/MotionPanel').then((m) => ({ default: m.MotionPanel })))
+const FullCalibration = lazy(() => import('../components/tune/FullCalibration').then((m) => ({ default: m.FullCalibration })))
 
 // Klipper's BED_SCREWS_ADJUST helper isn't in the app's default subscription.
 registerObjects((name) => name === 'bed_screws')
 
 export function TuneScreen() {
   const sub = useSubPath()[0]
-  const has = { bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
+  const has = { full: usePrinter(supportsCalibration), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
   const tab = tuneTab(sub, has)
   // The Smart 5's drivers have no angle to read, so the module reports it unsupported there.
   const phaseSupported = useObject('vo_phase_correction').supported !== false
   const phase = useHasCommand('VO_PHASE_CORRECTION_CALIBRATE') && phaseSupported
-  const labels: Record<TuneTab, string> = { bed: t('tune.screen.tab_bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion') }
+  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('tune.screen.tab_bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion') }
 
   // A bed soak mesh shown in the Bed mesh card belongs to this screen.
   useEffect(() => () => meshPreview.set(null), [])
@@ -44,6 +46,7 @@ export function TuneScreen() {
       </div>
       <SaveConfigNotice />
       <Suspense fallback={<Loading className="py-16" size={24} />}>
+        {tab === 'full' && <FullCalibration phase={phase} />}
         {tab === 'bed' && <BedTab />}
         {tab === 'probe' && <ProbeTab />}
         {tab === 'motion' && <MotionPanel phase={phase} />}

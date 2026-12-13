@@ -933,6 +933,14 @@ pub mod cmd {
         }
     }
 
+    pub fn scan(slot: usize, run: u64) -> String {
+        format!("VO_BOX_RFID_SCAN SLOT={slot} RUN={run}")
+    }
+
+    pub fn accept_scan(slot: usize, scan: &str, tag: &str) -> String {
+        format!("VO_BOX_RFID_ACCEPT SLOT={slot} SCAN={scan} TAG={tag}")
+    }
+
     pub fn cut() -> String {
         "VO_CUT_FILAMENT".into()
     }

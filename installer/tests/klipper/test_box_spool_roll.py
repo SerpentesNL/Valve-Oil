@@ -254,6 +254,15 @@ class BoxSpoolRollTests(unittest.TestCase):
         for number in (1, 2):
             self.assertEqual(box.slot(number).stepper.get_trapq(), "vendor-tq-%d" % number)
 
+    def test_drying_waits_for_a_manual_tag_turn_to_release_the_motor(self):
+        box = Box()
+        job = {"running": True, "turn": -800}
+        box.printer.objects["vo_box_rfid"] = types.SimpleNamespace(job=job)
+        due = box.module.ROLL_INTERVAL
+        self.assertEqual(box.run(due + 5), [])
+        job["running"] = False
+        self.assertEqual([slot for _, slot in box.run(due + 30)], [0, 3])
+
     def test_slots_with_filament_are_never_rolled(self):
         cases = {
             "inlet sees filament": dict(inlets=(False, False, False, False)),

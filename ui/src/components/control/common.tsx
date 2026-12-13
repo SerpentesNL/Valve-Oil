@@ -15,10 +15,15 @@ export const send = (gcode: string) => attempt(() => runGcode(gcode))
 // can't say whether a home is done.
 const homesRunning = createStore(0)
 
+/** Counts a home as running until `run` settles. */
+export function whileHoming<T>(run: () => Promise<T>): Promise<T> {
+  homesRunning.set((n) => n + 1)
+  return run().finally(() => homesRunning.set((n) => n - 1))
+}
+
 /** Sends a home (G28) like `send`, and counts it as running until Klipper finishes or refuses it. */
 export function sendHome(gcode: string) {
-  homesRunning.set((n) => n + 1)
-  return send(gcode).finally(() => homesRunning.set((n) => n - 1))
+  return whileHoming(() => send(gcode))
 }
 
 /** Whether a home sent with `sendHome` is still running. */

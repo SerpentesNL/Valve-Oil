@@ -7,6 +7,7 @@ import { SLOT_SPOOL } from './BoxUnits'
 import { send } from '../control/common'
 import { WriteTagIcon } from '../WriteTagIcon'
 import { boxCommands, externalIdle, externalSpoolLoads, reloadText, shownButtons, slotActions, slotOverline, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
+import { TagScanDialog } from './TagScanDialog'
 import { FilamentDialog } from './FilamentDialog'
 import { t } from '../../i18n'
 
@@ -16,13 +17,13 @@ const TagWriteDialog = lazy(() => import('../TagWriteDialog').then((m) => ({ def
 const JOG = 10
 
 /** Read RFID and Write spool tag, as icon buttons. */
-function TagButtons({ box, slot, onWrite }: { box: BoxState; slot: QidiBoxSlot; onWrite: () => void }) {
+function TagButtons({ box, slot, onRead, onWrite }: { box: BoxState; slot: QidiBoxSlot; onRead: () => void; onWrite: () => void }) {
   const a = slotActions(box, slot)
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   return (
     <span className="inline-flex gap-0.5 -mt-1 -mr-1.5">
       {isBox && !a.rfidHint && (
-        <button className="iconbtn" disabled={!a.rfid} title={t('box.slot.read_rfid')} aria-label={t('box.slot.read_rfid')} onClick={() => send(boxCommands.rfid(box, slot.index))}>
+        <button className="iconbtn" disabled={!a.rfid} title={t('box.slot.read_rfid')} aria-label={t('box.slot.read_rfid')} onClick={onRead}>
           <Nfc size={16} />
         </button>
       )}
@@ -97,6 +98,15 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
 export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const [editOpen, setEditOpen] = useState(false)
   const [tagOpen, setTagOpen] = useState(false)
+  const [scanSlot, setScanSlot] = useState<number | null>(null)
+  function readTag() {
+    const a = slotActions(box, slot)
+    if (!a.rfid) return
+    setEditOpen(false)
+    setTagOpen(false)
+    if (a.scan) setScanSlot(slot.index)
+    else send(boxCommands.rfid(box, slot.index))
+  }
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   // The external spool while its filament isn't at the toolhead: an empty spool and its saved filament dimmed.
   const idle = externalIdle(box, slot)
@@ -127,7 +137,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
             <div className={`truncate text-[18px] font-bold ${slot.present && name && !idle ? '' : 'text-ink-3'}`}>{filament}</div>
           )}
         </div>
-        <TagButtons box={box} slot={slot} onWrite={() => setTagOpen(true)} />
+        <TagButtons box={box} slot={slot} onRead={readTag} onWrite={() => setTagOpen(true)} />
       </div>
       {details.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[12.5px] text-ink-3">
@@ -140,10 +150,11 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         </div>
       )}
       <SlotActions box={box} slot={slot} />
-      {editOpen && <FilamentDialog box={box} slot={slot} onClose={() => setEditOpen(false)} />}
+      {scanSlot === slot.index && <TagScanDialog box={box} slot={slot} onClose={() => setScanSlot(null)} />}
+      {editOpen && <FilamentDialog box={box} slot={slot} onRead={readTag} onClose={() => setEditOpen(false)} />}
       {tagOpen && (
         <Suspense fallback={null}>
-          <TagWriteDialog box={box} slot={slot} onClose={() => setTagOpen(false)} />
+          <TagWriteDialog box={box} slot={slot} onScan={slotActions(box, slot).scan ? readTag : undefined} onClose={() => setTagOpen(false)} />
         </Suspense>
       )}
     </section>

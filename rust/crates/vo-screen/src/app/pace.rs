@@ -289,6 +289,41 @@ mod tests {
     }
 
     #[test]
+    fn calibration_only_wakes_for_recent_visible_measurements() {
+        use crate::screens::{
+            calibration::{Phase, Step},
+            Tab,
+        };
+        let t0 = Instant::now();
+        let mut app = app_on(t0, "calibration-ru.json");
+        app.view.settings.calibration.phase = Phase::Running(Step::InputShaper);
+        app.notify("notify_gcode_response", json!(["// Measuring Y..."]));
+        app.notify("notify_gcode_response", json!(["// Testing frequency 41 Hz"]));
+        let now = Instant::now();
+        let drawn = frames(&mut app, now, vec![], 950);
+        assert_eq!(drawn, (0..10).map(|i| i * 100).collect::<Vec<_>>());
+        app.view.standby = true;
+        app.timers(now + ms(960));
+        assert!(app.view.settings.motion.due().is_none());
+        app.view.standby = false;
+        app.view.tab = Tab::Home;
+        app.timers(now + ms(1000));
+        assert!(app.view.settings.motion.due().is_none());
+        app.view.tab = Tab::Settings;
+        app.timers(now + ms(1100));
+        assert!(app.view.settings.motion.due().is_some());
+        app.timers(now + ms(2100));
+        assert!(app.view.settings.motion.due().is_none());
+        for phase in [Phase::Failed("error".into()), Phase::Interrupted(Step::Bed), Phase::Done(Step::Bed)] {
+            let mut app = app_on(t0, "calibration-bed-ru.json");
+            assert!(app.view.settings.motion.due().is_some());
+            app.view.settings.calibration.phase = phase;
+            app.timers(now);
+            assert!(app.view.settings.motion.due().is_none());
+        }
+    }
+
+    #[test]
     fn the_light_preview_holds_still_while_printing() {
         let t0 = Instant::now();
         let mut app = app_on(t0, "control-lights.json");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from './printer'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../qidi/qidi-box'
-import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, shownButtons, slotActions, slotByIndex, slotOverline, type BoxState, type Lists, type SlotActions } from './box-model'
+import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, shownButtons, scanResult, slotActions, slotByIndex, slotOverline, type BoxState, type Lists, type SlotActions } from './box-model'
 
 type Status = PrinterState['status']
 
@@ -235,6 +235,38 @@ describe('deriveBox', () => {
     const loading = heating('BOX_LOAD', false, { temperature: 240, target: 240 })
     expect([loading.heatingNozzle, loading.taskText]).toEqual([false, 'Loading 2B'])
     expect(heating('BOX_HEAT', false, { target: 240 }).taskText).toBe('Heating nozzle to 240 °C for 2B')
+  })
+})
+
+describe('manual spool scan', () => {
+  const commands = ['VO_BOX_RFID_SCAN', 'VO_BOX_RFID_ACCEPT']
+  const id = '000000000000abcd'
+  const tags = [{ tag: 'aaaa1111', hits: 37 }, { tag: '123e4567', hits: 3 }]
+  const done = { run: 6, running: false, test: false, slot: '1B', action: 'scan', result: null, scan_id: id, tags }
+  function scan(job = {}, state = 'standby', fed = false) {
+    const status = { ...inlets(0), 'box_stepper slot1': { runout_button: fed ? 0 : 1 }, print_stats: { state },
+      vo_box_rfid: { scan_slots: [1], job: { ...done, ...job } } }
+    const b = box({ variables: { slot_sync: 'slot0' }, commands, status })
+    const slot = slotByIndex(b, 1)!
+    return { actions: slotActions(b, slot), result: scanResult(b, slot, 5) }
+  }
+  it('can scan an unfed 1B with 1A loaded, not a fed 1B or during a print', () => {
+    expect(scan().actions).toMatchObject({ scan: true, rfid: true, rfidHint: null, load: false, eject: false })
+    expect(scan({}, 'standby', true).actions).toMatchObject({ scan: false, rfidHint: 'Unload 1A to read the tag.' })
+    for (const state of ['printing', 'paused']) expect(scan({}, state).result).toBe('expired')
+    expect(boxCommands.scan(1, 5)).toBe('VO_BOX_RFID_SCAN SLOT=1 RUN=5')
+  })
+  it('offers every tag, including a single tag, only for this completed scan', () => {
+    expect(scan({ run: 5 }).result).toBe('waiting')
+    expect(scan({ running: true }).result).toBe('running')
+    expect(scan({ error: 'reader' }).result).toBe('failed')
+    expect(scan({ tags: [] }).result).toBe('empty')
+    expect(scan().result).toEqual({ id, tags })
+    expect(scan({ tags: tags.slice(1) }).result).toEqual({ id, tags: tags.slice(1) })
+    expect(boxCommands.acceptScan(1, id, tags[1].tag)).toBe('VO_BOX_RFID_ACCEPT SLOT=1 SCAN="000000000000abcd" TAG="123e4567"')
+    for (const job of [{ run: 0 }, { run: 7 }, { test: true }, { slot: '1A' }, { scan_id: null }, { result: tags[0].tag }, { action: 'write' }]) {
+      expect(scan(job).result).toBe('expired')
+    }
   })
 })
 

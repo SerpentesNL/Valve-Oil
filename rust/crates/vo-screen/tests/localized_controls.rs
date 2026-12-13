@@ -64,6 +64,22 @@ fn button(frame: &Frame<Action>, label: &str, renderer: &Renderer) -> Rect {
 }
 
 #[test]
+fn full_calibration_actions_fit_in_both_languages() {
+    let renderer = Renderer::new();
+    for (name, action) in
+        [("calibration-ru", "Calibrate input shaper"), ("calibration-interrupted-ru", "I checked the saved mesh")]
+    {
+        for language in [Language::English, Language::Russian] {
+            let (mut state, view) = fixture::load(&path(name)).expect("fixture");
+            state.system.prefs.language = language;
+            let look = Look::new(&state.identity);
+            let frame = screens::build(&state, &look, &view, &renderer.fonts, None);
+            button(&frame, i18n::text(language, action), &renderer);
+        }
+    }
+}
+
+#[test]
 fn tag_homing_and_repeat_buttons_keep_full_labels() {
     let renderer = Renderer::new();
     for language in [Language::English, Language::Russian] {
