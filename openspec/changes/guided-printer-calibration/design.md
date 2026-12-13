@@ -2,30 +2,33 @@
 
 ## Context
 
-Valve Oil's THR firmware changes accelerometer readings. `docs/firmware.md` and `docs/install.md` require input shaper before bed leveling after that flash. QIDI's stock `M4032` combines them in the reverse order, while its `M4029` includes nozzle cleaning, Z tilt, homing, a full mesh, Z-offset reset, and saving. The Max 4, Plus 5 and Smart 5 accept `M4029 R=0` to save without a restart; the Q2's `M4029` always restarts. `SHAPER_CALIBRATE` and `SAVE_CONFIG RESTART=0` work across the supported printers. The existing web Tune screen has only separate tools; the physical VO touchscreen has no Tune screen yet.
+Valve Oil's THR firmware changes accelerometer readings. `docs/firmware.md` and `docs/install.md` require input shaper before bed leveling after that flash. QIDI's stock `M4032` combines them in the reverse order, and its `M4029` heats, cleans the nozzle, levels, meshes, resets the print Z offset and saves. Shake&Tune's `AXES_SHAPER_CALIBRATION`, `VO_PHASE_CORRECTION_CALIBRATE`, `Z_TILT_ADJUST`, `BED_MESH_CALIBRATE` and `SAVE_CONFIG RESTART=0` work on the supported printers with Valve Oil installed.
 
 ## Goals / Non-Goals
 
-**Goals:** Use the installed firmware's commands, keep the full workflow on one browser screen, and avoid showing an unconfirmed step as finished.
+**Goals:** Use Valve Oil's own calibration commands, keep the full workflow on one browser screen and one touchscreen tab, and avoid showing an unconfirmed step as finished.
 
-**Non-Goals:** Rewrite QIDI's stock calibration routines; treat tuning PID, phase correction, manual screws, or probing diagnostics as mandatory.
+**Non-Goals:** Rewrite QIDI's stock calibration routines; treat PID, manual screws, or probing diagnostics as part of the path.
 
 ## Decisions
 
-1. Add a first `Full calibration` tab to Tune, beside the unchanged individual tools. The project's own post-flash input-shaper warnings link directly to it, including after installation. No separate onboarding settings or duplicate list on Home.
-2. Both interfaces run `TURN_OFF_HEATERS\nG28\nSHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0` for input shaper. It follows the documented stock resonance procedure without QIDI's `M901` forced Klipper restart on Q2. Heater targets must be zero; a print or another G-code operation blocks dispatch. A printer with saved input shaper and no post-flash warning can use its existing result.
-3. Run QIDI's `M4029 R=0` full-bed macro rather than separately invoking `Z_TILT_ADJUST` and `BED_MESH_CALIBRATE`, which omit cleaning, temperature, homing, and offset reset. The Q2 ignores `R=0` and may disconnect on `SAVE_CONFIG`; a lost connection is never treated as success. The user must check saved mesh after a restart or ambiguous response. Do not retry automatically.
-4. Offer Files for a first-layer print, then link to the live print Z offset on Home or Print → Tune for a first-layer check, not `PROBE_CALIBRATE` or `Z_OFFSET_APPLY_PROBE`, which change the factory probe value rather than the print Z offset. The adjustment is persisted by the printer at the end of the print.
-5. Keep in-progress state in the browser session across Tune-tab navigation, but do not persist a success claim across browser reloads or Klipper restarts. Determine whether shaper can be skipped from the printer's existing warnings and saved state. Expose ambiguous bed save state until the operator explicitly verifies the saved mesh.
-6. Add a VO touchscreen calibration page following the project's approved-mockup convention and the same commands, order, safety and labels. Use Settings → Calibration, not another rail item. Keep the three steps visible, expand only the current one and put its short action beside it. Show preparation before the action, consequences at confirmation, and recovery only when needed. Offer file selection before printing and live Z adjustment during the print. Measure localized labels against their own controls, including the Settings tabs. Its state is driven by Moonraker and retained across touchscreen navigation; the page never asserts completion after an interrupted RPC.
+1. Add a first `Full calibration` tab to Tune, beside the unchanged individual tools, with the camera beside it. The post-flash input-shaper warnings link directly to it. No separate onboarding settings or duplicate list on Home.
+2. Each step homes first with its own `G28`, so Tune's header shows the home, then sends its command. Steps run one at a time, each after its own confirmation.
+3. Input shaper sends `AXES_SHAPER_CALIBRATION AXIS=ALL`, as Motion's Calibrate does. Shake&Tune uses and saves each axis's low vibrations shaper without restarting Klipper, and Motion lists the run. Heater targets must be zero.
+4. Phase correction sends `VO_PHASE_CORRECTION_CALIBRATE` where Valve Oil's Klipper has it and the drivers support it, and shows while a motor is uncorrected or its setup changed.
+5. The bed step sends `Z_TILT_ADJUST` and `G28 Z` where the printer has `[z_tilt]`, then Klipper's own full mesh with `PROFILE=default` and `SAVE_CONFIG RESTART=0`. QIDI's adaptive `BED_MESH_CALIBRATE` wrapper is bypassed through `_BED_MESH_CALIBRATE`. `M4029` is never used, so the print Z offset stays as the operator set it.
+6. A saved shaper with no warning, motors that need no correction, and a saved `default` mesh count as done. A mesh the page started but couldn't confirm asks the operator to check it first.
+7. The last step links to the live print Z offset on Home or Print → Tune, not `PROBE_CALIBRATE` or `Z_OFFSET_APPLY_PROBE`, which change the factory probe value. The printer keeps the adjustment when the print ends.
+8. Progress lives in the browser session across Tune-tab navigation and in the touchscreen across its tabs, but no success claim survives a reload, a restart or an interrupted reply.
+9. Both interfaces follow console lines while a step runs. Shake&Tune's `Measuring X...` names the axis, `Testing frequency N Hz` gives the frequency, and `Analyzing the measurements...` ends the sweep. Each `probe at x,y` on the mesh grid marks a point, from the grid's first corner, so Z tilt's probes don't count. The touchscreen draws a shaking head or the bed from the front, animating only while shown and only after a fresh report.
+10. A calibration step started on the touchscreen keeps it out of standby until the step ends.
 
 ## Risks / Trade-offs
 
-- `M4029` resets a saved print offset and heats to its own defaults → Confirm its effect before running; put the print-offset step last.
-- Q2 restarts on `SAVE_CONFIG`, dropping a pending RPC → treat the outcome as unconfirmed rather than assume failure or success; show the mesh review and require operator confirmation.
-- Other clients can command a printer at the same time → recheck state immediately before dispatch; printer-side macros remain authoritative. Do not invent a second printer lock in the browser.
-- An aborted QIDI macro may leave heaters on or sensors disabled → show its error and the actual printer state; do not silently issue another command or claim cleanup.
+- A mesh taken cold differs slightly from one at printing temperature → the print-start mesh still runs as before; this mesh is the saved full reference.
+- `SAVE_CONFIG` can drop a pending reply → treat the outcome as unconfirmed, show the mesh review and require the operator's check.
+- Other clients can command a printer at the same time → recheck state immediately before dispatch; printer-side macros remain authoritative.
 
 ## Migration Plan
 
-The new web tab and touchscreen page are available after installation. There is no stored wizard state or migration; uninstall restores the earlier UI, and previously saved printer calibration is untouched until an operator explicitly starts a step.
+The new web tab and touchscreen page are available after installation. There is no stored wizard state; uninstall restores the earlier UI, and saved printer calibration is untouched until an operator starts a step.

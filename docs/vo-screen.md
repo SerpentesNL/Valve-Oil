@@ -56,13 +56,16 @@ Control's **Move** tab moves only homed axes, unless you turn on **No homing**, 
 
 ## Full calibration
 
-Open **Settings → Calibration** after installing Valve Oil or flashing the toolhead. The screen shows the next step and asks before moving or heating the printer.
+Open **Settings → Calibration** after installing Valve Oil or flashing the toolhead. It lists the steps in order and runs the next one when you choose its button, after asking. Each step homes the printer first if it isn't homed, so clear the bed before each one.
 
-1. **Input shaper**. Clear the bed and turn off all heaters. Choose **Measure vibrations**. If the printer already has a saved result and no warning to repeat the measurement, you can go straight to bed leveling.
-2. **Bed leveling**. Fit a clean plate and choose **Level bed**. The printer heats the bed and nozzle, cleans the nozzle, levels the bed, saves a new mesh and **resets the print Z offset to zero**.
-3. **First layer**. Choose a first-layer test file. During the print, open **Print → Tune** and adjust Z until the lines touch without gaps or ridges.
+1. **Input shaper** runs [Shake&Tune's input shaper calibration](tools.md#shaketune) on X and then Y, and uses and saves each axis's low vibrations shaper. Turn the heaters off first. While it shakes, the screen shows the axis and the frequency the test has reached.
+2. **Phase correction**, on the Max 4 and Plus 5 with [Valve Oil's Klipper](klipper.md), measures each X and Y motor and saves a [correction](tools.md#phase-correction).
+3. **Full bed mesh** levels the bed with Z tilt on the Max 4, Plus 5 and Q2, then probes the whole bed and saves the mesh as the `default` profile. It doesn't heat, and it leaves the print Z offset as it was. The screen marks each point as it's probed, with the front of the bed at the bottom.
+4. **Print Z offset**. Start a print and watch the first layer. If it's too high or too low, adjust Z offset in **Print → Tune** while it prints. The printer keeps the new offset when the print ends.
 
-You can leave the tab while the printer works. If it restarts or loses the connection before confirming a save, the screen won't repeat the operation. For bed leveling, check the new mesh in the web interface under **Tune → Bed**. Choose **Mesh checked** only if it was saved. Otherwise, check the printer before repeating the step.
+A step that's already done shows **Done** and is skipped. That's a saved input shaper with no warning to run it again, motors already corrected, or a saved `default` mesh.
+
+The screen stays awake while a step runs, even if you leave the tab. If Klipper restarts or the connection drops during a step, the screen won't repeat it. For the bed mesh, check the saved mesh in Valve Oil UI under **Tune → Bed**, then choose **I checked the saved mesh**.
 
 ## Time zone
 
