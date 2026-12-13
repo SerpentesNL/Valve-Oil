@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Asks for the support bundle on bug reports that don't have it attached.
 
-Run by .github/workflows/support-bundle-reminder.yml on issue and comment events. A bug report (label `bug`: the Bug
-report and QIDI Box problem forms) from someone outside the project gets one reminder comment and the
-`needs-support-bundle` label until a `valve-oil-support-….zip` is attached to the issue or one of its comments. Once
-it is, the label comes off and the reminder is deleted. The reminder isn't posted twice, and it isn't posted again
+Run by .github/workflows/support-bundle-reminder.yml on issue and comment events. A bug report (labeled `bug` by the Bug
+report form) from someone outside the project gets one reminder comment and the `needs-support-bundle` label until a
+`valve-oil-support-….zip` is attached to the issue or one of its comments. Once it is, the label comes off and the reminder is deleted. The reminder isn't posted twice, and it isn't posted again
 after anyone but the workflow takes the label off, even if the reminder was deleted too.
 
 Reports from before Valve Oil was installed (`Not installed yet`) can't have a bundle and are left alone.

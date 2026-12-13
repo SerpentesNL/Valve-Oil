@@ -102,6 +102,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Levels the bed with Z tilt." => "Выравнивает стол по Z tilt.",
         "Measuring motor ripple…" => "Идёт измерение пульсаций моторов…",
         "Measuring resonance…" => "Идёт измерение резонансов…",
+        "Hz" => "Гц",
         "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 12 minutes." => "Двигает головку по диагонали каждого мотора X и Y на разных скоростях, измеряет пульсации каждого мотора и сохраняет коррекцию, которая их гасит. Занимает около 12 минут.",
         "Not calibrated" => "Не откалибровано",
         "Not confirmed" => "Не подтверждено",

@@ -2,8 +2,9 @@
 //! service) send [`Event`]s; the loop applies each to the state, carries out what touches ask, and draws a frame when
 //! something changed. Klipper's status comes once a second and takes the charts' sample with it, so each update makes
 //! one frame ([`pace`]); a touch's shows at once, and a finger's drag at most once a frame of the panel. Only Control →
-//! Lights' effect preview between prints and the Clock screensaver animate, each on a timer of its own; otherwise, with
-//! nothing changing, the loop sleeps until the next second's temperature sample.
+//! Lights' effect preview between prints, a calibration's measurements while shown, and the Clock screensaver animate,
+//! each on a timer of its own; otherwise, with nothing changing, the loop sleeps until the next second's temperature
+//! sample.
 
 mod pace;
 mod power_loss;
@@ -417,11 +418,30 @@ impl App {
         }
     }
 
-    /// The loop's own timers: a drag waiting for its frame, and Control → Lights' effect preview.
+    /// Sends the calibration page's next command. Its measurement drawing starts over with each command.
+    fn calibration_request(&mut self, call: crate::data::commands::Call, id: u64) {
+        let settings = &mut self.view.settings;
+        settings.motion = match settings.calibration.running() {
+            Some(calibration::Step::Bed) => calibration::Motion::bed(&self.state.printer),
+            _ => calibration::Motion::default(),
+        };
+        self.request(call.method, call.params, Req::Calibration(id));
+    }
+
+    /// The loop's own timers: a drag waiting for its frame, the calibration page's measurement drawing, and Control →
+    /// Lights' effect preview.
     fn timers(&mut self, now: Instant) {
         if self.drag.is_some() && self.drag_at.is_none_or(|at| now >= at) {
             self.drag_now(now);
         }
+        let visible = self.view.tab == Tab::Settings
+            && self.view.settings.pane == screens::settings::Pane::Calibration
+            && !self.view.standby
+            && !self.view.settings.picker
+            && self.view.dialog.is_none()
+            && !self.state.printer.job_active()
+            && self.view.settings.calibration.running().is_some();
+        self.dirty |= self.view.settings.motion.tick(now, visible);
         if self.light_animating() {
             if self.light_preview_at.is_none_or(|at| now >= at) {
                 self.state.now = format::now();
@@ -483,6 +503,7 @@ impl App {
     /// When the loop wakes if no event comes first: the next second's sample, or anything timed before it.
     fn wake_at(&self) -> Instant {
         [
+            self.view.settings.motion.due(),
             self.gestures.hold_due(),
             self.view.print.due(),
             self.view.control.due(),
@@ -916,7 +937,8 @@ impl App {
                     return;
                 }
                 if let Some(call) = calibration::run(&self.state, &mut self.view.settings.calibration) {
-                    self.request(call.method, call.params, Req::Calibration(self.view.settings.calibration.command_id));
+                    let id = self.view.settings.calibration.command_id;
+                    self.calibration_request(call, id);
                 }
             }
             Action::Calibration(calibration::Act::ConfirmBed) => {
@@ -1401,7 +1423,7 @@ impl App {
             Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
                 // After the page's own G28, the step's command follows under the same id.
                 if let Some(call) = calibration::completed(&self.state, &mut self.view.settings.calibration) {
-                    self.request(call.method, call.params, Req::Calibration(id));
+                    self.calibration_request(call, id);
                 }
                 self.dirty = true;
             }
@@ -1629,6 +1651,10 @@ impl App {
             // Console lines, for a failed Box step's error; the next frame shows it.
             "notify_gcode_response" => {
                 if let Some(line) = params[0].as_str() {
+                    let settings = &mut self.view.settings;
+                    if let Some(step) = settings.calibration.running() {
+                        settings.motion.report(step, line, Instant::now());
+                    }
                     self.state.console.push(line.to_string());
                     self.trim_console();
                 }

@@ -403,8 +403,8 @@ impl App {
         }
 
         // Standby: after the sleep time without a touch while Klipper is ready and Moonraker is connected, between
-        // prints unless `sleep_during_print` is on. A paused print wakes it, and so does the probe Z offset notice,
-        // which keeps it lit until it's acknowledged.
+        // prints unless `sleep_during_print` is on. A paused print, the probe Z offset notice and a calibration
+        // started on the panel keep it awake even after switching tabs.
         let print_paused = self.print_paused();
         let print_running = self.print_running();
         if print_running && !self.sys.was_printing {
@@ -418,7 +418,8 @@ impl App {
             print_paused,
             print_running,
             self.state.system.prefs.sleep_during_print,
-        ) && !self.probe_notice_shown();
+        ) && !self.probe_notice_shown()
+            && !self.view.settings.calibration.active();
         if !can_sleep {
             self.sys.active_at = now;
         }
@@ -1876,6 +1877,28 @@ mod caselight_app_tests {
     fn reply_restore(app: &mut App) {
         let id = *app.pending.iter().find(|(_, r)| matches!(r, Req::CaselightRestore)).unwrap().0;
         app.moonraker(Incoming::Reply { id, result: Ok(json!("ok")) });
+    }
+
+    #[test]
+    fn calibration_keeps_the_screen_and_case_light_on_until_the_run_ends() {
+        use crate::screens::calibration::{Phase, Step};
+
+        let now = Instant::now();
+        let mut app = lit(now);
+        app.state.system.prefs.sleep_during_print = true;
+        app.state.system.prefs.sleep_minutes = 1;
+        for phase in [Phase::Homing(Step::InputShaper), Phase::Running(Step::InputShaper), Phase::Running(Step::Bed)] {
+            app.view.settings.calibration.phase = phase;
+            app.sys.active_at = now - Duration::from_secs(61);
+            app.system_tick(now);
+            assert!(!app.view.standby);
+            assert_eq!(app.sys.caselight_sleep, CaselightSleep::Idle);
+        }
+        app.view.settings.calibration.phase = Phase::Done(Step::Bed);
+        app.system_tick(now + Duration::from_secs(59));
+        assert!(!app.view.standby);
+        app.system_tick(now + Duration::from_secs(60));
+        assert!(app.view.standby);
     }
 
     #[test]

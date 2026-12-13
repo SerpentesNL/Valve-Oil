@@ -1,8 +1,13 @@
 name: Feature request
-description: Suggest something Valve Oil could do, or do better.
+description: Suggest something Valve Oil could do or do better, or a spool brand whose tag doesn't read.
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        For a spool whose RFID tag doesn't read, attach the tag report that `VO_BOX_RFID_REPORT` saves. [Spools that don't read](https://github.com/thelegendtubaguy/valve-oil/blob/main/docs/qidi-box.md#spools-that-dont-read) explains how to make one. Reports never include the tag's serial number.
+
   - type: textarea
     id: problem
     attributes:
@@ -28,6 +33,7 @@ body:
         - Print start or end
         - Filament changes
         - QIDI Box
+        - Spool tags
         - Spoolman
         - Valve Oil UI
         - Fluidd

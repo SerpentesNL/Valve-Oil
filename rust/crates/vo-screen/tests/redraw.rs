@@ -64,6 +64,36 @@ fn updates_match_whole_frames(name: &str, scale: Scale) -> i64 {
 }
 
 #[test]
+fn calibration_moves_with_partial_redraws() {
+    use std::time::{Duration, Instant};
+    for scale in PANELS {
+        for (name, limit) in [("calibration", 60000), ("calibration-bed-ru", 12000)] {
+            let (state, mut view) = fixture::load(&fixture_path(name)).unwrap();
+            let look = Look::new(&state.identity);
+            let (mut partial, mut panel) = renderer(scale);
+            let mut peak = 0;
+            let now = Instant::now();
+            for i in 0..=12 {
+                if i > 0 && !view.settings.motion.tick(now + Duration::from_millis(i * 100), true) {
+                    break;
+                }
+                let frame = screens::build(&state, &look, &view, &partial.fonts, None);
+                let stats = partial.draw(frame.items, look.theme.page, &mut panel);
+                if i == 0 {
+                    continue;
+                }
+                peak = peak.max(stats.pixels);
+                let (mut whole, mut reference) = renderer(scale);
+                let frame = screens::build(&state, &look, &view, &whole.fonts, None);
+                whole.draw(frame.items, look.theme.page, &mut reference);
+                assert!(panel.bgra == reference.bgra, "{name} at {scale:?}, frame {i}");
+            }
+            assert!(peak > 0 && peak <= scaled_limit(limit, scale), "{name} at {scale:?}: {peak}");
+        }
+    }
+}
+
+#[test]
 fn print_screens_redraw_exactly_and_little() {
     for (name, limit) in [
         ("print-start", 40_000),

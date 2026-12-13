@@ -1,6 +1,6 @@
 {
   "now": 1796900000,
-  "view": {"tab": "settings", "pane": "calibration", "calibration": {"phase": "running-shaper"}},
+  "view": {"tab": "settings", "pane": "calibration", "calibration": {"phase": "running-shaper", "reports": ["// Measuring X...", "// Testing frequency 53 Hz"]}},
   "objects": ["webhooks", "print_stats", "extruder", "heater_bed", "idle_timeout", "vo_macro_status", "vo_printer_warnings"],
   "status": {
     "webhooks": {"state": "ready"},

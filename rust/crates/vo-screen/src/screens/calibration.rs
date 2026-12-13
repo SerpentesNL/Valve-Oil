@@ -1,6 +1,10 @@
 //! Guided printer calibration: input shaper, phase correction where the printer has it, a full bed mesh, then the
 //! print's existing Z offset controls. Valve Oil UI's Tune → Full calibration runs the same steps.
 
+mod drawing;
+mod motion;
+pub use motion::Motion;
+
 use super::frame::CONTENT;
 use super::Action;
 use crate::data::commands::Call;
@@ -151,6 +155,21 @@ fn busy(view: &CalibrationView) -> bool {
     matches!(view.phase, Phase::Homing(_) | Phase::Running(_))
 }
 
+impl CalibrationView {
+    /// A step this page started is homing or running. The screen stays awake until it ends.
+    pub fn active(&self) -> bool {
+        busy(self)
+    }
+
+    /// The step this page's command is measuring, past its home.
+    pub fn running(&self) -> Option<Step> {
+        match self.phase {
+            Phase::Running(step) => Some(step),
+            _ => None,
+        }
+    }
+}
+
 /// Why the next printer command cannot be sent. The checks run again in the app before any command is sent.
 pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
     if !s.connected {
@@ -274,10 +293,25 @@ fn running(view: &CalibrationView, step: Step, measuring: &'static str) -> Optio
     }
 }
 
-pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
+pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Motion) {
     let current = step(s, view);
     let phase = has_phase(s);
     let area = CONTENT;
+    // While input shaper sweeps or the mesh probes, the page shows the measurement in place of the steps.
+    if let Some(step) = view.running().filter(|&step| match step {
+        Step::InputShaper => true,
+        Step::Bed => motion.grid.is_some(),
+        Step::Phase | Step::ZOffset => false,
+    }) {
+        let (title, status, number) = match step {
+            Step::InputShaper => ("Input shaper", "Measuring resonance…", 1),
+            _ => ("Full bed mesh", "Probing the bed…", if phase { 3 } else { 2 }),
+        };
+        let counter = format!("{number} / {}", if phase { 4 } else { 3 });
+        widgets::text(ui, area.x, area.y, 36.0, ui.tr(title), TextStyle::new(26.0, BOLD), ui.theme.accent_ink);
+        drawing::draw(ui, area, step, motion, ui.tr(status), &counter);
+        return;
+    }
     let shaper_status = running(view, Step::InputShaper, "Measuring resonance…").unwrap_or(if shaper_ready(s, view) {
         "Done"
     } else {

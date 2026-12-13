@@ -173,7 +173,18 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     let qbox = crate::screens::qbox::view_from_json(&v["view"]["box"], &s);
     let control = crate::screens::control::from_fixture(&v["view"]["control"]);
     s.system = crate::data::system::System::from_fixture(v);
-    let settings = crate::screens::settings::Local::from_fixture(&v["view"]);
+    let mut settings = crate::screens::settings::Local::from_fixture(&v["view"]);
+    // `view.calibration.reports`: console lines the running step has printed, which its drawing follows.
+    if let Some(step) = settings.calibration.running() {
+        if step == crate::screens::calibration::Step::Bed {
+            settings.motion = crate::screens::calibration::Motion::bed(&s.printer);
+        }
+        let now = Instant::now();
+        for line in v["view"]["calibration"]["reports"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            settings.motion.report(step, line, now);
+        }
+        settings.motion.tick(now, true);
+    }
     let standby = v["view"]["standby"].as_bool().unwrap_or(false);
     // `view.toast`: `{"text": "...", "tone": "ok" | "error"}`.
     let toast = v["view"]["toast"]["text"].as_str().map(|text| {
