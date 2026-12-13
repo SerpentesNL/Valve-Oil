@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { BoxToolsCard } from '../box/BoxTools'
 import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, ChevronDown, Gauge, House, Move as MoveIcon, Pipette, Snowflake, Wrench } from 'lucide-react'
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
-import { Columns, NumberInput, Note, jog as jogAxis, send, useHomedAxes, usePercent, useZOffset } from './common'
+import { Columns, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, usePrinter } from '../../state/printer'
@@ -66,6 +66,7 @@ export function useSteppersOn() {
 // ---- toolhead: jog, home, position ----
 export function ToolheadCard() {
   const homed = useHomedAxes()
+  const homing = useHoming()
   const printing = usePrinting()
   const steppersOn = useSteppersOn()
   const clientMacro = useClientMacro()
@@ -87,13 +88,13 @@ export function ToolheadCard() {
         <span className="ax">Z {end.z}</span>
       </button>
     )
-  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={printing} onClick={() => send(command)} />
+  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={printing} onClick={() => sendHome(command)} />
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   return (
     <Card
       title={t('control.toolhead.title')}
       icon={<MoveIcon size={14} />}
-      aside={<span className={`pill ${missing.length ? 'tone-warn' : 'tone-good'}`}>{missing.length === 3 ? t('control.toolhead.not_homed') : missing.length ? t('control.toolhead.axes_not_homed', { axes: missing.join('') }) : t('control.toolhead.homed')}</span>}
+      aside={<span className={`pill ${homing ? 'tone-info' : missing.length ? 'tone-warn' : 'tone-good'}`}>{homing ? t('control.toolhead.homing') : missing.length === 3 ? t('control.toolhead.not_homed') : missing.length ? t('control.toolhead.axes_not_homed', { axes: missing.join('') }) : t('control.toolhead.homed')}</span>}
     >
       <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
         <div className="flex gap-3">
@@ -128,11 +129,11 @@ export function ToolheadCard() {
             <div className="section-label mb-1.5">{t('control.toolhead.home')}</div>
             <div className="flex flex-wrap gap-1.5">
               {['X', 'Y', 'Z'].map((a) => (
-                <button key={a} className="btn btn-sm" disabled={printing} onClick={() => send(`G28 ${a}`)}>
+                <button key={a} className="btn btn-sm" disabled={printing} onClick={() => sendHome(`G28 ${a}`)}>
                   {a}
                 </button>
               ))}
-              <button className="btn btn-sm btn-primary" disabled={printing} onClick={() => send('G28')}>
+              <button className="btn btn-sm btn-primary" disabled={printing} onClick={() => sendHome('G28')}>
                 <House size={13} /> {t('control.toolhead.home_all')}
               </button>
               <button className="btn btn-sm" disabled={printing || !steppersOn} onClick={() => send('M84')}>

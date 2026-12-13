@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { attempt, toast } from '../toast'
 import { MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
+import { createStore, useStore } from '../../lib/store'
 import { clampJog, jogFrom, moveGcode, type SentJog } from './gcode'
 import { printerValueReplacesDraft } from './step-burst'
 import { t } from '../../i18n'
@@ -9,6 +10,20 @@ import './control.css'
 
 /** Runs G-code, logging it to the console and toasting a failure. */
 export const send = (gcode: string) => attempt(() => runGcode(gcode))
+
+// Homes this page sent that Klipper hasn't finished. Klipper marks an axis homed as its home starts, so homed_axes
+// can't say whether a home is done.
+const homesRunning = createStore(0)
+
+/** Sends a home (G28) like `send`, and counts it as running until Klipper finishes or refuses it. */
+export function sendHome(gcode: string) {
+  homesRunning.set((n) => n + 1)
+  return send(gcode).finally(() => homesRunning.set((n) => n - 1))
+}
+
+/** Whether a home sent with `sendHome` is still running. */
+export const homing = () => homesRunning.get() > 0
+export const useHoming = () => useStore(homesRunning, (n) => n > 0)
 
 // Lists picked from Klipper's object list, kept until the list changes (at a Klipper start), since selectors run on
 // every printer update.

@@ -1,24 +1,19 @@
-import { useState } from 'react'
 import { House } from 'lucide-react'
 import { useObject, usePrinter } from '../../state/printer'
-import { send, useHomedAxes } from '../control/common'
+import { sendHome, useHomedAxes, useHoming } from '../control/common'
 import { reopenHelper } from './HelperDialogs'
 import { homingStatus } from './tabs'
 import { t } from '../../i18n'
 
 /** Tune's header: what is homed, since most tools need it, with Home all and a way back into a running helper. */
 export function HomingStatus() {
-  const [homing, setHoming] = useState(false)
   const homedAxes = useHomedAxes()
+  const homing = useHoming()
   const printState = usePrinter((s) => s.status.print_stats?.state as string | undefined)
   const idleState = usePrinter((s) => s.status.idle_timeout?.state as string | undefined)
   const manual = !!useObject('manual_probe').is_active
   const screws = !!useObject('bed_screws').is_active
   const { homed, axes, hint, canHome } = homingStatus(homedAxes, printState, idleState, homing)
-  const homeAll = async () => {
-    setHoming(true)
-    try { await send('G28') } finally { setHoming(false) }
-  }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <span className={`pill ${homing ? 'tone-info' : homed ? 'tone-good' : 'tone-muted'}`}>
@@ -35,7 +30,7 @@ export function HomingStatus() {
           {t('tune.shared.bed_screws_adjust')}
         </button>
       )}
-      <button className={`btn btn-sm ${homed ? '' : 'btn-primary'}`} disabled={!canHome} onClick={homeAll}>
+      <button className={`btn btn-sm ${homed || homing ? '' : 'btn-primary'}`} disabled={!canHome} onClick={() => sendHome('G28')}>
         <House size={14} /> {t('tune.shared.home_all')}
       </button>
     </div>
