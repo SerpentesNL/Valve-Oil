@@ -231,6 +231,7 @@ class PrinterWarningsTest(unittest.TestCase):
         (log_dir / "vo_input_shaper_thr_flash.json").write_text('{"shaper_freq_x": "54.4", "shaper_freq_y": "36.2"}')
         stale, = self.warnings(calibrated, log_dir=log_dir, saved={"x": 54.4, "y": 36.2})
         self.assertEqual(stale["id"], "input_shaper_after_thr_firmware")
+        self.assertIn("wasn't lost", stale["message"])
         self.assertEqual(self.warnings(calibrated, log_dir=log_dir, saved={"x": 51.8, "y": 36.2}), [])
 
     def test_pending_work_is_listed_while_klipper_runs(self) -> None:
