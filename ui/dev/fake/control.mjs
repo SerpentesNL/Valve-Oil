@@ -303,9 +303,6 @@ export function install(fake) {
         set('gcode_macro SET_PRINT_STATS_INFO', { pause_at_layer: { enable: p.ENABLE !== '0', layer: Number(p.LAYER ?? v.pause_at_layer.layer), call: p.MACRO ?? v.pause_at_layer.call } })
         return true
       }
-      case 'SAVE_CONFIG':
-        pushConsole('// fake: SAVE_CONFIG would restart Klipper here.')
-        return true
       case 'Z_TILT_ADJUST':
       case 'SCREWS_TILT_CALCULATE':
         if (s.toolhead.homed_axes !== 'xyz') throw fake.rpcError('Must home before probe')

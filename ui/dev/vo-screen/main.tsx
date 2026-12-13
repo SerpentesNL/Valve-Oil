@@ -28,6 +28,7 @@ import { HOME_BOX_FILES } from './home-box-files'
 import { SCREENSAVER } from './screensaver'
 import { TIME_ZONE } from './time-zone'
 import { EXTRUDE } from './extrude'
+import { Calibration } from './calibration'
 import { USB_INSTALL } from './usb-install'
 import { ChoiceSheet, ColSpark, Keypad, PARTS, PrintCard } from './parts'
 
@@ -42,12 +43,13 @@ if (accent) {
 
 // ---- the frame ------------------------------------------------------------------------------------------------------
 
-type Tab = 'home' | 'files' | 'box' | 'control' | 'settings'
+type Tab = 'home' | 'files' | 'box' | 'control' | 'calibration' | 'settings'
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'home', label: 'Home', icon: <House size={24} /> },
   { id: 'files', label: 'Files', icon: <Folder size={24} /> },
   { id: 'box', label: 'Box', icon: <Box size={24} /> },
   { id: 'control', label: 'Control', icon: <Move size={24} /> },
+  { id: 'calibration', label: 'Calibrate', icon: <Layers size={24} /> },
   { id: 'settings', label: 'Settings', icon: <SlidersHorizontal size={24} /> },
 ]
 
@@ -64,7 +66,7 @@ export function Frame({ tab, title, sub, progress, children }: { tab: Tab; title
       <nav className="flex w-[84px] flex-none flex-col items-stretch gap-1 border-r border-line bg-rail px-1.5 py-2">
         <div className="grid h-[52px] place-items-center"><Logo /></div>
         {TABS.map((t) => (
-          <div key={t.id} className={`rail-item min-h-[68px]! ${t.id === tab ? 'on' : ''}`} style={{ fontSize: 13 }}>
+          <div key={t.id} className={`rail-item h-[60px]! ${t.id === tab ? 'on' : ''}`} style={{ fontSize: 13 }}>
             {t.icon}
             <span>{t.label}</span>
           </div>
@@ -271,6 +273,9 @@ const SCREENS: Record<string, () => ReactNode> = {
   'control-heat': ControlHeat,
   'control-heat-keypad': () => <ControlHeat keypad />,
   'control-fans': ControlFans,
+  calibration: Calibration,
+  'calibration-running': () => <Calibration running />,
+  'calibration-interrupted': () => <Calibration interrupted />,
   ...HOME_BOX_FILES,
   ...SCREENSAVER,
   ...TIME_ZONE,

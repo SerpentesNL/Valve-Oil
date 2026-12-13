@@ -52,6 +52,16 @@ Every one but **Off** keeps moving, so nothing stays lit in one place long enoug
 
 Control's **Move** tab moves only homed axes, unless you turn on **No homing**, as on Valve Oil UI's toolhead card. It shows while an axis isn't homed. It asks first, unless **Require confirm when activating FORCE_MOVE** is off in Fluidd's or Valve Oil UI's settings, and asks only once until the VO screen restarts. While it's on, the buttons for unhomed axes are red and move them with no limits, so the toolhead can hit the frame and the bed can hit the nozzle. The motors turn off after each of those moves, so every axis needs homing again before printing. It turns off when every axis is homed, a print starts, you leave **Move**, or the screen sleeps.
 
+## Full calibration
+
+The rail's **Calibrate** page guides three ordered steps while Klipper is ready, Moonraker is connected, and no print or other G-code operation is running. Input shaper also requires every printer heater target to be 0°C. The page checks the commands exposed by the printer, so it does not offer a missing QIDI routine. Each command asks for confirmation; full bed leveling warns that it heats the printer and resets the saved print Z offset to 0.
+
+1. **Input shaper** turns off heaters, homes with `G28`, runs `SHAPER_CALIBRATE`, then saves with `SAVE_CONFIG RESTART=0`. A saved input-shaper calibration is kept unless Valve Oil reports that a THR firmware update made it stale.
+2. **Full bed leveling** sends QIDI's `M4029 R=0`; it homes, cleans the nozzle, levels and meshes the bed, saves, and resets the saved print Z offset. QIDI Q2 firmware may restart even though it ignores `R=0`.
+3. Start a first-layer print and use the existing **Print → Tune** Z-offset controls.
+
+The screen only marks a calibration command complete after Moonraker replies. If Moonraker or Klipper disconnects or restarts first, it marks the save as unconfirmed and never retries automatically. For bed leveling, check the saved mesh in Valve Oil UI and confirm on the screen before continuing to print Z offset. For input shaper, check the printer before manually running that step again.
+
 ## Time zone
 
 The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **Settings → About** shows it with the printer's time, and tapping it lists the zones by region, each with its time now. Tapping one sets the printer's zone, and the clock follows. Under it, **Clock** picks the printer's [clock](settings.md#clock), 12-hour or 24-hour, or the one the time zone gives, for the VO screen, Valve Oil UI, and Fluidd.

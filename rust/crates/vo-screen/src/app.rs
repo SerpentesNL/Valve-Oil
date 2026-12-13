@@ -25,7 +25,7 @@ use crate::gfx::geom::Rect;
 use crate::panel::fb::Framebuffer;
 use crate::panel::touch::{self, Gesture, Gestures, Touch};
 use crate::screens::qbox::{self, BoxAction, Effect};
-use crate::screens::{self, control, Action, Dialog, Look, Tab, View};
+use crate::screens::{self, calibration, control, Action, Dialog, Look, Tab, View};
 use crate::ui::frame::{Panel, Renderer};
 use crate::ui::toast::Toast;
 use serde_json::{json, Value};
@@ -98,6 +98,8 @@ enum Req {
     SpoolId,
     Spool,
     Action,
+    /// One full-calibration command, whose reply alone confirms the saved step.
+    Calibration(u64),
     /// A home or a move without homing from Control, counted until Klipper finishes it.
     Move,
     /// A spool tag write, with its slot and filament for the toast when its card was closed.
@@ -255,8 +257,8 @@ pub struct App {
     listing_ready: bool,
     /// The subscription Moonraker has from this screen, once Klipper's objects are subscribed.
     subscribed: Option<Value>,
-    /// The subscription wanted, and what it was worked out from: Move showing, the page's extras, and standby.
-    want: Option<((bool, usize, Option<Asleep>, usize), Value)>,
+    /// The subscription wanted, and what it was worked out from: Move, Calibration, the page's extras, and standby.
+    want: Option<((bool, bool, usize, Option<Asleep>, usize), Value)>,
     /// When a subscription that leaves something out was first wanted ([`NARROW_AFTER`]).
     narrow_since: Option<Instant>,
     /// Fluidd's general settings and temperature presets as last read, each its own key.
@@ -879,6 +881,38 @@ impl App {
                     self.toast(toast);
                 }
             }
+            Action::Calibration(calibration::Act::Run) => {
+                let step = calibration::step(&self.state, &self.view.calibration);
+                if step != calibration::Step::ZOffset
+                    && calibration::blocked(&self.state, step).is_none()
+                    && !matches!(
+                        self.view.calibration.phase,
+                        calibration::Phase::Running(_) | calibration::Phase::Interrupted(calibration::Step::Bed)
+                    )
+                {
+                    self.view.dialog = Some(Dialog::Calibration(step));
+                }
+            }
+            Action::Calibration(calibration::Act::ConfirmRun) => {
+                let dialog = self.view.dialog.take();
+                if let Some(Dialog::Calibration(step)) = dialog {
+                    if calibration::step(&self.state, &self.view.calibration) != step {
+                        return;
+                    }
+                } else {
+                    return;
+                }
+                if let Some(call) = calibration::run(&self.state, &mut self.view.calibration) {
+                    self.request(call.method, call.params, Req::Calibration(self.view.calibration.command_id));
+                }
+            }
+            Action::Calibration(calibration::Act::ConfirmBed) => {
+                if self.state.connected && self.state.printer.klippy == Klippy::Ready {
+                    calibration::confirm_bed(&mut self.view.calibration);
+                }
+            }
+            Action::Calibration(calibration::Act::OpenPrintTune) if self.state.printer.job_active() => self.open_tune(),
+            Action::Calibration(_) => {}
             Action::Klipper(a) => self.klipper_act(a),
             Action::Settings(a) => self.settings_act(a),
             Action::ProbeNotice(a) => self.probe_notice_act(a),
@@ -893,6 +927,7 @@ impl App {
         let standby = self.view.standby;
         let printer = &mut self.state.printer;
         printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
+        printer.watch_calibration = !standby && self.view.tab == Tab::Calibration;
         printer.asleep = standby.then_some(match self.state.system.prefs.screensaver {
             crate::data::system::Saver::Logo => Asleep::Status,
             crate::data::system::Saver::Spools => Asleep::Boxes,
@@ -903,7 +938,13 @@ impl App {
             self.narrow_since = None;
             return;
         };
-        let inputs = (printer.watch_moves, printer.extra.len(), printer.asleep, printer.objects.len());
+        let inputs = (
+            printer.watch_moves,
+            printer.watch_calibration,
+            printer.extra.len(),
+            printer.asleep,
+            printer.objects.len(),
+        );
         if self.want.as_ref().is_none_or(|(had, _)| *had != inputs) {
             self.want = Some((inputs, printer.subscription()));
         }
@@ -1000,6 +1041,7 @@ impl App {
             }
             Incoming::Disconnected => {
                 self.state.connected = false;
+                calibration::interrupted(&mut self.view.calibration);
                 self.klippy_lost();
                 self.pending.clear();
                 self.forget_requests();
@@ -1223,6 +1265,10 @@ impl App {
                 });
             }
             Req::Action => {}
+            Req::Calibration(id) if id == self.view.calibration.command_id => {
+                calibration::completed(&mut self.view.calibration)
+            }
+            Req::Calibration(_) => {}
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
             Req::Files(r) => self.files_reply(r, v),
             Req::Print(why) => self.print_reply(why),
@@ -1318,6 +1364,12 @@ impl App {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
             }
+            Req::Calibration(id) if id == self.view.calibration.command_id => {
+                self.note(format_args!("calibration refused: {message}"));
+                calibration::failed(&mut self.view.calibration, message);
+                self.dirty = true;
+            }
+            Req::Calibration(_) => {}
             Req::Files(r) => self.files_refused(r, message),
             Req::ProbeNotice => {
                 self.note(format_args!("refused: {message}"));
@@ -1379,6 +1431,7 @@ impl App {
                 self.state.printer.klippy =
                     if method == "notify_klippy_shutdown" { Klippy::Shutdown } else { Klippy::Disconnected };
                 self.klippy_lost();
+                calibration::interrupted(&mut self.view.calibration);
                 self.caselight_klippy_lost();
                 self.klippy_changed();
                 self.dirty = true;

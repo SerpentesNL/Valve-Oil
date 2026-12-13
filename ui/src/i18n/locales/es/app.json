@@ -68,6 +68,7 @@
     "printer_screen": "Pantalla de la impresora"
   },
   "warnings": {
+    "calibrate": "Calibrar impresora",
     "support_issue": "Abrir una incidencia de soporte"
   },
   "klippy": {

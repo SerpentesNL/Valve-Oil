@@ -97,6 +97,7 @@ const COMMANDS = {
   BED_MESH_CLEAR: 'Clear the Mesh so no z-adjustment is made',
   BED_MESH_OUTPUT: 'Retrieve interpolated grid of probed z-points',
   SAVE_CONFIG: 'Overwrite config file and restart',
+  M4029: 'QIDI full bed leveling, including nozzle cleaning, Z tilt and the whole-bed mesh',
   SAVE_CONFIG_QD: 'Overwrite config file without restarting',
   Z_TILT_ADJUST: 'Adjust the Z tilt',
   SCREWS_TILT_CALCULATE: 'Tool to help adjust bed leveling screws by calculating the number of turns to level it.',
@@ -348,6 +349,10 @@ export function install(fake) {
 
   // SAVE_CONFIG RESTART=0: printer.cfg written, Klipper's settings unchanged until it restarts.
   function saveWithoutRestart() {
+    if (pending.items.input_shaper) set('vo_printer_warnings', { warnings: [] })
+    for (const [section, values] of Object.entries(pending.items)) {
+      if (section === 'input_shaper') for (const [k, v] of Object.entries(values)) SETTINGS.input_shaper[k] = k.startsWith('shaper_freq') ? Number(v) : v
+    }
     pending.items = {}
     pending.removed = false
     publishPending()
@@ -686,6 +691,24 @@ export function install(fake) {
         return true
       case 'BED_MESH_OUTPUT':
         pushConsole('// Mesh Leveling Probed Z positions:\n' + meshStatus().probed_matrix.map((r) => '// ' + r.map((v) => v.toFixed(6)).join(' ')).join('\n'))
+        return true
+      case 'M4029':
+        set('extruder', { target: 200 })
+        set('heater_bed', { target: 60 })
+        try {
+          await home()
+          pushConsole('// QIDI: nozzle cleaned')
+          await zTilt()
+          await calibrateMesh('default')
+          const origin = [...st().gcode_move.homing_origin]
+          origin[2] = 0
+          set('gcode_move', { homing_origin: origin })
+          if (p.R === '0') saveWithoutRestart()
+          else await saveConfig()
+        } finally {
+          set('extruder', { target: 0 })
+          set('heater_bed', { target: 0 })
+        }
         return true
       case 'SAVE_CONFIG':
         if (p.RESTART === '0') saveWithoutRestart()

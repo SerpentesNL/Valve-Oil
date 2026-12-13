@@ -446,11 +446,11 @@ The pending-save notice SHALL give its heading a full-width row above the change
 - **AND** dismissing it sends no save command
 
 ### Requirement: Tune groups calibrations by what they measure
-Tune SHALL show three tabs. Bed holds the bed mesh, bed soak, Z tilt and bed screws. Probe holds probe accuracy, the load-cell check and endstops, and charts each probe accuracy sample against the samples' median. Tune SHALL NOT offer the probe's Z offset calibration. Motion holds the accelerometer's tools. A tab or tool SHALL show only when the printer has what it needs. Old links to Tune's Calibrate tab SHALL open Probe, and old links to the bed soak tab SHALL open Bed.
+Tune SHALL show Full calibration first where its commands exist, then Bed, Probe and Motion. Bed holds mesh, soak, Z tilt and screws; Probe holds accuracy (charting each sample against the median), the load-cell check and endstops; Motion holds accelerometer tools. Probe's factory Z offset calibration SHALL NOT appear. A tab or tool SHALL appear only where supported. Old Calibrate and bed soak links SHALL open Probe and Bed, respectively.
 
 #### Scenario: Operator opens Tune
-- **WHEN** the operator opens Tune on a printer with a probe, a bed mesh and a `[resonance_tester]` section
-- **THEN** Tune shows Bed, Probe and Motion, and each calibration appears on exactly one of them
+- **WHEN** the operator opens Tune on a printer with QIDI's full bed routine, a probe, a bed mesh and a `[resonance_tester]` section
+- **THEN** Tune shows Full calibration first, followed by Bed, Probe and Motion, and preserves each individual tool
 
 #### Scenario: Probe accuracy result
 - **WHEN** a probe accuracy run has finished and the console still holds every one of its samples
@@ -468,7 +468,7 @@ Motion's panel SHALL use the dark theme whichever theme the operator chose, and 
 - **THEN** Motion's panel is dark, and the rest of the page and the results under it follow the light theme
 
 ### Requirement: Tune shows the camera and explains each calibration
-Tune SHALL use the page's full width. Each tab SHALL show the printer's camera beside its calibrations, the camera Home shows first or else the first camera, and none on a printer without one. Each calibration SHALL have a help button beside its title that opens what it does and how to use what it finds, and shows nothing until opened.
+Tune SHALL use the page's full width. Bed, Probe and Motion SHALL show the printer's camera beside their calibrations, the camera Home shows first or else the first camera, and none on a printer without one. Each individual tool SHALL have a help button beside its title that opens what it does and how to use what it finds, and shows nothing until opened. Full calibration SHALL explain each ordered step and its risks in place.
 
 #### Scenario: Watching a calibration run
 - **WHEN** the operator runs a calibration from Bed, Probe or Motion on a printer with a camera
@@ -477,6 +477,47 @@ Tune SHALL use the page's full width. Each tab SHALL show the printer's camera b
 #### Scenario: Opening help
 - **WHEN** the operator opens a calibration's help on any screen width
 - **THEN** a panel says what the calibration does and how to use its result, fits on the screen, and closes on a click elsewhere, Escape, or scrolling
+
+#### Scenario: Full calibration guidance
+- **WHEN** the operator opens Full calibration
+- **THEN** the ordered steps explain their effects and risks without requiring the operator to open a separate help panel
+
+### Requirement: Guided full calibration follows the printer's safe sequence
+Valve Oil UI and the VO touchscreen SHALL offer a full calibration path, including after installation, in the order input shaper, full bed leveling, and print Z offset. The path SHALL use the installed printer's calibration commands rather than treating an isolated mesh measurement as full bed leveling. Existing individual tools SHALL remain available.
+
+#### Scenario: After a toolhead firmware flash
+- **WHEN** Valve Oil UI reports that input shaper needs recalibration after a toolhead firmware flash
+- **THEN** its warning opens the full calibration path, where input shaper runs before full bed leveling and print Z offset is last
+
+#### Scenario: Existing calibrated printer
+- **WHEN** the printer has a saved input shaper calibration and no recalibration warning
+- **THEN** the operator can start at full bed leveling without being forced to repeat input shaper, and the final step leads to print Z offset
+
+### Requirement: Full calibration never implies a printer action finished early
+The full calibration path on either interface SHALL show an action as in progress until the printer confirms its completion. A failed or interrupted action SHALL NOT advance to the next step or be retried automatically. A restart or lost connection during a save SHALL leave the result unconfirmed until the operator checks it.
+
+#### Scenario: A calibration is still moving
+- **WHEN** homing, resonance measurement, heating, nozzle cleaning, leveling, or mesh probing has not finished
+- **THEN** the path shows the active step and does not send its command again
+
+#### Scenario: Connection lost after a bed save
+- **WHEN** the printer disconnects or restarts before it confirms the bed routine
+- **THEN** the path does not label the routine completed, and offers a way to inspect its saved mesh before continuing
+
+### Requirement: Calibration actions respect printer state and preserved settings
+The path on either interface SHALL refuse to start a calibration while a print is running or paused, another command runs, or Klipper is unavailable. Before full bed leveling it SHALL disclose that QIDI's routine heats and moves the printer, saves calibration, and resets the print Z offset. A refused, failed, or interrupted calibration SHALL NOT claim saved results or silently start the next step.
+
+#### Scenario: Printing or paused
+- **WHEN** the operator opens full calibration while a print is printing or paused
+- **THEN** the ordered path remains visible, but its moving actions cannot start and say why
+
+#### Scenario: Heater still on before shaper
+- **WHEN** a heater has a nonzero target before input shaper calibration
+- **THEN** the action cannot start until heating is stopped
+
+#### Scenario: Bed leveling asks first
+- **WHEN** the operator starts QIDI's full bed routine on an idle printer
+- **THEN** the UI first names the movement, heating, saving, and print Z-offset reset, and runs it only after confirmation
 
 ### Requirement: Bed-soak history loads when it is needed
 Tune's Bed tab SHALL load the newest matching bed-soak run needed by Setup and SHALL keep an active run current. It SHALL load older runs only after the operator opens Past runs, in bounded batches that preserve the existing order, open, and delete behavior.

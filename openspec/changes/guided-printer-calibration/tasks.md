@@ -1,0 +1,26 @@
+# Tasks
+
+## 1. Full-calibration path
+
+- [x] 1.1 Add a first Tune tab for a guided sequence of input shaper, full bed leveling, and print Z offset, with per-printer availability; verify tab routing and order in tests.
+- [x] 1.2 Run and track each printer command only while it is safe, confirm bed routine side effects, and handle errors and restart without claiming success; verify with state tests and fake Moonraker.
+- [x] 1.3 Add English, Russian, and Spanish messages and document the full path and initial-install entry in docs/valve-oil-ui.md; verify translation checks.
+
+## 2. Entry after installation
+
+- [x] 2.1 Link the toolhead-firmware and missing-input-shaper warnings to the guided path; verify the warnings route and do not route unrelated warnings.
+- [x] 2.2 Describe the new path and its Z-offset reset in CHANGELOG.md; verify project changelog checks.
+
+## 3. VO touchscreen
+
+- [x] 3.1 Mock up and add the full-calibration touchscreen page to the existing navigation, with the same step order and safe action boundaries; verify localized 800×480 and 480×272 fixtures.
+- [x] 3.2 Implement Moonraker-backed command progress, failed and interrupted saves, and routing to existing print Z-offset controls; verify VO screen and command-contract tests.
+- [x] 3.3 Document the touchscreen path in docs/vo-screen.md and rebuild the committed VO services program; verify the reproducible build.
+
+## 4. Integration
+
+- [x] 4.1 Run the changed-path project checks and the web build, and inspect the new flow at desktop and mobile widths with the fake printer.
+
+## Workflow follow-up
+
+- The tuning spec has been synced. Archive the change after the PR is merged.

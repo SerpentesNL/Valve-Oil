@@ -68,6 +68,7 @@
     "printer_screen": "Экран принтера"
   },
   "warnings": {
+    "calibrate": "Откалибровать принтер",
     "support_issue": "Открыть обращение в поддержку"
   },
   "klippy": {
