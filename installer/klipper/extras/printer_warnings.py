@@ -210,11 +210,12 @@ class PrinterWarnings:
             return [{
                 "id": "input_shaper_after_thr_firmware",
                 "level": "warning",
-                "title": "Run input shaper calibration.",
-                "message": "The installer updated the THR firmware after"
-                           " your input shaper calibration was saved. The"
-                           " saved calibration stays in effect until you"
-                           " run input shaper calibration again.",
+                "title": "Run input shaper calibration again.",
+                "message": "The toolhead board (THR) firmware changed since"
+                           " your last input shaper calibration, and the"
+                           " calibration measures with that board. Your"
+                           " saved calibration wasn't lost and stays in use"
+                           " until you run a new one.",
             }]
         limit = ("limiting acceleration during homing and meshing to %d mm/s²."
                  " Run input shaper calibration when possible."
