@@ -273,7 +273,7 @@ function applyScenario(name) {
     Object.assign(vars(), { box_count: 0, enable_box: 0, slot_sync: 'slot16', last_load_slot: 'slot16' })
   }
   if (name !== 'printing') {
-    st.vo_printer_warnings.warnings = [{ id: 'input_shaper_uncalibrated', level: 'warning', title: 'No input shaper calibration is saved.', message: 'Run SHAPER_CALIBRATE with the bed empty, then SAVE_CONFIG.' }]
+    st.vo_printer_warnings.warnings = [{ id: 'input_shaper_uncalibrated', level: 'warning', title: 'No input shaper calibration is saved.', message: 'Measure vibrations before leveling the bed.' }]
   }
   for (const h of statusHooks) h(st, name)
   seedTemps()

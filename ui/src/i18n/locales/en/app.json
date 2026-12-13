@@ -68,6 +68,7 @@
     "printer_screen": "Printer screen"
   },
   "warnings": {
+    "calibrate": "Calibrate printer",
     "support_issue": "Open a support issue"
   },
   "klippy": {

@@ -87,6 +87,8 @@ pub struct Printer {
     pub extra: Map<String, Value>,
     /// Control's Move tab is showing, so the toolhead's position and steppers are subscribed.
     pub watch_moves: bool,
+    /// Calibration is showing, so `idle_timeout` says whether another G-code operation runs.
+    pub watch_calibration: bool,
     /// The screen sleeps: only what wakes it, what standby acts on, and what the screensaver shows is subscribed.
     pub asleep: Option<Asleep>,
     /// `objects` as a set, for [`Printer::has`].
@@ -172,13 +174,26 @@ const ASLEEP: &[(&str, Option<&[&str]>)] = &[
     ("vo_load_alert", Some(&["pause"])),
 ];
 /// Configuration sections kept from `configfile.settings`: heater limits and the bed's size.
-const SETTINGS: &[&str] = &["extruder", "heater_bed", "stepper_x", "stepper_y", super::lights::CASELIGHT_PIN];
+const SETTINGS: &[&str] =
+    &["extruder", "heater_bed", "stepper_x", "stepper_y", "bed_mesh", super::lights::CASELIGHT_PIN];
 /// Objects subscribed only while Control's Move tab shows them, since the toolhead's position changes with every move.
 /// `idle_timeout` says whether Klipper is busy, which a move without homing waits out.
 const SUBSCRIBE_MOVES: &[(&str, &[&str])] = &[
     ("toolhead", &["position", "homed_axes", "axis_minimum", "axis_maximum"]),
     ("stepper_enable", &["steppers"]),
     ("idle_timeout", &["state"]),
+];
+
+/// Objects subscribed only while Calibration shows: whether Klipper is busy or homed, a pending save, and what says a
+/// calibration is saved or needed, the saved mesh profiles among them.
+const SUBSCRIBE_CALIBRATION: &[(&str, &[&str])] = &[
+    ("idle_timeout", &["state"]),
+    ("toolhead", &["homed_axes"]),
+    ("configfile", &["save_config_pending"]),
+    ("vo_macro_status", &["input_shaper"]),
+    ("vo_printer_warnings", &["warnings"]),
+    ("vo_phase_correction", &["supported", "active", "phase", "motors"]),
+    ("bed_mesh", &["profiles"]),
 ];
 
 /// Whether a heater object's history is kept: the heaters the screens list and chart.
@@ -252,7 +267,8 @@ impl Printer {
             .iter()
             .find(|(t, _)| name.starts_with(t))
             .or_else(|| SUBSCRIBE_FIELDS.iter().find(|(o, _)| *o == name))
-            .or_else(|| SUBSCRIBE_MOVES.iter().find(|(o, _)| pages && self.watch_moves && *o == name));
+            .or_else(|| SUBSCRIBE_MOVES.iter().find(|(o, _)| pages && self.watch_moves && *o == name))
+            .or_else(|| SUBSCRIBE_CALIBRATION.iter().find(|(o, _)| pages && self.watch_calibration && *o == name));
         fields.map(|(_, f)| json!(f))
     }
 
@@ -591,6 +607,9 @@ mod tests {
         let sub = moving.subscription();
         assert_eq!(sub["objects"]["toolhead"], json!(["position", "homed_axes", "axis_minimum", "axis_maximum"]));
         assert_eq!(sub["objects"]["idle_timeout"], json!(["state"]));
+        let mut calibrating = max4();
+        calibrating.watch_calibration = true;
+        assert_eq!(calibrating.subscription()["objects"]["idle_timeout"], json!(["state"]));
     }
 
     #[test]

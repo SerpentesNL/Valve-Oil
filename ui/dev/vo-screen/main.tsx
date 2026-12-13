@@ -27,6 +27,7 @@ import { CancelAsk, Objects, Finished, PrintSetup, PrintStart, Runout, TempsChar
 import { HOME_BOX_FILES } from './home-box-files'
 import { SCREENSAVER } from './screensaver'
 import { TIME_ZONE } from './time-zone'
+import { Calibration } from './calibration'
 import { EXTRUDE } from './extrude'
 import { USB_INSTALL } from './usb-install'
 import { SPOOLMAN } from './spoolman'
@@ -249,6 +250,11 @@ function ControlFans() {
 // ---- which mockup ----------------------------------------------------------------------------------------------------
 
 const SCREENS: Record<string, () => ReactNode> = {
+  calibration: () => <Calibration step="shaper" />,
+  'calibration-bed': () => <Calibration step="bed" />,
+  'calibration-running': () => <Calibration step="running" />,
+  'calibration-interrupted': () => <Calibration step="interrupted" />,
+  'calibration-print': () => <Calibration step="print" />,
   printing: Printing,
   'print-setup': PrintSetup,
   'print-start': PrintStart,

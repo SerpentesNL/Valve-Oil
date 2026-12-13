@@ -32,7 +32,7 @@ QIDI's toolhead board (THR) firmware reads its accelerometer incorrectly, which 
 Valve Oil's THR firmware also stops waiting on the load cell under the nozzle when it doesn't answer. Klipper then shuts down with `CS1237 timeout`, where QIDI's firmware hangs until the THR resets itself and Klipper loses it. On the Max 4, Plus 5, and Q2, it also has the load-cell homing fix QIDI made in the Smart 5's THR firmware.
 
 > [!IMPORTANT]
-> **After the THR is flashed, run input shaper calibration before bed leveling or printing.** Your saved calibration stays in use, but it was measured with QIDI's firmware. Valve Oil UI shows the warning `Run input shaper calibration again.` until a new calibration is saved. Run input shaper calibration on its own, since the screen's calibration page runs bed leveling first when both are checked.
+> **After the THR is flashed, run input shaper calibration before bed leveling or printing.** Your saved calibration stays in use, but it was measured with QIDI's firmware. Valve Oil UI shows the warning `Run input shaper calibration again.` until a new calibration is saved. Use [Tune → Full calibration](valve-oil-ui.md) in Valve Oil UI or [Settings → Calibration](vo-screen.md#full-calibration) on the VO screen. Each runs input shaper first, then a full bed mesh, and ends with the print Z offset check. QIDI's own combined calibration page runs bed leveling first; do not use it as the first step after a THR flash.
 
 **If your board isn't supported:** see [Boards Valve Oil doesn't support yet](install.md#boards-valve-oil-doesnt-support-yet).
 

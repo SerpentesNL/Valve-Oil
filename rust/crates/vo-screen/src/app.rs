@@ -2,8 +2,9 @@
 //! service) send [`Event`]s; the loop applies each to the state, carries out what touches ask, and draws a frame when
 //! something changed. Klipper's status comes once a second and takes the charts' sample with it, so each update makes
 //! one frame ([`pace`]); a touch's shows at once, and a finger's drag at most once a frame of the panel. Only Control →
-//! Lights' effect preview between prints and the Clock screensaver animate, each on a timer of its own; otherwise, with
-//! nothing changing, the loop sleeps until the next second's temperature sample.
+//! Lights' effect preview between prints, a calibration's measurements while shown, and the Clock screensaver animate,
+//! each on a timer of its own; otherwise, with nothing changing, the loop sleeps until the next second's temperature
+//! sample.
 
 mod pace;
 mod power_loss;
@@ -25,7 +26,7 @@ use crate::gfx::geom::Rect;
 use crate::panel::fb::Framebuffer;
 use crate::panel::touch::{self, Gesture, Gestures, Touch};
 use crate::screens::qbox::{self, BoxAction, Effect};
-use crate::screens::{self, control, Action, Dialog, Look, Tab, View};
+use crate::screens::{self, calibration, control, Action, Dialog, Look, Tab, View};
 use crate::ui::frame::{Panel, Renderer};
 use crate::ui::toast::Toast;
 use serde_json::{json, Value};
@@ -106,6 +107,8 @@ enum Req {
     /// The filament left set on a spool.
     SpoolWeight,
     Action,
+    /// One full-calibration command, whose reply alone confirms the saved step.
+    Calibration(u64),
     /// A home or a move without homing from Control, counted until Klipper finishes it.
     Move,
     /// A spool tag write, with its slot and filament for the toast when its card was closed.
@@ -263,8 +266,8 @@ pub struct App {
     listing_ready: bool,
     /// The subscription Moonraker has from this screen, once Klipper's objects are subscribed.
     subscribed: Option<Value>,
-    /// The subscription wanted, and what it was worked out from: Move showing, the page's extras, and standby.
-    want: Option<((bool, usize, Option<Asleep>, usize), Value)>,
+    /// The subscription wanted, and what it was worked out from: Move, Calibration, the page's extras, and standby.
+    want: Option<((bool, bool, usize, Option<Asleep>, usize), Value)>,
     /// When a subscription that leaves something out was first wanted ([`NARROW_AFTER`]).
     narrow_since: Option<Instant>,
     /// Fluidd's general settings and temperature presets as last read, each its own key.
@@ -415,11 +418,30 @@ impl App {
         }
     }
 
-    /// The loop's own timers: a drag waiting for its frame, and Control → Lights' effect preview.
+    /// Sends the calibration page's next command. Its measurement drawing starts over with each command.
+    fn calibration_request(&mut self, call: crate::data::commands::Call, id: u64) {
+        let settings = &mut self.view.settings;
+        settings.motion = match settings.calibration.running() {
+            Some(calibration::Step::Bed) => calibration::Motion::bed(&self.state.printer),
+            _ => calibration::Motion::default(),
+        };
+        self.request(call.method, call.params, Req::Calibration(id));
+    }
+
+    /// The loop's own timers: a drag waiting for its frame, the calibration page's measurement drawing, and Control →
+    /// Lights' effect preview.
     fn timers(&mut self, now: Instant) {
         if self.drag.is_some() && self.drag_at.is_none_or(|at| now >= at) {
             self.drag_now(now);
         }
+        let visible = self.view.tab == Tab::Settings
+            && self.view.settings.pane == screens::settings::Pane::Calibration
+            && !self.view.standby
+            && !self.view.settings.picker
+            && self.view.dialog.is_none()
+            && !self.state.printer.job_active()
+            && self.view.settings.calibration.running().is_some();
+        self.dirty |= self.view.settings.motion.tick(now, visible);
         if self.light_animating() {
             if self.light_preview_at.is_none_or(|at| now >= at) {
                 self.state.now = format::now();
@@ -481,6 +503,7 @@ impl App {
     /// When the loop wakes if no event comes first: the next second's sample, or anything timed before it.
     fn wake_at(&self) -> Instant {
         [
+            self.view.settings.motion.due(),
             self.gestures.hold_due(),
             self.view.print.due(),
             self.view.control.due(),
@@ -890,6 +913,31 @@ impl App {
                     self.toast(toast);
                 }
             }
+            Action::Calibration(calibration::Act::Run) => {
+                let step = calibration::step(&self.state, &self.view.settings.calibration);
+                if calibration::can_run(&self.state, &self.view.settings.calibration, step) {
+                    self.view.dialog = Some(Dialog::Calibration(step));
+                }
+            }
+            Action::Calibration(calibration::Act::Again(step)) => {
+                if calibration::can_run(&self.state, &self.view.settings.calibration, step) {
+                    self.view.dialog = Some(Dialog::Calibration(step));
+                }
+            }
+            Action::Calibration(calibration::Act::ConfirmRun) => {
+                let Some(Dialog::Calibration(step)) = self.view.dialog.take() else { return };
+                if let Some(call) = calibration::run(&self.state, &mut self.view.settings.calibration, step) {
+                    let id = self.view.settings.calibration.command_id;
+                    self.calibration_request(call, id);
+                }
+            }
+            Action::Calibration(calibration::Act::ConfirmBed) => {
+                if self.state.connected && self.state.printer.klippy == Klippy::Ready {
+                    calibration::confirm_bed(&mut self.view.settings.calibration);
+                }
+            }
+            Action::Calibration(calibration::Act::OpenPrintTune) if self.state.printer.job_active() => self.open_tune(),
+            Action::Calibration(_) => {}
             Action::Klipper(a) => self.klipper_act(a),
             Action::Settings(a) => self.settings_act(a),
             Action::ProbeNotice(a) => self.probe_notice_act(a),
@@ -905,6 +953,9 @@ impl App {
         let standby = self.view.standby;
         let printer = &mut self.state.printer;
         printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
+        printer.watch_calibration = !standby
+            && self.view.tab == Tab::Settings
+            && self.view.settings.pane == crate::screens::settings::Pane::Calibration;
         printer.asleep = standby.then_some(match self.state.system.prefs.screensaver {
             crate::data::system::Saver::Logo => Asleep::Status,
             crate::data::system::Saver::Spools => Asleep::Boxes,
@@ -915,7 +966,13 @@ impl App {
             self.narrow_since = None;
             return;
         };
-        let inputs = (printer.watch_moves, printer.extra.len(), printer.asleep, printer.objects.len());
+        let inputs = (
+            printer.watch_moves,
+            printer.watch_calibration,
+            printer.extra.len(),
+            printer.asleep,
+            printer.objects.len(),
+        );
         if self.want.as_ref().is_none_or(|(had, _)| *had != inputs) {
             self.want = Some((inputs, printer.subscription()));
         }
@@ -1076,6 +1133,7 @@ impl App {
             }
             Incoming::Disconnected => {
                 self.state.connected = false;
+                calibration::interrupted(&mut self.view.settings.calibration);
                 self.klippy_lost();
                 self.pending.clear();
                 self.forget_requests();
@@ -1352,6 +1410,14 @@ impl App {
                 }
             },
             Req::Action => {}
+            Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
+                // After the page's own G28, the step's command follows under the same id.
+                if let Some(call) = calibration::completed(&self.state, &mut self.view.settings.calibration) {
+                    self.calibration_request(call, id);
+                }
+                self.dirty = true;
+            }
+            Req::Calibration(_) => {}
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
             Req::Files(r) => self.files_reply(r, v),
             Req::Print(why) => self.print_reply(why),
@@ -1463,6 +1529,12 @@ impl App {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
             }
+            Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
+                self.note(format_args!("calibration refused: {message}"));
+                calibration::failed(&mut self.view.settings.calibration, message);
+                self.dirty = true;
+            }
+            Req::Calibration(_) => {}
             Req::Files(r) => self.files_refused(r, message),
             Req::ProbeNotice => {
                 self.note(format_args!("refused: {message}"));
@@ -1524,6 +1596,7 @@ impl App {
                 self.state.printer.klippy =
                     if method == "notify_klippy_shutdown" { Klippy::Shutdown } else { Klippy::Disconnected };
                 self.klippy_lost();
+                calibration::interrupted(&mut self.view.settings.calibration);
                 self.caselight_klippy_lost();
                 self.klippy_changed();
                 self.dirty = true;
@@ -1568,6 +1641,10 @@ impl App {
             // Console lines, for a failed Box step's error; the next frame shows it.
             "notify_gcode_response" => {
                 if let Some(line) = params[0].as_str() {
+                    let settings = &mut self.view.settings;
+                    if let Some(step) = settings.calibration.running() {
+                        settings.motion.report(step, line, Instant::now());
+                    }
                     self.state.console.push(line.to_string());
                     self.trim_console();
                 }

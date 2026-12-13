@@ -54,6 +54,19 @@ Every one but **Off** keeps moving, so nothing stays lit in one place long enoug
 
 Control's **Move** tab moves only homed axes, unless you turn on **No homing**, as on Valve Oil UI's toolhead card. It shows while an axis isn't homed. It asks first, unless **Require confirm when activating FORCE_MOVE** is off in Fluidd's or Valve Oil UI's settings, and asks only once until the VO screen restarts. While it's on, the buttons for unhomed axes are red and move them with no limits, so the toolhead can hit the frame and the bed can hit the nozzle. The motors turn off after each of those moves, so every axis needs homing again before printing. It turns off when every axis is homed, a print starts, you leave **Move**, or the screen sleeps.
 
+## Full calibration
+
+Open **Settings → Calibration** after installing Valve Oil or flashing the toolhead. It lists the steps in order and runs the next one when you choose its button, after asking. Each step homes the printer first if it isn't homed, so clear the bed before each one.
+
+1. **Input shaper** runs [Shake&Tune's input shaper calibration](tools.md#shaketune) on X and then Y, and uses and saves each axis's low vibrations shaper. Turn the heaters off first. While it shakes, the screen shows the axis and the frequency the test has reached.
+2. **Phase correction**, on the Max 4 and Plus 5 with [Valve Oil's Klipper](klipper.md), measures each X and Y motor and saves a [correction](tools.md#phase-correction).
+3. **Full bed mesh** levels the bed with Z tilt on the Max 4, Plus 5 and Q2, then probes the whole bed and saves the mesh as the `default` profile. It doesn't heat, and it leaves the print Z offset as it was. The screen marks each point as it's probed, with the front of the bed at the bottom.
+4. **Print Z offset**. Start a print and watch the first layer. If it's too high or too low, adjust Z offset in **Print → Tune** while it prints. The printer keeps the new offset when the print ends.
+
+A step that's already done shows **Done**, with **Calibrate again** or **Mesh again** to run it again. That's a saved input shaper with no warning to run it again, motors already corrected, or a saved `default` mesh.
+
+The screen stays awake while a step runs, even if you leave the tab. If Klipper restarts or the connection drops during a step, the screen won't repeat it. For the bed mesh, check the saved mesh in Valve Oil UI under **Tune → Bed**, then choose **I checked the saved mesh**.
+
 ## Time zone
 
 The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **Settings → About** shows it with the printer's time, and tapping it lists the zones by region, each with its time now. Tapping one sets the printer's zone, and the clock follows. Under it, **Clock** picks the printer's [clock](settings.md#clock), 12-hour or 24-hour, or the one the time zone gives, for the VO screen, Valve Oil UI, and Fluidd.
