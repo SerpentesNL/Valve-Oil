@@ -252,7 +252,10 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
     let first = ((buttons.w - 8.0) * 1.4 / 2.4).max(repeat.width(ui));
     let (again, files) = buttons.split_left(first, 8.0);
-    widgets::button(ui, again, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), ready);
+    // Print again only while the file printed is still there: once it's deleted or replaced, it'd print another.
+    if job.exists {
+        widgets::button(ui, again, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), ready);
+    }
     widgets::button(
         ui,
         files,
@@ -574,6 +577,18 @@ mod tests {
         assert!(!hits.iter().any(|a| matches!(a, Action::Slot(BoxAction::Load(_)))), "1B is at the toolhead");
         assert!(hits.contains(&Action::ControlTab(Sub::Fans)));
         assert!(hits.contains(&Action::Box(BoxAction::Open(Some(0)))), "the Box heat opens Box 1");
+    }
+
+    #[test]
+    fn print_again_is_hidden_once_the_last_prints_file_is_gone() {
+        let again = |hits: &Vec<Action>| hits.iter().any(|a| matches!(a, Action::PrintAgain(_)));
+        assert!(again(&offered("home-ready.json", |_| {})));
+        let gone = offered("home-ready.json", |s| {
+            if let Some(job) = s.last_job.as_mut() {
+                job.exists = false;
+            }
+        });
+        assert!(!again(&gone));
     }
 
     #[test]

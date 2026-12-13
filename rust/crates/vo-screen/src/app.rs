@@ -1403,6 +1403,18 @@ impl App {
                         self.meta_refused.remove(path);
                     }
                 }
+                // The last print's file, or a folder it's in, changed: history says again whether it's still there.
+                let last = self.state.last_job.as_ref().map(|j| j.filename.as_str()).unwrap_or("");
+                let touched = ["item", "source_item"].iter().any(|key| {
+                    let item = &params[0][key];
+                    let path = item["path"].as_str().unwrap_or("");
+                    item["root"].as_str() == Some("gcodes")
+                        && !last.is_empty()
+                        && (path.is_empty() || last == path || last.starts_with(&format!("{path}/")))
+                });
+                if touched {
+                    self.request("server.history.list", json!({"limit": 1, "order": "desc"}), Req::History);
+                }
                 self.files_changed(params)
             }
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),
@@ -1546,6 +1558,22 @@ mod tests {
         kept.dedup();
         assert_eq!(kept.len(), 2, "{kept:?}");
         assert!(kept.contains(&&"part19.gcode".to_string()) && kept.contains(&&last));
+    }
+
+    #[test]
+    fn a_change_to_the_last_prints_file_reads_history_again() {
+        let mut app = app();
+        let last = app.state.last_job.as_ref().map(|j| j.filename.clone()).expect("the fixture's last print");
+        let history = |app: &App| app.pending.values().filter(|r| matches!(r, Req::History)).count();
+        let change = |path: &str| json!([{"action": "delete_file", "item": {"root": "gcodes", "path": path}}]);
+        app.notify("notify_filelist_changed", change("other.gcode"));
+        assert_eq!(history(&app), 0, "another file's change says nothing about the last print's");
+        app.notify("notify_filelist_changed", change(&last));
+        assert_eq!(history(&app), 1);
+        let id = *app.pending.iter().find(|(_, r)| matches!(r, Req::History)).unwrap().0;
+        let gone = json!({"jobs": [{"filename": last, "status": "completed", "exists": false}]});
+        app.moonraker(Incoming::Reply { id, result: Ok(gone) });
+        assert!(!app.state.last_job.as_ref().unwrap().exists);
     }
 
     #[test]
