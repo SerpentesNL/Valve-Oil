@@ -90,6 +90,28 @@ export function meshPoints(lines: { text: string }[]): ProbePoint[] {
   return [...points.values()]
 }
 
+const SWEEP_AXIS = /^Measuring (X|Y)\.\.\.$/
+const SWEEP_FREQ = /^Testing frequency (\d+) Hz$/
+
+/**
+ * The axis Shake&Tune is shaking and the frequency it has reached, from console lines that came after the input shaper
+ * run started. Null before the first sweep and once it analyses, as the VO screen shows it.
+ */
+export function shaperSweep(lines: { text: string }[]): { axis: 'X' | 'Y'; hz: number } | null {
+  let axis: 'X' | 'Y' | null = null
+  let hz: number | null = null
+  for (const { text } of lines) {
+    const named = SWEEP_AXIS.exec(text)
+    if (named) [axis, hz] = [named[1] as 'X' | 'Y', null]
+    else if (text.startsWith('Analyzing the measurements')) [axis, hz] = [null, null]
+    else {
+      const freq = SWEEP_FREQ.exec(text)
+      if (freq && axis) hz = Number(freq[1])
+    }
+  }
+  return axis && hz ? { axis, hz } : null
+}
+
 /** The mesh's grid from printer.cfg's [bed_mesh]: its corners and points per side, or null without them. */
 export function meshLayout(settings: Record<string, unknown> | undefined): { min: [number, number]; max: [number, number]; count: [number, number] } | null {
   const pair = (v: unknown): [number, number] | null => {

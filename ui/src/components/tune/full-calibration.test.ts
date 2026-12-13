@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from '../../state/printer'
-import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarning } from './full-calibration'
+import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarning } from './full-calibration'
 import { parseResult } from './shaketune'
 import { phaseStatus } from './phase-correction'
 
@@ -62,6 +62,13 @@ describe('full calibration results', () => {
   it('counts only the mesh probes after Z tilt, once per point', () => {
     const lines = ['probe at 10.000,195.000 is z=0.100000', 'Retries: 1/5 Probed points range: 0.004 tolerance: 0.01', 'probe at 10.000,10.000 is z=0.020000', 'probe at 10.000,10.000 is z=0.021000', 'probe at 55.000,10.000 is z=-0.010000'].map((text) => ({ text }))
     expect(meshPoints(lines)).toEqual([{ x: 10, y: 10, z: 0.021 }, { x: 55, y: 10, z: -0.01 }])
+  })
+  it('follows the Shake&Tune sweep until it analyses', () => {
+    const sweep = (...texts: string[]) => shaperSweep(texts.map((text) => ({ text })))
+    expect(sweep('Testing frequency 20 Hz')).toBeNull()
+    expect(sweep('Measuring X...', 'Testing frequency 41 Hz')).toEqual({ axis: 'X', hz: 41 })
+    expect(sweep('Measuring X...', 'Testing frequency 41 Hz', 'Measuring Y...')).toBeNull()
+    expect(sweep('Measuring Y...', 'Testing frequency 87 Hz', 'Analyzing the measurements...')).toBeNull()
   })
   it('reads the mesh grid from printer.cfg', () => {
     expect(meshLayout({ mesh_min: [10, 10], mesh_max: [380, 380], probe_count: [9, 9] })).toEqual({ min: [10, 10], max: [380, 380], count: [9, 9] })

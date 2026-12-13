@@ -53,6 +53,7 @@
     "bed_tilt": "Levels the bed with Z tilt.",
     "bed_order": "Run input shaper first.",
     "bed_order_phase": "Run input shaper and phase correction first.",
+    "sweep": "{{axis}} · {{hz}} Hz",
     "points": "{{done}} of {{total}} points",
     "points_range": "range {{range}} mm"
   },

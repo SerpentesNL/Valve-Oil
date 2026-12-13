@@ -14,7 +14,7 @@ import { useResults, useRunResults } from './motion/results'
 import { consoleLines } from './calibrate'
 import { meshColor } from './mesh'
 import { TuneCamera, useTuneCamera } from './TuneCamera'
-import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarningActive } from './full-calibration'
+import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarningActive } from './full-calibration'
 
 type Operation = 'shaper' | 'phase' | 'bed'
 type BedResult = 'not-run' | 'confirmed' | 'unconfirmed'
@@ -24,13 +24,15 @@ type Progress = {
   bedResult: BedResult
   active: Operation | 'confirming' | null
   homing: boolean
+  /** The last console line before this page's input shaper run started, so only its sweep shows. */
+  shaperFrom: number | null
   /** The last console line before this page's bed mesh started, so only its probes draw. */
   bedFrom: number | null
   error: string | null
 }
 
 // The command survives navigating between Tune tabs. Only a browser reload loses this transient state.
-const progress = createStore<Progress>({ shaperDone: false, phaseDone: false, bedResult: 'not-run', active: null, homing: false, bedFrom: null, error: null })
+const progress = createStore<Progress>({ shaperDone: false, phaseDone: false, bedResult: 'not-run', active: null, homing: false, shaperFrom: null, bedFrom: null, error: null })
 let interrupted = false
 printer.subscribe(() => {
   const state = printer.get()
@@ -52,7 +54,7 @@ async function run(step: Operation, allowed: () => boolean) {
   }
   interrupted = false
   const lastLine = printer.get().console.at(-1)?.id ?? 0
-  progress.set((s) => ({ ...s, active: step, error: null, bedResult: step === 'bed' ? 'not-run' : s.bedResult, bedFrom: step === 'bed' ? lastLine : s.bedFrom }))
+  progress.set((s) => ({ ...s, active: step, error: null, bedResult: step === 'bed' ? 'not-run' : s.bedResult, shaperFrom: step === 'shaper' ? lastLine : s.shaperFrom, bedFrom: step === 'bed' ? lastLine : s.bedFrom }))
   const lost = () => interrupted || calibrationBlock(printer.get(), false) === 'offline'
   try {
     // Each step homes here first, so Tune's header shows the home running.
@@ -121,6 +123,13 @@ function ShaperResults() {
   )
 }
 
+/** The axis and frequency the input shaper sweep has reached, as the VO screen shows them. */
+function Sweep({ from }: { from: number }) {
+  const lines = usePrinter((state) => state.console)
+  const sweep = useMemo(() => shaperSweep(consoleLines(lines.filter((l) => l.id > from && l.kind === 'response'))), [lines, from])
+  return sweep ? <p className="m-0 text-lg font-bold text-accent-ink tabular-nums">{t('tune.full.sweep', sweep)}</p> : null
+}
+
 /** The mesh's points, filled in with their height as Klipper probes each one, X0 Y0 at the front left. */
 function MeshPoints({ from }: { from: number }) {
   const lines = usePrinter((state) => state.console)
@@ -180,7 +189,7 @@ export function FullCalibration({ phase }: { phase: boolean }) {
   const phaseState = phaseStatus(useObject('vo_phase_correction'))
   const camera = !!useTuneCamera()
   const zTilt = usePrinter((state) => 'z_tilt' in state.status)
-  const { shaperDone, phaseDone, bedResult, active, homing, bedFrom, error } = useStore(progress, (state) => state)
+  const { shaperDone, phaseDone, bedResult, active, homing, shaperFrom, bedFrom, error } = useStore(progress, (state) => state)
   const shaperReady = shaperDone || saved
   const phaseReady = !phase || phaseDone || !phaseNeeded(phaseState)
   // A saved "default" mesh counts, as a saved shaper does. One this page couldn't confirm still asks for a check.
@@ -211,6 +220,7 @@ export function FullCalibration({ phase }: { phase: boolean }) {
           detail={t('tune.full.shaper_detail')}
           state={running('shaper') ?? (shaperReady ? done : todo(t('tune.full.not_calibrated')))}
         >
+          {active === 'shaper' && !homing && shaperFrom != null && <Sweep from={shaperFrom} />}
           {shaperReady && active !== 'shaper' && <ShaperResults />}
           {!busy && !shaperBlock && button(shaperReady ? t('tune.full.again') : t('tune.full.shaper_start'), () => run('shaper', () => true))}
           <Note text={blockText(shaperBlock)} />

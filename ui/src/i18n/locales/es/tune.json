@@ -53,6 +53,7 @@
     "bed_tilt": "Nivela la cama con Z tilt.",
     "bed_order": "Calibra primero las vibraciones.",
     "bed_order_phase": "Calibra primero las vibraciones y la corrección de fase.",
+    "sweep": "{{axis}} · {{hz}} Hz",
     "points": "{{done}} de {{total}} puntos",
     "points_range": "rango {{range}} mm"
   },
