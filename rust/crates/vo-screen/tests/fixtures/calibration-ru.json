@@ -13,6 +13,6 @@
     "vo_macro_status": {"input_shaper": {"saved": false}},
     "vo_printer_warnings": {"warnings": [{"id": "input_shaper_after_thr_firmware"}]}
   },
-  "commands": ["SHAPER_CALIBRATE", "SAVE_CONFIG", "BED_MESH_CALIBRATE"],
+  "commands": ["AXES_SHAPER_CALIBRATION", "SAVE_CONFIG", "BED_MESH_CALIBRATE"],
   "identity": {"name": "", "model": "QIDI Max 4", "color": null, "icon": null}
 }

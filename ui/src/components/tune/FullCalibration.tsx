@@ -9,12 +9,12 @@ import { printer, runGcode, useObject, usePrinter } from '../../state/printer'
 import { toast } from '../toast'
 import { whileHoming } from '../control/common'
 import { phaseStatus } from './phase-correction'
-import { shakeTuneStatus } from './shaketune'
-import { calibrationLog } from './calibration-log'
+import { resultRuns, shakeTuneStatus } from './shaketune'
+import { useResults, useRunResults } from './motion/results'
 import { consoleLines } from './calibrate'
 import { meshColor } from './mesh'
 import { TuneCamera, useTuneCamera } from './TuneCamera'
-import { bedScript, calibrationBlock, lastShaperResults, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperWarningActive } from './full-calibration'
+import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarningActive } from './full-calibration'
 
 type Operation = 'shaper' | 'phase' | 'bed'
 type BedResult = 'not-run' | 'confirmed' | 'unconfirmed'
@@ -97,14 +97,13 @@ function Step({ n, title, icon, detail, state, children }: { n: number; title: s
   )
 }
 
-/** Each axis's input shaper: how much vibration it removes where this page saw the calibration, else the shaper in use. */
+/** Each axis's input shaper in use, with how much vibration it removes from the newest calibration that chose it. */
 function ShaperResults() {
-  const log = useStore(calibrationLog, (l) => l)
-  const results = lastShaperResults(log)
   const inUse = shakeTuneStatus(useObject('vo_shaketune')).shapers
-  const axes = results.length
-    ? results.map((r) => ({ axis: r.axis, cut: r.vibrations == null ? null : Math.round(100 - r.vibrations), type: r.type, freq: r.freq, maxAccel: r.maxAccel }))
-    : (['x', 'y'] as const).flatMap((axis) => (inUse[axis] ? [{ axis, cut: null, type: inUse[axis].type, freq: inUse[axis].freq, maxAccel: null }] : []))
+  const { entries } = useResults('input_shaper')
+  const run = useMemo(() => resultRuns(entries)[0], [entries])
+  const state = useRunResults(run?.entries.map((e) => e.path) ?? [])
+  const axes = shaperTiles(inUse, state?.results ?? [])
   if (!axes.length) return null
   return (
     <div className="grid gap-2 sm:grid-cols-2">

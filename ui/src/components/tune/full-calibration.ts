@@ -1,10 +1,11 @@
 import type { PrinterState } from '../../state/printer'
 import type { PhaseStatus } from './phase-correction'
 import { hasCommand } from '../../state/klipper-commands'
+import { usesShaper, type ShakeTuneResult, type ShaperInUse } from './shaketune'
 
-/** Tune → Full calibration shows where the printer can measure input shaper and take a bed mesh. */
+/** Tune → Full calibration shows where the printer has Shake&Tune's input shaper calibration and a bed mesh. */
 export function supportsCalibration({ commands }: Pick<PrinterState, 'commands'>) {
-  return hasCommand(commands, 'SHAPER_CALIBRATE') && hasCommand(commands, 'BED_MESH_CALIBRATE')
+  return hasCommand(commands, 'AXES_SHAPER_CALIBRATION') && hasCommand(commands, 'BED_MESH_CALIBRATE')
 }
 
 /** These warning IDs come from Valve Oil's printer_warnings Klipper object. */
@@ -46,33 +47,20 @@ export function calibrationBlock(state: PrinterState, heaterTargetsMustBeZero: b
   return null
 }
 
-/** SHAPER_CALIBRATE's console lines that make up its result, as Klipper's resonance tester writes them. */
-export const SHAPER_LINE = /^(Calculating the best input shaper parameters for \w+ axis|Fitted shaper '|To avoid too much smoothing with '|Recommended shaper_type_)/
-const AXIS_START = /^Calculating the best input shaper parameters for (\w+) axis/
-const FITTED = /^Fitted shaper '(\w+)' frequency = ([\d.]+) Hz \(vibrations = ([\d.]+)%/
-const MAX_ACCEL = /^To avoid too much smoothing with '(\w+)', suggested max_accel <= ([\d.]+)/
-const RECOMMENDED = /^Recommended shaper_type_(\w+) = (\w+), shaper_freq_\w+ = ([\d.]+) Hz/
+/** One axis of the input shaper in use: from the newest calibration where it chose that shaper, with the vibration it
+ * removes in percent and its max accel, else just the shaper. */
+export type ShaperTile = { axis: 'x' | 'y'; type: string; freq: number; cut: number | null; maxAccel: number | null }
 
-/** One axis of an input shaper calibration: the shaper chosen, the vibration it leaves in percent, and its max accel. */
-export type ShaperResult = { axis: string; type: string; freq: number; vibrations: number | null; maxAccel: number | null; time: number }
-
-/** The latest SHAPER_CALIBRATE result for each axis in the console lines, X before Y. */
-export function lastShaperResults(lines: { text: string; time: number }[]): ShaperResult[] {
-  const results = new Map<string, ShaperResult>()
-  let fitted = new Map<string, { vibrations: number; maxAccel: number | null }>()
-  for (const { text, time } of lines) {
-    let m: RegExpExecArray | null
-    if (AXIS_START.test(text)) fitted = new Map()
-    else if ((m = FITTED.exec(text))) fitted.set(m[1].toLowerCase(), { vibrations: Number(m[3]), maxAccel: null })
-    else if ((m = MAX_ACCEL.exec(text))) {
-      const fit = fitted.get(m[1].toLowerCase())
-      if (fit) fit.maxAccel = Number(m[2])
-    } else if ((m = RECOMMENDED.exec(text))) {
-      const fit = fitted.get(m[2].toLowerCase())
-      results.set(m[1].toLowerCase(), { axis: m[1].toLowerCase(), type: m[2].toLowerCase(), freq: Number(m[3]), vibrations: fit?.vibrations ?? null, maxAccel: fit?.maxAccel ?? null, time })
-    }
-  }
-  return [...results.values()].sort((a, b) => a.axis.localeCompare(b.axis))
+/** Each axis's shaper in use, X before Y, with the newest Shake&Tune input shaper run's figures where it fitted it. */
+export function shaperTiles(inUse: Partial<Record<'x' | 'y', ShaperInUse>>, run: (ShakeTuneResult | null)[]): ShaperTile[] {
+  return (['x', 'y'] as const).flatMap((axis) => {
+    const used = inUse[axis]
+    if (!used || !(used.freq > 0)) return []
+    const data = run.find((r) => r?.tool === 'input_shaper' && r.data.axis === axis)
+    const fit = data?.tool === 'input_shaper' ? [data.data.lowVibration, data.data.performance].find((s) => usesShaper(used, s)) : undefined
+    const cut = fit && Number.isFinite(fit.vibrations) ? Math.round(100 - fit.vibrations * 100) : null
+    return [{ axis, type: used.type, freq: used.freq, cut, maxAccel: fit?.maxAccel ?? null }]
+  })
 }
 
 const PROBE_POINT = /^probe at (-?[\d.]+),(-?[\d.]+) is z=(-?[\d.]+)/
@@ -109,8 +97,11 @@ export function meshLayout(settings: Record<string, unknown> | undefined): { min
   return min && max && count && count[0] > 1 && count[1] > 1 ? { min, max, count } : null
 }
 
-/** Sent after the page's own G28, so Tune's header shows the home running. */
-export const SHAPER_SCRIPT = 'SHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0'
+/**
+ * Sent after the page's own G28, so Tune's header shows the home running. Motion's Calibrate: it uses each axis's low
+ * vibrations shaper and saves it without restarting Klipper, and Motion lists the run.
+ */
+export const SHAPER_SCRIPT = 'AXES_SHAPER_CALIBRATION AXIS=ALL'
 export const PHASE_SCRIPT = 'VO_PHASE_CORRECTION_CALIBRATE'
 /**
  * After the page's home: Z tilt where the printer has it and Z homed again, as print start does, then a full bed mesh

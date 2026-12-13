@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from '../../state/printer'
-import { bedScript, calibrationBlock, lastShaperResults, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperWarning } from './full-calibration'
+import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperTiles, shaperWarning } from './full-calibration'
+import { parseResult } from './shaketune'
 import { phaseStatus } from './phase-correction'
 
 const ready = (status: PrinterState['status'] = {}): PrinterState => ({ conn: 'open', klippy: 'ready', status } as PrinterState)
 
 describe('full printer calibration', () => {
   it('uses the documented order without the stock combined M4032 macro', () => {
-    expect(SHAPER_SCRIPT).toBe('SHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0')
+    expect(SHAPER_SCRIPT).toBe('AXES_SHAPER_CALIBRATION AXIS=ALL')
     expect(PHASE_SCRIPT).toBe('VO_PHASE_CORRECTION_CALIBRATE')
     expect(bedScript(['BED_MESH_CALIBRATE', '_BED_MESH_CALIBRATE'], true)).toBe('Z_TILT_ADJUST\nG28 Z\n_BED_MESH_CALIBRATE PROFILE=default\nSAVE_CONFIG RESTART=0')
     expect(bedScript(['BED_MESH_CALIBRATE'], false)).toBe('BED_MESH_CALIBRATE PROFILE=default\nSAVE_CONFIG RESTART=0')
@@ -44,22 +45,19 @@ describe('full printer calibration', () => {
 })
 
 describe('full calibration results', () => {
-  it('reads each axis of SHAPER_CALIBRATE as the shaper chosen and the vibration it leaves', () => {
-    const lines = [
-      'Calculating the best input shaper parameters for x axis',
-      "Fitted shaper 'zv' frequency = 59.6 Hz (vibrations = 9.1%, smoothing ~= 0.045)",
-      "To avoid too much smoothing with 'zv', suggested max_accel <= 13300 mm/sec^2",
-      "Fitted shaper 'mzv' frequency = 54.4 Hz (vibrations = 2.3%, smoothing ~= 0.040)",
-      "To avoid too much smoothing with 'mzv', suggested max_accel <= 12000 mm/sec^2",
-      'Recommended shaper_type_x = mzv, shaper_freq_x = 54.4 Hz',
-      'Calculating the best input shaper parameters for y axis',
-      "Fitted shaper 'ei' frequency = 40.2 Hz (vibrations = 4.0%, smoothing ~= 0.090)",
-      'Recommended shaper_type_y = ei, shaper_freq_y = 40.2 Hz',
-    ].map((text) => ({ text, time: 1 }))
-    expect(lastShaperResults(lines)).toEqual([
-      { axis: 'x', type: 'mzv', freq: 54.4, vibrations: 2.3, maxAccel: 12000, time: 1 },
-      { axis: 'y', type: 'ei', freq: 40.2, vibrations: 4, maxAccel: null, time: 1 },
+  it('shows each axis of the shaper in use with the figures of the calibration that chose it', () => {
+    const fit = (name: string, freq: number, vibrs: number, max_accel: number) => ({ name, freq, vibrs, smoothing: 0.05, max_accel, vals: [] })
+    const result = (axis: string, low: string, perf: string, shapers: object[]) =>
+      parseResult({ format: 'vo-shaketune-result', tool: 'input_shaper', params: { axis }, data: { shapers, recommended: [{ role: 'performance', type: perf }, { role: 'low_vibrations', type: low }] } })
+    const run = [result('x', 'mzv', 'zv', [fit('mzv', 53.8, 0.023, 12000), fit('zv', 59.6, 0.091, 13300)]), result('y', 'ei', 'mzv', [fit('ei', 40.2, 0.04, 7000), fit('mzv', 41.2, 0.06, 9000)])]
+    // Y was switched to its performance shaper in Motion afterwards.
+    const inUse = { x: { type: 'mzv', freq: 53.8, damping: 0.1 }, y: { type: 'mzv', freq: 41.2, damping: 0.1 } }
+    expect(shaperTiles(inUse, run)).toEqual([
+      { axis: 'x', type: 'mzv', freq: 53.8, cut: 98, maxAccel: 12000 },
+      { axis: 'y', type: 'mzv', freq: 41.2, cut: 94, maxAccel: 9000 },
     ])
+    // A shaper no run chose shows without figures.
+    expect(shaperTiles({ x: { type: 'ei', freq: 60, damping: 0.1 } }, run)).toEqual([{ axis: 'x', type: 'ei', freq: 60, cut: null, maxAccel: null }])
   })
   it('counts only the mesh probes after Z tilt, once per point', () => {
     const lines = ['probe at 10.000,195.000 is z=0.100000', 'Retries: 1/5 Probed points range: 0.004 tolerance: 0.01', 'probe at 10.000,10.000 is z=0.020000', 'probe at 10.000,10.000 is z=0.021000', 'probe at 55.000,10.000 is z=-0.010000'].map((text) => ({ text }))

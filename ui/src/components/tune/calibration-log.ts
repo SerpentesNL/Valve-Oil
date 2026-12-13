@@ -1,12 +1,10 @@
 import { createStore } from '../../lib/store'
 import { printer } from '../../state/printer'
 import { ACCURACY_START, PROBE_SAMPLE, consoleLines } from './calibrate'
-import { SHAPER_LINE } from './full-calibration'
 
 // Probe accuracy results reach the UI only as console lines, and later output pushes them out of the console. So the
 // result lines are kept here as they arrive, from page load on, with each run's samples. A bed mesh reports its samples
-// the same way, so only as many as the run asked for are kept after its first line. SHAPER_CALIBRATE's fits are kept for
-// Full calibration's result.
+// the same way, so only as many as the run asked for are kept after its first line.
 const RESULT = /probe accuracy results/i
 let samplesLeft = 0
 function keep(text: string) {
@@ -19,7 +17,6 @@ function keep(text: string) {
     samplesLeft--
     return true
   }
-  if (SHAPER_LINE.test(text)) return true
   if (!RESULT.test(text)) return false
   samplesLeft = 0
   return true

@@ -52,8 +52,9 @@ pub enum Act {
     OpenPrintTune,
 }
 
-/// QIDI's `M4032` levels the bed before input shaper, so the steps run their own commands instead.
-pub const INPUT_SHAPER_SCRIPT: &str = "SHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0";
+/// Shake&Tune's input shaper calibration, as Valve Oil UI's Motion runs it: each axis's low vibrations shaper, used and
+/// saved without restarting Klipper, and a run Motion lists. QIDI's `M4032` levels the bed first, so it isn't used.
+pub const INPUT_SHAPER_SCRIPT: &str = "AXES_SHAPER_CALIBRATION AXIS=ALL";
 pub const PHASE_SCRIPT: &str = "VO_PHASE_CORRECTION_CALIBRATE";
 const PHASE_OBJECT: &str = "vo_phase_correction";
 
@@ -167,7 +168,7 @@ pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
         }
     }
     match step {
-        Step::InputShaper if !has_command(s, "SHAPER_CALIBRATE") || !has_command(s, "SAVE_CONFIG") => {
+        Step::InputShaper if !has_command(s, "AXES_SHAPER_CALIBRATION") || !has_command(s, "SAVE_CONFIG") => {
             Some("Input shaper calibration is unavailable on this printer.")
         }
         Step::Bed if !has_command(s, "BED_MESH_CALIBRATE") => Some("A bed mesh is unavailable on this printer."),
@@ -420,7 +421,7 @@ mod tests {
         let mut s = State {
             connected: true,
             commands: vec![
-                "SHAPER_CALIBRATE".into(),
+                "AXES_SHAPER_CALIBRATION".into(),
                 "SAVE_CONFIG".into(),
                 "BED_MESH_CALIBRATE".into(),
                 "_BED_MESH_CALIBRATE".into(),
@@ -444,7 +445,7 @@ mod tests {
     #[test]
     fn command_contract_preserves_the_order() {
         let s = idle(json!({}));
-        assert_eq!(script(&s, Step::InputShaper), Some(Call::gcode("SHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0".into())));
+        assert_eq!(script(&s, Step::InputShaper), Some(Call::gcode("AXES_SHAPER_CALIBRATION AXIS=ALL".into())));
         assert_eq!(script(&s, Step::Phase), Some(Call::gcode("VO_PHASE_CORRECTION_CALIBRATE".into())));
         assert_eq!(
             script(&s, Step::Bed),
