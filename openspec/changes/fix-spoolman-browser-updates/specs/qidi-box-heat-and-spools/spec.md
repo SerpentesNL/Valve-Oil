@@ -9,6 +9,10 @@ When Moonraker is connected to Spoolman, Valve Oil UI SHALL show current spool d
 - **WHEN** a spool in the inventory or a Box slot changes in Spoolman while Moonraker remains connected, including during a print or pause
 - **THEN** Valve Oil UI shows the changed spool without reloading the page, even if the browser's connection to Spoolman is denied
 
+#### Scenario: An inventory read races with a spool change
+- **WHEN** a spool notification arrives after a proxy inventory snapshot but before that read completes, including on initial load
+- **THEN** the newer change remains in the displayed inventory rather than being overwritten by the older snapshot
+
 #### Scenario: Filament or vendor details change
 - **WHEN** a filament or vendor used by a listed spool changes in Spoolman
 - **THEN** Valve Oil UI shows the changed details without reloading the page

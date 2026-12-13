@@ -42,6 +42,8 @@ const LIST_EVERY_UNAVAILABLE_MS = 5000
 let listReadAt = -Infinity
 let listTimer: ReturnType<typeof setTimeout> | undefined
 let listReading: Promise<void> | null = null
+let listChanges: SpoolmanChange[] | null = null
+let connectionGeneration = 0
 
 /** Spools read one at a time (archived ones the list leaves out), kept across list reloads. */
 const readOne = new Set<number>()
@@ -52,7 +54,11 @@ const notFound = new Set<number>()
 function loadSpools(): Promise<void> {
   clearTimeout(listTimer)
   listTimer = undefined
-  listReading ??= (async () => {
+  if (listReading) return listReading
+  const changes: SpoolmanChange[] = []
+  const generation = connectionGeneration
+  listChanges = changes
+  const reading = (async () => {
     listReadAt = Date.now()
     let r: Awaited<ReturnType<typeof proxyGet<RawSpool[]>>>
     try {
@@ -60,11 +66,13 @@ function loadSpools(): Promise<void> {
     } catch (e) {
       r = { response: null, error: errorText(e) }
     }
+    if (generation !== connectionGeneration) return
     if (r.error != null || !Array.isArray(r.response)) {
       patch({ connected: false, error: r.error })
       return
     }
-    const list = r.response
+    // A snapshot can arrive after a newer Moonraker notification. Replay changes received during the read.
+    const list = changes.reduce<RawSpool[]>((spools, change) => applySpoolmanChange(spools, change), r.response)
     notFound.clear()
     // Archived spools read one at a time are absent from the list, but may be assigned to a Box slot.
     const listed = new Set(list.map((x) => x.id))
@@ -73,7 +81,11 @@ function loadSpools(): Promise<void> {
       return { ...s, spools: kept.length ? [...list, ...kept] : list, connected: true, error: null }
     })
     for (const id of readOne) if (!listed.has(id)) void refreshSpool(id)
-  })().finally(() => (listReading = null))
+  })().finally(() => {
+    if (listReading === reading) listReading = null
+    if (listChanges === changes) listChanges = null
+  })
+  listReading = reading
   return listReading
 }
 
@@ -173,6 +185,9 @@ export function startSpoolman() {
   client.onState((st) => {
     if (st === 'open') init()
     else {
+      connectionGeneration++
+      listReading = null
+      listChanges = null
       urlRead = false
       clearTimeout(listTimer)
       listTimer = undefined
@@ -188,15 +203,22 @@ export function startSpoolman() {
   })
   client.on('notify_vo_spoolman_changed', (p) => {
     const change = p[0] as SpoolmanChange | undefined
-    if (!store.get().connected || !change || change.resource !== 'spool' ||
+    if (!change || change.resource !== 'spool' ||
       !change.payload || typeof change.payload.id !== 'number') return
+    listChanges?.push(change)
+    if (!store.get().connected) return
     store.set((s) => ({ ...s, spools: applySpoolmanChange(s.spools, change) }))
   })
   client.on('notify_spoolman_status_changed', (p) => {
     const ok = !!(p[0] as { spoolman_connected?: boolean } | undefined)?.spoolman_connected
     // Connected: reload, and connected is set once the spools arrive. Gone: say so now.
     if (ok) relinked()
-    else patch({ connected: false })
+    else {
+      connectionGeneration++
+      listReading = null
+      listChanges = null
+      patch({ connected: false })
+    }
   })
   // Older Moonraker versions don't forward Spoolman's changes.
   setInterval(() => {
