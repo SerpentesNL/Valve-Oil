@@ -240,9 +240,13 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
             info.w,
         );
     }
+    // Print again only while a print can start, and only for a file in the G-code folder: QIDI's power-loss copy
+    // outside it isn't one to start.
     let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active();
-    let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
-    widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), ready);
+    if ready && !job.filename.starts_with('/') {
+        let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
+        widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), true);
+    }
 }
 
 /// VO UI's `PowerLossResume`: the interrupted print, the layer it stopped at, and Resume print and Discard, each of
@@ -568,6 +572,19 @@ mod tests {
         let empty = offered("home-ready.json", |s| s.last_job = None);
         assert_eq!(files(&empty), 1);
         assert!(!empty.iter().any(|a| matches!(a, Action::PrintAgain(_))));
+    }
+
+    #[test]
+    fn print_again_is_hidden_when_it_cant_start_the_last_print() {
+        let again = |hits: &Vec<Action>| hits.iter().any(|a| matches!(a, Action::PrintAgain(_)));
+        let copy = offered("home-ready.json", |s| {
+            if let Some(job) = s.last_job.as_mut() {
+                job.filename = "/home/mks/printer_data/plr/planter_ribbed.gcode".into();
+            }
+        });
+        assert!(!again(&copy), "QIDI's power-loss copy outside the G-code folder isn't one to start");
+        let shutdown = offered("home-ready.json", |s| s.printer.klippy = Klippy::Shutdown);
+        assert!(!again(&shutdown), "no print can start while Klipper isn't ready");
     }
 
     #[test]
