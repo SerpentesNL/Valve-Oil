@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Standby
-With Klipper ready and Moonraker connected, the VO screen SHALL show the selected screensaver after the idle timeout between prints, and during prints if enabled. A paused print SHALL wake it. A calibration step started from the screen's Settings → Calibration SHALL keep it awake until the step ends. Off SHALL turn the backlight off, and a screensaver with nothing to show SHALL show the clock. A touch SHALL wake the VO screen at the operator's brightness without acting on what was under the finger.
+With Klipper ready and Moonraker connected, the VO screen SHALL show the selected screensaver after the idle timeout between prints, and during prints if enabled. A paused print SHALL wake it. A calibration step started on the screen SHALL keep it awake until it ends. Off SHALL turn the backlight off, and a screensaver with nothing to show SHALL show the clock. A touch SHALL wake the VO screen at the operator's brightness without acting on what was under the finger.
 
 #### Scenario: Idle printer
 - **WHEN** no print is running, paused, or starting, no touchscreen calibration is active and nobody touches the screen for the set idle time
