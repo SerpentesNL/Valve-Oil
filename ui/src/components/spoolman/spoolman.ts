@@ -46,8 +46,6 @@ export type RawSpool = {
   archived: boolean
 }
 
-export type SpoolmanInfo = { version: string }
-
 /** A spool with the values Fluidd derives: its display name, colors, lengths from weights, and how full it is. */
 export type Spool = Omit<RawSpool, 'filament' | 'registered' | 'first_used' | 'last_used'> & {
   filament: Omit<RawFilament, 'registered' | 'multi_color_hexes' | 'color_hex'> & { color_hex?: string; colors?: string[] }
@@ -102,16 +100,33 @@ export function toSpool(spool: RawSpool): Spool {
 
 // ---- Moonraker's proxy ----
 
-type ProxyV2<T> = { response: T; error: null } | { response: null; error: string | { message: string } }
+const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+export const isSpoolId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
 
-/** Moonraker's v2 proxy response (or a bare v1 one) as the response or the error message. */
-export function unwrapProxy<T>(payload: unknown): { response: T; error: null } | { response: null; error: string } {
-  if (payload != null && typeof payload === 'object' && 'error' in payload && 'response' in payload) {
-    const p = payload as ProxyV2<T>
-    if (p.error != null) return { response: null, error: typeof p.error === 'string' ? p.error : p.error.message }
-    return { response: p.response as T, error: null }
-  }
-  return { response: payload as T, error: null }
+/** Older proxies return the body directly. A missing spool is different from a failed read. */
+export function unwrapProxy(value: unknown): unknown {
+  if (!record(value) || !('response' in value && 'error' in value)) return value
+  const { response, error } = value
+  if (error == null) return response
+  if (record(error) && error.status_code === 404) return null
+  throw new Error(record(error) && typeof error.message === 'string' ? error.message : String(error))
+}
+
+export function isSpool(value: unknown): value is RawSpool {
+  if (!record(value) || !isSpoolId(value.id) || typeof value.archived !== 'boolean') return false
+  const f = value.filament
+  if (!record(f) || !isSpoolId(f.id) || typeof f.density !== 'number' || typeof f.diameter !== 'number') return false
+  if (f.vendor != null && !record(f.vendor)) return false
+  return [value.location, value.comment, f.name, f.material, f.color_hex, f.multi_color_hexes, f.vendor?.name].every(
+    (field) => field == null || typeof field === 'string',
+  )
+}
+
+export function spoolChange(value: unknown) {
+  if (!record(value) || value.resource !== 'spool' || !record(value.payload)) return
+  const { type, payload } = value
+  if (type === 'deleted' && isSpoolId(payload.id)) return { id: payload.id, spool: null }
+  if ((type === 'added' || type === 'updated') && isSpool(payload)) return { id: payload.id, spool: payload }
 }
 
 // ---- Spoolman's address ----
@@ -139,9 +154,10 @@ export function isLoopback(hostname: string) {
  * Spoolman runs on the printer, so it's the printer's address from here.
  */
 export function spoolmanUrl(server: string | undefined, moonrakerOrigin: string): string | undefined {
-  if (!server) return undefined
+  if (typeof server !== 'string' || !server.trim()) return undefined
   try {
     const url = new URL(/^https?:\/\//.test(server) ? server : `http://${server}`)
+    if (url.username || url.password || url.search || url.hash) return undefined
     if (isLoopback(url.hostname)) {
       const api = new URL(moonrakerOrigin).hostname
       if (!isLoopback(api)) url.hostname = api
@@ -155,21 +171,6 @@ export function spoolmanUrl(server: string | undefined, moonrakerOrigin: string)
 /** The spool's page in Spoolman's web UI. */
 export function spoolPageUrl(url: string, id: number) {
   return `${url.replace(/\/+$/, '')}/spool/show/${id}`
-}
-
-// ---- changes forwarded by Moonraker from Spoolman ----
-
-export type SpoolmanChange = { type: 'added' | 'updated' | 'deleted'; resource: 'spool'; payload: Record<string, unknown> }
-
-/** Applies one Spoolman spool change forwarded by Moonraker. */
-export function applySpoolmanChange(spools: readonly RawSpool[], msg: SpoolmanChange): RawSpool[] {
-  const out = [...spools]
-  const spool = msg.payload as unknown as RawSpool
-  const i = out.findIndex((s) => s.id === spool.id)
-  if (msg.type === 'added' && i < 0) out.push(spool)
-  else if (msg.type === 'updated' && i >= 0) out[i] = spool
-  else if (msg.type === 'deleted' && i >= 0) out.splice(i, 1)
-  return out
 }
 
 // ---- the selection dialog: search, filter, sort ----
@@ -297,7 +298,7 @@ export function slotSpools(status: Record<string, unknown> | undefined): SlotSpo
   if (raw && typeof raw === 'object') {
     for (const [k, v] of Object.entries(raw)) {
       const slot = slotNumber(k)
-      if (slot != null && typeof v === 'number' && Number.isInteger(v) && v > 0) spools.set(slot, v)
+      if (slot != null && isSpoolId(v)) spools.set(slot, v)
     }
   }
   const needsSpool = new Set<number>()

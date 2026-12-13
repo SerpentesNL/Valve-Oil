@@ -3,8 +3,8 @@
 //
 // Moonraker reports the `spoolman` component only when started with `--spoolman`, which takes an optional mode:
 //
-//   --spoolman          Spoolman reachable, with live updates over its websocket at /spoolman/api/v1/
-//   --spoolman cors     Reachable through Moonraker, but Spoolman refuses the page's origin, so live updates fail
+//   --spoolman          Moonraker forwards live spool changes
+//   --spoolman legacy   Moonraker only answers proxy reads
 //   --spoolman offline  Spoolman unreachable
 //
 // `VO_SPOOLMAN CONNECTED=0` and `=1` take Spoolman away and back at runtime. While printing, the active spool uses
@@ -121,7 +121,6 @@ export function install(fake) {
   let links = enabled ? { a1: 1, b1: 2 } : {}
   let slotTags = enabled ? { slot0: 'a1', slot1: 'b1' } : {}
   let synced = null
-  const sockets = new Set()
   const st = () => fake.state.status
   const vars = () => st().save_variables?.variables ?? {}
 
@@ -263,7 +262,6 @@ export function install(fake) {
     if (C === 'VO_SPOOLMAN' && enabled) {
       reachable = p.CONNECTED !== '0'
       broadcast('notify_spoolman_status_changed', [{ spoolman_connected: reachable }])
-      if (!reachable) for (const ws of sockets) ws.terminate()
       pushConsole(`// Fake Spoolman ${reachable ? 'reachable' : 'unreachable'}.`)
       return true
     }
@@ -346,29 +344,16 @@ export function install(fake) {
     },
   })
 
-  // Spoolman's own server, which the browser reaches directly: /api/v1/info for the UI's reachability probe, the
-  // websocket at /api/v1/ for live changes, and a placeholder page for links into Spoolman's web UI.
+  // Only explicit management links open Spoolman in the browser.
   fake.http(async (req, res, path) => {
     if (path !== '/spoolman' && !path.startsWith('/spoolman/')) return false
     if (!reachable) return req.socket.destroy(), true
-    if (mode === 'cors') res.removeHeader('Access-Control-Allow-Origin')
-    if (path === '/spoolman/api/v1/info') {
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ version: '0.22.1', db_type: 'sqlite' }))
-      return true
-    }
+
     const id = /\/spool\/show\/(\d+)$/.exec(path)?.[1]
     res.writeHead(200, { 'Content-Type': 'text/html' })
     res.end(`<!doctype html><title>Fake Spoolman</title><body style="font-family:sans-serif;background:#111;color:#eee;padding:2rem"><h1>Fake Spoolman</h1><p>${id ? `Spool #${id}` : 'Spools'}</p></body>`)
     return true
   })
-  if (mode === 'live') {
-    fake.websocket('/spoolman/api/v1/', (ws) => {
-      if (!reachable) return ws.terminate()
-      sockets.add(ws)
-      ws.on('close', () => sockets.delete(ws))
-    })
-  }
 
   // Filament used while printing, charged to the active spool as Moonraker reports it to Spoolman.
   setInterval(() => {
@@ -378,7 +363,6 @@ export function install(fake) {
     s.used_weight = Math.min(s.initial_weight, s.used_weight + 0.2)
     s.last_used = new Date().toISOString().replace(/\.\d+Z$/, 'Z')
     s.first_used ??= s.last_used
-    const msg = JSON.stringify({ type: 'updated', resource: 'spool', date: s.last_used, payload: view(s) })
-    for (const ws of sockets) ws.readyState === 1 && ws.send(msg)
+    if (mode !== 'legacy') broadcast('notify_vo_spoolman_changed', [{ type: 'updated', resource: 'spool', date: s.last_used, payload: view(s) }])
   }, 2000)
 }

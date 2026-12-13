@@ -2,7 +2,7 @@
 
 ## Why
 
-Valve Oil UI shows a browser-origin warning for Spoolman at `https://inventory.example`. The browser's direct WebSocket is denied by the authentication proxy, and the diagnostic REST request is blocked without CORS headers, while Moonraker's existing Spoolman connection works. Allowing the UI origin in Spoolman did not fix the browser path.
+Moonraker could read the inventory, but the browser's WebSocket failed and its diagnostic request received HTTP 401. Adding the browser origin in Spoolman did not make the inventory accessible through the sign-in page.
 
 ## What Changes
 

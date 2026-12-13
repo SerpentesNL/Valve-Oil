@@ -1,12 +1,11 @@
-// Fluidd's Spoolman card: the active spool and how much is left on it, Change spool, and why live updates from Spoolman
-// aren't working. With Valve Oil's vo_spoolman module it also lists each QIDI Box slot's spool.
+// Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
 import { Card, SectionLabel } from '../ui'
 import { fmtAgo } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
-import { ensureSpool, startSpoolman, useSpoolman } from './store'
+import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
 import { fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
@@ -26,7 +25,7 @@ const slotTarget = (slot: number) => (slot === QIDI_BOX_EXTERNAL_SLOT ? t('spool
 export function SpoolmanCard({ className = '', slots = true }: { className?: string; slots?: boolean }) {
   const enabled = usePrinter((s) => !!s.server?.components.includes('spoolman'))
   useEffect(() => {
-    if (enabled) startSpoolman()
+    if (enabled) return startSpoolman()
   }, [enabled])
   if (!enabled) return null
   return <SpoolmanCardBody className={className} showSlots={slots} />
@@ -44,6 +43,9 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!connected) setOpen(false)
+  }, [connected])
   // The selection dialog is built once first opened, so a card that never opens it doesn't read its settings.
   const [opened, setOpened] = useState(false)
   if (open && !opened) setOpened(true)
@@ -51,11 +53,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
 
-  // The active spool or a slot's spool may be archived, so missing from the list; read those one by one.
-  useEffect(() => {
-    if (!connected) return
-    for (const id of [activeId, ...(perSlot?.spools.values() ?? [])]) if (id != null) ensureSpool(id)
-  }, [connected, activeId, perSlot])
+  useEffect(refreshAssignments, [perSlot])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null
@@ -117,7 +115,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
           </div>
         </div>
       )}
-      {opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
+      {connected && opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
     </Card>
   )
 }
