@@ -352,7 +352,7 @@ When the Box reads a tag it doesn't recognize, Klipper saves it as `vo_rfid_<rea
 VO_BOX_RFID_REPORT SLOT=7
 ```
 
-Slots are numbered from 0, so 2D is slot 7. Turn the spool slowly by hand until it reports, within 60 seconds (`SECONDS=` up to 300). Attach the saved `vo_rfid_report_<slot>_<time>.json` to a [spool tag issue](https://github.com/thelegendtubaguy/valve-oil/issues/new?template=spool-tag.yml) to get that brand supported. Reports never include the tag's serial number.
+Slots are numbered from 0, so 2D is slot 7. Turn the spool slowly by hand until it reports, within 60 seconds (`SECONDS=` up to 300). Attach the saved `vo_rfid_report_<slot>_<time>.json` to a [feature request](https://github.com/thelegendtubaguy/valve-oil/issues/new?template=feature-request.yml) to get that brand supported. Reports never include the tag's serial number.
 
 ## Filaments missing from QIDI's list
 
