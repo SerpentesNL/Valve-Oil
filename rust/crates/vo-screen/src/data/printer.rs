@@ -149,6 +149,8 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     ("vo_box_flow_recovery", &["wiping"]),
     // The slots a print uses and the slots being moved, not the slots waiting their turn.
     ("vo_box_spare_slots", &["print_slots", "moving"]),
+    // Each Box slot's Spoolman spool, the slots whose new tag needs one, and the loaded slot.
+    (super::spoolman::OBJECT, super::spoolman::FIELDS),
 ];
 const BOX_EXTRAS: &str = "box_extras";
 /// `box_extras` without its `boxes` list, which is resent whole whenever a Box's humidity or temperature moves. The

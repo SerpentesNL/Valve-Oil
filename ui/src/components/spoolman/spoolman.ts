@@ -338,6 +338,14 @@ export function fmtWeight(g: number | undefined, digits = 2) {
   return Math.abs(g) >= 1000 ? `${(g / 1000).toFixed(digits)} kg` : `${g.toFixed(digits)} g`
 }
 
+/** The grams typed into Filament left, when they're a whole number from 0 to max; else null. */
+export function wholeGrams(text: string, max: number): number | null {
+  const v = text.trim()
+  if (!/^\d+$/.test(v)) return null
+  const n = Number(v)
+  return n <= max ? n : null
+}
+
 export function fmtLength(mm: number | undefined) {
   if (mm == null || !Number.isFinite(mm)) return '—'
   const a = Math.abs(mm)

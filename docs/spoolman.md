@@ -24,6 +24,7 @@ Then restart Moonraker from Fluidd's power menu. The **Spoolman** card appears o
 
 - **In Fluidd:** with a slot loaded, choose **Change spool** on the Spoolman card. The spool becomes that slot's spool, and the console shows, for example, `Spoolman: 1B is spool 12.` With no Box slot loaded, it becomes the external spool's spool.
 - **In Valve Oil UI:** the same, with **Change spool** on the Spoolman card on Home. The card also lists each slot's spool, and tapping a slot chooses that slot's spool, loaded or not.
+- **On the VO screen:** on the Box tab, the spool button at the top right of a slot's card opens Spoolman's spools for that slot. Tap a spool to make it the slot's spool, or **No spool** to clear it. On Home, the loaded slot's spool number, or **Choose spool** when it has none, opens the same list.
 - **In the console:** `VO_SPOOLMAN_SLOT SLOT=<n> SPOOL=<id>` sets any slot's spool without loading it. Slots are numbered from 0, the same as `VO_BOX_MOTION SLOT=`, so 1A is slot 0 and 2A is slot 4. The external spool is slot 16. Spool IDs are shown in Spoolman.
 
 A spool is in one slot at a time. Giving it to a slot takes it off the slot it was in.
@@ -38,6 +39,10 @@ A spool is in one slot at a time. Giving it to a slot takes it off the slot it w
 
 The spools are saved, so they survive restarts and updates.
 
+## Setting the filament left
+
+After weighing a spool, you can correct how much filament Spoolman has left on it. Open the slot's spool list as above, in Valve Oil UI or on the VO screen, and tap the pencil on the slot's own spool. Enter the grams of filament left, without the empty spool's weight, and choose **Set**. It can't be more than the spool's filament weight in Spoolman. The pencil shows only for a spool whose filament weight is set in Spoolman.
+
 ## Spools with tags
 
 With a USB Box on the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, a spool's tag brings its Spoolman spool with it. The tag can be QIDI's or any other the Box [reads](qidi-box.md#spool-tags). Each tag has its own serial number, so two spools of the same filament are told apart.
@@ -45,7 +50,7 @@ With a USB Box on the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), w
 - **The first time**, link the tag to its spool in Spoolman, or give the slot its spool after the Box has read the tag, in any of the ways above. From then on that tag is that spool's.
 - **A tag that has its spool** brings it to whichever slot you insert the spool in, and the console says, for example, `Spoolman: 2A is spool 63, from its tag.` The spool leaves the slot it was in before.
 - **A tag linked in Spoolman** brings the spool Spoolman links it to, even when Valve Oil had the tag down as another spool's. This needs Spoolman 0.27 or later. Add the tag to the spool under **Tags** in Spoolman, with the serial number (UID) a phone or reader shows for it.
-- **A tag with no spool yet** clears the slot's spool, so the spool that was in the slot isn't charged for the new one. The console says so, and Valve Oil UI's Spoolman card lists the slot as **New spool**. Tap it to choose its spool. Until you do, the slot has no spool and its filament isn't charged.
+- **A tag with no spool yet** clears the slot's spool, so the spool that was in the slot isn't charged for the new one. The console says so, and Valve Oil UI's Spoolman card and the VO screen's Box tab list the slot as **New spool**. Tap it to choose its spool. Until you do, the slot has no spool and its filament isn't charged.
 - **A spool without a tag**, or one whose tag the Box doesn't read, keeps the spool you gave the slot. Give the slot its new spool yourself when you change it.
 
 Until a slot has a spool, tags change nothing except a tag linked in Spoolman, so Spoolman works as it does without this project. The Box reads a tag when you insert filament, or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware and RS-485 Boxes don't pass on which tag they read, so their slots keep the spool you give them.

@@ -728,3 +728,187 @@ fn paused_and_between_prints_eject_through_qidi() {
     s.printer.merge(&json!({"print_stats": {"state": "standby"}, "vo_box_spare_slots": {"print_slots": null}}));
     assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Eject(2))), vec!["EJECT_FILAMENT_CONTROL SLOT=2 COLD=1"]);
 }
+
+// ---- the spool page ------------------------------------------------------------------------------------------------
+
+fn spool_page(v: &View) -> &spool::SpoolPage {
+    match &v.qbox.page {
+        Page::Spool(p) => p,
+        other => panic!("not the spool page: {other:?}"),
+    }
+}
+
+/// Scrolls the list to its end, where the last spools' rows are.
+fn scroll_down(v: &mut View) {
+    if let Page::Spool(p) = &mut v.qbox.page {
+        p.list_y = f32::MAX;
+    }
+}
+
+fn spool_act(v: &mut View, s: &mut State, a: spool::SpoolAct) -> Vec<Effect> {
+    act(v, s, BoxAction::Spool(a))
+}
+
+fn sends(effects: &[Effect]) -> Vec<(String, serde_json::Value)> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Send(c) => Some((c.method.to_string(), c.params.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_spool_button_opens_the_slots_spool_page_and_reads_spoolman() {
+    let (mut s, mut v) = load("spoolman-box.json");
+    assert!(targets(&s, &v).contains(&BoxAction::OpenSpool(1).into()), "1B's spool button");
+    v.tab = Tab::Home;
+    assert_eq!(act(&mut v, &mut s, BoxAction::OpenSpool(2)), vec![Effect::SpoolPage]);
+    assert_eq!((v.tab, v.qbox.selected), (Tab::Box, Some(2)));
+    assert_eq!(spool_page(&v).slot, 2);
+    assert!(!spool_page(&v).active_only, "vo_spoolman is there");
+    // Without Spoolman there's no page.
+    let (mut s, mut v) = load("box.json");
+    s.spoolman = false;
+    assert!(!targets(&s, &v).contains(&BoxAction::OpenSpool(1).into()));
+    assert!(act(&mut v, &mut s, BoxAction::OpenSpool(1)).is_empty());
+    assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn one_tap_gives_the_slot_that_spool_with_vo_uis_command() {
+    let (mut s, mut v) = load("spoolman-pick.json");
+    scroll_down(&mut v);
+    assert!(targets(&s, &v).contains(&spool::SpoolAct::Choose(Some(18)).into()));
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(18)));
+    assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=1 SPOOL=18"]);
+    assert!(effects.contains(&Effect::SpoolRows));
+    assert_eq!(v.qbox.page, Page::Slots, "the page closes after a choice");
+    // A spool that isn't in the list sends nothing.
+    let (mut s, mut v) = load("spoolman-pick.json");
+    assert!(spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(99))).is_empty());
+}
+
+#[test]
+fn no_spool_asks_first_and_cancel_keeps_the_page() {
+    let (mut s, mut v) = load("spoolman-pick.json");
+    assert!(spool_act(&mut v, &mut s, spool::SpoolAct::Choose(None)).is_empty());
+    assert!(spool_page(&v).ask.is_some(), "VO UI asks before no spool");
+    assert!(spool_act(&mut v, &mut s, spool::SpoolAct::Answer(false)).is_empty());
+    assert!(spool_page(&v).ask.is_none());
+    spool_act(&mut v, &mut s, spool::SpoolAct::Choose(None));
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Answer(true));
+    assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=1 SPOOL=0"]);
+    assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn a_change_during_a_print_asks_vo_uis_questions_for_the_loaded_slot_only() {
+    let (mut s, mut v) = load("spoolman-pick.json");
+    s.printer.merge(&json!({"print_stats": {"state": "printing", "filename": "cube.gcode", "filament_used": 100.0}}));
+    s.meta.insert(
+        "cube.gcode".into(),
+        crate::data::job::FileMeta {
+            filename: "cube.gcode".into(),
+            filament_total: Some(500_000.0),
+            filament_type: Some("PLA".into()),
+            ..Default::default()
+        },
+    );
+    // 1B is loaded. #21 is ABS with 130 g left: the material doesn't match and there isn't enough.
+    assert!(spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(21))).is_empty());
+    assert_eq!(spool_page(&v).ask.as_ref().map(|(_, q)| q.len()), Some(2));
+    assert!(spool_act(&mut v, &mut s, spool::SpoolAct::Answer(true)).is_empty(), "the second question");
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Answer(true));
+    assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=1 SPOOL=21"]);
+    // 1C isn't loaded, so its spool changes without a question.
+    act(&mut v, &mut s, BoxAction::OpenSpool(2));
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(21)));
+    assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=2 SPOOL=21"]);
+}
+
+#[test]
+fn without_vo_spoolman_the_choice_sets_moonrakers_active_spool() {
+    let (mut s, mut v) = load("spoolman-pick.json");
+    let objects: Vec<String> = s.printer.objects.iter().filter(|o| *o != "vo_spoolman").cloned().collect();
+    s.printer.set_objects(&json!({ "objects": objects }));
+    act(&mut v, &mut s, BoxAction::OpenSpool(1));
+    assert!(spool_page(&v).active_only);
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(18)));
+    assert_eq!(sends(&effects), vec![("server.spoolman.post_spool_id".into(), json!({"spool_id": 18}))]);
+}
+
+#[test]
+fn the_pencil_sets_the_filament_left_within_the_spools_weight() {
+    let (mut s, mut v) = load("spoolman-pick.json");
+    scroll_down(&mut v);
+    let offered = targets(&s, &v);
+    assert!(offered.contains(&spool::SpoolAct::Weigh(3).into()), "on 1B's own spool");
+    assert!(!offered.contains(&spool::SpoolAct::Weigh(7).into()), "only on the slot's spool");
+    spool_act(&mut v, &mut s, spool::SpoolAct::Weigh(3));
+    assert_eq!(spool_page(&v).weight, Some((3, "412".into(), true)));
+    // The first digit replaces what it opened with.
+    for k in [3, 8, 0] {
+        spool_act(&mut v, &mut s, spool::SpoolAct::WeighKey(crate::ui::keypad::Key::Digit(k)));
+    }
+    assert_eq!(spool_page(&v).weight, Some((3, "380".into(), false)));
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::WeighKey(crate::ui::keypad::Key::Set));
+    assert_eq!(effects, vec![Effect::SpoolWeight(3, 380)]);
+    assert!(spool_page(&v).weight.is_none());
+    // More than the spool holds isn't set.
+    spool_act(&mut v, &mut s, spool::SpoolAct::Weigh(3));
+    for k in [1, 2, 0, 0] {
+        spool_act(&mut v, &mut s, spool::SpoolAct::WeighKey(crate::ui::keypad::Key::Digit(k)));
+    }
+    assert!(spool_act(&mut v, &mut s, spool::SpoolAct::WeighKey(crate::ui::keypad::Key::Set)).is_empty());
+    assert!(spool_page(&v).weight.is_some());
+    // Back closes the keypad before the page.
+    act(&mut v, &mut s, BoxAction::Back);
+    assert!(spool_page(&v).weight.is_none());
+    act(&mut v, &mut s, BoxAction::Back);
+    assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn materials_search_and_sort_filter_the_list_as_vo_ui_does() {
+    let (mut s, mut v) = load("spoolman-pick.json");
+    let ids = |s: &State, v: &View| spool::shown(s, spool_page(v)).iter().map(|sp| sp.id).collect::<Vec<_>>();
+    spool_act(&mut v, &mut s, spool::SpoolAct::Material(Some("PETG".into())));
+    assert_eq!(ids(&s, &v), vec![15, 12]);
+    spool_act(&mut v, &mut s, spool::SpoolAct::Material(None));
+    spool_act(&mut v, &mut s, spool::SpoolAct::Search);
+    for c in "red".chars() {
+        spool_act(&mut v, &mut s, spool::SpoolAct::Key(crate::ui::keyboard::Key::Char(c)));
+    }
+    spool_act(&mut v, &mut s, spool::SpoolAct::SearchDone);
+    assert_eq!(ids(&s, &v), vec![18]);
+    spool_act(&mut v, &mut s, spool::SpoolAct::SearchClear);
+    assert_eq!(ids(&s, &v).len(), 6);
+    // Sorting saves the order; the key already chosen turns it round.
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Sort("id".into()));
+    let order = crate::data::spoolman::SortOrder { key: "id".into(), desc: false };
+    assert_eq!(effects, vec![Effect::Sort(order.clone())]);
+    s.spool_sort = order;
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Sort("id".into()));
+    assert_eq!(effects, vec![Effect::Sort(crate::data::spoolman::SortOrder { key: "id".into(), desc: true })]);
+}
+
+#[test]
+fn every_spool_page_draws() {
+    for name in [
+        "spoolman-box.json",
+        "spoolman-box-new-tag.json",
+        "spoolman-pick.json",
+        "spoolman-pick-petg.json",
+        "spoolman-pick-search.json",
+        "spoolman-pick-typing.json",
+        "spoolman-pick-sort.json",
+        "spoolman-pick-confirm.json",
+        "spoolman-weight.json",
+        "spoolman-pick-unavailable.json",
+    ] {
+        let (s, v) = load(name);
+        assert!(!targets(&s, &v).is_empty(), "{name}");
+    }
+}

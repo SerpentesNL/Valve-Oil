@@ -1,5 +1,7 @@
 // What the Spoolman store asks Moonraker for, and its own websocket to Spoolman, on a page with fake timers.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 class FakeSocket {
   static OPEN = 1
@@ -36,9 +38,17 @@ async function page(spools: { list: number[]; extra: number[] }) {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('no')))
   const { client } = await import('../../state/printer')
   const asked: string[] = []
+  const sent: Record<string, unknown>[] = []
   vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: Record<string, unknown>) => {
     const path = String(params?.path ?? '')
     asked.push(method === 'server.spoolman.proxy' ? `proxy ${path}` : method)
+    if (params?.request_method === 'PATCH') {
+      sent.push(params)
+      // Spool 1 has no initial weight, so Spoolman refuses a remaining weight for it.
+      if (path === '/v1/spool/1') return { response: null, error: { status_code: 400, message: 'Spool has no initial weight' } } as never
+      const id = Number(/(\d+)$/.exec(path)![1])
+      return { response: { ...spool(id), remaining_weight: (params.body as { remaining_weight: number }).remaining_weight }, error: null } as never
+    }
     if (method === 'server.config') return { config: { spoolman: { server: 'http://spoolman.lan:7912' } } } as never
     if (method === 'server.spoolman.get_spool_id') return { spool_id: 7 } as never
     if (path === '/v1/info') return { response: { version: '0.22' }, error: null } as never
@@ -51,7 +61,9 @@ async function page(spools: { list: number[]; extra: number[] }) {
   const store = await import('./store')
   const notify = (method: string, params: unknown[]) => (client as unknown as { onMessage: (raw: string) => void }).onMessage(JSON.stringify({ method, params }))
   const count = (what: string) => asked.filter((a) => a === what).length
-  return { store, asked, count, notify }
+  // What's left on each spool the page holds, as a component reads it.
+  const left = () => renderToStaticMarkup(createElement(() => store.useSpoolman((s) => s.spools.map((x) => `${x.id}:${x.remaining_weight}`)).join(' ')))
+  return { store, asked, sent, count, notify, left }
 }
 
 beforeEach(() => vi.useFakeTimers())
@@ -126,4 +138,21 @@ it("opens Spoolman's websocket again after it drops, and reads the list for what
   FakeSocket.all[2].open()
   await vi.advanceTimersByTimeAsync(0)
   expect(p.count('proxy /v1/spool')).toBe(lists + 1)
+})
+
+it("sets a spool's filament left through Moonraker's proxy, and puts Spoolman's reply in the list", async () => {
+  const p = await page({ list: [1, 2], extra: [] })
+  p.store.startSpoolman()
+  await vi.advanceTimersByTimeAsync(0)
+  await p.store.setSpoolWeight(2, 420)
+  expect(p.sent).toEqual([{ request_method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 420 }, use_v2_response: true }])
+  expect(p.left()).toBe('1:500 2:420')
+})
+
+it("throws Spoolman's message when it refuses the weight, and leaves the list as it was", async () => {
+  const p = await page({ list: [1, 2], extra: [] })
+  p.store.startSpoolman()
+  await vi.advanceTimersByTimeAsync(0)
+  await expect(p.store.setSpoolWeight(1, 300)).rejects.toThrow('Spool has no initial weight')
+  expect(p.left()).toBe('1:500 2:500')
 })

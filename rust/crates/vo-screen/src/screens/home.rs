@@ -315,6 +315,24 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     widgets::section_label(ui, inner.x, inner.y, ui.tr("Loaded"));
     let row_y = inner.y + lh(11.0) + 6.0;
     let slot = b.loaded.and_then(|i| b.slot(i));
+    // With Spoolman, the spool, its name, and what's left open the loaded slot's spool page; the link says so.
+    let spool_link = slot.filter(|_| s.spoolman).map(|sl| sl.index);
+    if spool_link.is_some() {
+        let text = match &s.spool {
+            Some(sp) => format!("#{}", sp.id),
+            None => ui.tr("No spool").to_string(),
+        };
+        let style = TextStyle::new(13.0, SEMIBOLD);
+        let chevron = inner.right() - 16.0;
+        widgets::text_right(ui, chevron, inner.y + (lh(11.0) - lh(13.0)) / 2.0, lh(13.0), &text, style, t.accent_ink);
+        ui.push(Step::Icon {
+            icon: Icon::ChevronRight,
+            x: chevron,
+            y: inner.y + (lh(11.0) - 16.0) / 2.0,
+            size: 16.0,
+            color: t.accent_ink,
+        });
+    }
     let (color, present) = slot.map_or((None, false), |sl| (sl.color, sl.present));
     widgets::spool(ui, inner.x + 27.0, row_y + 27.0, 48.0, color, present, false);
     let text_x = inner.x + 54.0 + 12.0;
@@ -349,6 +367,24 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         widgets::text_fit(ui, text_x, y, lh(13.0), sub, TextStyle::new(13.0, 400), ink_2, text_w);
     }
     let mut y = row_y + 54.0f32.max(block_h) + 6.0;
+    if let Some(i) = spool_link {
+        // The spool page opens from the card above the buttons.
+        ui.hit(Rect::new(r.x, r.y, r.w, inner.bottom() - 44.0 - 4.0 - r.y), Action::Box(BoxAction::OpenSpool(i)));
+        if s.spool.is_none() {
+            let row = Rect::new(inner.x, y, inner.w, 32.0);
+            ui.push(Step::Box {
+                r: row,
+                radius: 8.0,
+                fill: crate::gfx::color::Color::TRANSPARENT,
+                ring: Some(crate::ui::step::Ring::inset(t.line_strong, 1.0)),
+            });
+            let style = TextStyle::new(14.0, SEMIBOLD);
+            let label = ui.tr("Choose spool");
+            let w = ui.measure(label, &style);
+            widgets::text(ui, row.center_x() - w / 2.0, row.center_y() - lh(14.0) / 2.0, lh(14.0), label, style, ink_2);
+            y += 32.0 + 12.0;
+        }
+    }
     if let (true, Some(spool)) = (s.spoolman && slot.is_some(), s.spool.as_ref()) {
         if let Some(left) = spool.remaining_weight {
             let lh = lh(13.0);

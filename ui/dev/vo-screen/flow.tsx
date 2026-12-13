@@ -356,7 +356,7 @@ export function Objects({ ask }: { ask?: boolean }) {
 
 // ---- Overlays over Printing -------------------------------------------------------------------------------------------------------
 
-function Dim({ children }: { children: ReactNode }) {
+export function Dim({ children }: { children: ReactNode }) {
   return <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">{children}</div>
 }
 
