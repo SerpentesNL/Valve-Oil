@@ -11,19 +11,20 @@ const examples = {
 
 // Still frames for the two running examples in the touchscreen gallery.
 function Measurement({ bed }: { bed: boolean }) {
+  const project = (x: number, y: number) => ({ x: 318 + (x - 0.5) * (460 - 120 * y), y: 220 - 162 * y })
   const point = (n: number) => {
     const row = Math.floor(n / 9)
     const col = row % 2 ? 8 - n % 9 : n % 9
-    return { x: 318 + (col - row) * 28.75, y: 58 + (col + row) * 10.125 }
+    return project(col / 8, row / 8)
   }
   const { x, y } = bed ? point(40) : { x: 329, y: 184 }
   return <>
     <svg viewBox="0 0 636 242" className="w-full text-ink-2" aria-hidden>
       {bed ? <>
-        <path d="M318 48 576 139 318 230 60 139Z" stroke="currentColor" fill="none" />
+        <path d="M56 230 580 230 504 48 132 48Z" stroke="currentColor" fill="none" />
         {Array.from({ length: 9 }, (_, i) => <g key={i} stroke="currentColor" opacity=".4">
-          <path d={`M${318 + i * 28.75} ${58 + i * 10.125}l-230 81`} />
-          <path d={`M${318 - i * 28.75} ${58 + i * 10.125}l230 81`} />
+          <line x1={project(i / 8, 0).x} y1={220} x2={project(i / 8, 1).x} y2={58} />
+          <line x1={project(0, i / 8).x} y1={project(0, i / 8).y} x2={project(1, i / 8).x} y2={project(1, i / 8).y} />
         </g>)}
         {Array.from({ length: 81 }, (_, i) => <circle key={i} cx={point(i).x} cy={point(i).y} r={i <= 40 ? 4 : 3}
           className={i <= 40 ? 'fill-good' : 'fill-current'} />)}

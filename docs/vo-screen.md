@@ -60,7 +60,7 @@ Fit a clean plate, clear the bed and turn off the heaters. Open **Settings → C
 
 During a sweep, the screen shows the axis and test frequency. The waves illustrate vibration, not its amplitude. During probing, the head follows the last reported point. Green dots mark sampled locations. A full grid does not confirm a save.
 
-You can leave the tab while the printer works. When the screen shows **Calibration complete**, choose **Done** to return to Settings. If the printer restarts or disconnects before confirming the bed save, check the mesh in the browser under **Tune → Bed**. The screen won't repeat the operation.
+The screen stays awake during calibration, even if you leave the tab. The bottom row of the mesh is the front of the bed. When the screen shows **Calibration complete**, choose **Done** to return to Settings. If the printer restarts or disconnects before confirming the bed save, check the mesh in the browser under **Tune → Bed**. The screen won't repeat the operation.
 
 ## Time zone
 

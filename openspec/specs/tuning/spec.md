@@ -508,6 +508,7 @@ The full calibration path on either interface SHALL show an action as in progres
 #### Scenario: Following measurements on the printer
 - **WHEN** the printer reports a resonance sweep or a mesh point during full calibration
 - **THEN** the touchscreen shows the vibrating head and waves during the sweep or highlights the measured locations on the bed, counting repeated samples at one location only once
+- **AND** the front row appears at the bottom of the mesh, with the left side of the bed on the left
 - **AND** time alone never adds measurements, and animation stops when the guide is hidden, the panel sleeps or measurement stops
 
 #### Scenario: Returning to the guide

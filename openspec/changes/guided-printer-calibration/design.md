@@ -18,7 +18,7 @@ Valve Oil's THR firmware changes accelerometer readings. `docs/firmware.md` and 
 4. A single confirmation covers both operations. Wait for the matching shaper reply and saved settings with no shaper warning before starting bed leveling. Allow a short interval for subscriptions to catch up, never an indefinite queued start. Stop if the printer becomes unavailable or unsafe. The bed reply ends the run. There is no print or file selection.
 5. Keep progress across page changes in each interface. Show preparation, the two stages, and a single start action. Switch to measured progress during the run, then a result with Done. Do not retain success across a reconnect. An interrupted save cannot be marked successful by a button.
 
-6. Use existing G-code responses on the touchscreen for axis, sweep frequency and probe coordinates. Animate only short bursts between reports. Match coordinates to the configured grid, ignore tilt checks and duplicates, and keep the guide usable without recognizable reports. Draw with the existing partial renderer. No new polling or changes to command dispatch.
+6. Use existing G-code responses on the touchscreen for axis, sweep frequency and probe coordinates. Animate only short bursts between reports. Match coordinates to the configured grid, ignore tilt checks and duplicates, and keep the guide usable without recognizable reports. Draw the bed from the door with minimum Y at the bottom. Keep the screen awake while either routine runs and while waiting for the shaper save, independently of which tab is visible. Draw with the existing partial renderer. No new polling or changes to command dispatch.
 
 ## Risks / Trade-offs
 

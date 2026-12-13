@@ -9,7 +9,7 @@ A Max 4 operator found only separate homing, mesh, leveling, and motion tools on
 - Add a guided full-calibration entry on Valve Oil UI's Tune page and a Calibration tab in the VO touchscreen's Settings. Link web input-shaper warnings to Tune. Keep both main navigation menus unchanged.
 - Run input shaper and QIDI's complete bed-leveling routine from one confirmation. Show the steps, prerequisites, active operation, result, and any uncertain state following a connection loss or Klipper restart.
 - Use supported printer commands. Confirm the full-bed routine's heat, movement, saved-Z-offset reset, and save before starting it.
-- Show the resonance sweep and measured bed points on the touchscreen without polling the printer.
+- Keep the touchscreen awake during a run started there. Show the resonance sweep and measured bed points from the front of the printer without polling it.
 - Keep the existing individual Bed, Probe, and Motion tools for repeat calibration and diagnosis.
 
 ## Capabilities
@@ -20,6 +20,7 @@ None.
 
 ### Modified Capabilities
 
+- `valve-oil-screen`: Keep the VO screen awake during full calibration started on the touchscreen.
 - `tuning`: A coherent post-install and later full-calibration path in Valve Oil UI, with safe operation and a truthful result after restarts.
 
 ## Impact

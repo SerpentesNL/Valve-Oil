@@ -94,8 +94,11 @@ fn vibration(ui: &mut Ui<Action>, cx: f32, motion: &Motion) {
 }
 
 type Point = (f32, f32);
+
+// Viewed from the door, minimum Y is the wide edge at the bottom of the screen.
 fn project(x: f32, y: f32) -> Point {
-    (super::CONTENT.center_x() + (x - y) * 230.0, 189.0 + (x + y) * 81.0)
+    let width = 460.0 - 120.0 * y;
+    (super::CONTENT.center_x() + (x - 0.5) * width, 351.0 - y * 162.0)
 }
 
 /// Static paths are built once when the bed routine starts, not on every frame.
@@ -142,5 +145,20 @@ fn bed(ui: &mut Ui<Action>, grid: &Grid, frame: u8) {
         let (px, py) = point(grid.previous.unwrap_or(i));
         let f = f32::from(frame) / f32::from(TRAVEL);
         head(ui, px + (x - px) * f, py + (y - py) * f - 11.0, 0.80);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::project;
+
+    #[test]
+    fn calibration_shows_the_bed_from_the_door() {
+        let front_left = project(0.0, 0.0);
+        let front_right = project(1.0, 0.0);
+        let back_left = project(0.0, 1.0);
+        let back_right = project(1.0, 1.0);
+        assert!(front_left.0 < front_right.0 && back_left.0 < back_right.0);
+        assert!(front_left.1.min(front_right.1) > back_left.1.max(back_right.1));
     }
 }

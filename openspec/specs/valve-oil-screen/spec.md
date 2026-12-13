@@ -246,11 +246,16 @@ The VO screen SHALL show the printer's name, accent color, and icon as VO UI set
 - **THEN** the VO screen shows that icon at the top of its rail and offers no control to change it
 
 ### Requirement: Standby
-After the idle time the operator sets, while Klipper is ready and Moonraker is connected, the VO screen SHALL show the operator's screensaver between prints, and while a print runs when sleeping during prints is enabled. A paused print SHALL wake it. Off SHALL turn the backlight off, and a screensaver with nothing to show SHALL show the clock. A touch SHALL wake the VO screen at the operator's brightness without acting on what was under the finger.
+With Klipper ready and Moonraker connected, the VO screen SHALL show the selected screensaver after the idle timeout between prints, and during prints if enabled. A paused print SHALL wake it. Full calibration started on the screen SHALL keep it awake until the run ends. Off SHALL turn the backlight off, and a screensaver with nothing to show SHALL show the clock. A touch SHALL wake the VO screen at the operator's brightness without acting on what was under the finger.
 
 #### Scenario: Idle printer
-- **WHEN** no print is running, paused, or starting and nobody touches the screen for the set idle time
+- **WHEN** no print is running, paused, or starting, no touchscreen calibration is active and nobody touches the screen for the set idle time
 - **THEN** the VO screen shows the operator's screensaver
+
+#### Scenario: Calibration outlasts the idle time
+- **WHEN** full calibration started on the VO screen runs longer than the idle time without a touch
+- **THEN** the screen stays awake through both stages and saving, even on another tab
+- **AND** the normal idle timer resumes after completion, failure or interruption
 
 #### Scenario: Long print with sleep disabled
 - **WHEN** sleeping during prints is off and a print runs longer than the set idle time without a touch

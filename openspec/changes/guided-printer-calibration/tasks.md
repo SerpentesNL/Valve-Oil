@@ -34,6 +34,7 @@
 - [x] 6.1 Drive the head, waves and mesh from printer reports. Check repeated samples, unrelated probes and missing events.
 - [x] 6.2 Check redraw area and cadence on both panel sizes, including navigation, standby and stopped measurements. Rebuild the ARM program.
 - [x] 6.3 Check the animation and screen load during a supervised Max 4 run.
+- [x] 6.4 Check the front row against reported coordinates and prevent automatic standby through both stages and saving. Verify the idle timeout resumes after calibration.
 
 ## Workflow follow-up
 
