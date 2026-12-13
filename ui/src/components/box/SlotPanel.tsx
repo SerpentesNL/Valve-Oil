@@ -21,7 +21,7 @@ function TagButtons({ box, slot, onWrite }: { box: BoxState; slot: QidiBoxSlot; 
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   return (
     <span className="inline-flex gap-0.5 -mt-1 -mr-1.5">
-      {isBox && (
+      {isBox && !a.rfidHint && (
         <button className="iconbtn" disabled={!a.rfid} title={t('box.slot.read_rfid')} aria-label={t('box.slot.read_rfid')} onClick={() => send(boxCommands.rfid(box, slot.index))}>
           <Nfc size={16} />
         </button>
@@ -86,6 +86,7 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         </div>
       )}
       {a.hint && <div className="tone-warn mt-2.5 rounded-lg px-3 py-2 text-[12.5px] text-ink">{a.hint}</div>}
+      {a.rfidHint && <div role="status" className="mt-2 text-[12.5px] text-ink-2">{a.rfidHint}</div>}
       {!isBox && externalSpoolLoads(box) && !box.busy && box.toolheadFilament == null && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.no_toolhead_sensor')}</div>}
       {box.printState === 'printing' && loads && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.printing_hint')}</div>}
       {!box.canEditFilament && box.filamentDatabaseInvalid && <div className="mt-2 text-[12.5px] text-bad">{t('box.slot.database_invalid')}</div>}

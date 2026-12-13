@@ -200,7 +200,7 @@ Slots are numbered from 0, so 1A is slot 0 and 2A is slot 4. `SLOT=2 FAST_SPEED_
 Push filament into a slot's inlet and the slot grabs it at once, 50 mm in, during a print or between prints, and the print never waits for it.
 
 - Between prints, several slots inserted together grab together. With **Detection on insertion** on in the Box settings and no filament at the hub, each slot then runs its filament up to the hub and parks it, one slot at a time, reading its spool tag on the way. If one of them fails, the rest stay grabbed.
-- During a print, or with filament at the hub, the slot stays grabbed and its tag isn't read. Use **Read RFID** once the print ends, or let the next load read it.
+- During a print, or with filament at the hub, the slot stays grabbed and its tag isn't read. After the print, unload the filament before reading a tag, or let the next load read it. If 1A is loaded, Valve Oil UI and the VO screen tell you to unload 1A even when you select 1B.
 - During a print, slots grab and eject one at a time, in the order you inserted or ejected them. Nobody has yet measured whether the Box's power supply holds up with several slot motors running at once, and a Box that resets stops the print.
 - While a print is paused, inserting filament works as on QIDI's firmware, so a slot you refill during a runout loads as QIDI's resume expects.
 - While the Box is loading, unloading, or changing tools, a grab waits until that's done.

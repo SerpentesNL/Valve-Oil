@@ -297,7 +297,7 @@ fn slot_buttons(b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction
     if shown.cut {
         out.push(("Cut", Icon::Scissors, BoxAction::Cut, a.cut));
     }
-    if is_box {
+    if is_box && !a.rfid_needs_unload {
         out.push(("Read tag", Icon::Nfc, BoxAction::ReadTag(slot.index), a.rfid));
     }
     if b.can_edit_filament && slot.present {
@@ -400,6 +400,8 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
             (kind, Label::new(ui.tr(label), 15.0).icon(icon, 18.0), action, on)
         })
         .collect();
+    let buttons =
+        if model::slot_actions(b, slot).rfid_needs_unload { super::parts::rfid_hint(ui, b, buttons) } else { buttons };
     widgets::button_row(ui, buttons, 8.0, &actions);
 }
 

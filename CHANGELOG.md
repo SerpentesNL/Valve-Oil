@@ -1,6 +1,7 @@
 # Changelog
 
 ## 26.12.06.1
+- When the QIDI Box needs filament unloaded before it can read a tag, Valve Oil UI and the VO screen now tell you which slot to unload instead of offering a read that does nothing.
 - USB QIDI Box readers now appear in [Spoolman](docs/spoolman.md#spools-with-tags) when they read a spool tag. You can also have the Box add new spools from their labels.
 - On the VO screen, **Settings** now scrolls without a scrollbar, just like **Files**. In **Time zone** and **Timelapse**, the last row fades out while there are more below.
 - Valve Oil UI now shows spool changes through the printer, even when only the printer can reach [Spoolman](docs/spoolman.md). The card recovers after a failed read without a page reload.

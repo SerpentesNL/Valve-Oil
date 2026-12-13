@@ -245,8 +245,18 @@ describe('slotActions', () => {
 
   it('offers Unload instead of Load for the last-loaded slot while its filament is at the hub', () => {
     const b = box({ variables: { last_load_slot: 'slot5' }, status: { ...inlets(SLOT_2A, SLOT_2B), box_extras: { b_endstop_state: 0 } } })
-    expect(offered(b, SLOT_2B)).toEqual(['eject', 'rfid', 'unload'])
-    expect(offered(b, SLOT_2A)).toEqual(['eject', 'load', 'rfid'])
+    expect(offered(b, SLOT_2B)).toEqual(['eject', 'unload'])
+    expect(offered(b, SLOT_2A)).toEqual(['eject', 'load'])
+    expect(slotActions(b, slotByIndex(b, SLOT_2A)!).rfidHint).toBe('Unload 2B to read the tag.')
+  })
+
+  it('names the loaded slot, not the selected one, until the path clears', () => {
+    const status = inlets(0, 1)
+    const loaded = box({ variables: { slot_sync: 'slot0' }, status })
+    const clear = box({ variables: { last_load_slot: 'slot0' }, status })
+    const legacy = box({ controller: false, variables: { slot_sync: 'slot0' }, status })
+    expect(slotActions(loaded, slotByIndex(loaded, 1)!)).toMatchObject({ rfid: false, rfidHint: 'Unload 1A to read the tag.' })
+    for (const b of [clear, legacy]) expect(slotActions(b, slotByIndex(b, 1)!)).toMatchObject({ rfid: true, rfidHint: null })
   })
 
   it('offers an empty slot only what works without filament: jog, cut, and writing the spool’s tag', () => {
@@ -615,7 +625,7 @@ describe('slots a printing print doesn’t use', () => {
   it('keeps today’s actions and QIDI’s eject while the print is paused', () => {
     const b = at(printing({}, {}, 'paused'))
     expect(b.spareSlots).toEqual([])
-    expect(offered(b, SLOT_2A)).toEqual(['edit', 'eject', 'jog', 'load', 'rfid', 'writeTag'])
+    expect(offered(b, SLOT_2A)).toEqual(['edit', 'eject', 'jog', 'load', 'writeTag'])
     expect(boxCommands.eject(b, SLOT_2A)).toBe('EJECT_FILAMENT_CONTROL SLOT=4')
   })
 

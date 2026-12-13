@@ -571,16 +571,20 @@ fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slo
     } else {
         if slot.index != EXTERNAL_SLOT {
             let style = TextStyle::new(15.0, widgets::CONTROL);
-            let w = 20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Read tag"), &style) + 20.0;
-            widgets::button(
-                ui,
-                Rect::new(bottom.x, bottom.y, w, 52.0),
-                ButtonKind::Plain,
-                Label::new(ui.tr("Read tag"), 15.0).icon(Icon::Nfc, 18.0),
-                BoxAction::ReadTag(slot.index).into(),
-                a.rfid,
-            );
-            left += w + 12.0;
+            if a.rfid_needs_unload {
+                left = parts::rfid_hint(ui, b, bottom).x;
+            } else {
+                let w = 20.0 + 18.0 + 7.0 + ui.measure(ui.tr("Read tag"), &style) + 20.0;
+                widgets::button(
+                    ui,
+                    Rect::new(bottom.x, bottom.y, w, 52.0),
+                    ButtonKind::Plain,
+                    Label::new(ui.tr("Read tag"), 15.0).icon(Icon::Nfc, 18.0),
+                    BoxAction::ReadTag(slot.index).into(),
+                    a.rfid,
+                );
+                left += w + 12.0;
+            }
             // Write tag writes the picked filament and color to the spool's tag, after saving them to the slot. It
             // turns the spool, so it waits for the Box, even where the filament can be set.
             if b.can_write_tag {

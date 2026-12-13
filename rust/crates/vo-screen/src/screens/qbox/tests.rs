@@ -43,18 +43,44 @@ fn selection_follows_the_loaded_slot_then_the_operator() {
 fn slot_buttons_send_what_vo_ui_sends() {
     let (mut s, mut v) = load("box.json");
     let offered = targets(&s, &v);
-    // 1B is loaded: Unload, Cut, Read tag, and Filament, but not Load.
+    // 1B is loaded. Neither it nor a spare can start a tag read.
     assert!(!offered.contains(&BoxAction::Load(1).into()));
-    for a in [BoxAction::Unload(1), BoxAction::Cut, BoxAction::ReadTag(1), BoxAction::Edit(1), BoxAction::Heater(1)] {
+    for a in [BoxAction::Unload(1), BoxAction::Cut, BoxAction::Edit(1), BoxAction::Heater(1)] {
         assert!(offered.contains(&a.clone().into()), "{a:?}");
     }
     assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Unload(1))), vec!["UNLOAD_FILAMENT_CONTROL SLOT=1 COLD=1"]);
     assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Load(0))), vec!["LOAD_FILAMENT_CONTROL SLOT=0"]);
     assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Cut)), vec!["VO_CUT_FILAMENT"]);
-    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::ReadTag(2))), vec!["READ_RFID SLOT=2"]);
+    assert!(!offered.contains(&BoxAction::ReadTag(1).into()));
+    assert!(act(&mut v, &mut s, BoxAction::ReadTag(2)).is_empty());
     // Load of the loaded slot, and anything on an empty slot, sends nothing.
     assert!(act(&mut v, &mut s, BoxAction::Load(1)).is_empty());
     assert!(act(&mut v, &mut s, BoxAction::ReadTag(3)).is_empty());
+}
+
+#[test]
+fn a_loaded_path_explains_the_missing_read_in_both_views() {
+    let (mut s, mut v) = load("box.json");
+    s.system.prefs.language = crate::data::i18n::Language::Russian;
+    set_vars(&mut s, &[("last_load_slot", json!("slot0")), ("slot_sync", json!("slot0"))]);
+    v.qbox.selected = Some(1);
+    let hint = "Чтобы считать метку, выгрузите филамент из 1A.";
+    for editing in [false, true] {
+        if editing {
+            act(&mut v, &mut s, BoxAction::Edit(1));
+            edit(&v);
+        }
+        let label = texts(&s, &v).join(" ");
+        assert!(label.contains(hint), "{label}");
+        assert!(!targets(&s, &v).contains(&BoxAction::ReadTag(1).into()));
+        assert!(act(&mut v, &mut s, BoxAction::ReadTag(1)).is_empty());
+    }
+    set_vars(&mut s, &[("slot_sync", json!("slot-1"))]);
+    s.printer.merge(&json!({"box_extras": {"b_endstop_state": 1},
+        "filament_switch_sensor filament_switch_sensor": {"filament_detected": false}}));
+    assert!(!texts(&s, &v).join(" ").contains(hint));
+    assert!(targets(&s, &v).contains(&BoxAction::ReadTag(1).into()));
+    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::ReadTag(1))), vec!["READ_RFID SLOT=1"]);
 }
 
 #[test]
