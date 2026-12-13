@@ -11,6 +11,6 @@
     "vo_macro_status": {"input_shaper": {"saved": false}},
     "vo_printer_warnings": {"warnings": []}
   },
-  "commands": ["SHAPER_CALIBRATE", "SAVE_CONFIG", "M4029"],
+  "commands": ["SHAPER_CALIBRATE", "SAVE_CONFIG", "BED_MESH_CALIBRATE"],
   "identity": {"name": "", "model": "QIDI Max 4", "color": null, "icon": null}
 }

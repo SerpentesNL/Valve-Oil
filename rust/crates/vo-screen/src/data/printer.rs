@@ -119,8 +119,6 @@ const SUBSCRIBE: &[&str] = &[
     "vo_start_stages",
     "vo_box_runout_continue",
     "vo_box_heat",
-    "vo_macro_status",
-    "vo_printer_warnings",
     super::lights::CASELIGHT_PIN,
     super::control::POLAR_COOLER,
     super::lights::LIGHT_MACRO,
@@ -183,6 +181,17 @@ const SUBSCRIBE_MOVES: &[(&str, &[&str])] = &[
     ("toolhead", &["position", "homed_axes", "axis_minimum", "axis_maximum"]),
     ("stepper_enable", &["steppers"]),
     ("idle_timeout", &["state"]),
+];
+
+/// Objects subscribed only while Calibration shows: whether Klipper is busy or homed, a pending save, and what says a
+/// calibration is saved or needed.
+const SUBSCRIBE_CALIBRATION: &[(&str, &[&str])] = &[
+    ("idle_timeout", &["state"]),
+    ("toolhead", &["homed_axes"]),
+    ("configfile", &["save_config_pending"]),
+    ("vo_macro_status", &["input_shaper"]),
+    ("vo_printer_warnings", &["warnings"]),
+    ("vo_phase_correction", &["supported", "active", "phase", "motors"]),
 ];
 
 /// Whether a heater object's history is kept: the heaters the screens list and chart.
@@ -252,17 +261,12 @@ impl Printer {
         if SUBSCRIBE.contains(&name) || SUBSCRIBE_TYPES.iter().any(|t| name.starts_with(t)) || name == BOX_EXTRAS {
             return Some(Value::Null);
         }
-        if pages && self.watch_calibration && name == "idle_timeout" {
-            return Some(json!(["state"]));
-        }
-        if pages && self.watch_calibration && name == "configfile" {
-            return Some(json!(["save_config_pending"]));
-        }
         let fields = SUBSCRIBE_TYPE_FIELDS
             .iter()
             .find(|(t, _)| name.starts_with(t))
             .or_else(|| SUBSCRIBE_FIELDS.iter().find(|(o, _)| *o == name))
-            .or_else(|| SUBSCRIBE_MOVES.iter().find(|(o, _)| pages && self.watch_moves && *o == name));
+            .or_else(|| SUBSCRIBE_MOVES.iter().find(|(o, _)| pages && self.watch_moves && *o == name))
+            .or_else(|| SUBSCRIBE_CALIBRATION.iter().find(|(o, _)| pages && self.watch_calibration && *o == name));
         fields.map(|(_, f)| json!(f))
     }
 

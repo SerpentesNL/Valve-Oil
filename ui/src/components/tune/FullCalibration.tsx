@@ -1,114 +1,256 @@
-import { ArrowDownToLine, Grid3x3, Waves } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import { ArrowDownToLine, AudioWaveform, CircleCheck, Grid3x3, LoaderCircle, Waves } from 'lucide-react'
 import { Card, confirm } from '../ui'
 import { t } from '../../i18n'
 import { href } from '../../lib/router'
 import { errorText } from '../../lib/browser'
 import { createStore, useStore } from '../../lib/store'
-import { printer, runGcode, usePrinter } from '../../state/printer'
-import { useWarnings } from '../../state/warnings'
+import { printer, runGcode, useObject, usePrinter } from '../../state/printer'
 import { toast } from '../toast'
-import { BED_SCRIPT, calibrationBlock, savedShaper, SHAPER_SCRIPT, shaperWarning, shaperWarningActive } from './full-calibration'
+import { whileHoming } from '../control/common'
+import { phaseStatus } from './phase-correction'
+import { shakeTuneStatus } from './shaketune'
+import { calibrationLog } from './calibration-log'
+import { consoleLines } from './calibrate'
+import { meshColor } from './mesh'
+import { TuneCamera, useTuneCamera } from './TuneCamera'
+import { bedScript, calibrationBlock, lastShaperResults, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedShaper, SHAPER_SCRIPT, shaperWarningActive } from './full-calibration'
 
-type Operation = 'shaper' | 'bed'
+type Operation = 'shaper' | 'phase' | 'bed'
 type BedResult = 'not-run' | 'confirmed' | 'unconfirmed'
-type Progress = { shaperDone: boolean; bedResult: BedResult; active: Operation | 'confirming' | null; error: string | null }
+type Progress = {
+  shaperDone: boolean
+  phaseDone: boolean
+  bedResult: BedResult
+  active: Operation | 'confirming' | null
+  homing: boolean
+  /** The last console line before this page's bed mesh started, so only its probes draw. */
+  bedFrom: number | null
+  error: string | null
+}
 
 // The command survives navigating between Tune tabs. Only a browser reload loses this transient state.
-const progress = createStore<Progress>({ shaperDone: false, bedResult: 'not-run', active: null, error: null })
+const progress = createStore<Progress>({ shaperDone: false, phaseDone: false, bedResult: 'not-run', active: null, homing: false, bedFrom: null, error: null })
 let interrupted = false
 printer.subscribe(() => {
   const state = printer.get()
-  if ((progress.get().active === 'shaper' || progress.get().active === 'bed') && (state.conn !== 'open' || state.klippy !== 'ready')) interrupted = true
+  const active = progress.get().active
+  if (active && active !== 'confirming' && (state.conn !== 'open' || state.klippy !== 'ready')) interrupted = true
 })
 
-async function run(step: Operation, canRunBed: boolean) {
-  if (progress.get().active || (step === 'bed' && (!canRunBed || shaperWarningActive(printer.get())))) return
-  if (calibrationBlock(printer.get(), step === 'shaper')) return
+const script = (step: Operation) => (step === 'shaper' ? SHAPER_SCRIPT : step === 'phase' ? PHASE_SCRIPT : bedScript(printer.get().commands, 'z_tilt' in printer.get().status))
+const homed = () => printer.get().status.toolhead?.homed_axes === 'xyz'
+
+async function run(step: Operation, allowed: () => boolean) {
+  const blocked = () => !!calibrationBlock(printer.get(), step === 'shaper') || !allowed()
+  if (progress.get().active || blocked()) return
   progress.set((s) => ({ ...s, active: 'confirming' }))
-  const ok = await confirm({
-    title: step === 'bed' ? t('tune.full.bed_confirm_title') : t('tune.full.shaper_confirm_title'),
-    body: step === 'bed' ? t('tune.full.bed_confirm') : t('tune.full.shaper_confirm'),
-    confirm: t('tune.full.start'),
-  })
-  if (!ok || calibrationBlock(printer.get(), step === 'shaper') || (step === 'bed' && shaperWarningActive(printer.get()))) {
+  const ok = await confirm({ title: t(`tune.full.${step}_confirm_title`), body: t(`tune.full.${step}_confirm`), confirm: t('tune.full.start') })
+  if (!ok || blocked()) {
     progress.set((s) => ({ ...s, active: null }))
     return
   }
   interrupted = false
-  progress.set((s) => ({ ...s, active: step, error: null, bedResult: step === 'bed' ? 'not-run' : s.bedResult }))
+  const lastLine = printer.get().console.at(-1)?.id ?? 0
+  progress.set((s) => ({ ...s, active: step, error: null, bedResult: step === 'bed' ? 'not-run' : s.bedResult, bedFrom: step === 'bed' ? lastLine : s.bedFrom }))
+  const lost = () => interrupted || calibrationBlock(printer.get(), false) === 'offline'
   try {
-    await runGcode(step === 'shaper' ? SHAPER_SCRIPT : BED_SCRIPT)
-    if (interrupted || calibrationBlock(printer.get(), false) === 'offline') {
+    // Each step homes here first, so Tune's header shows the home running.
+    if (!homed()) {
+      progress.set((s) => ({ ...s, homing: true }))
+      await whileHoming(() => runGcode('G28'))
+      progress.set((s) => ({ ...s, homing: false }))
+      if (lost()) throw new Error(t('tune.full.not_confirmed'))
+    }
+    await runGcode(script(step))
+    if (lost()) {
       progress.set((s) => step === 'bed' ? { ...s, bedResult: 'unconfirmed' } : { ...s, error: t('tune.full.not_confirmed') })
     } else {
-      progress.set((s) => step === 'bed' ? { ...s, bedResult: 'confirmed' } : { ...s, shaperDone: true })
+      progress.set((s) => ({ ...s, ...(step === 'shaper' ? { shaperDone: true } : step === 'phase' ? { phaseDone: true } : { bedResult: 'confirmed' }) }))
     }
   } catch (cause) {
     toast(errorText(cause), 'error')
-    progress.set((s) => step === 'bed'
-      ? { ...s, bedResult: 'unconfirmed', error: errorText(cause) }
-      : { ...s, error: errorText(cause) })
+    progress.set((s) => step === 'bed' ? { ...s, bedResult: 'unconfirmed', error: errorText(cause) } : { ...s, error: errorText(cause) })
   } finally {
-    progress.set((s) => ({ ...s, active: null }))
+    progress.set((s) => ({ ...s, active: null, homing: false }))
   }
 }
 
-/** QIDI's complete bed procedure comes after input shaper, not before as in M4032. */
-export function FullCalibration() {
-  const warningIds = useWarnings().map((warning) => warning.id)
-  const saved = usePrinter((state) => savedShaper(state.settings, warningIds))
+type StepState = { tone: 'done' | 'running' | 'todo' | 'warn'; label: string }
+
+function Step({ n, title, icon, detail, state, children }: { n: number; title: string; icon: ReactNode; detail: string; state: StepState; children?: ReactNode }) {
+  const tone = { done: 'tone-good', running: 'tone-info', todo: 'tone-muted', warn: 'tone-warn' }[state.tone]
+  const badge = state.label && (
+    <span role="status" aria-live="polite" className={`pill inline-flex items-center gap-1 ${tone}`}>
+      {state.tone === 'done' && <CircleCheck size={13} />}
+      {state.tone === 'running' && <LoaderCircle size={13} className="animate-spin" />}
+      {state.label}
+    </span>
+  )
+  return (
+    <Card title={`${n}. ${title}`} icon={icon} aside={badge} className={state.tone === 'done' ? 'shadow-[inset_0_0_0_1.5px_var(--green)]' : ''}>
+      <div className="grid gap-3">
+        <p className="m-0 text-ink-2">{detail}</p>
+        {children}
+      </div>
+    </Card>
+  )
+}
+
+/** Each axis's input shaper: how much vibration it removes where this page saw the calibration, else the shaper in use. */
+function ShaperResults() {
+  const log = useStore(calibrationLog, (l) => l)
+  const results = lastShaperResults(log)
+  const inUse = shakeTuneStatus(useObject('vo_shaketune')).shapers
+  const axes = results.length
+    ? results.map((r) => ({ axis: r.axis, cut: r.vibrations == null ? null : Math.round(100 - r.vibrations), type: r.type, freq: r.freq, maxAccel: r.maxAccel }))
+    : (['x', 'y'] as const).flatMap((axis) => (inUse[axis] ? [{ axis, cut: null, type: inUse[axis].type, freq: inUse[axis].freq, maxAccel: null }] : []))
+  if (!axes.length) return null
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {axes.map((a) => (
+        <div key={a.axis} className="tile grid gap-1">
+          <span className="text-[12px] font-semibold text-ink-3">{a.axis.toUpperCase()}</span>
+          {a.cut != null && <span className="text-[22px] leading-tight font-bold text-ink">{t('tune.full.shaper_cut', { pct: a.cut })}</span>}
+          <span className="text-[12.5px] text-ink-2">
+            {t('tune.full.shaper_used', { type: a.type.toUpperCase(), freq: a.freq.toFixed(1) })}
+            {a.maxAccel != null && ` ${t('tune.full.shaper_accel', { accel: Math.round(a.maxAccel / 100) * 100 })}`}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** The mesh's points, filled in with their height as Klipper probes each one, X0 Y0 at the front left. */
+function MeshPoints({ from }: { from: number }) {
+  const lines = usePrinter((state) => state.console)
+  const settings = usePrinter((state) => state.settings.bed_mesh) as Record<string, unknown> | undefined
+  const layout = useMemo(() => meshLayout(settings), [settings])
+  const points = useMemo(() => meshPoints(consoleLines(lines.filter((l) => l.id > from && l.kind === 'response'))), [lines, from])
+  if (!layout) return null
+  const [nx, ny] = layout.count
+  const total = nx * ny
+  const step = [(layout.max[0] - layout.min[0]) / (nx - 1), (layout.max[1] - layout.min[1]) / (ny - 1)]
+  const cells = new Map<string, number>()
+  for (const p of points) {
+    const col = Math.round((p.x - layout.min[0]) / step[0])
+    const row = Math.round((p.y - layout.min[1]) / step[1])
+    if (col >= 0 && col < nx && row >= 0 && row < ny) cells.set(`${col},${row}`, p.z)
+  }
+  const zs = [...cells.values()]
+  const zMin = Math.min(...zs)
+  const zMax = Math.max(...zs)
+  const gap = 28
+  const w = (nx - 1) * gap + gap
+  const h = (ny - 1) * gap + gap
+  return (
+    <div className="grid justify-items-center gap-2 rounded-lg bg-inset p-3">
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full max-w-[420px]" role="img" aria-label={t('tune.full.points', { done: cells.size, total })}>
+        {Array.from({ length: ny }, (_, row) =>
+          Array.from({ length: nx }, (_, col) => {
+            const z = cells.get(`${col},${row}`)
+            const cx = gap / 2 + col * gap
+            const cy = h - gap / 2 - row * gap
+            return z == null ? (
+              <circle key={`${col},${row}`} cx={cx} cy={cy} r={6} fill="none" stroke="var(--line)" strokeWidth={1.5} />
+            ) : (
+              <circle key={`${col},${row}`} cx={cx} cy={cy} r={9} fill={meshColor(z, zMin, zMax === zMin ? zMin + 0.001 : zMax)}>
+                <title>{`X${(layout.min[0] + col * step[0]).toFixed(0)} Y${(layout.min[1] + row * step[1]).toFixed(0)}: ${z.toFixed(3)} mm`}</title>
+              </circle>
+            )
+          }),
+        )}
+      </svg>
+      <span className="text-[12.5px] text-ink-2">
+        {t('tune.full.points', { done: cells.size, total })}
+        {zs.length > 1 && ` · ${t('tune.full.points_range', { range: (zMax - zMin).toFixed(3) })}`}
+      </span>
+    </div>
+  )
+}
+
+const Note = ({ text }: { text: string | null }) => (text ? <p className="m-0 text-[12.5px] text-ink-3">{text}</p> : null)
+
+/** Input shaper, phase correction where the printer has it, a full bed mesh, then the print Z offset. */
+export function FullCalibration({ phase }: { phase: boolean }) {
+  const saved = usePrinter(savedShaper)
   const shaperBlock = usePrinter((state) => calibrationBlock(state, true))
-  const bedBlock = usePrinter((state) => calibrationBlock(state, false))
+  const block = usePrinter((state) => calibrationBlock(state, false))
   const connected = usePrinter((state) => state.conn === 'open' && state.klippy === 'ready')
-  const { shaperDone, bedResult, active, error } = useStore(progress, (state) => state)
-  const shaperReady = (shaperDone && !warningIds.some(shaperWarning)) || saved
+  const phaseState = phaseStatus(useObject('vo_phase_correction'))
+  const camera = !!useTuneCamera()
+  const zTilt = usePrinter((state) => 'z_tilt' in state.status)
+  const { shaperDone, phaseDone, bedResult, active, homing, bedFrom, error } = useStore(progress, (state) => state)
+  const shaperReady = shaperDone || saved
+  const phaseReady = !phase || phaseDone || !phaseNeeded(phaseState)
   const bedReady = bedResult === 'confirmed'
-  const busy = active !== null
-  const blockText = (reason: ReturnType<typeof calibrationBlock>) => reason ? t(`tune.full.block_${reason}`) : null
+  const busy = active !== null || phaseState.active
+  const blockText = (reason: ReturnType<typeof calibrationBlock>) => (!busy && reason ? t(`tune.full.block_${reason}`) : null)
+  const running = (step: Operation): StepState | null => (active === step ? { tone: 'running', label: homing ? t('tune.full.homing') : t(`tune.full.${step}_running`) } : null)
+  const done: StepState = { tone: 'done', label: t('tune.full.done') }
+  const todo = (label: string): StepState => ({ tone: 'todo', label })
+  const button = (label: string, onClick: () => void) => (
+    <button type="button" className="btn btn-primary justify-self-start" onClick={onClick}>{label}</button>
+  )
+  let n = 0
 
   return (
-    <div className="grid min-w-0 items-start gap-3.5 lg:grid-cols-3">
-      <Card title={t('tune.full.shaper')} icon={<Waves size={14} />}>
-        <div className="grid gap-3">
-          <p className="m-0 text-ink-2">{t('tune.full.shaper_detail')}</p>
-          <div role="status" aria-live="polite" className="text-[12.5px] text-ink-2">
-            {active === 'shaper' ? t('tune.full.shaper_running') : shaperReady ? t('tune.full.shaper_saved') : t('tune.full.shaper_needed')}
-          </div>
-          {!busy && !shaperBlock && (
-            <button type="button" className="btn btn-primary" onClick={() => run('shaper', saved)}>
-              {shaperReady ? t('tune.full.shaper_again') : t('tune.full.shaper_start')}
-            </button>
-          )}
-          {!busy && blockText(shaperBlock) && <p className="m-0 text-[12.5px] text-ink-3">{blockText(shaperBlock)}</p>}
+    <div className={`grid items-start gap-3.5 ${camera ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]' : ''}`}>
+      {camera && (
+        <div className="min-w-0 xl:sticky xl:top-3 xl:col-start-2 xl:row-start-1">
+          <TuneCamera card tall />
         </div>
-      </Card>
-      <Card title={t('tune.full.bed')} icon={<Grid3x3 size={14} />}>
-        <div className="grid gap-3">
-          <p className="m-0 text-ink-2">{t('tune.full.bed_detail')}</p>
-          <div role="status" aria-live="polite" className="text-[12.5px] text-ink-2">
-            {active === 'bed' ? t('tune.full.bed_running') : bedReady ? t('tune.full.bed_saved') : bedResult === 'unconfirmed' ? t('tune.full.bed_unconfirmed') : t('tune.full.bed_needed')}
-          </div>
+      )}
+      <div className="grid min-w-0 content-start gap-3.5 xl:col-start-1 xl:row-start-1">
+        <Step
+          n={++n}
+          title={t('tune.full.shaper')}
+          icon={<Waves size={14} />}
+          detail={t('tune.full.shaper_detail')}
+          state={running('shaper') ?? (shaperReady ? done : todo(t('tune.full.not_calibrated')))}
+        >
+          {shaperReady && active !== 'shaper' && <ShaperResults />}
+          {!busy && !shaperBlock && button(shaperReady ? t('tune.full.again') : t('tune.full.shaper_start'), () => run('shaper', () => true))}
+          <Note text={blockText(shaperBlock)} />
+        </Step>
+        {phase && (
+          <Step
+            n={++n}
+            title={t('tune.full.phase')}
+            icon={<AudioWaveform size={14} />}
+            detail={t('tune.full.phase_detail')}
+            state={running('phase') ?? (phaseState.active ? { tone: 'running', label: t('tune.full.phase_running') } : phaseReady ? done : todo(t('tune.full.not_calibrated')))}
+          >
+            {!busy && shaperReady && !block && button(phaseReady ? t('tune.full.again') : t('tune.full.phase_start'), () => run('phase', () => savedShaper(printer.get()) || progress.get().shaperDone))}
+            <Note text={shaperReady ? blockText(block) : t('tune.full.shaper_first')} />
+          </Step>
+        )}
+        <Step
+          n={++n}
+          title={t('tune.full.bed')}
+          icon={<Grid3x3 size={14} />}
+          detail={[...(zTilt ? [t('tune.full.bed_tilt')] : []), t('tune.full.bed_detail'), t(phase ? 'tune.full.bed_order_phase' : 'tune.full.bed_order')].join(' ')}
+          state={running('bed') ?? (bedReady ? done : bedResult === 'unconfirmed' ? { tone: 'warn', label: t('tune.full.not_confirmed_short') } : todo(t('tune.full.not_run')))}
+        >
+          {bedFrom != null && <MeshPoints from={bedFrom} />}
+          {bedResult === 'unconfirmed' && <p className="m-0 text-ink-2">{t('tune.full.bed_unconfirmed')}</p>}
           {bedResult === 'unconfirmed' && (
             <div className="grid justify-items-start gap-2">
               <a className="font-semibold text-accent-ink underline" href={href('tune', 'bed')}>{t('tune.full.review_mesh')}</a>
               {connected && <button type="button" className="btn btn-sm" onClick={() => progress.set((s) => ({ ...s, bedResult: 'confirmed' }))}>{t('tune.full.checked_mesh')}</button>}
             </div>
           )}
-          {!busy && bedResult !== 'unconfirmed' && shaperReady && !bedBlock && (
-            <button type="button" className="btn btn-primary" onClick={() => run('bed', shaperReady)}>
-              {bedReady ? t('tune.full.bed_again') : t('tune.full.bed_start')}
-            </button>
-          )}
-          {!shaperReady ? <p className="m-0 text-[12.5px] text-ink-3">{t('tune.full.shaper_first')}</p> : !busy && blockText(bedBlock) && <p className="m-0 text-[12.5px] text-ink-3">{blockText(bedBlock)}</p>}
-        </div>
-      </Card>
-      <Card title={t('tune.full.offset')} icon={<ArrowDownToLine size={14} />}>
-        <div className="grid gap-3">
-          <p className="m-0 text-ink-2">{t('tune.full.offset_detail')}</p>
-          {bedReady ? <a className="btn btn-primary" href={href('home')}>{t('tune.full.offset_open')}</a> : <p className="m-0 text-[12.5px] text-ink-3">{t('tune.full.bed_first')}</p>}
-        </div>
-      </Card>
-      {error && <div role="alert" className="tone-warn rounded-xl px-3 py-2 lg:col-span-3">{error}</div>}
+          {!busy && bedResult !== 'unconfirmed' && shaperReady && phaseReady && !block &&
+            button(bedReady ? t('tune.full.bed_again') : t('tune.full.bed_start'), () => run('bed', () => !shaperWarningActive(printer.get())))}
+          <Note text={shaperReady && phaseReady ? blockText(block) : null} />
+        </Step>
+        <Step n={++n} title={t('tune.full.offset')} icon={<ArrowDownToLine size={14} />} detail={t('tune.full.offset_detail')} state={{ tone: 'todo', label: '' }}>
+          {!bedReady && <Note text={t('tune.full.bed_first')} />}
+          {bedReady && <a className="btn btn-primary justify-self-start" href={href('home')}>{t('tune.full.offset_open')}</a>}
+        </Step>
+        {error && <div role="alert" className="tone-warn rounded-xl px-3 py-2">{error}</div>}
+      </div>
     </div>
   )
 }

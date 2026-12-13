@@ -396,18 +396,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             )
         }
         Some(Dialog::Calibration(step)) => {
-            let (question, detail, start) = match step {
-                calibration::Step::InputShaper => {
-                    ("Calibrate input shaper?", "The toolhead will home and shake on both axes.", "Start calibration")
-                }
-                calibration::Step::Bed => (
-                    "Run full bed leveling?",
-                    "Clear the bed. The routine heats, moves and resets the saved print Z offset to 0.",
-                    "Start leveling",
-                ),
-                calibration::Step::ZOffset => unreachable!("Print Z offset is adjusted during a print"),
-            };
-            let (question, detail, back, start) = (ui.tr(question), ui.tr(detail), ui.tr("Back"), ui.tr(start));
+            let (question, detail) = calibration::question(step);
+            let (question, detail, back, start) = (ui.tr(question), ui.tr(detail), ui.tr("Back"), ui.tr("Start"));
             widgets::confirm_body(
                 &mut ui,
                 screen,

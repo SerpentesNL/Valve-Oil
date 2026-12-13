@@ -898,7 +898,9 @@ impl App {
                     && calibration::blocked(&self.state, step).is_none()
                     && !matches!(
                         self.view.calibration.phase,
-                        calibration::Phase::Running(_) | calibration::Phase::Interrupted(calibration::Step::Bed)
+                        calibration::Phase::Homing(_)
+                            | calibration::Phase::Running(_)
+                            | calibration::Phase::Interrupted(calibration::Step::Bed)
                     )
                 {
                     self.view.dialog = Some(Dialog::Calibration(step));
@@ -1395,7 +1397,11 @@ impl App {
             },
             Req::Action => {}
             Req::Calibration(id) if id == self.view.calibration.command_id => {
-                calibration::completed(&mut self.view.calibration)
+                // After the page's own G28, the step's command follows under the same id.
+                if let Some(call) = calibration::completed(&self.state, &mut self.view.calibration) {
+                    self.request(call.method, call.params, Req::Calibration(id));
+                }
+                self.dirty = true;
             }
             Req::Calibration(_) => {}
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),

@@ -1,4 +1,5 @@
-//! Guided printer calibration: input shaper, QIDI's full bed routine, then the print's existing Z offset controls.
+//! Guided printer calibration: input shaper, phase correction where the printer has it, a full bed mesh, then the
+//! print's existing Z offset controls. Valve Oil UI's Tune → Full calibration runs the same steps.
 
 use super::frame::CONTENT;
 use super::Action;
@@ -14,6 +15,7 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     InputShaper,
+    Phase,
     Bed,
     ZOffset,
 }
@@ -22,6 +24,8 @@ pub enum Step {
 pub enum Phase {
     #[default]
     Ready,
+    /// The page's own G28 before a step, so the step's status says the printer is homing.
+    Homing(Step),
     Running(Step),
     Done(Step),
     Failed(String),
@@ -34,6 +38,7 @@ pub enum Phase {
 pub struct CalibrationView {
     pub phase: Phase,
     pub shaper_done: bool,
+    pub phase_done: bool,
     pub bed_done: bool,
     /// Local command generation: an old reply after an interrupted command cannot complete a later run.
     pub command_id: u64,
@@ -47,19 +52,29 @@ pub enum Act {
     OpenPrintTune,
 }
 
-/// The direct Klipper sequence avoids QIDI's `M4032`, whose order is not the stock calibration order.
-pub const INPUT_SHAPER_SCRIPT: &str = "TURN_OFF_HEATERS\nG28\nSHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0";
-pub const BED_SCRIPT: &str = "M4029 R=0";
+/// QIDI's `M4032` levels the bed before input shaper, so the steps run their own commands instead.
+pub const INPUT_SHAPER_SCRIPT: &str = "SHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0";
+pub const PHASE_SCRIPT: &str = "VO_PHASE_CORRECTION_CALIBRATE";
+const PHASE_OBJECT: &str = "vo_phase_correction";
 
-pub fn input_shaper() -> Call {
-    Call::gcode(INPUT_SHAPER_SCRIPT.into())
+/// After the page's home: Z tilt where the printer has it and Z homed again, as print start does, then a full bed mesh
+/// saved as "default". Klipper's own mesh command where QIDI's adaptive `BED_MESH_CALIBRATE` wraps it.
+fn bed_script(s: &State) -> String {
+    let mesh = if has_command(s, "_BED_MESH_CALIBRATE") { "_BED_MESH_CALIBRATE" } else { "BED_MESH_CALIBRATE" };
+    let tilt = if s.printer.has("z_tilt") { "Z_TILT_ADJUST\nG28 Z\n" } else { "" };
+    format!("{tilt}{mesh} PROFILE=default\nSAVE_CONFIG RESTART=0")
 }
 
-pub fn bed() -> Call {
-    Call::gcode(BED_SCRIPT.into())
+fn script(s: &State, step: Step) -> Option<Call> {
+    match step {
+        Step::InputShaper => Some(Call::gcode(INPUT_SHAPER_SCRIPT.into())),
+        Step::Phase => Some(Call::gcode(PHASE_SCRIPT.into())),
+        Step::Bed => Some(Call::gcode(bed_script(s))),
+        Step::ZOffset => None,
+    }
 }
 
-fn warning_after_thr(s: &State) -> bool {
+fn shaper_warning(s: &State) -> bool {
     s.printer.get("vo_printer_warnings", "warnings").as_array().into_iter().flatten().any(|w| {
         matches!(
             w["id"].as_str(),
@@ -72,14 +87,48 @@ fn saved_shaper(s: &State) -> bool {
     s.printer.get("vo_macro_status", "input_shaper")["saved"].as_bool() == Some(true)
 }
 
-/// A saved shaper is retained unless Valve Oil says THR firmware made it stale.
+/// A saved shaper is kept unless a warning says to run it again.
 pub fn needs_shaper(s: &State) -> bool {
-    !saved_shaper(s) || warning_after_thr(s)
+    !saved_shaper(s) || shaper_warning(s)
+}
+
+fn has_command(s: &State, command: &str) -> bool {
+    s.commands.iter().any(|c| c == command)
+}
+
+/// Phase correction is a step where Valve Oil's Klipper has it and the printer's drivers support it.
+pub fn has_phase(s: &State) -> bool {
+    has_command(s, "VO_PHASE_CORRECTION_CALIBRATE") && s.printer.get(PHASE_OBJECT, "supported").as_bool() != Some(false)
+}
+
+/// A motor never calibrated, or whose driver setup changed since.
+fn needs_phase(s: &State) -> bool {
+    s.printer
+        .get(PHASE_OBJECT, "motors")
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, m)| matches!(m["why"].as_str(), Some("not calibrated" | "setup changed")))
+}
+
+/// Phase correction measuring, started here or anywhere else.
+fn phase_active(s: &State) -> bool {
+    s.printer.get(PHASE_OBJECT, "active").as_bool() == Some(true) || !s.printer.get(PHASE_OBJECT, "phase").is_null()
+}
+
+fn shaper_ready(s: &State, view: &CalibrationView) -> bool {
+    view.shaper_done || !needs_shaper(s)
+}
+
+fn phase_ready(s: &State, view: &CalibrationView) -> bool {
+    !has_phase(s) || view.phase_done || !needs_phase(s)
 }
 
 pub fn step(s: &State, view: &CalibrationView) -> Step {
-    if view.phase == Phase::Interrupted(Step::InputShaper) || (needs_shaper(s) && !view.shaper_done) {
+    if view.phase == Phase::Interrupted(Step::InputShaper) || !shaper_ready(s, view) {
         Step::InputShaper
+    } else if has_phase(s) && (view.phase == Phase::Interrupted(Step::Phase) || !phase_ready(s, view)) {
+        Step::Phase
     } else if !view.bed_done {
         Step::Bed
     } else {
@@ -87,8 +136,8 @@ pub fn step(s: &State, view: &CalibrationView) -> Step {
     }
 }
 
-fn has_command(s: &State, command: &str) -> bool {
-    s.commands.iter().any(|c| c == command)
+fn busy(view: &CalibrationView) -> bool {
+    matches!(view.phase, Phase::Homing(_) | Phase::Running(_))
 }
 
 /// Why the next printer command cannot be sent. The checks run again in the app before any command is sent.
@@ -102,7 +151,7 @@ pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
     if s.printer.job_active() {
         return Some("Finish or cancel the print before calibration.");
     }
-    if s.printer.text("idle_timeout", "state").eq_ignore_ascii_case("printing") {
+    if s.printer.text("idle_timeout", "state").eq_ignore_ascii_case("printing") || phase_active(s) {
         return Some("Wait for the current printer operation to finish.");
     }
     if step == Step::InputShaper
@@ -121,46 +170,59 @@ pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
         Step::InputShaper if !has_command(s, "SHAPER_CALIBRATE") || !has_command(s, "SAVE_CONFIG") => {
             Some("Input shaper calibration is unavailable on this printer.")
         }
-        Step::Bed if !has_command(s, "M4029") => Some("QIDI full bed leveling is unavailable on this printer."),
+        Step::Bed if !has_command(s, "BED_MESH_CALIBRATE") => Some("A bed mesh is unavailable on this printer."),
         _ => None,
     }
 }
 
+/// Starts the next step: its G28 first where the printer isn't homed, else its command.
 pub fn run(s: &State, view: &mut CalibrationView) -> Option<Call> {
     let next = step(s, view);
     if blocked(s, next).is_some()
         || matches!(next, Step::ZOffset)
-        || matches!(view.phase, Phase::Running(_) | Phase::Interrupted(Step::Bed))
+        || busy(view)
+        || view.phase == Phase::Interrupted(Step::Bed)
     {
         return None;
     }
     view.command_id = view.command_id.wrapping_add(1);
+    if s.printer.text("toolhead", "homed_axes") != "xyz" {
+        view.phase = Phase::Homing(next);
+        return Some(Call::gcode("G28".into()));
+    }
     view.phase = Phase::Running(next);
-    Some(match next {
-        Step::InputShaper => input_shaper(),
-        Step::Bed => bed(),
-        Step::ZOffset => return None,
-    })
+    script(s, next)
 }
 
-pub fn completed(view: &mut CalibrationView) {
-    let Phase::Running(step) = view.phase else { return };
-    match step {
-        Step::InputShaper => view.shaper_done = true,
-        Step::Bed => view.bed_done = true,
-        Step::ZOffset => {}
+/// The printer answered the running command. After the page's G28 it gives the step's own command to send next.
+pub fn completed(s: &State, view: &mut CalibrationView) -> Option<Call> {
+    match view.phase {
+        Phase::Homing(step) => {
+            view.phase = Phase::Running(step);
+            script(s, step)
+        }
+        Phase::Running(step) => {
+            match step {
+                Step::InputShaper => view.shaper_done = true,
+                Step::Phase => view.phase_done = true,
+                Step::Bed => view.bed_done = true,
+                Step::ZOffset => {}
+            }
+            view.phase = Phase::Done(step);
+            None
+        }
+        _ => None,
     }
-    view.phase = Phase::Done(step);
 }
 
 pub fn failed(view: &mut CalibrationView, message: impl Into<String>) {
-    if matches!(view.phase, Phase::Running(_)) {
+    if busy(view) {
         view.phase = Phase::Failed(message.into());
     }
 }
 
 pub fn interrupted(view: &mut CalibrationView) {
-    if let Phase::Running(step) = view.phase {
+    if let Phase::Homing(step) | Phase::Running(step) = view.phase {
         view.phase = Phase::Interrupted(step);
     }
 }
@@ -172,91 +234,150 @@ pub fn confirm_bed(view: &mut CalibrationView) {
     }
 }
 
+/// The confirmation a step asks for: question, what happens, and the button that starts it.
+pub fn question(step: Step) -> (&'static str, &'static str) {
+    match step {
+        Step::InputShaper => (
+            "Calibrate input shaper?",
+            "The printer homes, then shakes the toolhead along X and Y. Clear the bed first.",
+        ),
+        Step::Phase => (
+            "Calibrate phase correction?",
+            "The printer homes, then moves the toolhead fast and loud across the bed. Clear the bed first.",
+        ),
+        Step::Bed | Step::ZOffset => {
+            ("Run full bed mesh?", "The printer homes, then probes the whole bed. Clear the bed first.")
+        }
+    }
+}
+
 fn action(a: Act) -> Action {
     Action::Calibration(a)
 }
 
-fn line(ui: &mut Ui<Action>, r: Rect, title: &'static str, status: &'static str, current: bool) {
-    widgets::card(ui, r);
-    widgets::text(ui, r.x + 14.0, r.y + 11.0, 20.0, ui.tr(title), TextStyle::new(16.0, BOLD), ui.theme.ink);
-    let color = if current { ui.theme.accent_ink } else { ui.theme.ink_2 };
-    widgets::text(ui, r.x + 14.0, r.y + 35.0, 16.0, ui.tr(status), TextStyle::new(13.0, CONTROL), color);
+fn running(view: &CalibrationView, step: Step, measuring: &'static str) -> Option<&'static str> {
+    match view.phase {
+        Phase::Homing(s) if s == step => Some("Homing…"),
+        Phase::Running(s) if s == step => Some(measuring),
+        _ => None,
+    }
 }
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
     let current = step(s, view);
+    let phase = has_phase(s);
     let area = CONTENT;
     widgets::text(ui, area.x, area.y, 26.0, ui.tr("Full calibration"), TextStyle::new(20.0, BOLD), ui.theme.ink);
-    let mut y = area.y + 36.0;
-    let row =
-        |ui: &mut Ui<Action>, y, title, status, now| line(ui, Rect::new(area.x, y, area.w, 58.0), title, status, now);
-    row(
-        ui,
-        y,
-        "1. Input shaper",
-        if needs_shaper(s) {
-            if view.shaper_done {
-                "Done"
-            } else {
-                "Required"
-            }
-        } else {
-            "Saved calibration kept"
-        },
-        current == Step::InputShaper,
-    );
-    y += 66.0;
-    row(
-        ui,
-        y,
-        "2. Full bed leveling",
-        if view.bed_done { "Done" } else { "Next after input shaper" },
-        current == Step::Bed,
-    );
-    y += 66.0;
-    row(
-        ui,
-        y,
-        "3. Print Z offset",
-        if view.bed_done { "Use Tune during a first-layer print" } else { "Available after bed leveling" },
-        current == Step::ZOffset,
-    );
-    y += 74.0;
 
-    let (detail, button, enabled) = match &view.phase {
-        Phase::Running(Step::InputShaper) => (ui.tr("Input shaper calibration is running. Keep clear of the printer.").to_owned(), "Running…", false),
-        Phase::Running(Step::Bed) => (ui.tr("QIDI homes, cleans the nozzle, tilts and meshes the bed. It resets the saved print offset.").to_owned(), "Running…", false),
-        Phase::Done(Step::InputShaper) => (ui.tr("Input shaper saved. Run full bed leveling next.").to_owned(), "Run full bed leveling", blocked(s, Step::Bed).is_none()),
-        Phase::Done(Step::Bed) => (ui.tr("Bed leveling saved. Start a first-layer print, then set the print Z offset in Tune.").to_owned(), "Open Print Tune", s.printer.job_active()),
-        Phase::Failed(message) => (message.clone(), if current == Step::InputShaper { "Run input shaper" } else { "Run full bed leveling" }, blocked(s, current).is_none()),
-        Phase::Interrupted(Step::Bed) => (ui.tr("Connection was lost. Check the saved mesh in Valve Oil UI before confirming the bed result.").to_owned(), "I checked the saved mesh", s.connected && s.printer.klippy == Klippy::Ready),
-        Phase::Interrupted(Step::InputShaper | Step::ZOffset) => (ui.tr("Connection or Klipper restarted before the save was confirmed. Check the printer before manually running this step again.").to_owned(), "Run input shaper", blocked(s, current).is_none()),
-        _ if current == Step::InputShaper => (ui.tr("Turns off heaters, homes with G28, runs SHAPER_CALIBRATE, then saves without requesting a restart.").to_owned(), "Run input shaper", blocked(s, current).is_none()),
-        _ if current == Step::Bed => (ui.tr("Runs QIDI M4029 R=0. Q2 firmware may restart even though it ignores R=0.").to_owned(), "Run full bed leveling", blocked(s, current).is_none()),
-        _ => (ui.tr("The existing Print → Tune Z-offset controls are available only while a print is active.").to_owned(), "Open Print Tune", s.printer.job_active()),
+    let shaper_status = running(view, Step::InputShaper, "Measuring resonance…").unwrap_or(if shaper_ready(s, view) {
+        "Done"
+    } else {
+        "Not calibrated"
+    });
+    let phase_status = running(view, Step::Phase, "Measuring motor ripple…").unwrap_or(if phase_active(s) {
+        "Measuring motor ripple…"
+    } else if phase_ready(s, view) {
+        "Done"
+    } else {
+        "Not calibrated"
+    });
+    let bed_status = running(view, Step::Bed, "Probing the bed…").unwrap_or(if view.bed_done {
+        "Done"
+    } else if view.phase == Phase::Interrupted(Step::Bed) {
+        "Not confirmed"
+    } else {
+        "Not run here"
+    });
+    let offset_status =
+        if view.bed_done { "Adjust in Print → Tune during a print" } else { "Run full bed mesh first." };
+    let mut rows = vec![(Step::InputShaper, "Input shaper", shaper_status)];
+    if phase {
+        rows.push((Step::Phase, "Phase correction", phase_status));
+    }
+    rows.push((Step::Bed, "Full bed mesh", bed_status));
+    rows.push((Step::ZOffset, "Print Z offset", offset_status));
+
+    let mut y = area.y + 34.0;
+    for (index, (row, title, status)) in rows.into_iter().enumerate() {
+        let r = Rect::new(area.x, y, area.w, 50.0);
+        widgets::card(ui, r);
+        let title = format!("{}. {}", index + 1, ui.tr(title));
+        widgets::text(ui, r.x + 14.0, r.y + 7.0, 20.0, &title, TextStyle::new(16.0, BOLD), ui.theme.ink);
+        let color = if status == "Done" {
+            ui.theme.good
+        } else if row == current {
+            ui.theme.accent_ink
+        } else {
+            ui.theme.ink_2
+        };
+        widgets::text(ui, r.x + 14.0, r.y + 28.0, 16.0, ui.tr(status), TextStyle::new(13.0, CONTROL), color);
+        y += 56.0;
+    }
+    y += 4.0;
+
+    let detail = match &view.phase {
+        Phase::Failed(message) => message.clone(),
+        Phase::Interrupted(Step::Bed) => {
+            ui.tr("Connection was lost. Check the saved mesh in Valve Oil UI before confirming the bed result.").to_owned()
+        }
+        Phase::Interrupted(_) => ui
+            .tr("The connection was interrupted, so the calibration wasn't confirmed. Check the printer before trying again.")
+            .to_owned(),
+        _ => ui
+            .tr(match current {
+                Step::InputShaper => "Shakes the toolhead along X and then Y, measures how the printer resonates, and saves the input shaper that cancels it. Takes about 5 minutes.",
+                Step::Phase => "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 12 minutes.",
+                Step::Bed => "",
+                Step::ZOffset => "Start a print and watch the first layer. If it's too high or too low, adjust Z offset in Print → Tune while it prints. The printer keeps the new offset when the print ends.",
+            })
+            .to_owned(),
+    };
+    // The bed step's text is the web's, in parts: Z tilt only where the printer has it.
+    let detail = if current == Step::Bed
+        && matches!(view.phase, Phase::Ready | Phase::Homing(_) | Phase::Running(_) | Phase::Done(_))
+    {
+        let mut parts = Vec::new();
+        if s.printer.has("z_tilt") {
+            parts.push(ui.tr("Levels the bed with Z tilt."));
+        }
+        parts.push(ui.tr("Takes a full bed mesh and saves it as \"default\". Takes about 7 minutes."));
+        parts.push(ui.tr(if phase {
+            "Run input shaper and phase correction first, then print Z offset."
+        } else {
+            "Run input shaper first, then print Z offset."
+        }));
+        parts.join(" ")
+    } else {
+        detail
     };
     let style = TextStyle::new(13.0, CONTROL);
-    for (index, line) in widgets::wrap(ui, &detail, &style, area.w, 3).iter().enumerate() {
+    for (index, line) in widgets::wrap(ui, &detail, &style, area.w, 4).iter().enumerate() {
         widgets::text(ui, area.x, y + index as f32 * 18.0, 18.0, line, style, ui.theme.ink_2);
     }
-    let act = if view.phase == Phase::Interrupted(Step::Bed) {
-        Act::ConfirmBed
+
+    let (act, button, enabled) = if view.phase == Phase::Interrupted(Step::Bed) {
+        (Act::ConfirmBed, "I checked the saved mesh", s.connected && s.printer.klippy == Klippy::Ready)
     } else if current == Step::ZOffset {
-        Act::OpenPrintTune
+        (Act::OpenPrintTune, "Open Print Tune", s.printer.job_active())
     } else {
-        Act::Run
+        let label = match current {
+            Step::InputShaper => "Calibrate input shaper",
+            Step::Phase => "Calibrate phase correction",
+            _ => "Run full bed mesh",
+        };
+        (Act::Run, label, !busy(view) && blocked(s, current).is_none())
     };
     if enabled {
         widgets::button(
             ui,
-            Rect::new(area.right() - 230.0, area.bottom() - 54.0, 230.0, 48.0),
+            Rect::new(area.right() - 260.0, area.bottom() - 54.0, 260.0, 48.0),
             ButtonKind::Primary,
             Label::new(ui.tr(button), 15.0),
             action(act),
             true,
         );
     }
-    if let Some(reason) = blocked(s, current).filter(|_| !matches!(view.phase, Phase::Running(_))) {
+    if let Some(reason) = blocked(s, current).filter(|_| !busy(view) && current != Step::ZOffset) {
         widgets::text(
             ui,
             area.x,
@@ -272,11 +393,14 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView) {
 pub fn from_fixture(v: &Value) -> CalibrationView {
     let mut view = CalibrationView {
         shaper_done: v["shaper_done"].as_bool().unwrap_or(false),
+        phase_done: v["phase_done"].as_bool().unwrap_or(false),
         bed_done: v["bed_done"].as_bool().unwrap_or(false),
         ..CalibrationView::default()
     };
     view.phase = match v["phase"].as_str() {
+        Some("homing-shaper") => Phase::Homing(Step::InputShaper),
         Some("running-shaper") => Phase::Running(Step::InputShaper),
+        Some("running-phase") => Phase::Running(Step::Phase),
         Some("running-bed") => Phase::Running(Step::Bed),
         Some("done-shaper") => Phase::Done(Step::InputShaper),
         Some("done-bed") => Phase::Done(Step::Bed),
@@ -295,22 +419,50 @@ mod tests {
     fn state(status: Value) -> State {
         let mut s = State {
             connected: true,
-            commands: vec!["SHAPER_CALIBRATE".into(), "SAVE_CONFIG".into(), "M4029".into()],
+            commands: vec![
+                "SHAPER_CALIBRATE".into(),
+                "SAVE_CONFIG".into(),
+                "BED_MESH_CALIBRATE".into(),
+                "_BED_MESH_CALIBRATE".into(),
+                "VO_PHASE_CORRECTION_CALIBRATE".into(),
+            ],
             ..State::default()
         };
-        s.printer.set_objects(&json!({"objects": ["webhooks", "print_stats", "extruder", "heater_bed", "vo_macro_status", "vo_printer_warnings", "idle_timeout", "configfile"]}));
+        s.printer.set_objects(&json!({"objects": ["webhooks", "print_stats", "extruder", "heater_bed", "toolhead", "vo_macro_status", "vo_printer_warnings", "vo_phase_correction", "idle_timeout", "configfile"]}));
         s.printer.merge(&status);
         s
     }
 
-    #[test]
-    fn command_contract_preserves_qidi_order() {
-        assert_eq!(
-            input_shaper(),
-            Call::gcode("TURN_OFF_HEATERS\nG28\nSHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0".into())
+    fn idle(extra: Value) -> State {
+        let mut s = state(
+            json!({"webhooks":{"state":"ready"}, "print_stats":{"state":"standby"}, "extruder":{"target":0}, "heater_bed":{"target":0}, "toolhead":{"homed_axes":""}, "idle_timeout":{"state":"Ready"}, "configfile":{"save_config_pending":false}, "vo_macro_status":{"input_shaper":{"saved":true}}, "vo_printer_warnings":{"warnings":[]}, "vo_phase_correction":{"supported":true, "motors":{"stepper_x":{"why":null}, "stepper_y":{"why":null}}}}),
         );
-        assert_eq!(bed(), Call::gcode("M4029 R=0".into()));
+        s.printer.merge(&extra);
+        s
+    }
+
+    #[test]
+    fn command_contract_preserves_the_order() {
+        let s = idle(json!({}));
+        assert_eq!(script(&s, Step::InputShaper), Some(Call::gcode("SHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0".into())));
+        assert_eq!(script(&s, Step::Phase), Some(Call::gcode("VO_PHASE_CORRECTION_CALIBRATE".into())));
+        assert_eq!(
+            script(&s, Step::Bed),
+            Some(Call::gcode("_BED_MESH_CALIBRATE PROFILE=default\nSAVE_CONFIG RESTART=0".into()))
+        );
         assert!(!INPUT_SHAPER_SCRIPT.contains("M4032"));
+    }
+
+    #[test]
+    fn homes_first_then_sends_the_step() {
+        let s = idle(json!({"vo_printer_warnings":{"warnings":[{"id":"input_shaper_after_thr_firmware"}]}}));
+        let mut view = CalibrationView::default();
+        assert_eq!(run(&s, &mut view), Some(Call::gcode("G28".into())));
+        assert_eq!(view.phase, Phase::Homing(Step::InputShaper));
+        assert_eq!(completed(&s, &mut view), script(&s, Step::InputShaper));
+        assert_eq!(view.phase, Phase::Running(Step::InputShaper));
+        assert_eq!(completed(&s, &mut view), None);
+        assert!(view.shaper_done);
     }
 
     #[test]
@@ -318,10 +470,13 @@ mod tests {
         let mut view = CalibrationView { phase: Phase::Running(Step::Bed), ..CalibrationView::default() };
         interrupted(&mut view);
         assert_eq!(view.phase, Phase::Interrupted(Step::Bed));
-        completed(&mut view);
+        completed(&idle(json!({})), &mut view);
         assert!(!view.bed_done);
         confirm_bed(&mut view);
         assert!(view.bed_done);
+        view.phase = Phase::Homing(Step::Phase);
+        interrupted(&mut view);
+        assert_eq!(view.phase, Phase::Interrupted(Step::Phase));
         view.phase = Phase::Running(Step::InputShaper);
         failed(&mut view, "Klipper error");
         assert_eq!(view.phase, Phase::Failed("Klipper error".into()));
@@ -329,12 +484,15 @@ mod tests {
     }
 
     #[test]
-    fn saved_shaper_skips_only_without_thr_warning() {
-        let mut s = state(
-            json!({"webhooks":{"state":"ready"}, "print_stats":{"state":"standby"}, "extruder":{"target":0}, "heater_bed":{"target":0}, "idle_timeout":{"state":"Ready"}, "configfile":{"save_config_pending":false}, "vo_macro_status":{"input_shaper":{"saved":true}}, "vo_printer_warnings":{"warnings":[]}}),
-        );
+    fn saved_calibrations_are_kept_unless_a_warning_or_motor_says_otherwise() {
+        let s = idle(json!({}));
         assert_eq!(step(&s, &CalibrationView::default()), Step::Bed);
-        s.printer.merge(&json!({"vo_printer_warnings":{"warnings":[{"id":"input_shaper_after_thr_firmware"}]}}));
+        let s = idle(json!({"vo_phase_correction":{"motors":{"stepper_x":{"why":"not calibrated"}}}}));
+        assert_eq!(step(&s, &CalibrationView::default()), Step::Phase);
+        let s =
+            idle(json!({"vo_phase_correction":{"supported":false, "motors":{"stepper_x":{"why":"not calibrated"}}}}));
+        assert_eq!(step(&s, &CalibrationView::default()), Step::Bed);
+        let s = idle(json!({"vo_printer_warnings":{"warnings":[{"id":"input_shaper_after_thr_firmware"}]}}));
         assert_eq!(step(&s, &CalibrationView::default()), Step::InputShaper);
     }
 }

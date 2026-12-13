@@ -20,7 +20,7 @@ registerObjects((name) => name === 'bed_screws')
 
 export function TuneScreen() {
   const sub = useSubPath()[0]
-  const has = { full: useHasCommand('SHAPER_CALIBRATE') && useHasCommand('M4029'), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
+  const has = { full: useHasCommand('SHAPER_CALIBRATE') && useHasCommand('BED_MESH_CALIBRATE'), bed: useHasBed(), motion: usePrinter((s) => !!s.settings.resonance_tester) }
   const tab = tuneTab(sub, has)
   // The Smart 5's drivers have no angle to read, so the module reports it unsupported there.
   const phaseSupported = useObject('vo_phase_correction').supported !== false
@@ -45,7 +45,7 @@ export function TuneScreen() {
       </div>
       <SaveConfigNotice />
       <Suspense fallback={<Loading className="py-16" size={24} />}>
-        {tab === 'full' && <FullCalibration />}
+        {tab === 'full' && <FullCalibration phase={phase} />}
         {tab === 'bed' && <BedTab />}
         {tab === 'probe' && <ProbeTab />}
         {tab === 'motion' && <MotionPanel phase={phase} />}

@@ -67,7 +67,7 @@ fn button(frame: &Frame<Action>, label: &str, renderer: &Renderer) -> Rect {
 fn full_calibration_actions_fit_in_both_languages() {
     let renderer = Renderer::new();
     for (name, action) in
-        [("calibration-ru", "Run input shaper"), ("calibration-interrupted-ru", "I checked the saved mesh")]
+        [("calibration-ru", "Calibrate input shaper"), ("calibration-interrupted-ru", "I checked the saved mesh")]
     {
         for language in [Language::English, Language::Russian] {
             let (mut state, view) = fixture::load(&path(name)).expect("fixture");
