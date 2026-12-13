@@ -52,6 +52,9 @@ class Server:
         self.loop, self.remote_methods, self.events, self.notifications = loop, {}, [], []
         self.http_client, self.klippy_apis = HttpClient(response), KlippyApis()
 
+    def get_app_args(self):
+        return {"instance_uuid": "printer"}
+
     def get_event_loop(self):
         return types.SimpleNamespace(register_timer=lambda callback: None, create_task=self.loop.create_task)
 
@@ -192,11 +195,127 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
         for stock, change in moonraker_spoolman.PREVIOUS_BLOCKS:
             previous = previous.replace("\n".join(stock) + "\n", "\n".join(change) + "\n", 1)
         self.assertEqual(moonraker_spoolman.patch_spoolman(previous), patched)
+        before_scans = STOCK
+        for stock, change in moonraker_spoolman.BLOCKS:
+            before_scans = before_scans.replace("\n".join(stock) + "\n", "\n".join(change) + "\n", 1)
+        self.assertEqual(moonraker_spoolman.patch_spoolman(before_scans), patched)
+        with self.assertRaises(moonraker_spoolman.MoonrakerSpoolmanError):
+            moonraker_spoolman.patch_spoolman(patched.replace("_vo_scan", "_custom_scan", 1))
         crlf = STOCK.replace("\n", "\r\n")
         self.assertEqual(moonraker_spoolman.patch_spoolman(crlf), patched.replace("\n", "\r\n"))
         partial = STOCK.replace("\n".join(moonraker_spoolman.PING_STOCK), "\n".join(moonraker_spoolman.PING_PATCHED))
         with self.assertRaises(moonraker_spoolman.MoonrakerSpoolmanError):
             moonraker_spoolman.patch_spoolman(partial)
+
+
+class RegistrationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.server = Server(asyncio.get_running_loop(), None)
+        self.read = "a" * 16
+        self.current = self.read
+        self.profile = {"vendor": "Elegoo", "name": "Elegoo PLA", "material": "PLA",
+                        "colors": ["12AB34"], "format": "qidi"}
+        self.pending = {}
+        self.calls = []
+        setattr(self.server.klippy_apis, "query_objects", self.query)
+        setattr(self.server.http_client, "request", self.request)
+        self.responses = []
+        self.match: dict[str, object] = {"matched_spool_id": None, "matched_filament_id": None}
+        self.spool = {"id": 71, "archived": False, "tags": []}
+        self.linked = dict(self.spool, tags=[{"uid": UID}], used_weight=226)
+        self.restart()
+
+    def restart(self):
+        config = types.SimpleNamespace(get_server=lambda: self.server, get=lambda name: "https://spoolman.example",
+                                       getint=lambda name, default=None, minval=None: default)
+        self.manager = MoonrakerSpoolmanTests.component.SpoolManager(config)
+        self.manager.ws_connected = True
+        self.manager.database = self
+
+    async def query(self, objects, default):
+        return {"vo_spoolman": {"tag_reads": {"slot%d" % slot: self.current for slot in range(4)}}}
+
+    async def get_item(self, namespace, key, default):
+        return self.pending.get(key, default)
+
+    async def insert_item(self, namespace, key, value):
+        self.pending[key] = value
+
+    async def delete_item(self, namespace, key):
+        del self.pending[key]
+
+    async def request(self, method, url, body, **kwargs):
+        path = url.split("/v1/")[1]
+        self.calls.append((method, path, body))
+        if path == "tag/scan":
+            return Response(body=dict(self.match, uid=body["uid"], reader_id=body["reader_id"]))
+        reply = self.responses.pop(0)
+        return reply if isinstance(reply, Response) else Response(body=reply)
+
+    async def ask(self, slot=0, **options):
+        params = dict(slot=slot, tag=TAG, uid=UID, profile=self.profile, request=self.read, weight=750)
+        self.server.remote_methods["vo_spoolman_find_tag"](**dict(params, **options))
+        await asyncio.gather(*self.manager._vo_slot_tasks)
+        return self.server.klippy_apis.gcode[-1]
+
+    async def test_one_reader_per_pair_and_only_the_unlinked_spool_is_created(self):
+        self.responses = [[], {"id": 3}, {"id": 5}, [], [], self.spool, self.spool, {"uid": UID}, self.linked]
+        self.assertIn("SPOOL=71", await self.ask())
+        self.assertEqual(self.pending, {})
+        self.assertEqual(self.calls[3][2]["color_hex"], "12AB34")
+        self.assertEqual(self.calls[6], ("POST", "spool", {"filament_id": 5, "initial_weight": 750}))
+        self.assertEqual(self.calls[8], ("POST", "spool/71/tag", {"uid": UID, "format": "qidi"}))
+        self.match.update(matched_spool_id=71, spool=self.linked)
+        for slot in (1, 2):
+            self.assertIn("SPOOL=71", await self.ask(slot))
+        self.assertEqual(len(self.calls), 12)
+        first, second, third = [body["reader_id"] for _, path, body in self.calls if path == "tag/scan"]
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, third)
+
+    async def test_catalog_match_and_weight_reply_do_not_repeat_the_scan(self):
+        vendor = {"id": 3, "name": "ELEGOO"}
+        filament = {"id": 5, "name": "PLA", "material": "PLA", "vendor": vendor, "diameter": 1.75, "color_hex": "12ab34"}
+        self.responses = [[vendor], [filament]]
+        self.assertIn("NEED_WEIGHT=1", await self.ask(weight=0))
+        self.responses = [[], [], [vendor], [filament], [], [], self.spool, self.spool, {"uid": UID}, self.linked]
+        self.assertIn("SPOOL=71", await self.ask(report=False))
+        self.assertEqual([p for m, p, _ in self.calls if m == "POST"], ["tag/scan", "spool", "spool/71/tag"])
+
+    async def test_no_inventory_changes_without_a_current_unlinked_label_and_permission(self):
+        await self.ask(weight=None)
+        await self.ask(profile=None)
+        self.match.update(matched_filament_id=17)
+        await self.ask()
+        self.match.update(matched_filament_id=None, matched_spool_id=71, spool=dict(self.linked, archived=True))
+        self.assertIn("SPOOL=0", await self.ask())
+        self.current = None
+        self.assertIn("SPOOL=0", await self.ask())
+        self.assertEqual([p for _, p, _ in self.calls], ["tag/scan"] * 4)
+
+    async def test_another_reader_links_the_tag_while_the_catalog_is_loading(self):
+        self.responses = [[], {"id": 3}, {"id": 5}, [self.linked]]
+        self.assertIn("SPOOL=71", await self.ask())
+        self.assertFalse(any(path == "spool" for _, path, _ in self.calls))
+        self.assertEqual(self.pending, {})
+
+    async def test_restart_after_link_failure_reuses_the_spool(self):
+        self.responses = [[], {"id": 3}, {"id": 5}, [], [], self.spool, self.spool, Response(409)]
+        self.assertIn("SPOOL=0", await self.ask())
+        self.restart()
+        self.responses = [self.spool, {"uid": UID}, self.linked]
+        self.assertIn("SPOOL=71", await self.ask())
+        self.assertEqual([p for _, p, _ in self.calls].count("spool"), 1)
+
+    async def test_lost_create_reply_requires_a_manual_choice(self):
+        self.responses = [[], {"id": 3}, {"id": 5}, [], [], Response(503)]
+        self.assertIn("CHECK=1", await self.ask())
+        self.restart()
+        self.assertIn("CHECK=1", await self.ask())
+        self.assertEqual(len(self.calls), 8)
+        self.responses = [[], [], self.spool, {"uid": UID}, self.linked]
+        self.assertIn("SPOOL=71", await self.ask(report=False, weight=None, link=71))
+        self.assertEqual(self.pending, {})
 
 
 if __name__ == "__main__":
