@@ -164,6 +164,7 @@ const SUBSCRIBE = [
   'quad_gantry_level',
   'screws_tilt_adjust',
   'manual_probe',
+  'bed_screws',
   'firmware_retraction',
   'input_shaper',
   'neopixel ',
@@ -640,10 +641,18 @@ export function hiddenSubscription(objects: readonly string[]) {
   return sub
 }
 
+// Full calibration rechecks heater, probe and save state before starting bed leveling, even off-screen.
+let keepFull = false
+export function keepFullSubscription(active: boolean) {
+  if (active === keepFull) return
+  keepFull = active
+  if (!active && pageHidden()) onVisibility()
+}
+
 async function narrow() {
   narrowTimer = null
   const s = printer.get()
-  if (!pageHidden() || narrowed || s.conn !== 'open' || s.klippy !== 'ready') return
+  if (keepFull || !pageHidden() || narrowed || s.conn !== 'open' || s.klippy !== 'ready') return
   narrowed = true
   const load = ++subscriptionLoad
   const objects = hiddenSubscription(s.objects)

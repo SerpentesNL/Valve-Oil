@@ -164,6 +164,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     };
     let dialog = match v["view"]["dialog"].as_str() {
         Some("estop") => Some(Dialog::Estop),
+        Some("calibration") => Some(Dialog::Calibration),
         Some("cancel") => Some(Dialog::Cancel),
         Some("resume_print") => Some(Dialog::ResumePrint),
         Some("discard_print") => Some(Dialog::DiscardPrint),

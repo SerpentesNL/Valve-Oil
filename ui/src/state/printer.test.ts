@@ -369,6 +369,18 @@ it('keeps applying status in a hidden tab, where animation frames never run, so 
   expect(printer.get().status.virtual_sdcard?.progress).toBe(0.4)
 })
 
+it('retains the calibration interlocks until a hidden run ends', async () => {
+  const { hide, keepFullSubscription, HIDDEN_NARROW_MS } = await loadPrinting()
+  keepFullSubscription(true)
+  hide()
+  await vi.advanceTimersByTimeAsync(HIDDEN_NARROW_MS)
+  expect(fake.calls.some((c) => c.method === 'printer.objects.subscribe')).toBe(false)
+  keepFullSubscription(false)
+  await vi.advanceTimersByTimeAsync(HIDDEN_NARROW_MS)
+  await answer('printer.objects.subscribe', { status: {} })
+  await answer('printer.objects.subscribe', { status: {} })
+})
+
 it('subscribes to the slim set, twice, once the tab has been hidden for the delay, and stops sampling temperatures', async () => {
   const { printer, hide, HIDDEN_NARROW_MS } = await loadPrinting()
   hide()

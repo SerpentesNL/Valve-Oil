@@ -56,13 +56,9 @@ Control's **Move** tab moves only homed axes, unless you turn on **No homing**, 
 
 ## Full calibration
 
-Open **Settings → Calibration** after installing Valve Oil or flashing the toolhead. The screen shows the next step and asks before moving or heating the printer.
+Fit a clean plate, clear the bed and turn off the heaters. Open **Settings → Calibration**, choose **Start calibration** and confirm once. The printer measures vibrations on both axes and then levels the bed automatically. It heats the nozzle and bed, cleans the nozzle, **resets the print Z offset to zero** and saves the mesh.
 
-1. **Input shaper**. Clear the bed and turn off all heaters. Choose **Measure vibrations**. If the printer already has a saved result and no warning to repeat the measurement, you can go straight to bed leveling.
-2. **Bed leveling**. Fit a clean plate and choose **Level bed**. The printer heats the bed and nozzle, cleans the nozzle, levels the bed, saves a new mesh and **resets the print Z offset to zero**.
-3. **First layer**. Choose a first-layer test file. During the print, open **Print → Tune** and adjust Z until the lines touch without gaps or ridges.
-
-You can leave the tab while the printer works. If it restarts or loses the connection before confirming a save, the screen won't repeat the operation. For bed leveling, check the new mesh in the web interface under **Tune → Bed**. Choose **Mesh checked** only if it was saved. Otherwise, check the printer before repeating the step.
+You can leave the tab while the printer works. When the screen shows **Calibration complete**, choose **Done** to return to Settings. If the printer restarts or disconnects before confirming the bed save, check the mesh in the browser under **Tune → Bed**. The screen won't repeat the operation.
 
 ## Time zone
 

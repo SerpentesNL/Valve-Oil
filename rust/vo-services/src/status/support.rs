@@ -23,7 +23,7 @@ const BOX_CFG: &str = "/home/qidi/printer_data/config/box.cfg";
 const CACHE: &str = "/home/qidi/.cache/valve-oil";
 const FIRMWARE_UPDATE_RESULT: &str = "/home/qidi/printer_data/.vo_firmware_update_result.json";
 const SUPPORT_ISSUE_TEMPLATE: &str = "bug-report.yml";
-const SUPPORT_ISSUE_PRINTERS: [&str; 3] = ["QIDI Max 4", "QIDI Plus 5", "QIDI Smart 5"];
+const SUPPORT_ISSUE_PRINTERS: [&str; 4] = ["QIDI Max 4", "QIDI Plus 5", "QIDI Smart 5", "QIDI Q2"];
 const MAX_ISSUE_URL: usize = 8000;
 /// The newest part of each log, as a long-running printer's klippy.log reaches tens of megabytes.
 const SUPPORT_LOG_BYTES: u64 = 16 * 1024 * 1024;
@@ -747,5 +747,29 @@ mod tests {
         assert!(url.starts_with(
             "https://github.com/thelegendtubaguy/valve-oil/issues/new?template=bug-report.yml&printer=QIDI%20Max%204&install_source=Dev%20prerelease&printer_details=Valve%20Oil%3A%20not%20installed%0A"
         ));
+    }
+
+    #[test]
+    fn the_issue_link_picks_every_printer_the_form_lists() {
+        let form = include_str!("../../../../.github/ISSUE_TEMPLATE/bug-report.yml");
+        let printers = form
+            .split("id: printer\n")
+            .nth(1)
+            .unwrap()
+            .split("validations:")
+            .next()
+            .unwrap();
+        let names: Vec<&str> = printers
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("- "))
+            .filter(|name| name.starts_with("QIDI "))
+            .collect();
+        assert!(names.len() >= 4, "{names:?}");
+        for name in names {
+            let url = issue_url(&json!({"printer": {"name": name}, "release": {}, "klipper": {}}));
+            assert!(url.contains(&format!("&printer={}&", quote(name))), "{url}");
+        }
+        let url = issue_url(&json!({"printer": {"name": "QIDI Plus 4"}, "release": {}, "klipper": {}}));
+        assert!(!url.contains("printer="), "{url}");
     }
 }

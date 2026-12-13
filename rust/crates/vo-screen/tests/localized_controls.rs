@@ -99,27 +99,14 @@ fn calibration_labels_fit_their_touch_targets() {
             }
         };
         assert_eq!(view.tab, Tab::Settings);
-        for (op, label) in [(Operation::Shaper, "Measure vibrations"), (Operation::Bed, "Level bed")] {
-            if op == Operation::Bed {
-                state.printer.merge(&serde_json::json!({"vo_macro_status":{"input_shaper":{"saved":true}}, "vo_printer_warnings":{"warnings":[]}}));
-            }
-            check(&state, &view, label, Action::Calibration(Act::Ask(op)));
-            view.dialog = Some(Dialog::Calibration(op));
-            check(
-                &state,
-                &view,
-                if op == Operation::Shaper { "Measure" } else { label },
-                Action::Calibration(Act::Confirm(op)),
-            );
-            view.dialog = None;
-        }
+        check(&state, &view, "Start calibration", Action::Calibration(Act::Ask));
+        view.dialog = Some(Dialog::Calibration);
+        check(&state, &view, "Start", Action::Calibration(Act::Confirm));
+        view.dialog = None;
         view.settings.calibration = Progress::Interrupted(Operation::Bed);
-        check(&state, &view, "Mesh checked", Action::Calibration(Act::MeshChecked));
-        check(&state, &view, "Level again", Action::Calibration(Act::Ask(Operation::Bed)));
-        view.settings.calibration = Progress::FirstLayer;
-        check(&state, &view, "Choose file", Action::Tab(Tab::Files));
-        state.printer.merge(&serde_json::json!({"print_stats":{"state":"printing"}}));
-        check(&state, &view, "Adjust Z", Action::Calibration(Act::AdjustZ));
+        check(&state, &view, "Start calibration", Action::Calibration(Act::Ask));
+        view.settings.calibration = Progress::Complete;
+        check(&state, &view, "Done", Action::Calibration(Act::Done));
     }
 }
 

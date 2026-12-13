@@ -1,84 +1,87 @@
+import { Check, Layers, LoaderCircle, Move } from 'lucide-react'
 import { confirm } from '../ui'
 import { t } from '../../i18n'
 import { href } from '../../lib/router'
 import { useStore } from '../../lib/store'
-import { printer, runGcode, usePrinter } from '../../state/printer'
-import { useJobActive } from '../../state/job'
+import { printer, runGcode, usePrinter, keepFullSubscription } from '../../state/printer'
 import { SaveConfigNotice } from './SaveConfigNotice'
-import { calibrationBlock, calibrationSession, currentStep, type Operation } from './full-calibration'
+import { TuneCamera, useTuneCamera } from './TuneCamera'
+import { calibrationBlock, calibrationSession, type Progress } from './full-calibration'
 
 const session = calibrationSession(printer, runGcode)
-const steps = ['shaper', 'bed', 'offset'] as const
-const action = 'btn min-h-11 max-w-full whitespace-normal! text-center'
+session.progress.subscribe(() => {
+  const { phase } = session.progress.get()
+  keepFullSubscription(phase === 'running' || phase === 'saving' || phase === 'confirming')
+})
 
-function start(op: Operation) {
+function start() {
   const page = location.hash
-  return session.run(op, async () => {
+  return session.start(async () => {
     const confirmed = await confirm({
-      title: t(`tune.full.${op}_confirm_title`),
-      body: t(`tune.full.${op}_confirm`),
-      confirm: t(`tune.full.${op}_start`),
+      title: t('tune.full.confirm_title'),
+      body: t('tune.full.confirm'),
+      confirm: t('tune.full.run'),
     })
     return confirmed && location.hash === page
   })
 }
 
-function FirstLayer() {
-  const printing = useJobActive()
-  return <>
-    <p>{printing ? t('tune.full.offset_live') : t('tune.full.offset_detail')}</p>
-    <div className="flex flex-wrap gap-2">
-      <a className={`${action} btn-primary`} href={href(printing ? 'home' : 'files')}>
-        {printing ? t('tune.full.offset_open') : t('tune.full.choose_file')}
-      </a>
-      {!printing && <button className={action} onClick={session.measureAgain}>{t('tune.full.restart')}</button>}
-    </div>
-  </>
+function message(state: Progress) {
+  switch (state.phase) {
+    case 'running': return [t(`tune.full.${state.op}_running`), t(`tune.full.${state.op}_detail`)]
+    case 'saving': return [t('tune.full.saving'), t('tune.full.saving_detail')]
+    case 'complete': return [t('tune.full.complete'), t('tune.full.result')]
+    case 'failed': return [t('tune.full.failed'), t('tune.full.check')]
+    case 'interrupted': return [t('tune.full.interrupted'), state.op === 'bed'
+      ? <a className="text-accent-ink underline" href={href('tune', 'bed')}>{t('tune.full.bed_unconfirmed')}</a>
+      : t('tune.full.shaper_unconfirmed')]
+    default: return [t('tune.full.title'), t('tune.full.prepare')]
+  }
 }
 
-function Measurement({ op }: { op: Operation }) {
-  const progress = useStore(session.progress, (s) => s)
-  const block = usePrinter((p) => calibrationBlock(p, op))
-  if (progress.phase === 'running') return <p>{t(`tune.full.${op}_running`)}</p>
-  if (progress.phase === 'confirming') return <p>{t(`tune.full.${op}_detail`)}</p>
+function Controls({ state }: { state: Progress }) {
+  const block = usePrinter(calibrationBlock)
+  const action = 'btn btn-primary min-h-12 max-w-full whitespace-normal! px-6! sm:justify-self-end'
+  if (state.phase === 'complete') return <button className={action} onClick={session.done}>{t('tune.full.done')}</button>
+  if (state.phase === 'running' || state.phase === 'saving') return null
   if (block === 'pending') return <SaveConfigNotice />
-  if (block) return <>
-    <p>{t(`tune.full.block_${block}`)}</p>
-    {block === 'shaper' && <button className={action} onClick={session.measureAgain}>{t('tune.full.shaper_again')}</button>}
-  </>
-  if (progress.phase === 'interrupted' && op === 'bed') return <>
-    <p>{t('tune.full.bed_unconfirmed')} <a className="text-accent-ink underline" href={href('tune', 'bed')}>{t('tune.full.review_mesh')}</a></p>
-    <div className="flex flex-wrap gap-2">
-      <button className={`${action} btn-primary`} onClick={session.checkedMesh}>{t('tune.full.checked_mesh')}</button>
-      <button className={action} onClick={() => start(op)}>{t('tune.full.bed_again')}</button>
-    </div>
-  </>
-  return <>
-    {progress.phase === 'failed' && <div role="alert" className="tone-warn rounded-xl p-3 [overflow-wrap:anywhere]">{t('tune.full.failed')} {progress.error}</div>}
-    <p>{progress.phase === 'interrupted' ? t('tune.full.not_confirmed') : t(`tune.full.${op}_detail`)}</p>
-    <div className="flex flex-wrap gap-2">
-      <button className={`${action} btn-primary`} onClick={() => start(op)}>{t(`tune.full.${op}_start`)}</button>
-      {op === 'bed' && <button className={action} onClick={session.measureAgain}>{t('tune.full.shaper_again')}</button>}
-    </div>
-  </>
+  if (block) return <p className="m-0 text-ink-2">{t(`tune.full.block_${block}`)}</p>
+  return <button className={action} disabled={state.phase === 'confirming'} onClick={start}>{t('tune.full.start')}</button>
 }
 
 export function FullCalibration() {
-  const progress = useStore(session.progress, (s) => s)
-  const current = usePrinter((p) => currentStep(p, progress))
+  const state = useStore(session.progress, (s) => s)
+  const camera = useTuneCamera()
+  const [title, detail] = message(state)
+  const warn = state.phase === 'failed' || state.phase === 'interrupted'
+  const complete = state.phase === 'complete'
   return (
-    <ol className="card m-0 list-none divide-y divide-line p-0" aria-live="polite">
-      {steps.map((step, index) => (
-        <li key={step} className="grid min-w-0 gap-3 p-4" aria-current={step === current ? 'step' : undefined}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className={`m-0 text-base font-semibold ${step === current ? 'text-accent-ink' : 'text-ink-2'}`}>{t(`tune.full.${step}`)}</h2>
-            {index < steps.indexOf(current) && <span className="text-ink-2">{t('tune.full.saved')}</span>}
-          </div>
-          {step === current && <div className="grid min-w-0 justify-items-start gap-3 text-ink-2 [&_p]:m-0">
-            {step === 'offset' ? <FirstLayer /> : <Measurement op={step} />}
-          </div>}
-        </li>
-      ))}
-    </ol>
+    <div className={`grid min-w-0 items-start gap-3.5 ${camera ? 'xl:grid-cols-2' : ''}`}>
+      <section className="card grid min-w-0 gap-6 p-4! sm:p-7!">
+        <div role={warn ? 'alert' : 'status'}>
+          <h2 className={`m-0 text-xl font-bold sm:text-2xl ${complete ? 'text-good' : warn ? 'text-warn' : ''}`}>{title}</h2>
+          <p className="mb-0 mt-2 text-ink-2">{detail}</p>
+          {state.phase === 'failed' && <p className="mb-0 text-sm [overflow-wrap:anywhere]">{state.error}</p>}
+        </div>
+        <ol className="m-0 grid list-none gap-4 p-0">
+          {(['shaper', 'bed'] as const).map((op) => {
+            const saved = complete || (op === 'shaper' && 'op' in state && state.op === 'bed')
+            const active = state.phase === 'saving' ? op === 'shaper' : state.phase === 'running' && state.op === op
+            const Icon = saved ? Check : active ? LoaderCircle : op === 'shaper' ? Move : Layers
+            return (
+              <li key={op} aria-current={active ? 'step' : undefined} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr_auto]">
+                <span className={`row-span-2 grid size-11 place-items-center rounded-full sm:row-span-1 ${saved ? 'bg-good-tint text-good' : 'bg-accent/10 text-accent-ink'}`}>
+                  <Icon aria-hidden size={22} className={active ? 'motion-safe:animate-spin' : ''} />
+                </span>
+                <span className={`font-semibold sm:text-lg ${active ? 'text-accent-ink' : ''}`}>{t(`tune.full.${op}`)}</span>
+                {saved && <span className="text-sm text-good">{t('tune.full.saved')}</span>}
+              </li>
+            )
+          })}
+        </ol>
+        <Controls state={state} />
+      </section>
+      {camera && <TuneCamera card tall />}
+    </div>
   )
 }

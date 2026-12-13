@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Guided full calibration follows the printer's safe sequence
-Valve Oil UI and the VO touchscreen SHALL offer a full calibration path, including after installation, in the order input shaper, full bed leveling, and print Z offset. The path SHALL use the installed printer's calibration commands rather than treating an isolated mesh measurement as full bed leveling. Existing individual tools SHALL remain available.
+Valve Oil UI and the VO touchscreen SHALL offer a full calibration path, including after installation, with one confirmation for input shaper followed automatically by full bed leveling. A confirmed bed save SHALL end the run without starting or requesting a print. The path SHALL use the installed printer's calibration commands rather than treating an isolated mesh measurement as full bed leveling. Existing individual tools SHALL remain available.
 
 #### Scenario: Finding and following calibration
 - **WHEN** an operator opens Settings → Calibration on the VO screen or Tune → Full calibration in the browser
@@ -12,11 +12,11 @@ Valve Oil UI and the VO touchscreen SHALL offer a full calibration path, includi
 
 #### Scenario: After a toolhead firmware flash
 - **WHEN** Valve Oil UI reports that input shaper needs recalibration after a toolhead firmware flash
-- **THEN** its warning opens the full calibration path, where input shaper runs before full bed leveling and print Z offset is last
+- **THEN** its warning opens the full calibration path, where input shaper runs before full bed leveling
 
 #### Scenario: Existing calibrated printer
 - **WHEN** the printer has a saved input shaper calibration and no recalibration warning
-- **THEN** the operator can start at full bed leveling without being forced to repeat input shaper, and the final step leads to print Z offset
+- **THEN** full calibration still measures both axes and levels the bed without another prompt
 
 ### Requirement: Full calibration never implies a printer action finished early
 The full calibration path on either interface SHALL show an action as in progress until the printer confirms its completion. A failed or interrupted action SHALL NOT advance to the next step or be retried automatically. A restart or lost connection during a save SHALL leave the result unconfirmed until the operator checks it.
@@ -31,10 +31,10 @@ The full calibration path on either interface SHALL show an action as in progres
 
 #### Scenario: Connection lost after a bed save
 - **WHEN** the printer disconnects or restarts before it confirms the bed routine
-- **THEN** the path does not label the routine completed, and offers a way to inspect its saved mesh before continuing
+- **THEN** the path does not label the routine completed, and offers a way to inspect its saved mesh before trying again
 
 ### Requirement: Calibration actions respect printer state and preserved settings
-The path on either interface SHALL refuse to start a calibration while a print is running or paused, another command runs, or Klipper is unavailable. Before full bed leveling it SHALL disclose that QIDI's routine heats and moves the printer, saves calibration, and resets the print Z offset. A refused, failed, or interrupted calibration SHALL NOT claim saved results or silently start the next step.
+The path on either interface SHALL refuse to start a calibration while a print is running or paused, another command runs, or Klipper is unavailable. Before starting the run it SHALL disclose that QIDI's routine heats and moves the printer, saves calibration, and resets the print Z offset. A refused, failed, or interrupted calibration SHALL NOT claim saved results or silently start the next step.
 
 #### Scenario: Printing or paused
 - **WHEN** the operator opens full calibration while a print is printing or paused
@@ -66,7 +66,7 @@ Tune SHALL show Full calibration first where its commands exist, then Bed, Probe
 - **THEN** Tune shows no Motion tab
 
 ### Requirement: Tune shows the camera and explains each calibration
-Tune SHALL use the page's full width. Bed, Probe and Motion SHALL show the printer's camera beside their calibrations, the camera Home shows first or else the first camera, and none on a printer without one. Each individual tool SHALL have a help button beside its title that opens what it does and how to use what it finds, and shows nothing until opened. Full calibration SHALL explain each ordered step and its risks in place.
+Tune SHALL use the page's full width. Full calibration, Bed, Probe and Motion SHALL show the printer's camera beside their calibrations, the camera Home shows first or else the first camera, and none on a printer without one. Each individual tool SHALL have a help button beside its title that opens what it does and how to use what it finds, and shows nothing until opened. Full calibration SHALL explain each ordered step and its risks in place.
 
 #### Scenario: Watching a calibration run
 - **WHEN** the operator runs a calibration from Bed, Probe or Motion on a printer with a camera

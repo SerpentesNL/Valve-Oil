@@ -52,7 +52,7 @@ pub enum Dialog {
     /// Cancel the print.
     Cancel,
     /// Ask before moving the printer or resetting its print Z offset.
-    Calibration(calibration::Operation),
+    Calibration,
     /// Resume the print a power cut or a Klipper stop interrupted.
     ResumePrint,
     /// Discard that print, so it isn't offered again.
@@ -391,7 +391,7 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 Action::CancelNow,
             )
         }
-        Some(Dialog::Calibration(op)) => calibration::confirm(&mut ui, screen, op),
+        Some(Dialog::Calibration) => calibration::confirm(&mut ui, screen),
         // VO UI's confirmations for the power-loss resume; Resume keeps VO UI's safety check.
         Some(Dialog::ResumePrint) => {
             let (question, back, resume) = (ui.tr("Resume this print?"), ui.tr("Back"), ui.tr("Resume print"));

@@ -250,11 +250,11 @@ function ControlFans() {
 // ---- which mockup ----------------------------------------------------------------------------------------------------
 
 const SCREENS: Record<string, () => ReactNode> = {
-  calibration: () => <Calibration step="shaper" />,
+  calibration: () => <Calibration step="ready" />,
   'calibration-bed': () => <Calibration step="bed" />,
-  'calibration-running': () => <Calibration step="running" />,
+  'calibration-running': () => <Calibration step="shaper" />,
   'calibration-interrupted': () => <Calibration step="interrupted" />,
-  'calibration-print': () => <Calibration step="print" />,
+  'calibration-done': () => <Calibration step="done" />,
   printing: Printing,
   'print-setup': PrintSetup,
   'print-start': PrintStart,

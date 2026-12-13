@@ -419,6 +419,9 @@ impl App {
 
     /// The loop's own timers: a drag waiting for its frame, and Control → Lights' effect preview.
     fn timers(&mut self, now: Instant) {
+        if self.view.settings.calibration.deadline().is_some_and(|until| now >= until) {
+            self.advance_calibration(now);
+        }
         if self.drag.is_some() && self.drag_at.is_none_or(|at| now >= at) {
             self.drag_now(now);
         }
@@ -483,6 +486,7 @@ impl App {
     /// When the loop wakes if no event comes first: the next second's sample, or anything timed before it.
     fn wake_at(&self) -> Instant {
         [
+            self.view.settings.calibration.deadline(),
             self.gestures.hold_due(),
             self.view.print.due(),
             self.view.control.due(),
@@ -625,7 +629,7 @@ impl App {
         // Forget the pending RPC by its Moonraker id. A delayed reply cannot finish a later run.
         self.pending.retain(|_, req| !matches!(req, Req::Calibration));
         self.view.settings.calibration.disconnected();
-        if matches!(self.view.dialog, Some(Dialog::Calibration(_))) {
+        if matches!(self.view.dialog, Some(Dialog::Calibration)) {
             self.view.dialog = None;
         }
         self.state.printer.status.remove("configfile");
@@ -633,30 +637,34 @@ impl App {
 
     fn calibration_act(&mut self, act: calibration::Act) {
         use calibration::{Act, Operation, Progress};
-        if self.view.tab != Tab::Settings || self.view.settings.pane != screens::settings::Pane::Calibration {
+        use screens::settings::Pane;
+        if self.view.tab != Tab::Settings || self.view.settings.pane != Pane::Calibration {
             return;
         }
         let progress = &mut self.view.settings.calibration;
         match act {
-            Act::Ask(op) if progress.allowed(&self.state, op) => self.view.dialog = Some(Dialog::Calibration(op)),
-            Act::Confirm(op) if self.view.dialog == Some(Dialog::Calibration(op)) => {
+            Act::Ask if progress.allowed(&self.state) => self.view.dialog = Some(Dialog::Calibration),
+            Act::Confirm if self.view.dialog == Some(Dialog::Calibration) => {
                 self.view.dialog = None;
-                if progress.allowed(&self.state, op) {
-                    *progress = Progress::Running(op);
-                    let call = op.command();
+                if progress.allowed(&self.state) {
+                    *progress = Progress::Running(Operation::Shaper);
+                    let call = Operation::Shaper.command();
                     self.request(call.method, call.params, Req::Calibration);
                 }
             }
-            Act::Restart if !matches!(progress, Progress::Running(_)) => *progress = Progress::MeasureAgain,
-            Act::MeshChecked
-                if *progress == Progress::Interrupted(Operation::Bed)
-                    && progress.allowed(&self.state, Operation::Bed) =>
-            {
-                *progress = Progress::FirstLayer
+            Act::Done if *progress == Progress::Complete => {
+                *progress = Progress::Ready;
+                self.settings_act(screens::settings::Act::Pane(Pane::Screen));
             }
-            Act::AdjustZ if *progress == Progress::FirstLayer && self.state.printer.job_active() => self.open_tune(),
             _ => {}
         }
+    }
+
+    fn advance_calibration(&mut self, now: Instant) {
+        if let Some(call) = self.view.settings.calibration.advance(&self.state, now) {
+            self.request(call.method, call.params, Req::Calibration);
+        }
+        self.dirty = true;
     }
 
     fn request(&mut self, method: &str, params: Value, why: Req) {
@@ -943,12 +951,14 @@ impl App {
     /// shows it, and while the screen sleeps, only what the sleeping screen reads. More is subscribed at once; less
     /// after [`NARROW_AFTER`], and twice ([`data_printer::narrows`]).
     pub(super) fn subscription_tick(&mut self, now: Instant) {
-        let standby = self.view.standby;
+        let calibrating = self.view.settings.calibration.active();
+        let standby = self.view.standby && !calibrating;
         let printer = &mut self.state.printer;
         printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
-        printer.watch_calibration = !standby
-            && self.view.tab == Tab::Settings
-            && self.view.settings.pane == screens::settings::Pane::Calibration;
+        printer.watch_calibration = calibrating
+            || !standby
+                && self.view.tab == Tab::Settings
+                && self.view.settings.pane == screens::settings::Pane::Calibration;
         printer.asleep = standby.then_some(match self.state.system.prefs.screensaver {
             crate::data::system::Saver::Logo => Asleep::Status,
             crate::data::system::Saver::Spools => Asleep::Boxes,
@@ -1409,7 +1419,7 @@ impl App {
             Req::Action => {}
             Req::Calibration => {
                 self.view.settings.calibration.finish(Ok(()));
-                self.dirty = true;
+                self.advance_calibration(Instant::now());
             }
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
             Req::Files(r) => self.files_reply(r, v),
@@ -1644,6 +1654,8 @@ impl App {
     fn after_status(&mut self) {
         if self.state.printer.klippy != Klippy::Ready {
             self.interrupt_calibration();
+        } else if self.view.settings.calibration.deadline().is_some() {
+            self.advance_calibration(Instant::now());
         }
         let now = Instant::now();
         if self.state.spoolman {
@@ -1756,13 +1768,17 @@ mod tests {
 
     #[test]
     fn calibration_rechecks_confirmation_and_ignores_late_replies() {
-        use calibration::{Act, Operation::Shaper, Progress};
+        use calibration::{
+            Act,
+            Operation::{Bed, Shaper},
+            Progress,
+        };
         let mut app = app();
         (app.state, app.view) = crate::fixture::load(Path::new("tests/fixtures/calibration-ru.json")).unwrap();
-        let ask = Action::Calibration(Act::Ask(Shaper));
-        let confirm = Action::Calibration(Act::Confirm(Shaper));
+        let ask = Action::Calibration(Act::Ask);
+        let confirm = Action::Calibration(Act::Confirm);
         app.act(ask.clone());
-        assert_eq!(app.view.dialog, Some(Dialog::Calibration(Shaper)));
+        assert_eq!(app.view.dialog, Some(Dialog::Calibration));
         app.state.printer.merge(&json!({"extruder":{"target":190}}));
         app.act(confirm.clone());
         assert_eq!(app.view.settings.calibration, Progress::Ready);
@@ -1790,25 +1806,45 @@ mod tests {
         app.moonraker(Incoming::Reply { id: second, result: Err((400, "Probe failed".into())) });
         assert_eq!(app.view.settings.calibration, Progress::Failed(Shaper, "Probe failed".into()));
         let last = run(&mut app);
+        app.act(Action::Tab(Tab::Home));
         app.moonraker(Incoming::Reply { id: last, result: Ok(json!("ok")) });
-        assert_eq!(app.view.settings.calibration, Progress::Ready);
-        let bed = Action::Calibration(Act::Ask(calibration::Operation::Bed));
-        app.act(bed.clone());
-        assert!(app.view.dialog.is_none(), "the shaper warning is still active");
+        assert!(matches!(app.view.settings.calibration, Progress::Saving(_)));
         app.state
             .printer
             .merge(&json!({"vo_macro_status":{"input_shaper":{"saved":true}},"vo_printer_warnings":{"warnings":[]}}));
+        app.after_status();
+        app.after_status();
+        assert_eq!(app.view.settings.calibration, Progress::Running(Bed));
+        let ids: Vec<_> =
+            app.pending.iter().filter_map(|(id, req)| matches!(req, Req::Calibration).then_some(*id)).collect();
+        assert_eq!(ids.len(), 1);
+        app.moonraker(Incoming::Reply { id: ids[0], result: Ok(json!("ok")) });
+        assert_eq!(app.view.settings.calibration, Progress::Complete);
+        assert!(!app.pending.values().any(|req| matches!(req, Req::Calibration)));
+        app.act(Action::Tab(Tab::Settings));
+        app.act(Action::Calibration(Act::Done));
+        assert_eq!(app.view.settings.pane, screens::settings::Pane::Screen);
+        assert_eq!(app.view.settings.calibration, Progress::Ready);
+    }
+
+    #[test]
+    fn shaper_save_cannot_queue_leveling_for_later() {
+        use calibration::{Operation::Shaper, Progress};
+        let (mut state, _) = crate::fixture::load(Path::new("tests/fixtures/calibration-ru.json")).unwrap();
+        let now = Instant::now();
         for name in ["manual_probe", "bed_screws"] {
-            app.state.printer.objects.push(name.into());
-            app.state.printer.merge(&json!({(name):{"is_active":false}}));
-            app.act(bed.clone());
-            assert_eq!(app.view.dialog, Some(Dialog::Calibration(calibration::Operation::Bed)));
-            app.state.printer.merge(&json!({(name):{"is_active":true}}));
-            app.act(Action::Calibration(Act::Confirm(calibration::Operation::Bed)));
-            assert_eq!(app.view.settings.calibration, Progress::Ready);
-            assert!(!app.pending.values().any(|req| matches!(req, Req::Calibration)));
-            app.state.printer.merge(&json!({(name):{"is_active":false}}));
+            state.printer.objects.push(name.into());
+            state.printer.merge(&json!({(name):{"is_active":true}}));
+            assert!(!Progress::Ready.allowed(&state));
+            state.printer.merge(&json!({(name):{"is_active":false}}));
         }
+        let mut progress = Progress::Saving(now);
+        assert!(progress.advance(&state, now).is_none());
+        assert_eq!(progress, Progress::Interrupted(Shaper));
+        state
+            .printer
+            .merge(&json!({"vo_macro_status":{"input_shaper":{"saved":true}},"vo_printer_warnings":{"warnings":[]}}));
+        assert!(progress.advance(&state, now).is_none());
     }
 
     fn thumb() -> Decoded {

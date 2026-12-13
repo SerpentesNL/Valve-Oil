@@ -7,15 +7,17 @@ const scripts = {
   shaper: 'TURN_OFF_HEATERS\nG28\nSHAPER_CALIBRATE\nSAVE_CONFIG RESTART=0',
   bed: 'M4029 R=0',
 }
-export type Operation = keyof typeof scripts
+type Operation = keyof typeof scripts
 type Printer = Pick<PrinterState, 'conn' | 'klippy' | 'commands' | 'status'>
-type Step =
-  | { phase: 'ready' | 'measure' | 'leveled' }
+type Rest =
+  | { phase: 'ready' }
   | { phase: 'interrupted'; op: Operation }
   | { phase: 'failed'; op: Operation; error: string }
-type Progress = Step
-  | { phase: 'confirming'; op: Operation; before: Step }
+export type Progress = Rest
+  | { phase: 'confirming'; before: Rest }
   | { phase: 'running'; op: Operation }
+  | { phase: 'saving'; until: number }
+  | { phase: 'complete' }
 
 export function supportsCalibration({ commands }: Printer) {
   return ['SHAPER_CALIBRATE', 'SAVE_CONFIG', 'M4029'].every((name) => hasCommand(commands, name))
@@ -36,66 +38,82 @@ function online(p: Printer) {
   return p.conn === 'open' && p.klippy === 'ready'
 }
 
-export function calibrationBlock(p: Printer, op: Operation) {
+function unsafeToMove(p: Printer) {
   const s = p.status
   if (!online(p) || !supportsCalibration(p) || !s.print_stats?.state || typeof s.configfile?.save_config_pending !== 'boolean') return 'offline'
   if (['printing', 'paused'].includes(s.print_stats.state)) return 'printing'
-  if (!['Ready', 'Idle'].includes(s.idle_timeout?.state) || qidiBoxTask(s) || s.manual_probe?.is_active || s.bed_screws?.is_active) return 'busy'
-  if (s.configfile.save_config_pending) return 'pending'
-  if (op === 'bed') return savedShaper(p) ? null : 'shaper'
+  if (qidiBoxTask(s) || s.manual_probe?.is_active || s.bed_screws?.is_active) return 'busy'
   if (s.extruder?.target == null || s.heater_bed?.target == null) return 'offline'
-  return Object.entries(s).some(([name, value]) =>
+  if (Object.entries(s).some(([name, value]) =>
     (name === 'extruder' || name === 'heater_bed' || name.startsWith('heater_generic ')) && value.target !== 0,
-  ) ? 'heating' : null
+  )) return 'heating'
+  return null
 }
 
-export function currentStep(p: Printer, progress: Progress) {
-  if ('op' in progress) return progress.op
-  if (progress.phase === 'leveled') return 'offset'
-  return progress.phase === 'ready' && savedShaper(p) ? 'bed' : 'shaper'
+export function calibrationBlock(p: Printer) {
+  const reason = unsafeToMove(p)
+  if (reason) return reason
+  if (!['Ready', 'Idle'].includes(p.status.idle_timeout?.state)) return 'busy'
+  return p.status.configfile.save_config_pending ? 'pending' : null
 }
 
-// The session belongs to the printer connection, not a mounted tab. Each pending object owns one reply.
+// Keep the run on the printer connection across tab changes. Only the matching reply may advance it.
 export function calibrationSession<P extends Printer>(printer: Store<P>, send: (script: string) => Promise<unknown>) {
   const progress = createStore<Progress>({ phase: 'ready' })
-  printer.subscribe(() => {
-    if (online(printer.get())) return
+  let timeout: ReturnType<typeof setTimeout> | undefined
+
+  function update() {
+    const p = printer.get()
     const state = progress.get()
-    if (state.phase === 'running') progress.set({ phase: 'interrupted', op: state.op })
-    else if (state.phase === 'confirming') progress.set(state.before)
-    else if (state.phase === 'leveled') progress.set({ phase: 'ready' })
-  })
+    if (state.phase === 'saving') {
+      if (Date.now() >= state.until || unsafeToMove(p)) {
+        clearTimeout(timeout)
+        progress.set({ phase: 'interrupted', op: 'shaper' })
+      } else if (!calibrationBlock(p) && savedShaper(p)) {
+        clearTimeout(timeout)
+        void execute('bed')
+      }
+    } else if (!online(p)) {
+      if (state.phase === 'running') progress.set({ phase: 'interrupted', op: state.op })
+      if (state.phase === 'confirming') progress.set(state.before)
+      if (state.phase === 'complete') progress.set({ phase: 'ready' })
+    }
+  }
+  printer.subscribe(update)
 
-  async function run(op: Operation, ask: () => Promise<boolean>) {
-    const before = progress.get()
-    if (before.phase === 'running' || before.phase === 'confirming') return
-    const allowed = () => currentStep(printer.get(), before) === op && !calibrationBlock(printer.get(), op)
-    if (!allowed()) return
-    const dialog = { phase: 'confirming', op, before } as const
-    progress.set(dialog)
-    const confirmed = await ask()
-    if (progress.get() !== dialog) return
-    if (!confirmed || !allowed()) return progress.set(before)
-
+  async function execute(op: Operation) {
     const pending = { phase: 'running', op } as const
     progress.set(pending)
     try {
       await send(scripts[op])
-      if (progress.get() === pending) progress.set({ phase: op === 'bed' ? 'leveled' : 'ready' })
     } catch (error) {
       if (progress.get() === pending) progress.set({ phase: 'failed', op, error: error instanceof Error ? error.message : String(error) })
+      return
     }
+    if (progress.get() !== pending) return
+    if (op === 'bed') return progress.set({ phase: 'complete' })
+    // The save reply may precede the status update. Never queue a move indefinitely.
+    const grace = 5000
+    progress.set({ phase: 'saving', until: Date.now() + grace })
+    timeout = setTimeout(update, grace)
+    update()
   }
 
-  function checkedMesh() {
-    const state = progress.get()
-    if (state.phase === 'interrupted' && state.op === 'bed' && !calibrationBlock(printer.get(), 'bed')) progress.set({ phase: 'leveled' })
+  async function start(ask: () => Promise<boolean>) {
+    const before = progress.get()
+    if (before.phase !== 'ready' && before.phase !== 'interrupted' && before.phase !== 'failed') return
+    if (calibrationBlock(printer.get())) return
+    const dialog = { phase: 'confirming', before } as const
+    progress.set(dialog)
+    const confirmed = await ask()
+    if (progress.get() !== dialog) return
+    if (!confirmed || calibrationBlock(printer.get())) return progress.set(before)
+    await execute('shaper')
   }
 
-  function measureAgain() {
-    const state = progress.get()
-    if (state.phase !== 'running' && state.phase !== 'confirming') progress.set({ phase: 'measure' })
+  function done() {
+    if (progress.get().phase === 'complete') progress.set({ phase: 'ready' })
   }
 
-  return { progress, run, checkedMesh, measureAgain }
+  return { progress, start, done }
 }
