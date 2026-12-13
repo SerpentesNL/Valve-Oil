@@ -62,6 +62,12 @@
     "confirm": "Confirm",
     "continue": "Continue"
   },
+  "weight": {
+    "edit": "Set filament left",
+    "title": "Filament left on spool #{{id}}",
+    "range": "0 to {{max}} g",
+    "set": "Set"
+  },
   "sort": {
     "filament_name": "Filament",
     "id": "ID",

@@ -27,7 +27,7 @@ const TILE: f32 = 168.0;
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, b: &BoxModel, v: &BoxView) {
     if b.base.box_count == 0 {
-        external_card(ui, b);
+        external_card(ui, s, b);
         return;
     }
     let c = CONTENT;
@@ -40,10 +40,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, b: &BoxModel, v: &BoxView) {
     for (k, slot) in b.base.slots.iter().filter(|sl| sl.index != EXTERNAL_SLOT && sl.index / 4 + 1 == unit).enumerate()
     {
         let r = Rect::new(tiles.x + k as f32 * (w + GAP), tiles.y, w, tiles.h);
-        tile(ui, r, b, slot, sel == Some(slot.index));
+        tile(ui, r, s, b, slot, sel == Some(slot.index));
     }
     if let Some(slot) = sel.and_then(|i| b.slot(i)) {
-        slot_panel(ui, panel, b, slot);
+        slot_panel(ui, panel, s, b, slot);
     }
 }
 
@@ -175,7 +175,7 @@ fn external_chip(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, ext: &Slot, on: boo
 
 /// A slot tile (mockup `BoxScreen`): the spool with its label, the material and tag mark, the brand, the tool badges,
 /// and the slot's state.
-fn tile(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot, on: bool) {
+fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: bool) {
     let t = ui.theme;
     let (ink, ink_2, ink_3) = (t.ink, t.ink_2, t.ink_3);
     if on {
@@ -210,11 +210,42 @@ fn tile(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot, on: bool) {
     }
     y += lh(16.0) + 4.0;
     if slot.present {
+        // With Spoolman, what's left on the slot's spool follows the brand, or that its new tag needs a spool.
         let brand = slot.vendor.clone().unwrap_or_else(|| "—".into());
         let bs = TextStyle::new(13.0, REGULAR);
-        let fitted = ui.fit(&brand, &bs, inner.w);
-        let bw = ui.measure(&fitted, &bs);
-        widgets::text(ui, cx - bw / 2.0, y, lh(13.0), &fitted, bs, ink_2);
+        let extra = match spool_of(s, slot) {
+            Some(SlotSpool::Spool(sp)) => {
+                sp.remaining_weight.map(|w| (format::weight(w.max(0.0), s.language()), ink_2))
+            }
+            Some(SlotSpool::NewTag) => Some((ui.tr("New spool").to_string(), t.warn)),
+            _ => None,
+        };
+        let mut runs: Vec<(String, Color)> = vec![(brand, ink_2)];
+        if let Some((text, color)) = extra {
+            runs[0].0.push_str(" · ");
+            runs.push((text, color));
+        }
+        let widths: Vec<f32> = runs.iter().map(|(t, _)| ui.measure(t, &bs)).collect();
+        let total: f32 = widths.iter().sum();
+        if total <= inner.w || runs.len() == 1 {
+            let fitted = ui.fit(&runs[0].0, &bs, inner.w);
+            let mut x = cx - total.min(inner.w) / 2.0;
+            if runs.len() == 1 {
+                let bw = ui.measure(&fitted, &bs);
+                widgets::text(ui, cx - bw / 2.0, y, lh(13.0), &fitted, bs, ink_2);
+            } else {
+                for ((text, color), w) in runs.iter().zip(&widths) {
+                    widgets::text(ui, x, y, lh(13.0), text, bs, *color);
+                    x += w;
+                }
+            }
+        } else {
+            // Too long for both: what's left on the spool wins over the brand.
+            let (text, color) = &runs[1];
+            let fitted = ui.fit(text, &bs, inner.w);
+            let bw = ui.measure(&fitted, &bs);
+            widgets::text(ui, cx - bw / 2.0, y, lh(13.0), &fitted, bs, *color);
+        }
     }
     y += 18.0 + 4.0;
     // Tool badges and the slot's state, centred on one line.
@@ -307,7 +338,7 @@ fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
 }
 
 /// The selected slot (mockup panel; VO UI's `SlotPanel` and `Operation`).
-fn slot_panel(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot) {
+fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot) {
     let t = ui.theme;
     let failed = b.flow_paused && !b.waiting_for_filament;
     match &b.task {
@@ -330,6 +361,14 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot) {
     if b.task.is_some() {
         operation(ui, text_area, b, slot);
     } else {
+        let text_area = match spool_of(s, slot) {
+            Some(which) => {
+                let button = Rect::new(text_area.right() - SPOOL_BUTTON_W, text_area.y, SPOOL_BUTTON_W, 56.0);
+                spool_button(ui, s, button, slot.index, &which);
+                Rect::new(text_area.x, text_area.y, button.x - GAP - text_area.x, text_area.h)
+            }
+            None => text_area,
+        };
         slot_text(ui, text_area, b, slot);
     }
     let list: Vec<(&str, Icon, Action, bool)> = if b.waiting_for_filament {
@@ -510,7 +549,7 @@ fn operation(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot) {
 }
 
 /// With no Box: the external spool's card (VO UI's `ExternalSpoolDeck`) on a printer with QIDI's controller.
-fn external_card(ui: &mut Ui<Action>, b: &BoxModel) {
+fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
     let c = CONTENT;
     let t = ui.theme;
     widgets::card(ui, c);
@@ -543,6 +582,14 @@ fn external_card(ui: &mut Ui<Action>, b: &BoxModel) {
         ui.push(Step::Box { r: box_r, radius: 14.0, fill, ring: Some(ring) });
         operation(ui, box_r.inset_xy(16.0, 12.0), b, slot);
     }
+    let text = match spool_of(s, slot).filter(|_| b.task.is_none()) {
+        Some(which) => {
+            let button = Rect::new(text.right() - SPOOL_BUTTON_W, body.y, SPOOL_BUTTON_W, 56.0);
+            spool_button(ui, s, button, slot.index, &which);
+            Rect::new(text.x, text.y, button.x - GAP - text.x, text.h)
+        }
+        None => text,
+    };
     slot_text(ui, text, b, slot);
     let buttons = Rect::new(body.x, body.bottom() - 52.0, body.w, 52.0);
     let failed = b.flow_paused && !b.waiting_for_filament;
@@ -567,4 +614,89 @@ fn external_card(ui: &mut Ui<Action>, b: &BoxModel) {
         })
         .collect();
     widgets::button_row(ui, buttons, 8.0, &actions);
+}
+
+/// What the slot's spool button shows.
+enum SlotSpool<'a> {
+    Spool(&'a crate::data::spoolman::Spool),
+    /// The slot has a spool Spoolman hasn't sent yet.
+    Unread(u64),
+    NewTag,
+    None,
+}
+
+const SPOOL_BUTTON_W: f32 = 208.0;
+
+/// The slot's spool when Spoolman is on and Valve Oil's module reports the slots' spools, for a slot with filament or
+/// a new tag.
+fn spool_of<'a>(s: &'a State, slot: &Slot) -> Option<SlotSpool<'a>> {
+    if !s.spoolman {
+        return None;
+    }
+    let ss = crate::data::spoolman::slot_spools(&s.printer)?;
+    if ss.needs_spool.contains(&slot.index) {
+        return Some(SlotSpool::NewTag);
+    }
+    match ss.spools.get(&slot.index) {
+        Some(id) => Some(s.slot_spools.get(id).map_or(SlotSpool::Unread(*id), SlotSpool::Spool)),
+        None if slot.present => Some(SlotSpool::None),
+        None => None,
+    }
+}
+
+/// The slot's spool and what's left on it, or a new tag's need for one, opening the spool page.
+fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &SlotSpool) {
+    let t = ui.theme;
+    let new_tag = matches!(which, SlotSpool::NewTag);
+    let (fill, ring, ink, ink_2) = if new_tag {
+        (t.warn_tint, Ring::inset(t.warn.with_alpha(0.4), 1.0), t.warn, t.warn)
+    } else {
+        (t.inset, Ring::inset(t.line_strong, 1.0), t.ink, t.ink_2)
+    };
+    ui.push(Step::Box { r, radius: 12.0, fill, ring: Some(ring) });
+    ui.hit(r, BoxAction::OpenSpool(slot).into());
+    let spool = match which {
+        SlotSpool::Spool(sp) => Some(*sp),
+        _ => None,
+    };
+    super::spool::ring_spool(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
+    let language = s.language();
+    let (top, sub) = match which {
+        SlotSpool::Spool(sp) => {
+            let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));
+            let of = sp.initial_weight.map(|w| format::weight(w, language));
+            let sub = match (left, of, language) {
+                (Some(l), Some(o), crate::data::i18n::Language::English) => format!("{l} of {o}"),
+                (Some(l), Some(o), crate::data::i18n::Language::Russian) => format!("{l} из {o}"),
+                (Some(l), None, _) => l,
+                _ => "—".into(),
+            };
+            (spool_name(language, sp.id), sub)
+        }
+        SlotSpool::Unread(id) => (spool_name(language, *id), "—".into()),
+        SlotSpool::NewTag => (ui.tr("New spool").to_string(), ui.tr("Choose its spool").to_string()),
+        SlotSpool::None => (ui.tr("No spool").to_string(), ui.tr("Choose spool").to_string()),
+    };
+    let tx = r.x + 12.0 + 34.0 + 10.0;
+    let tw = r.right() - 12.0 - 18.0 - 6.0 - tx;
+    let block = 15.0 * 1.25 + 13.0 * 1.25;
+    let y = r.center_y() - block / 2.0;
+    widgets::text_fit(ui, tx, y, 15.0 * 1.25, &top, TextStyle::new(15.0, BOLD), ink, tw);
+    widgets::text_fit(ui, tx, y + 15.0 * 1.25, 13.0 * 1.25, &sub, TextStyle::new(13.0, REGULAR), ink_2, tw);
+    let chevron = if new_tag { t.warn } else { t.ink_3 };
+    ui.push(Step::Icon {
+        icon: Icon::ChevronRight,
+        x: r.right() - 12.0 - 18.0,
+        y: r.center_y() - 9.0,
+        size: 18.0,
+        color: chevron,
+    });
+}
+
+/// "Spool #3".
+fn spool_name(language: crate::data::i18n::Language, id: u64) -> String {
+    match language {
+        crate::data::i18n::Language::English => format!("Spool #{id}"),
+        crate::data::i18n::Language::Russian => format!("Катушка #{id}"),
+    }
 }

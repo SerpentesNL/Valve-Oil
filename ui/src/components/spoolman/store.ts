@@ -115,6 +115,18 @@ async function loadUrl() {
   } catch {}
 }
 
+/** Puts a spool Spoolman gave into the list, in place of the one it had, and keeps it across list reloads. */
+function putSpool(spool: RawSpool) {
+  readOne.add(spool.id)
+  store.set((s) => {
+    const i = s.spools.findIndex((x) => x.id === spool.id)
+    const spools = [...s.spools]
+    if (i >= 0) spools[i] = spool
+    else spools.push(spool)
+    return { ...s, spools }
+  })
+}
+
 /**
  * Refreshes one spool through the proxy: the active spool when it isn't in the list (archived, or added while the
  * websocket was down), and its weight during a print when Spoolman's websocket can't report it.
@@ -125,15 +137,7 @@ async function refreshSpool(id: number) {
   try {
     const r = await proxyGet<RawSpool>(`/v1/spool/${id}`)
     if (!r.response) return void notFound.add(id)
-    const spool = r.response
-    readOne.add(spool.id)
-    store.set((s) => {
-      const i = s.spools.findIndex((x) => x.id === spool.id)
-      const spools = [...s.spools]
-      if (i >= 0) spools[i] = spool
-      else spools.push(spool)
-      return { ...s, spools }
-    })
+    putSpool(r.response)
   } catch {
   } finally {
     oneInFlight.delete(id)
@@ -267,6 +271,16 @@ export async function setActiveSpool(id: number | null) {
 /** Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. */
 export async function setSlotSpool(slot: number, id: number | null) {
   await runGcode(`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`)
+}
+
+/**
+ * Sets the filament left on a spool, in grams, and puts the spool Spoolman returns into the list. Spoolman refuses it
+ * when it knows neither the spool's nor its filament's initial weight, and its message is thrown.
+ */
+export async function setSpoolWeight(id: number, grams: number) {
+  const r = unwrapProxy<RawSpool>(await client.call<unknown>('server.spoolman.proxy', { request_method: 'PATCH', path: `/v1/spool/${id}`, body: { remaining_weight: grams }, use_v2_response: true }))
+  if (r.error != null) throw new Error(r.error)
+  if (r.response?.id != null) putSpool(r.response)
 }
 
 /** The ids of the spools the page holds, in order: for tests. */

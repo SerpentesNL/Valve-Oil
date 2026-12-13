@@ -90,6 +90,36 @@ pub fn use_box(on: bool) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE=enable_box VALUE={}", on as u8))
 }
 
+/// A slot's Spoolman spool (`components/spoolman/store.ts` `setSlotSpool`): Valve Oil's `VO_SPOOLMAN_SLOT`, with 0 for
+/// none.
+pub fn slot_spool(slot: usize, spool: Option<u64>) -> Call {
+    Call::gcode(format!("VO_SPOOLMAN_SLOT SLOT={slot} SPOOL={}", spool.unwrap_or(0)))
+}
+
+/// Moonraker's active spool (`store.ts` `setActiveSpool`): `server.spoolman.post_spool_id`, with no ID for none.
+pub fn active_spool(spool: Option<u64>) -> Call {
+    let params = match spool {
+        Some(id) => json!({ "spool_id": id }),
+        None => json!({}),
+    };
+    Call::new("server.spoolman.post_spool_id", params)
+}
+
+/// The filament left on a spool (`store.ts` `setSpoolWeight`): Spoolman's `PATCH /v1/spool/<id>` through Moonraker's
+/// proxy.
+pub fn spool_weight(id: u64, grams: u32) -> Call {
+    let body = json!({ "remaining_weight": grams });
+    Call::new("server.spoolman.proxy", super::spoolman::proxy("PATCH", &format!("/v1/spool/{id}"), Some(body)))
+}
+
+/// Fluidd's sort order for the spool list, which VO UI's Spool selection saves too (`useDbItem`).
+pub fn spool_sort(order: &super::spoolman::SortOrder) -> Call {
+    Call::new(
+        "server.database.post_item",
+        json!({"namespace": "fluidd", "key": "uiSettings.spoolman.selectionDialogSortOrder", "value": order.to_value()}),
+    )
+}
+
 /// Always quoted, so Klipper reads a name such as 1e5 or one with spaces as the text it is (`print-choice.ts`).
 fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
@@ -320,6 +350,24 @@ mod tests {
         assert_eq!(unload(&p, &cut, 1), Call::gcode("UNLOAD_FILAMENT_CONTROL SLOT=1".into()));
         let usb = Printer::default();
         assert_eq!(unload(&usb, &cut, 2), Call::gcode("E_UNLOAD slot=2".into()));
+    }
+
+    #[test]
+    fn spoolman_matches_vo_ui() {
+        assert_eq!(slot_spool(1, Some(3)), Call::gcode("VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3".into()));
+        assert_eq!(slot_spool(16, None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=16 SPOOL=0".into()));
+        assert_eq!(active_spool(Some(3)), Call::new("server.spoolman.post_spool_id", json!({"spool_id": 3})));
+        assert_eq!(active_spool(None), Call::new("server.spoolman.post_spool_id", json!({})));
+        assert_eq!(
+            spool_weight(3, 380),
+            Call::new(
+                "server.spoolman.proxy",
+                json!({"request_method": "PATCH", "path": "/v1/spool/3", "use_v2_response": true,
+                       "body": {"remaining_weight": 380}})
+            )
+        );
+        let order = super::super::spoolman::SortOrder { key: "id".into(), desc: true };
+        assert_eq!(spool_sort(&order).params["value"], json!({"key": "id", "desc": true}));
     }
 
     #[test]

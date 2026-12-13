@@ -132,8 +132,18 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         let label = widgets::Label::new(ui.tr(""), 18.0).icon(Icon::ArrowLeft, 20.0);
         widgets::button(ui, button, widgets::ButtonKind::Plain, label, action.clone(), true);
         let x = button.right() + 8.0;
+        // The Box tab's spool page has its search left of the clock.
+        let mut end = clock_x - 12.0;
+        if view.tab == Tab::Box {
+            if let Some(search) = super::qbox::bar_action(s, &view.qbox) {
+                let r = Rect::new(end - 44.0, mid - 19.0, 44.0, 38.0);
+                let label = widgets::Label::new(ui.tr(""), 18.0).icon(Icon::Search, 19.0);
+                widgets::button(ui, r, widgets::ButtonKind::Plain, label, search, true);
+                end = r.x - 12.0;
+            }
+        }
         let style = TextStyle::new(18.0, BOLD);
-        widgets::text_fit(ui, x, mid - lh(18.0) / 2.0, lh(18.0), title, style, ink, clock_x - 12.0 - x);
+        widgets::text_fit(ui, x, mid - lh(18.0) / 2.0, lh(18.0), title, style, ink, end - x);
     } else if view.tab == Tab::Control {
         super::control::title(ui, s, &view.control, title_x);
     } else if bar.own_title {
