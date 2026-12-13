@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applySocketMessage, isLoopback, selectableSpools, slotSpools, spoolChecks, spoolmanSocketUrl, spoolmanUrl, toSpool, unwrapProxy, type RawSpool } from './spoolman'
+import { applySpoolmanChange, isLoopback, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, type RawSpool } from './spoolman'
 
 const vendor = { id: 1, registered: '2025-01-01T00:00:00Z', name: 'QIDI', empty_spool_weight: 180 }
 const filament = { id: 1, registered: '2025-01-01T00:00:00Z', density: 1.24, diameter: 1.75, name: 'PLA Basic', material: 'PLA', vendor, weight: 1000, color_hex: '1d1d1f' }
@@ -45,25 +45,14 @@ describe("Spoolman's address", () => {
     for (const h of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]', '::ffff:127.0.0.1', '::ffff:7f00:1']) expect(isLoopback(h), h).toBe(true)
     for (const h of ['192.168.1.50', 'spoolman.lan', '::ffff:c0a8:132', '128.0.0.1']) expect(isLoopback(h), h).toBe(false)
   })
-
-  it("opens Spoolman's websocket under its API path", () => {
-    expect(spoolmanSocketUrl('http://192.168.1.50:7912/')).toBe('ws://192.168.1.50:7912/api/v1/')
-    expect(spoolmanSocketUrl('https://host/spoolman')).toBe('wss://host/spoolman/api/v1/')
-  })
 })
 
-describe('applySocketMessage', () => {
+describe('applySpoolmanChange', () => {
   const list = [raw({ id: 1 }), raw({ id: 2 })]
   it('adds, updates, and deletes spools', () => {
-    expect(applySocketMessage(list, { type: 'added', resource: 'spool', payload: raw({ id: 3 }) }).map((s) => s.id)).toEqual([1, 2, 3])
-    expect(applySocketMessage(list, { type: 'updated', resource: 'spool', payload: raw({ id: 2, used_weight: 300 }) })[1].used_weight).toBe(300)
-    expect(applySocketMessage(list, { type: 'deleted', resource: 'spool', payload: raw({ id: 1 }) }).map((s) => s.id)).toEqual([2])
-  })
-  it('carries filament and vendor edits onto their spools', () => {
-    const f = applySocketMessage(list, { type: 'updated', resource: 'filament', payload: { ...filament, name: 'PLA Matte' } })
-    expect(f.every((s) => s.filament.name === 'PLA Matte')).toBe(true)
-    const v = applySocketMessage(list, { type: 'updated', resource: 'vendor', payload: { ...vendor, name: 'Qidi Tech' } })
-    expect(v[0].filament.vendor?.name).toBe('Qidi Tech')
+    expect(applySpoolmanChange(list, { type: 'added', resource: 'spool', payload: raw({ id: 3 }) }).map((s) => s.id)).toEqual([1, 2, 3])
+    expect(applySpoolmanChange(list, { type: 'updated', resource: 'spool', payload: raw({ id: 2, used_weight: 300 }) })[1].used_weight).toBe(300)
+    expect(applySpoolmanChange(list, { type: 'deleted', resource: 'spool', payload: raw({ id: 1 }) }).map((s) => s.id)).toEqual([2])
   })
 })
 

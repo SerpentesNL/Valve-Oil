@@ -1,17 +1,9 @@
-// Spoolman state, as the Fluidd fork's Spoolman store keeps it: the active spool from Moonraker, the spool list through
-// Moonraker's Spoolman proxy, and live spool changes from Spoolman's own websocket when the browser can open it.
-//
-// Everything Moonraker proxies is read on the printer, so: Spoolman's address is read once per Moonraker connection;
-// the list is read again when Moonraker's link to Spoolman comes back, at most every LIST_EVERY_MS (a later reload
-// waits its turn, 5 s while the card says Spoolman is unavailable); spools missing from the list are read one at a time, once, and one Spoolman doesn't have isn't
-// asked for again until the list is read again. Spoolman's own websocket opens again after it drops, and the list is
-// read again then, for the changes it missed. If the browser cannot reach Spoolman directly, the list keeps updating
-// through Moonraker instead.
+// Spoolman inventory comes through Moonraker's proxy, and its changes arrive on Moonraker's existing websocket.
+// Older Moonraker versions without the change notification still refresh through the proxy while the tab is visible.
 import { createStore, useStore } from '../../lib/store'
-import { client, printer, runGcode } from '../../state/printer'
-import { isActive } from '../../state/job'
+import { client, runGcode } from '../../state/printer'
 import { errorText } from '../../lib/browser'
-import { applySocketMessage, spoolmanSocketUrl, spoolmanUrl, unwrapProxy, type RawSpool, type SocketMessage, type SpoolmanInfo } from './spoolman'
+import { applySpoolmanChange, spoolmanUrl, unwrapProxy, type RawSpool, type SpoolmanChange, type SpoolmanInfo } from './spoolman'
 
 export type SpoolmanState = {
   /** The spool list loaded, so Spoolman is reachable through Moonraker. */
@@ -23,10 +15,9 @@ export type SpoolmanState = {
   info: SpoolmanInfo | null
   /** Spoolman's address as the browser reaches it, from moonraker.conf. */
   url: string | null
-  socketOpen: boolean
 }
 
-const store = createStore<SpoolmanState>({ connected: false, error: null, spools: [], activeSpool: null, info: null, url: null, socketOpen: false })
+const store = createStore<SpoolmanState>({ connected: false, error: null, spools: [], activeSpool: null, info: null, url: null })
 
 export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
   return useStore(store, selector)
@@ -75,14 +66,13 @@ function loadSpools(): Promise<void> {
     }
     const list = r.response
     notFound.clear()
-    // Spools read one at a time aren't in the list; they stay, and the websocket keeps them current when available.
+    // Archived spools read one at a time are absent from the list, but may be assigned to a Box slot.
     const listed = new Set(list.map((x) => x.id))
     store.set((s) => {
       const kept = s.spools.filter((x) => readOne.has(x.id) && !listed.has(x.id))
       return { ...s, spools: kept.length ? [...list, ...kept] : list, connected: true, error: null }
     })
-    if (!store.get().socketOpen) for (const id of readOne) if (!listed.has(id)) void refreshSpool(id)
-    openSocket()
+    for (const id of readOne) if (!listed.has(id)) void refreshSpool(id)
   })().finally(() => (listReading = null))
   return listReading
 }
@@ -114,8 +104,7 @@ async function loadUrl() {
 }
 
 /**
- * Refreshes one spool through the proxy: the active spool when it isn't in the list (archived, or added while the
- * websocket was down), and its weight during a print when Spoolman's websocket can't report it.
+ * Refreshes one spool through the proxy when it isn't in the list (archived or newly assigned).
  */
 async function refreshSpool(id: number) {
   if (oneInFlight.has(id)) return
@@ -141,7 +130,6 @@ async function refreshSpool(id: number) {
 async function init() {
   loadActive()
   loadInfo()
-  // The websocket opens once the spools load, and needs the address first.
   await loadUrl()
   await loadSpools()
 }
@@ -152,77 +140,6 @@ async function relinked() {
   loadInfo()
   await loadUrl()
   reloadSpools()
-}
-
-// ---- Spoolman's own websocket, for spool changes Moonraker doesn't pass on ----
-let socket: WebSocket | null = null
-// After an open websocket drops, as when Spoolman restarts, it opens again after a wait that grows to a minute.
-const REOPEN_MS = [2000, 5000, 15_000, 30_000, 60_000]
-let reopenTimer: ReturnType<typeof setTimeout> | undefined
-let reopens = 0
-/** An open websocket dropped, so the list may have missed changes when it opens again. */
-let dropped = false
-
-function reopenLater() {
-  clearTimeout(reopenTimer)
-  reopenTimer = setTimeout(() => {
-    reopenTimer = undefined
-    if (store.get().connected) openSocket()
-  }, REOPEN_MS[Math.min(reopens++, REOPEN_MS.length - 1)])
-}
-
-function openSocket() {
-  const url = store.get().url
-  if (!url) return
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return
-  clearTimeout(reopenTimer)
-  reopenTimer = undefined
-  let ws: WebSocket
-  try {
-    ws = new WebSocket(spoolmanSocketUrl(url))
-  } catch {
-    return
-  }
-  socket = ws
-  let opened = false
-  ws.onopen = () => {
-    opened = true
-    reopens = 0
-    patch({ socketOpen: true })
-    if (dropped) (dropped = false), reloadSpools()
-  }
-  ws.onclose = () => {
-    if (socket !== ws) return
-    socket = null
-    patch({ socketOpen: false })
-    if (!opened) {
-      // The list keeps loading through Moonraker; retry the browser socket with the next list read.
-      if (dropped) reopenLater()
-    } else {
-      dropped = true
-      reopenLater()
-    }
-  }
-  ws.onmessage = (e) => {
-    let msg: SocketMessage
-    try {
-      msg = JSON.parse(String(e.data))
-    } catch {
-      return
-    }
-    store.set((s) => ({ ...s, spools: applySocketMessage(s.spools, msg) }))
-  }
-}
-
-function closeSocket() {
-  const ws = socket
-  socket = null
-  clearTimeout(reopenTimer)
-  reopenTimer = undefined
-  reopens = 0
-  dropped = false
-  ws?.close()
-  patch({ socketOpen: false })
 }
 
 // ---- actions ----
@@ -248,7 +165,6 @@ export function ensureSpool(id: number) {
 
 // ---- lifecycle: started by the first card, kept for the page ----
 let started = false
-const PRINT_POLL_MS = 30000
 
 export function startSpoolman() {
   if (started) return
@@ -258,7 +174,6 @@ export function startSpoolman() {
     if (st === 'open') init()
     else {
       urlRead = false
-      closeSocket()
       clearTimeout(listTimer)
       listTimer = undefined
       readOne.clear()
@@ -271,18 +186,20 @@ export function startSpoolman() {
     patch({ activeSpool: id })
     if (id != null) ensureSpool(id)
   })
+  client.on('notify_vo_spoolman_changed', (p) => {
+    const change = p[0] as SpoolmanChange | undefined
+    if (!store.get().connected || !change || change.resource !== 'spool' ||
+      !change.payload || typeof change.payload.id !== 'number') return
+    store.set((s) => ({ ...s, spools: applySpoolmanChange(s.spools, change) }))
+  })
   client.on('notify_spoolman_status_changed', (p) => {
     const ok = !!(p[0] as { spoolman_connected?: boolean } | undefined)?.spoolman_connected
     // Connected: reload, and connected is set once the spools arrive. Gone: say so now.
     if (ok) relinked()
-    else (patch({ connected: false }), closeSocket())
+    else patch({ connected: false })
   })
-  // When the browser's direct socket is blocked, keep the list current through Moonraker instead.
+  // Older Moonraker versions don't forward Spoolman's changes.
   setInterval(() => {
-    if (document.hidden) return
-    const s = store.get()
-    const state = printer.get().status.print_stats?.state
-    if (s.connected && !s.socketOpen) reloadSpools()
-    if (s.connected && !s.socketOpen && s.activeSpool != null && isActive(state)) refreshSpool(s.activeSpool)
-  }, PRINT_POLL_MS)
+    if (!document.hidden && store.get().connected) reloadSpools()
+  }, LIST_EVERY_MS)
 }

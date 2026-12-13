@@ -152,44 +152,23 @@ export function spoolmanUrl(server: string | undefined, moonrakerOrigin: string)
   }
 }
 
-/** Spoolman's websocket for every change, as Fluidd opens it. */
-export function spoolmanSocketUrl(url: string) {
-  const u = new URL(url)
-  u.pathname += `${u.pathname.endsWith('/') ? '' : '/'}api/v1/`
-  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'
-  return u.toString()
-}
-
 /** The spool's page in Spoolman's web UI. */
 export function spoolPageUrl(url: string, id: number) {
   return `${url.replace(/\/+$/, '')}/spool/show/${id}`
 }
 
-// ---- live changes from Spoolman's websocket ----
+// ---- changes forwarded by Moonraker from Spoolman ----
 
-export type SocketMessage = { type: 'added' | 'updated' | 'deleted'; resource: string; payload: Record<string, unknown> }
+export type SpoolmanChange = { type: 'added' | 'updated' | 'deleted'; resource: 'spool'; payload: Record<string, unknown> }
 
-/** Applies one Spoolman websocket message to the spool list, as Fluidd's onSpoolChange, onFilamentChange, and onVendorChange do. */
-export function applySocketMessage(spools: readonly RawSpool[], msg: SocketMessage): RawSpool[] {
+/** Applies one Spoolman spool change forwarded by Moonraker. */
+export function applySpoolmanChange(spools: readonly RawSpool[], msg: SpoolmanChange): RawSpool[] {
   const out = [...spools]
-  if (msg.resource === 'spool') {
-    const spool = msg.payload as unknown as RawSpool
-    const i = out.findIndex((s) => s.id === spool.id)
-    if (msg.type === 'added' && i < 0) out.push(spool)
-    else if (msg.type === 'updated' && i >= 0) out[i] = spool
-    else if (msg.type === 'deleted' && i >= 0) out.splice(i, 1)
-    return out
-  }
-  // Filament and vendor changes matter only when edited; a deleted one can't still be on a spool.
-  if (msg.type !== 'updated') return out
-  if (msg.resource === 'filament') {
-    const filament = msg.payload as unknown as RawFilament
-    return out.map((s) => (s.filament.id === filament.id ? { ...s, filament } : s))
-  }
-  if (msg.resource === 'vendor') {
-    const vendor = msg.payload as unknown as RawVendor
-    return out.map((s) => (s.filament.vendor?.id === vendor.id ? { ...s, filament: { ...s.filament, vendor } } : s))
-  }
+  const spool = msg.payload as unknown as RawSpool
+  const i = out.findIndex((s) => s.id === spool.id)
+  if (msg.type === 'added' && i < 0) out.push(spool)
+  else if (msg.type === 'updated' && i >= 0) out[i] = spool
+  else if (msg.type === 'deleted' && i >= 0) out.splice(i, 1)
   return out
 }
 

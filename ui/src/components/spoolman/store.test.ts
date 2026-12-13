@@ -1,38 +1,13 @@
-// What the Spoolman store asks Moonraker for, and its own websocket to Spoolman, on a page with fake timers.
+// What the Spoolman store reads and receives through Moonraker, on a page with fake timers.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-
-class FakeSocket {
-  static OPEN = 1
-  static CONNECTING = 0
-  static all: FakeSocket[] = []
-  readyState = FakeSocket.CONNECTING
-  onopen: (() => void) | null = null
-  onclose: (() => void) | null = null
-  onmessage: ((e: { data: string }) => void) | null = null
-  constructor(public url: string) {
-    FakeSocket.all.push(this)
-  }
-  open() {
-    this.readyState = FakeSocket.OPEN
-    this.onopen?.()
-  }
-  drop() {
-    this.readyState = 3
-    this.onclose?.()
-  }
-  close() {
-    this.readyState = 3
-  }
-}
 
 const spool = (id: number, archived = false) => ({ id, archived, filament: { material: 'PLA' }, remaining_weight: 500 })
 
 async function page(spools: { list: number[]; extra: number[] }, server = 'http://spoolman.lan:7912') {
   vi.resetModules()
-  FakeSocket.all = []
   vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
   vi.stubGlobal('document', { hidden: false, addEventListener: () => {}, removeEventListener: () => {} })
-  vi.stubGlobal('WebSocket', FakeSocket)
+  vi.stubGlobal('WebSocket', vi.fn(() => { throw new Error('Spoolman must not open a browser socket') }))
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('no')))
   const { client } = await import('../../state/printer')
   const asked: string[] = []
@@ -61,11 +36,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('reads a spool missing from the list once, and one Spoolman lacks only after the next list read', async () => {
+it('reads an archived spool once and stops retrying a missing spool until the next list read', async () => {
   const p = await page({ list: [1, 2], extra: [7] })
   p.store.startSpoolman()
   await vi.advanceTimersByTimeAsync(0)
-  // The active spool (7) is archived; two asks at once send one request.
   p.store.ensureSpool(7)
   p.store.ensureSpool(7)
   await vi.advanceTimersByTimeAsync(0)
@@ -73,8 +47,6 @@ it('reads a spool missing from the list once, and one Spoolman lacks only after 
   p.store.ensureSpool(7)
   await vi.advanceTimersByTimeAsync(0)
   expect(p.count('proxy /v1/spool/7')).toBe(1)
-
-  // A slot mapped to a deleted spool: asked once, not at every tool change.
   for (let i = 0; i < 5; i++) {
     p.store.ensureSpool(99)
     await vi.advanceTimersByTimeAsync(0)
@@ -82,65 +54,48 @@ it('reads a spool missing from the list once, and one Spoolman lacks only after 
   expect(p.count('proxy /v1/spool/99')).toBe(1)
 })
 
-it('keeps refreshing the list and archived spools through Moonraker when an HTTPS Spoolman rejects the browser socket', async () => {
+it('applies Moonraker Spoolman changes immediately without a cross-origin browser request', async () => {
   const p = await page({ list: [1, 2], extra: [7] }, 'https://inventory.example')
   p.store.startSpoolman()
   await vi.advanceTimersByTimeAsync(0)
-  expect(FakeSocket.all[0].url).toBe('wss://inventory.example/api/v1/')
-  FakeSocket.all[0].drop()
+  p.notify('notify_vo_spoolman_changed', [{ resource: 'spool', type: 'added', payload: spool(3) }])
+  expect(p.store.spoolIds()).toEqual([1, 2, 3])
+  p.notify('notify_vo_spoolman_changed', [{ resource: 'spool', type: 'deleted', payload: { id: 2 } }])
+  expect(p.store.spoolIds()).toEqual([1, 3])
+  p.notify('notify_vo_spoolman_changed', [{ resource: 'spool', type: 'added', payload: null }])
+  expect(p.store.spoolIds()).toEqual([1, 3])
+  expect(WebSocket).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('refreshes list and archived spools for older Moonraker while visible', async () => {
+  const p = await page({ list: [1, 2], extra: [7] }, 'https://inventory.example')
+  p.store.startSpoolman()
+  await vi.advanceTimersByTimeAsync(0)
   p.store.ensureSpool(7)
   await vi.advanceTimersByTimeAsync(0)
   expect(p.count('proxy /v1/spool')).toBe(1)
   expect(p.count('proxy /v1/spool/7')).toBe(1)
-
   await vi.advanceTimersByTimeAsync(30_000)
   expect(p.count('proxy /v1/spool')).toBe(2)
   expect(p.count('proxy /v1/spool/7')).toBe(2)
-  expect(fetch).not.toHaveBeenCalled()
+  expect(p.store.spoolIds()).toEqual([1, 2, 7])
+  expect(WebSocket).not.toHaveBeenCalled()
 })
 
-it('keeps a spool read on its own across list reloads, and reloads the list at most every 30 s when Moonraker relinks', async () => {
-  const p = await page({ list: [1, 2], extra: [7] })
+it('reloads inventory when Moonraker relinks and ignores spool changes while disconnected', async () => {
+  const p = await page({ list: [1], extra: [] })
   p.store.startSpoolman()
   await vi.advanceTimersByTimeAsync(0)
-  p.store.ensureSpool(7)
+  p.notify('notify_spoolman_status_changed', [{ spoolman_connected: false }])
+  p.notify('notify_vo_spoolman_changed', [{ resource: 'spool', type: 'added', payload: spool(2) }])
+  expect(p.store.spoolIds()).toEqual([1])
+  p.notify('notify_spoolman_status_changed', [{ spoolman_connected: true }])
   await vi.advanceTimersByTimeAsync(0)
-  expect(p.count('proxy /v1/spool')).toBe(1)
-  expect(p.count('server.config')).toBe(1)
-
-  // Three relinks in ten seconds: one more list read, after 30 s, and no more config reads.
-  for (let i = 0; i < 3; i++) {
-    p.notify('notify_spoolman_status_changed', [{ spoolman_connected: true }])
-    await vi.advanceTimersByTimeAsync(3000)
-  }
   expect(p.count('proxy /v1/spool')).toBe(1)
   await vi.advanceTimersByTimeAsync(30_000)
   expect(p.count('proxy /v1/spool')).toBe(2)
   expect(p.count('server.config')).toBe(1)
-  expect(p.store.spoolIds()).toEqual([1, 2, 7])
-  expect(p.count('proxy /v1/spool/7')).toBe(2) // archived spool refreshes too without a browser socket
-})
-
-it("opens Spoolman's websocket again after it drops, and reads the list for what it missed", async () => {
-  const p = await page({ list: [1], extra: [] })
-  p.store.startSpoolman()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(FakeSocket.all).toHaveLength(1)
-  FakeSocket.all[0].open()
-  await vi.advanceTimersByTimeAsync(40_000)
-
-  // Spoolman restarts.
-  FakeSocket.all[0].drop()
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(FakeSocket.all).toHaveLength(2)
-  // Still down: tried again later, waiting longer each time.
-  FakeSocket.all[1].drop()
-  await vi.advanceTimersByTimeAsync(4999)
-  expect(FakeSocket.all).toHaveLength(2)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(FakeSocket.all).toHaveLength(3)
-  const lists = p.count('proxy /v1/spool')
-  FakeSocket.all[2].open()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(p.count('proxy /v1/spool')).toBe(lists + 1)
+  p.notify('notify_vo_spoolman_changed', [{ resource: 'spool', type: 'added', payload: spool(3) }])
+  expect(p.store.spoolIds()).toEqual([1, 3])
 })
