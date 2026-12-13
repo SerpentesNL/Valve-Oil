@@ -28,7 +28,7 @@ import { client, runGcode, usePrinter } from '../state/printer'
 import { createStore, useStore } from '../lib/store'
 import { useBoxPresent } from '../state/box'
 import { jobProgress, remainingSeconds, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
-import { fileHistory, thumbnailUrl, useFileMeta, useFiles, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
+import { fileHistory, printedFileGone, thumbnailUrl, useFileMeta, useFiles, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
@@ -296,7 +296,7 @@ export function ReadyCard({ jobs }: { jobs: HistoryJob[] | null }) {
                 {t(last.status === 'completed' ? 'home.ready.last_finished' : last.status === 'cancelled' ? 'home.ready.last_cancelled' : 'home.ready.last_failed', { ago: last.end_time ? fmtAgo(last.end_time) : '' })}
               </div>
             </div>
-            <ReprintButton filename={last.filename} small />
+            <ReprintButton filename={last.filename} started={last.start_time} small />
           </div>
         ) : jobs === null ? (
           // Until history arrives, the room the last print takes, so the card doesn't grow as the page loads.
@@ -421,11 +421,13 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-function ReprintButton({ filename, small }: { filename: string; small?: boolean }) {
+function ReprintButton({ filename, started, small }: { filename: string; started?: number; small?: boolean }) {
   const [open, setOpen] = useState(false)
   // QIDI's power-loss resume names its own copy of the file, which starting a print of would delete; print the original.
   const file = useGcodesFile(filename)
-  if (!file) return null
+  // Hidden once the file is deleted, or replaced since the print started, which would print another.
+  const meta = useFileMeta(file)
+  if (!file || printedFileGone(meta, started)) return null
   return (
     <>
       <button className={`btn ${small ? 'btn-sm' : 'btn-primary'}`} onClick={() => setOpen(true)}>

@@ -240,10 +240,10 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
             info.w,
         );
     }
-    // Print again only while a print can start, and only for a file in the G-code folder: QIDI's power-loss copy
-    // outside it isn't one to start.
+    // Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's
+    // power-loss copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed.
     let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active();
-    if ready && !job.filename.starts_with('/') {
+    if ready && job.exists && !job.filename.starts_with('/') {
         let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
         widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), true);
     }
@@ -585,6 +585,12 @@ mod tests {
         assert!(!again(&copy), "QIDI's power-loss copy outside the G-code folder isn't one to start");
         let shutdown = offered("home-ready.json", |s| s.printer.klippy = Klippy::Shutdown);
         assert!(!again(&shutdown), "no print can start while Klipper isn't ready");
+        let gone = offered("home-ready.json", |s| {
+            if let Some(job) = s.last_job.as_mut() {
+                job.exists = false;
+            }
+        });
+        assert!(!again(&gone), "the file printed is deleted or replaced");
     }
 
     #[test]

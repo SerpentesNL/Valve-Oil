@@ -54,6 +54,14 @@ export type HistoryJob = {
 export type FileHistory = { last: HistoryJob; count: number }
 
 /**
+ * Whether the file a job printed is gone: Moonraker has no metadata for it (`null`), or the file changed after the job
+ * started, so it's another file of that name. Metadata not read yet (`undefined`) isn't gone.
+ */
+export function printedFileGone(meta: FileMeta | null | undefined, started?: number): boolean {
+  return meta === null || (started != null && meta?.modified != null && meta.modified > started)
+}
+
+/**
  * Looks up a G-code file's last job and completed prints in print history (newest first). Moonraker keeps history by
  * file name, so a job that started before the file's modified time printed an earlier file of that name, deleted and
  * uploaded again or replaced, and isn't this file's. Fluidd gets the same from the file metadata's `job_id`, which

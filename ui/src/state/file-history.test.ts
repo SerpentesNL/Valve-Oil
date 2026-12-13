@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 // files.ts reaches Moonraker through the printer's client; the resolver tests answer its calls from `moonraker`.
 vi.mock('./printer', async () => (await import('./test-moonraker')).printerMock)
-import { fileHistory, resolveGcodesFile, type HistoryJob } from './files'
+import { fileHistory, printedFileGone, resolveGcodesFile, type HistoryJob } from './files'
 import { fake, notFound, notify } from './test-moonraker'
 
 const moonraker = { jobs: [] as unknown[], files: {} as Record<string, { modified: number }> }
@@ -34,6 +34,19 @@ describe('fileHistory', () => {
 
   it('has nothing before history loads', () => {
     expect(fileHistory(null)('part.gcode', 0)).toBeUndefined()
+  })
+})
+
+describe('printedFileGone', () => {
+  it('is gone once Moonraker has no file of that name, or one changed after the print started', () => {
+    expect(printedFileGone(null, 100)).toBe(true)
+    expect(printedFileGone({ filename: 'part.gcode', modified: 150 }, 100)).toBe(true)
+    expect(printedFileGone({ filename: 'part.gcode', modified: 50 }, 100)).toBe(false)
+  })
+
+  it("isn't gone while Moonraker hasn't answered, or with no start time to compare", () => {
+    expect(printedFileGone(undefined, 100)).toBe(false)
+    expect(printedFileGone({ filename: 'part.gcode', modified: 150 })).toBe(false)
   })
 })
 
