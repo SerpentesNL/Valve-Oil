@@ -7,7 +7,7 @@ use super::control::{self, Sub};
 use super::frame::CONTENT;
 use super::preheat;
 use super::qbox::BoxAction;
-use super::{Action, Tab};
+use super::Action;
 use crate::data::format;
 use crate::data::power_loss;
 use crate::data::printer::{rate_text, trend, Heater, Klippy, Trend};
@@ -153,7 +153,7 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     }
 }
 
-/// The mockups' `ReadyThumb`: the last print with its picture, how it ended, and Print again and Files. An interrupted
+/// The mockups' `ReadyThumb`: the last print with its picture, how it ended, and Print again. An interrupted
 /// print that can be resumed takes its place, as on VO UI's Home.
 fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     if let Some(offer) = power_loss::shown(s) {
@@ -174,7 +174,7 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     // The label row is as tall as the pill.
     let (_, pill_h) = widgets::pill_size(ui, ui.tr("Completed"));
     widgets::section_label(ui, info.x, info.y + (pill_h - lh(11.0)) / 2.0, ui.tr("Last print"));
-    let buttons = Rect::new(info.x, info.bottom() - 52.0, info.w, 52.0);
+    let button = Rect::new(info.x, info.bottom() - 52.0, info.w, 52.0);
     let Some(job) = job else {
         widgets::text(
             ui,
@@ -184,14 +184,6 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
             ui.tr("No prints yet"),
             TextStyle::new(16.0, SEMIBOLD),
             ink_2,
-        );
-        widgets::button(
-            ui,
-            buttons,
-            ButtonKind::Plain,
-            Label::new(ui.tr("Files"), 16.0).icon(Icon::Folder, 18.0),
-            Action::Tab(Tab::Files),
-            true,
         );
         return;
     };
@@ -248,19 +240,13 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
             info.w,
         );
     }
+    // Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's
+    // power-loss copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed.
     let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active();
-    let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
-    let first = ((buttons.w - 8.0) * 1.4 / 2.4).max(repeat.width(ui));
-    let (again, files) = buttons.split_left(first, 8.0);
-    widgets::button(ui, again, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), ready);
-    widgets::button(
-        ui,
-        files,
-        ButtonKind::Plain,
-        Label::new(ui.tr("Files"), 16.0).icon(Icon::Folder, 18.0),
-        Action::Tab(Tab::Files),
-        true,
-    );
+    if ready && job.exists && !job.filename.starts_with('/') {
+        let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
+        widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), true);
+    }
 }
 
 /// VO UI's `PowerLossResume`: the interrupted print, the layer it stopped at, and Resume print and Discard, each of
@@ -329,6 +315,24 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     widgets::section_label(ui, inner.x, inner.y, ui.tr("Loaded"));
     let row_y = inner.y + lh(11.0) + 6.0;
     let slot = b.loaded.and_then(|i| b.slot(i));
+    // With Spoolman, the spool, its name, and what's left open the loaded slot's spool page; the link says so.
+    let spool_link = slot.filter(|_| s.spoolman).map(|sl| sl.index);
+    if spool_link.is_some() {
+        let text = match &s.spool {
+            Some(sp) => format!("#{}", sp.id),
+            None => ui.tr("No spool").to_string(),
+        };
+        let style = TextStyle::new(13.0, SEMIBOLD);
+        let chevron = inner.right() - 16.0;
+        widgets::text_right(ui, chevron, inner.y + (lh(11.0) - lh(13.0)) / 2.0, lh(13.0), &text, style, t.accent_ink);
+        ui.push(Step::Icon {
+            icon: Icon::ChevronRight,
+            x: chevron,
+            y: inner.y + (lh(11.0) - 16.0) / 2.0,
+            size: 16.0,
+            color: t.accent_ink,
+        });
+    }
     let (color, present) = slot.map_or((None, false), |sl| (sl.color, sl.present));
     widgets::spool(ui, inner.x + 27.0, row_y + 27.0, 48.0, color, present, false);
     let text_x = inner.x + 54.0 + 12.0;
@@ -363,6 +367,24 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         widgets::text_fit(ui, text_x, y, lh(13.0), sub, TextStyle::new(13.0, 400), ink_2, text_w);
     }
     let mut y = row_y + 54.0f32.max(block_h) + 6.0;
+    if let Some(i) = spool_link {
+        // The spool page opens from the card above the buttons.
+        ui.hit(Rect::new(r.x, r.y, r.w, inner.bottom() - 44.0 - 4.0 - r.y), Action::Box(BoxAction::OpenSpool(i)));
+        if s.spool.is_none() {
+            let row = Rect::new(inner.x, y, inner.w, 32.0);
+            ui.push(Step::Box {
+                r: row,
+                radius: 8.0,
+                fill: crate::gfx::color::Color::TRANSPARENT,
+                ring: Some(crate::ui::step::Ring::inset(t.line_strong, 1.0)),
+            });
+            let style = TextStyle::new(14.0, SEMIBOLD);
+            let label = ui.tr("Choose spool");
+            let w = ui.measure(label, &style);
+            widgets::text(ui, row.center_x() - w / 2.0, row.center_y() - lh(14.0) / 2.0, lh(14.0), label, style, ink_2);
+            y += 32.0 + 12.0;
+        }
+    }
     if let (true, Some(spool)) = (s.spoolman && slot.is_some(), s.spool.as_ref()) {
         if let Some(left) = spool.remaining_weight {
             let lh = lh(13.0);
@@ -552,7 +574,7 @@ mod tests {
     use super::*;
     use crate::gfx::color::Theme;
     use crate::gfx::text::Fonts;
-    use crate::screens::{build, Look};
+    use crate::screens::{build, Look, Tab};
     use std::path::Path;
 
     fn offered(name: &str, edit: impl Fn(&mut State)) -> Vec<Action> {
@@ -574,6 +596,37 @@ mod tests {
         assert!(!hits.iter().any(|a| matches!(a, Action::Slot(BoxAction::Load(_)))), "1B is at the toolhead");
         assert!(hits.contains(&Action::ControlTab(Sub::Fans)));
         assert!(hits.contains(&Action::Box(BoxAction::Open(Some(0)))), "the Box heat opens Box 1");
+    }
+
+    #[test]
+    fn last_print_uses_the_files_rail_and_keeps_print_again() {
+        let files = |hits: &Vec<Action>| hits.iter().filter(|a| matches!(a, Action::Tab(Tab::Files))).count();
+        let hits = offered("home-ready.json", |_| {});
+        assert_eq!(files(&hits), 1, "Files is only in the navigation rail");
+        assert!(hits.contains(&Action::PrintAgain("planter_ribbed.gcode".into())));
+
+        let empty = offered("home-ready.json", |s| s.last_job = None);
+        assert_eq!(files(&empty), 1);
+        assert!(!empty.iter().any(|a| matches!(a, Action::PrintAgain(_))));
+    }
+
+    #[test]
+    fn print_again_is_hidden_when_it_cant_start_the_last_print() {
+        let again = |hits: &Vec<Action>| hits.iter().any(|a| matches!(a, Action::PrintAgain(_)));
+        let copy = offered("home-ready.json", |s| {
+            if let Some(job) = s.last_job.as_mut() {
+                job.filename = "/home/mks/printer_data/plr/planter_ribbed.gcode".into();
+            }
+        });
+        assert!(!again(&copy), "QIDI's power-loss copy outside the G-code folder isn't one to start");
+        let shutdown = offered("home-ready.json", |s| s.printer.klippy = Klippy::Shutdown);
+        assert!(!again(&shutdown), "no print can start while Klipper isn't ready");
+        let gone = offered("home-ready.json", |s| {
+            if let Some(job) = s.last_job.as_mut() {
+                job.exists = false;
+            }
+        });
+        assert!(!again(&gone), "the file printed is deleted or replaced");
     }
 
     #[test]

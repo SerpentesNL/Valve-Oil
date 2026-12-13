@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, House, Move3d, Lock, LockOpen, Pipette, Power, SlidersHorizontal, Snowflake } from 'lucide-react'
 import { MenuButton, Stepper, confirm } from '../ui'
-import { NumberInput, Slider, jog as jogAxis, send, useHomedAxes, usePercent, useZOffset } from '../control/common'
+import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
 import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZUp, type ZEnd } from '../control/Move'
@@ -175,7 +175,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             <span>{t('home.toolhead.unhomed')}</span>
             <span>{t('control.toolhead.motors_off')}</span>
           </span>
-          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={printing} onClick={() => tracked('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
+          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={printing} onClick={() => sendHome('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
             <House size={15} />
             <span>{t('tune.shared.home_all')}</span>
           </button>
@@ -199,13 +199,13 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             </button>
           )}
         </div>
-        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing} onJog={move} onHome={() => tracked('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
+        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing} onJog={move} onHome={() => sendHome('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
         <div className="zrock" role="group" aria-label={t('control.toolhead.move_z')}>
           {zCap(zUp > 0)}
           {zEnd(zUp > 0 ? ends.down : ends.up, <ArrowUpToLine size={14} />)}
           {jogZ(zUp * big, <ChevronsUp size={15} />, zTitle(zUp * big))}
           {jogZ(zUp * small, <ArrowUp size={14} />, zTitle(zUp * small))}
-          <button className="home" disabled={printing} onClick={() => tracked('G28 Z')} title={t('control.toolhead.home_z')}>
+          <button className="home" disabled={printing} onClick={() => sendHome('G28 Z')} title={t('control.toolhead.home_z')}>
             <House size={14} /> Z
           </button>
           {jogZ(-zUp * small, <ArrowDown size={14} />, zTitle(-zUp * small))}
@@ -225,7 +225,10 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
  * every axis homed and only a motors-off clears that again; without it the printer would trust the made-up position.
  */
 let inflight = 0
-/** Sends G-code and counts it until Klipper finishes it, so an unhomed move can't queue behind a home it would undo. */
+/**
+ * Sends an unhomed move and counts it until Klipper finishes it. A move waits for these and for homes (`homing`), so
+ * it can't queue behind a home it would undo.
+ */
 function tracked(script: string) {
   inflight++
   return send(script).finally(() => inflight--)
@@ -233,7 +236,7 @@ function tracked(script: string) {
 
 function unhomedMove(axis: 'X' | 'Y' | 'Z', d: number) {
   const st = printer.get().status
-  if (inflight > 0 || st.idle_timeout?.state === 'Printing') return toast(t('home.toolhead.wait_last'), 'error')
+  if (inflight > 0 || homing() || st.idle_timeout?.state === 'Printing') return toast(t('home.toolhead.wait_last'), 'error')
   const th = st.toolhead ?? {}
   const homed = (th.homed_axes as string | undefined) ?? ''
   // Homed since the last render: jog it the normal way.

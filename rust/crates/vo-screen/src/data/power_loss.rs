@@ -105,6 +105,7 @@ mod tests {
             end_time: None,
             print_duration: 600.0,
             meta: FileMeta::default(),
+            exists: true,
         }
     }
 

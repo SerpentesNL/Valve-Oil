@@ -228,6 +228,9 @@ pub struct PastJob {
     pub end_time: Option<f64>,
     pub print_duration: f64,
     pub meta: FileMeta,
+    /// Moonraker's `exists`: the file printed is still in the G-code folder, unchanged since. Its notifications
+    /// leave it out, and a job they carry is for a file just printed, which exists.
+    pub exists: bool,
 }
 
 impl PastJob {
@@ -248,6 +251,7 @@ impl PastJob {
             status: job.get("status").and_then(Value::as_str).unwrap_or("").to_string(),
             end_time: job.get("end_time").and_then(Value::as_f64),
             print_duration: job.get("print_duration").and_then(Value::as_f64).unwrap_or(0.0),
+            exists: job.get("exists").and_then(Value::as_bool).unwrap_or(true),
             filename,
             meta,
         })
@@ -306,6 +310,9 @@ mod tests {
         let job = PastJob::from_history(&json!({"count": 1, "jobs": [{"filename": "planter_ribbed.gcode", "status": "completed", "end_time": 100.0, "print_duration": 15120.0, "metadata": {"filament_weight_total": 38.2}}]})).unwrap();
         assert_eq!(job.status, "completed");
         assert_eq!(job.meta.filament_weight_total, Some(38.2));
+        assert!(job.exists, "a job without Moonraker's exists is for a file that's there");
+        let gone = PastJob::from_history(&json!({"jobs": [{"filename": "a.gcode", "exists": false}]})).unwrap();
+        assert!(!gone.exists);
         assert!(PastJob::from_history(&json!({"jobs": []})).is_none());
     }
 }

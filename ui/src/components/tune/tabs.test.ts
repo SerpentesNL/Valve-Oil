@@ -56,4 +56,9 @@ describe('homingStatus', () => {
   it('disables Home all while commands run outside a print', () => {
     expect(homingStatus('xyz', 'complete', 'Printing').canHome).toBe(false)
   })
+
+  it('does not claim a repeat home is finished while G28 still runs', () => {
+    expect(homingStatus('xyz', 'standby', 'Printing', true)).toEqual({ homed: false, axes: '', hint: false, canHome: false })
+    expect(homingStatus('xyz', 'standby', 'Ready')).toEqual({ homed: true, axes: '', hint: false, canHome: true })
+  })
 })

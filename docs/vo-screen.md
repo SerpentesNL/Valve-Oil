@@ -78,6 +78,10 @@ A slot's **Filament** button on the VO screen's **Box** tab opens a page with th
 
 On firmware before 01.01.07.01, which has no filament database, the page offers QIDI's numbered filaments, brands, and colors, with **Same as** and **In use**.
 
+## A Box slot's Spoolman spool
+
+With [Spoolman](spoolman.md) set up, each slot's card on the **Box** tab has a spool button at its top right with the slot's spool and how much is left on it. It opens Spoolman's spools, with the slot's own spool marked. Filter them by material, sort them, or search with the magnifier at the top. Tap a spool to make it the slot's spool, or **No spool** to clear it. During a print, a change to the loaded slot's spool asks first when the spool's material doesn't match the print's or it hasn't enough left, as Valve Oil UI does. The pencil on the slot's own spool [sets the filament left](spoolman.md#setting-the-filament-left) on it.
+
 ## Resuming after a power cut
 
 After a power cut, or a Klipper stop while a print is paused, Home offers to resume the print as Valve Oil UI does. See [Resuming after a power cut](valve-oil-ui.md#resuming-after-a-power-cut).

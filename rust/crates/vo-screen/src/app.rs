@@ -19,7 +19,7 @@ use crate::data::job::{FileMeta, PastJob};
 use crate::data::moonraker::{self, Incoming, Moonraker};
 use crate::data::printer::{self as data_printer, Asleep, Klippy};
 use crate::data::qbox::{self as data_qbox, FilamentList};
-use crate::data::state::{Spool, State, Thumb};
+use crate::data::state::{Spool, SpoolList, State, Thumb};
 use crate::data::thumbs::{self, Decoded};
 use crate::gfx::geom::Rect;
 use crate::panel::fb::Framebuffer;
@@ -97,6 +97,14 @@ enum Req {
     Roots,
     SpoolId,
     Spool,
+    /// Spoolman's list, for the spool page.
+    SpoolList,
+    /// A slot's spool, read on its own.
+    SlotSpool(u64),
+    /// Fluidd's Spoolman settings: the list's sort order and the two warnings.
+    SpoolmanSettings,
+    /// The filament left set on a spool.
+    SpoolWeight,
     Action,
     /// One full-calibration command, whose reply alone confirms the saved step.
     Calibration(u64),
@@ -278,6 +286,8 @@ pub struct App {
     files: files::Work,
     /// Settings', Klipper stopped's, and standby's timers and requests.
     sys: system::Local,
+    /// The spools `vo_spoolman` last said the slots have, to notice when that changes.
+    slot_spool_ids: std::collections::BTreeSet<u64>,
 }
 
 impl App {
@@ -332,6 +342,7 @@ impl App {
             log,
             files: files::Work::default(),
             sys: system::Local::new(),
+            slot_spool_ids: Default::default(),
         }
     }
 
@@ -918,6 +929,7 @@ impl App {
             Action::ProbeNotice(a) => self.probe_notice_act(a),
             Action::PowerLoss(a) => self.power_loss_act(a),
         }
+        self.spool_page_left();
     }
 
     /// Keeps Klipper's subscription to what shows: the toolhead while Control's Move tab or the print's Objects page
@@ -987,7 +999,71 @@ impl App {
                         );
                     }
                 }
+                Effect::SpoolPage => self.spool_page_opened(),
+                Effect::SpoolRows => self.read_slot_spools(true),
+                Effect::SpoolWeight(id, grams) => {
+                    let call = commands::spool_weight(id, grams);
+                    self.request(call.method, call.params, Req::SpoolWeight);
+                }
+                Effect::Sort(order) => {
+                    self.send(commands::spool_sort(&order));
+                    self.state.spool_sort = order;
+                }
             }
+        }
+    }
+
+    /// The spool page opened: Spoolman's list, Fluidd's Spoolman settings, and the slots' spools.
+    fn spool_page_opened(&mut self) {
+        if !self.state.spoolman {
+            return;
+        }
+        self.state.spool_list = SpoolList::Loading;
+        let list = crate::data::spoolman::proxy("GET", "/v1/spool", None);
+        self.request("server.spoolman.proxy", list, Req::SpoolList);
+        let settings = json!({"namespace": "fluidd", "key": "uiSettings.spoolman"});
+        self.request("server.database.get_item", settings, Req::SpoolmanSettings);
+        self.read_slot_spools(true);
+    }
+
+    /// Reads the slots' spools through Moonraker's Spoolman proxy, one at a time: every one with `all`, else those not
+    /// read yet. Spools no slot has any more are let go.
+    fn read_slot_spools(&mut self, all: bool) {
+        let ids: std::collections::BTreeSet<u64> = match crate::data::spoolman::slot_spools(&self.state.printer) {
+            Some(ss) if self.state.spoolman && self.state.connected => ss.spools.values().copied().collect(),
+            _ => Default::default(),
+        };
+        self.state.slot_spools.retain(|id, _| ids.contains(id));
+        self.slot_spool_ids = ids.clone();
+        for id in ids {
+            if (all || !self.state.slot_spools.contains_key(&id)) && self.loading.insert(format!("spool:{id}")) {
+                let call = crate::data::spoolman::proxy("GET", &format!("/v1/spool/{id}"), None);
+                self.request("server.spoolman.proxy", call, Req::SlotSpool(id));
+            }
+        }
+    }
+
+    /// A spool Spoolman sent, wherever it shows: the slots', the active one, and the page's list.
+    fn spool_read(&mut self, spool: Spool) {
+        if self.slot_spool_ids.contains(&spool.id) {
+            self.state.slot_spools.insert(spool.id, spool.clone());
+        }
+        if self.state.spool.as_ref().is_some_and(|a| a.id == spool.id) {
+            self.state.spool = Some(spool.clone());
+        }
+        if let SpoolList::Loaded(list) = &mut self.state.spool_list {
+            if let Some(row) = list.iter_mut().find(|r| r.id == spool.id) {
+                *row = spool;
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// The spool page was left: its list goes.
+    fn spool_page_left(&mut self) {
+        let showing = self.view.tab == Tab::Box && matches!(self.view.qbox.page, qbox::Page::Spool(_));
+        if !showing && self.state.spool_list != SpoolList::Closed {
+            self.state.spool_list = SpoolList::Closed;
         }
     }
 
@@ -1049,6 +1125,7 @@ impl App {
                 self.view.control.forced = None;
                 self.files_reset();
                 self.caselight_disconnected();
+                self.spools_lost();
                 self.dirty = true;
             }
             Incoming::Notify { method, params } => self.notify(&method, params),
@@ -1065,9 +1142,19 @@ impl App {
 
     /// Requests in flight are lost with the connection: the marks that stop each being asked twice go with them.
     fn forget_requests(&mut self) {
-        self.loading.retain(|k| !k.starts_with("meta:") && k != "box-settings");
+        self.loading.retain(|k| !k.starts_with("meta:") && !k.starts_with("spool:") && k != "box-settings");
         self.state.power_loss.sending = false;
         self.saver_requests_lost();
+    }
+
+    /// Moonraker went away: the spools read through it go, and an open spool page says Spoolman isn't available until
+    /// it's read again.
+    fn spools_lost(&mut self) {
+        self.state.slot_spools.clear();
+        self.slot_spool_ids.clear();
+        if self.state.spool_list != SpoolList::Closed {
+            self.state.spool_list = SpoolList::Failed(String::new());
+        }
     }
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
@@ -1162,6 +1249,10 @@ impl App {
                 self.state.spoolman = components.iter().any(|c| c == "spoolman");
                 if self.state.spoolman {
                     self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId);
+                    // A spool page left open through a reconnect reads its list again.
+                    if matches!(self.state.spool_list, SpoolList::Failed(_)) {
+                        self.spool_page_opened();
+                    }
                 }
                 self.timelapse_component(components.iter().any(|c| c == "timelapse"));
                 // A listing asked as the connection came is judged by its subscription's answer, which says whether
@@ -1257,13 +1348,51 @@ impl App {
                 None => self.state.spool = None,
             },
             Req::Spool => {
-                let s = &v["response"];
-                self.state.spool = s["id"].as_u64().map(|id| Spool {
-                    id,
-                    remaining_weight: s["remaining_weight"].as_f64(),
-                    initial_weight: s["initial_weight"].as_f64(),
-                });
+                self.state.spool = Spool::parse(&v["response"]);
             }
+            Req::SpoolList => {
+                self.state.spool_list = match crate::data::spoolman::unwrap_proxy(&v) {
+                    Ok(list) => SpoolList::Loaded(
+                        list.as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Spool::parse)
+                            .filter(|s| !s.archived)
+                            .collect(),
+                    ),
+                    Err(e) => SpoolList::Failed(e),
+                };
+                // The page's list is the newest word on the slots' spools too.
+                let rows: Vec<Spool> = self.state.spool_list.spools().to_vec();
+                for row in rows {
+                    if self.slot_spool_ids.contains(&row.id) {
+                        self.state.slot_spools.insert(row.id, row);
+                    }
+                }
+                self.spool_page_left();
+            }
+            Req::SlotSpool(id) => {
+                self.loading.remove(&format!("spool:{id}"));
+                if let Some(spool) = crate::data::spoolman::unwrap_proxy(&v).ok().and_then(Spool::parse) {
+                    self.spool_read(spool);
+                }
+            }
+            Req::SpoolmanSettings => {
+                self.state.spool_sort =
+                    crate::data::spoolman::SortOrder::from_value(&v["value"]["selectionDialogSortOrder"]);
+                self.state.spool_warn = crate::data::spoolman::Warn::from_value(&v["value"]);
+            }
+            Req::SpoolWeight => match crate::data::spoolman::unwrap_proxy(&v) {
+                Ok(r) => {
+                    if let Some(spool) = Spool::parse(r) {
+                        self.spool_read(spool);
+                    }
+                }
+                Err(e) => {
+                    self.note(format_args!("refused: {e}"));
+                    self.toast(Toast::error(e, Instant::now()));
+                }
+            },
             Req::Action => {}
             Req::Calibration(id) if id == self.view.calibration.command_id => {
                 calibration::completed(&mut self.view.calibration)
@@ -1356,6 +1485,22 @@ impl App {
                 self.loading.remove("box-settings");
             }
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, Some(message.to_string())),
+            Req::SpoolList => {
+                self.state.spool_list = SpoolList::Failed(message.to_string());
+                self.spool_page_left();
+            }
+            Req::SlotSpool(id) => {
+                self.loading.remove(&format!("spool:{id}"));
+            }
+            // Never saved: Fluidd's defaults.
+            Req::SpoolmanSettings => {
+                self.state.spool_sort = Default::default();
+                self.state.spool_warn = Default::default();
+            }
+            Req::SpoolWeight => {
+                self.note(format_args!("refused: {message}"));
+                self.toast(Toast::error(message, Instant::now()));
+            }
             Req::Action | Req::Move => {
                 if matches!(why, Req::Move) {
                     self.move_done();
@@ -1456,6 +1601,18 @@ impl App {
                         self.meta_refused.remove(path);
                     }
                 }
+                // The last print's file, or a folder it's in, changed: history says again whether it's still there.
+                let last = self.state.last_job.as_ref().map(|j| j.filename.as_str()).unwrap_or("");
+                let touched = ["item", "source_item"].iter().any(|key| {
+                    let item = &params[0][key];
+                    let path = item["path"].as_str().unwrap_or("");
+                    item["root"].as_str() == Some("gcodes")
+                        && !last.is_empty()
+                        && (path.is_empty() || last == path || last.starts_with(&format!("{path}/")))
+                });
+                if touched {
+                    self.request("server.history.list", json!({"limit": 1, "order": "desc"}), Req::History);
+                }
                 self.files_changed(params)
             }
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),
@@ -1475,6 +1632,14 @@ impl App {
     /// Reads what a status change makes necessary: the printing file's metadata, unless Moonraker refused it lately.
     fn after_status(&mut self) {
         let now = Instant::now();
+        if self.state.spoolman {
+            let ids: std::collections::BTreeSet<u64> = crate::data::spoolman::slot_spools(&self.state.printer)
+                .map(|ss| ss.spools.into_values().collect())
+                .unwrap_or_default();
+            if ids != self.slot_spool_ids {
+                self.read_slot_spools(false);
+            }
+        }
         self.dirty |= self.view.control.settle(&self.state.printer, now);
         let name = self.state.printer.text("print_stats", "filename");
         if name != self.job_file {
@@ -1599,6 +1764,22 @@ mod tests {
         kept.dedup();
         assert_eq!(kept.len(), 2, "{kept:?}");
         assert!(kept.contains(&&"part19.gcode".to_string()) && kept.contains(&&last));
+    }
+
+    #[test]
+    fn a_change_to_the_last_prints_file_reads_history_again() {
+        let mut app = app();
+        let last = app.state.last_job.as_ref().map(|j| j.filename.clone()).expect("the fixture's last print");
+        let history = |app: &App| app.pending.values().filter(|r| matches!(r, Req::History)).count();
+        let change = |path: &str| json!([{"action": "delete_file", "item": {"root": "gcodes", "path": path}}]);
+        app.notify("notify_filelist_changed", change("other.gcode"));
+        assert_eq!(history(&app), 0, "another file's change says nothing about the last print's");
+        app.notify("notify_filelist_changed", change(&last));
+        assert_eq!(history(&app), 1);
+        let id = *app.pending.iter().find(|(_, r)| matches!(r, Req::History)).unwrap().0;
+        let gone = json!({"jobs": [{"filename": last, "status": "completed", "exists": false}]});
+        app.moonraker(Incoming::Reply { id, result: Ok(gone) });
+        assert!(!app.state.last_job.as_ref().unwrap().exists);
     }
 
     #[test]
@@ -1909,5 +2090,94 @@ mod tests {
         let y = box_edit(&app).list_y;
         box_drag(&mut app, (400.0, 300.0), (100.0, 300.0));
         assert_eq!(box_edit(&app).list_y, y);
+    }
+
+    fn spool_app(fixture: &str) -> App {
+        let mut app = app();
+        let (state, view) = crate::fixture::load(&Path::new("tests/fixtures").join(fixture)).unwrap();
+        app.state = state;
+        app.view = view;
+        app.state.connected = true;
+        app
+    }
+
+    fn spool_json(id: u64, left: f64) -> Value {
+        json!({"id": id, "remaining_weight": left, "initial_weight": 1000, "archived": false,
+               "filament": {"id": 1, "name": "PLA Matte White", "material": "PLA", "vendor": {"name": "QIDI"}}})
+    }
+
+    #[test]
+    fn the_spool_page_reads_spoolman_on_opening_and_drops_the_list_on_leaving() {
+        let mut app = spool_app("spoolman-box.json");
+        app.pending.clear();
+        app.act(qbox::BoxAction::OpenSpool(1).into());
+        assert_eq!(app.state.spool_list, SpoolList::Loading);
+        assert_eq!(asked(&app, |r| matches!(r, Req::SpoolList)), 1);
+        assert_eq!(asked(&app, |r| matches!(r, Req::SpoolmanSettings)), 1);
+        // Every slot's spool, once each.
+        assert_eq!(asked(&app, |r| matches!(r, Req::SlotSpool(_))), 4);
+        let archived = json!({"id": 30, "archived": true, "filament": {"id": 1}});
+        app.reply(Req::SpoolList, json!({"response": [spool_json(3, 380.0), archived], "error": null}));
+        let ids: Vec<u64> = app.state.spool_list.spools().iter().map(|s| s.id).collect();
+        assert_eq!(ids, vec![3], "archived spools aren't offered");
+        assert_eq!(app.state.slot_spools.get(&3).and_then(|s| s.remaining_weight), Some(380.0));
+        app.reply(Req::SpoolmanSettings, json!({"value": {"selectionDialogSortOrder": {"key": "id", "desc": true}}}));
+        assert_eq!(app.state.spool_sort, crate::data::spoolman::SortOrder { key: "id".into(), desc: true });
+        app.act(qbox::BoxAction::Back.into());
+        assert_eq!(app.state.spool_list, SpoolList::Closed);
+        // A list that arrives after the page was left isn't kept.
+        app.reply(Req::SpoolList, json!({"response": [spool_json(3, 380.0)], "error": null}));
+        assert_eq!(app.state.spool_list, SpoolList::Closed);
+    }
+
+    #[test]
+    fn spoolman_unreachable_says_so_and_a_lost_connection_does_too() {
+        let mut app = spool_app("spoolman-box.json");
+        app.act(qbox::BoxAction::OpenSpool(1).into());
+        app.reply(Req::SpoolList, json!({"response": null, "error": {"message": "Spoolman server not available"}}));
+        assert!(matches!(app.state.spool_list, SpoolList::Failed(_)), "{:?}", app.state.spool_list);
+        app.act(qbox::BoxAction::OpenSpool(1).into());
+        app.reply(Req::SpoolList, json!({"response": [spool_json(3, 380.0)], "error": null}));
+        app.spools_lost();
+        assert!(matches!(app.state.spool_list, SpoolList::Failed(_)));
+        assert!(app.state.slot_spools.is_empty());
+    }
+
+    #[test]
+    fn the_filament_left_is_patched_and_a_refusal_shows() {
+        let mut app = spool_app("spoolman-pick.json");
+        app.reply(Req::SpoolList, json!({"response": [spool_json(3, 412.0)], "error": null}));
+        app.pending.clear();
+        app.box_effects(vec![qbox::Effect::SpoolWeight(3, 380)]);
+        let (method, params) = {
+            let call = commands::spool_weight(3, 380);
+            (call.method, call.params)
+        };
+        assert_eq!(method, "server.spoolman.proxy");
+        assert_eq!(params["request_method"], "PATCH");
+        assert_eq!(params["path"], "/v1/spool/3");
+        assert_eq!(params["body"], json!({"remaining_weight": 380}));
+        assert_eq!(asked(&app, |r| matches!(r, Req::SpoolWeight)), 1);
+        app.reply(Req::SpoolWeight, json!({"response": spool_json(3, 380.0), "error": null}));
+        assert_eq!(app.state.spool_list.spools()[0].remaining_weight, Some(380.0), "the row shows the new weight");
+        assert!(app.view.toast.is_none());
+        app.reply(Req::SpoolWeight, json!({"response": null, "error": {"message": "No initial weight"}}));
+        assert!(app.view.toast.as_ref().is_some_and(|t| t.text.contains("No initial weight")));
+    }
+
+    #[test]
+    fn a_changed_slot_spool_is_read_once_and_a_freed_one_let_go() {
+        let mut app = spool_app("spoolman-box.json");
+        app.read_slot_spools(true);
+        app.reply(Req::SlotSpool(3), json!({"response": spool_json(3, 412.0), "error": null}));
+        assert!(app.state.slot_spools.contains_key(&3));
+        app.pending.clear();
+        app.loading.clear();
+        app.state
+            .printer
+            .merge(&json!({"vo_spoolman": {"spools": {"slot0": 7, "slot1": 18, "slot2": 12, "slot4": 15}}}));
+        app.read_slot_spools(false);
+        assert!(!app.state.slot_spools.contains_key(&3), "no slot has #3 any more");
+        assert_eq!(asked(&app, |r| matches!(r, Req::SlotSpool(18))), 1);
     }
 }

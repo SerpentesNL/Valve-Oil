@@ -33,8 +33,10 @@
 //! }
 //! ```
 //!
-//! The Box tab's page goes in `view.box`: `{"selected": 1, "page": "edit", "slot": 1}` or
-//! `{"page": "heater", "box": 1, "temp": 45, "hours": 4}` (see `screens::qbox::view_from_json`).
+//! The Box tab's page goes in `view.box`: `{"selected": 1, "page": "edit", "slot": 1}`,
+//! `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`, or `{"page": "spool", "slot": 1}` (see
+//! `screens::qbox::view_from_json`). Spoolman's spools go in `spoolman_spools`, as its API gives them, and Fluidd's
+//! Spoolman settings in `spoolman_settings`.
 //!
 //! The probe Z offset notice shows from `status.vo_probe_offset_notice`, and `view.probe_notice` sets its
 //! acknowledgement (`"sending"`, or `{"error": "..."}` for a refusal).
@@ -54,7 +56,7 @@
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
 
 use crate::data::job::{FileMeta, PastJob};
-use crate::data::state::{Spool, State, Thumb};
+use crate::data::state::{Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
 use crate::screens::files::{FilesView, Layout};
 use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView};
@@ -121,7 +123,25 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         id: o.get("id").and_then(Value::as_u64).unwrap_or(0),
         remaining_weight: o.get("remaining_weight").and_then(Value::as_f64),
         initial_weight: o.get("initial_weight").and_then(Value::as_f64),
+        ..Spool::default()
     });
+    // `spoolman_spools`: Spoolman's spools as its API gives them, for the slots `vo_spoolman` names and the spool page's
+    // list; `spool_list` is `"loading"` or `{"error": "..."}` for a list that hasn't come.
+    let spools: Vec<Spool> = v["spoolman_spools"].as_array().into_iter().flatten().filter_map(Spool::parse).collect();
+    if let Some(ss) = crate::data::spoolman::slot_spools(&s.printer) {
+        for sp in spools.iter().filter(|sp| ss.spools.values().any(|id| *id == sp.id)) {
+            s.slot_spools.insert(sp.id, sp.clone());
+        }
+    }
+    if v["view"]["box"]["page"] == "spool" {
+        s.spool_list = match &v["spool_list"] {
+            Value::String(l) if l == "loading" => SpoolList::Loading,
+            Value::Object(o) => SpoolList::Failed(o.get("error").and_then(Value::as_str).unwrap_or("").to_string()),
+            _ => SpoolList::Loaded(spools.iter().filter(|sp| !sp.archived).cloned().collect()),
+        };
+    }
+    s.spool_sort = crate::data::spoolman::SortOrder::from_value(&v["spoolman_settings"]["selectionDialogSortOrder"]);
+    s.spool_warn = crate::data::spoolman::Warn::from_value(&v["spoolman_settings"]);
     s.commands = v["commands"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_uppercase).collect())

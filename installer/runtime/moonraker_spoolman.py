@@ -145,6 +145,20 @@ FIND_PATCHED = (
     "",
     "    async def _handle_status_request(self, web_request: WebRequest) -> Dict[str, Any]:",
 )
+# Spool changes from Spoolman's websocket go to Moonraker's clients, so a browser that can't reach Spoolman still sees
+# them, and the status reply says so: Valve Oil UI polls only a Moonraker without it.
+NOTIFY_STOCK = ('        self.server.register_notification("spoolman:spoolman_status_changed")',)
+NOTIFY_PATCHED = NOTIFY_STOCK + ('        self.server.register_notification("vo_spoolman:spool_changed", "vo_spoolman_changed")',)
+DECODE_STOCK = (
+    '        if event.get("resource") != "spool":',
+    "            return",
+    '        if self.spool_id is not None and event.get("type") == "deleted":',
+)
+DECODE_PATCHED = DECODE_STOCK[:2] + (
+    '        self.server.send_event("vo_spoolman:spool_changed", event)',
+) + DECODE_STOCK[2:]
+CHANGES_STOCK = ('            "pending_reports": pending,',)
+CHANGES_PATCHED = CHANGES_STOCK + ('            "vo_spool_changes": True,',)
 # Patched by releases before 26.12.06.1, which had no tag lookup.
 EARLIER_BLOCKS = (
     (IMPORT_STOCK, IMPORT_PATCHED),
@@ -155,7 +169,8 @@ EARLIER_BLOCKS = (
     (SET_STOCK, SET_PATCHED),
     (REQUEST_STOCK, REQUEST_PATCHED),
 )
-BLOCKS = EARLIER_BLOCKS + ((REMOTE_STOCK, REMOTE_PATCHED), (FIND_STOCK, FIND_PATCHED))
+PREVIOUS_BLOCKS = EARLIER_BLOCKS + ((REMOTE_STOCK, REMOTE_PATCHED), (FIND_STOCK, FIND_PATCHED))
+BLOCKS = PREVIOUS_BLOCKS + ((NOTIFY_STOCK, NOTIFY_PATCHED), (DECODE_STOCK, DECODE_PATCHED), (CHANGES_STOCK, CHANGES_PATCHED))
 
 
 class MoonrakerSpoolmanError(InstallerError):
@@ -172,16 +187,13 @@ def patch_spoolman(text: str) -> str:
     def is_stock(stock: str, patched: str) -> bool:
         return text.count(stock) == 1 and text.count(patched) == 0
 
-    earlier = len(EARLIER_BLOCKS)
     recognized = "class SpoolManager:" in text and 'ACTIVE_SPOOL_KEY = "spoolman.spool_id"' in text
-    if recognized and all(is_patched(*block) for block in blocks):
-        return text
-    if recognized and all(is_stock(*block) for block in blocks[earlier:]) and (
-            all(is_stock(*block) for block in blocks[:earlier]) or all(is_patched(*block) for block in blocks[:earlier])):
-        result = text
-        for stock, patched in blocks:
-            if is_stock(stock, patched):
+    for boundary in (len(BLOCKS), len(PREVIOUS_BLOCKS), len(EARLIER_BLOCKS), 0):
+        if recognized and all((is_patched if i < boundary else is_stock)(*block)
+                              for i, block in enumerate(blocks)):
+            result = text
+            for stock, patched in blocks[boundary:]:
                 result = result.replace(stock, patched, 1)
-        compile(result, "spoolman.py", "exec")
-        return result
+            compile(result, "spoolman.py", "exec")
+            return result
     raise MoonrakerSpoolmanError("Moonraker spoolman.py does not match the reviewed QIDI source; preserving it.")
