@@ -297,6 +297,10 @@ While the toolhead moves, Valve Oil's Klipper SHALL send the boards motor steps 
 - **WHEN** a print is paused or cancelled, or its speed or flow is changed
 - **THEN** the change takes effect after the moves already planned, up to 2.5 s of them, as with QIDI's Klipper
 
+#### Scenario: Short lines the acceleration keeps slow
+- **WHEN** a print file on Valve Oil's Klipper has many short lines that the acceleration keeps well below their commanded speed, such as infill of 0.4 mm lines at F27000
+- **THEN** the toolhead keeps moving through them while Klipper has read moves past the planned ones, and stops at the end of the planned moves only when it hasn't
+
 ### Requirement: Long main-loop blocks are logged
 On Valve Oil's Klipper, Valve Oil's configuration SHALL log each block of Klipper's main loop by one task lasting 0.4 s or more, with its length and the calls the main thread was running during it.
 
