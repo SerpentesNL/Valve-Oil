@@ -1,6 +1,6 @@
 /* Editing decorates the existing Home grid. It never replaces the shell or mounts preview widgets. */
 .home-editor-controls { container-type: inline-size; min-width: 0; width: 100%; color: var(--ink); font-size: 13px; }
-.home-editor-controls.is-editing { position: sticky; top: 0; z-index: 15; background: var(--surface); padding-block: 8px; border-bottom: 1px solid var(--line); }
+.home-editor-controls.is-editing { position: sticky; top: 0; z-index: 15; background: var(--canvas); padding-block: 8px; }
 .home-editor-primary, .home-editor-heading, .home-editor-buttons, .home-editor-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .home-editor-primary { justify-content: space-between; }
 .home-view-picker { min-width: 0; max-width: 100%; }
