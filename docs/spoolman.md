@@ -61,7 +61,7 @@ With Spoolman 0.27 or later, the first confirmed read sends the tag's serial num
 
 If you linked a tag only on the printer before turning on automatic creation, it isn't linked in Spoolman yet. Link it there too, or another printer may add the same spool as a new one. Register a new tag on one printer at a time. Spoolman creates the spool and links its tag in separate steps.
 
-1. Open a slot's spool picker in Valve Oil UI or on the VO screen. Turn on **Auto-create spools from tags**. The printer saves this choice for all slots.
+1. Open a slot's spool picker. On the VO screen, tap **RFID settings**. Turn on **Auto-create spools from tags**. The printer saves this choice for all slots.
 2. Leave **Starting weight** at **Catalog** to use the matching filament's weight in Spoolman. To use a fixed weight instead, enter the filament weight in grams without the empty spool. Enter `0` to go back to the catalog.
 3. Read the tag. Valve Oil looks up the spool first. For a new tag with a known filament and weight, it adds any missing brand and filament, creates a spool and links the tag. Without a weight, the slot stays at **New spool**. Choose an existing spool or set a starting weight and read the tag again.
 

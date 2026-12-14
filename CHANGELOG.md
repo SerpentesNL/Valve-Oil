@@ -1,6 +1,7 @@
 # Changelog
 
 ## 26.12.06.1
+- On the VO screen, **RFID settings** now opens separately from the spool list. You can refresh an empty list, retry a failed request or clear filters when nothing matches.
 - Valve Oil UI and the VO screen show **Read tag** only when the slot has filament at its inlet. If the Box needs the hub clear, they tell you which slot to unload first.
 - USB QIDI Box readers now appear in [Spoolman](docs/spoolman.md#spools-with-tags) when they read a spool tag. In Valve Oil UI or on the VO screen, you can turn on automatic spool creation and set a starting weight. Without a starting or catalog weight, choose the spool yourself.
 - On the VO screen, **Settings** now scrolls without a scrollbar, just like **Files**. In **Time zone** and **Timelapse**, the last row fades out while there are more below.

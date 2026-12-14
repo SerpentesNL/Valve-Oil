@@ -253,9 +253,7 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
 /// The button a Box page puts in the top bar: the spool page's search, while its list shows.
 pub fn bar_action(s: &State, v: &BoxView) -> Option<Action> {
     match &v.page {
-        Page::Spool(p)
-            if s.spoolman && p.keys.is_none() && matches!(s.spool_list, crate::data::state::SpoolList::Loaded(_)) =>
-        {
+        Page::Spool(p) if s.spoolman && p.keys.is_none() && !s.spool_list.spools().is_empty() => {
             Some(BoxAction::Spool(spool::SpoolAct::Search).into())
         }
         _ => None,
@@ -536,7 +534,7 @@ pub fn drag(view: &mut View, ui: &Ui<Action>, s: &State, from: (f32, f32), to: (
 /// `"filament"` (an ID), `"step"` (`"material"`, `"brand"`, `"filament"`, or `"color"`), and the scroll offsets
 /// `"same_as_x"`, `"in_use_x"`, and `"list_y"` when given, `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`
 /// (`"hours": "never"` for Never), or `{"page": "spool", "slot": 1}` with `"material"`, `"search"`, `"list_y"`,
-/// `"typing"` (the keyboard's text), `"picker"` (`"material"` or `"sort"`), `"ask"` (`"mismatched_filament"`,
+/// `"typing"` (the keyboard's text), `"picker"` (`"material"`, `"sort"` or `"registration"`), `"ask"` (`"mismatched_filament"`,
 /// `"no_spool"`, `"no_filament"`, or `"no_required_length"`) with its `"spool"`, and `"weigh"` (a spool ID) with its
 /// keypad `"entry"`.
 pub fn view_from_json(v: &Value, s: &State) -> BoxView {
@@ -586,6 +584,7 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
             p.picker = match v["picker"].as_str() {
                 Some("material") => Some(spool::Picker::Material),
                 Some("sort") => Some(spool::Picker::Sort),
+                Some("registration") => Some(spool::Picker::Registration),
                 _ => None,
             };
             if let Some(ask) = v["ask"].as_str() {

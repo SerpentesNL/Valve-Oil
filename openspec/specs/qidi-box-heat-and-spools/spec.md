@@ -557,6 +557,19 @@ While Moonraker has its Spoolman component, Valve Oil UI and the VO screen SHALL
 #### Scenario: Spoolman can't be reached
 - **WHEN** Spoolman doesn't answer, or Moonraker's connection is lost, while the VO screen's spool page is open
 - **THEN** the page says Spoolman isn't available, no slot's spool changes, and the list is read again when the page opens once more
+- **AND** the operator can retry a failed request while Moonraker is connected and offers Spoolman
+
+#### Scenario: No available spools
+- **WHEN** Spoolman returns an empty list to the VO screen
+- **THEN** the operator can refresh it without leaving the slot, and a slot awaiting a spool still offers the choice to continue without tracking
+
+#### Scenario: No matches
+- **WHEN** a search or material filter hides every available spool on the VO screen
+- **THEN** the operator can clear both filters without changing the slot's assignment
+
+#### Scenario: RFID settings apply to all slots
+- **WHEN** an operator opens RFID settings from a slot on the VO screen
+- **THEN** the screen identifies the settings as shared by all slots and returning keeps the slot and filters
 
 ### Requirement: Setting the filament left on a Spoolman spool
 Valve Oil UI's Spool selection and the VO screen's spool page SHALL each let an operator set how much filament is left on the spool the slot or the active spool has, in whole grams between none and the spool's initial weight, and Spoolman SHALL record it. A spool whose initial weight Spoolman doesn't know SHALL offer no way to set it.
