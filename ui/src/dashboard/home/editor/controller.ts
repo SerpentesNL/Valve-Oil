@@ -79,6 +79,8 @@ export class HomeEditorController {
   get view() { return this.proposal ?? this.session.view }
   private measurements?: HomeMeasurements
   setMeasurements = (next: HomeMeasurements) => {
+    // Late content must not move the handles while the operator is arranging cards.
+    if (this.editing) return
     if (JSON.stringify(this.measurements) === JSON.stringify(next)) return
     this.measurements = next
     this.notify()

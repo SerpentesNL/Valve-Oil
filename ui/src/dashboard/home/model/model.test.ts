@@ -375,6 +375,37 @@ describe('browser-local saves and drafts', () => {
     expect(session.view).toEqual(before)
   })
 
+  it.each(['resize', 'settings'] as const)('keeps other panels automatic after saving a %s', (kind) => {
+    const session = new HomeSession()
+    session.begin()
+    const size = 'phone'
+    const grid = { tracks: 1, gap: 16 } as const
+    const rects = templateRects('normal', size)
+    rects.filament.height = 3
+    session.materialize({ size, width: 390, grid, rects })
+    const result = kind === 'resize'
+      ? session.edit({ kind, size, id: 'recent', width: 1, height: 4 })
+      : session.edit({ kind, widget: 'recent', settings: { rows: 5 }, fit: { size, width: 390, height: 304 } })
+    expect(result.ok).toBe(true)
+    expect(session.save().status).toBe('saved')
+    const restored = new HomeSession()
+    const measured = { filament: { height: 805, folded: false }, recent: { height: 700, folded: false } }
+    const live = resolveHome(restored.view, 'normal', size, 390, measured)
+    const box = live.panels.find(p => p.id === 'filament')!
+    expect(box.rect.height).toBe(11)
+    expect(live.panels.find(p => p.id === 'recent')!.rect.height).toBe(4)
+    expect(restored.view.sizes.phone!.rects.filament.height).toBe(3)
+    restored.begin()
+    restored.materialize({ size, width: 390, grid, rects: Object.fromEntries(live.panels.map(p => [p.id, p.rect])) })
+    expect(restored.view.sizes.phone!.rects.filament.height).toBe(11)
+    expect(restored.edit({ kind: 'resize', size, id: 'recent', width: 1, height: 5 }).ok).toBe(true)
+    measured.filament.height = 350
+    const smaller = resolveHome(restored.view, 'normal', size, 390, measured)
+    expect(smaller.panels.find(p => p.id === 'filament')!.rect.height).toBe(5)
+    expect(restored.undo()).toBe(true)
+    expect(restored.view).toEqual(session.view)
+  })
+
   it('saves only the Console resize in the visible phone stack without Spoolman', () => {
     const session = new HomeSession()
     session.begin()

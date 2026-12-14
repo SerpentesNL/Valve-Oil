@@ -340,6 +340,28 @@ it('keeps gesture geometry and destinations transient through pause', () => {
   c.interrupt('paused'); expect(c.destinations).toEqual([]); expect(c.gestureOrder).toBeUndefined()
   c.resume(); expect(c.view).toEqual(before); expect(c.session.canUndo).toBe(false)
 })
+it('holds the initial panel bounds through Edit and Preview when a frame arrives late', () => {
+  const c = setup()
+  const camera = { height: 290, folded: false }
+  c.setMeasurements({ camera })
+  const initial = c.resolved
+  c.begin()
+  c.setMeasurements({ camera: { ...camera, height: 210 } })
+  expect(c.resolved).toEqual(initial)
+  c.setPreview(true)
+  expect(c.resolved).toEqual(initial)
+  expect(c.session.dirty).toBe(false)
+  c.cancel()
+  c.setMeasurements({ camera: { ...camera, height: 210 } })
+  expect(c.resolved).not.toEqual(initial)
+})
+it('does not replace the entry layout when the first measurement arrives in Edit', () => {
+  const c = setup()
+  const initial = c.resolved
+  c.begin()
+  c.setMeasurements({ camera: { height: 800, folded: false } })
+  expect(c.resolved).toEqual(initial)
+})
 it('materializes before keyboard geometry and restores intrinsic layout in one undo', () => {
   const session = new HomeSession(), materialize = vi.fn((bounds: Parameters<HomeSession['materialize']>[0]) => session.materialize(bounds))
   const c = setup({ session, onBeforeSpatialEdit: materialize }); c.begin(); addMeasuredFrames(c); c.select('recent')

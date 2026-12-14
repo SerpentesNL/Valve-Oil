@@ -118,8 +118,9 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
             (Math.min(moving.x + moving.width, current.rects[p.id].x + moving.width) - Math.max(moving.x, current.rects[p.id].x)) *
             (Math.min(moving.y + moving.height, current.rects[p.id].y + moving.height) - Math.max(moving.y, current.rects[p.id].y)) * 2 >= moving.width * moving.height)
           if (other && validRect(moving, panelFor(view, edit.ids[0])!, current.grid, width)) {
-            rects[other.id] = { ...current.rects[edit.ids[0]] }
-            rects[edit.ids[0]] = { ...current.rects[other.id] }
+            const from = current.rects[edit.ids[0]], to = current.rects[other.id]
+            rects[other.id] = { ...to, x: from.x, y: from.y }
+            rects[edit.ids[0]] = { ...from, x: to.x, y: to.y }
             next = { ...current, rects }
           }
         }
@@ -135,6 +136,7 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
       const rects = copy(current.rects)
       rects[edit.id].width = edit.width
       rects[edit.id].height = edit.height
+      if (edit.height !== current.rects[edit.id].height) delete rects[edit.id].autoHeight
       const placed = settle(view.panels, current.grid, rects, [edit.id], width)
       if (placed) next = { ...current, rects: placed }
     } else {
@@ -145,6 +147,7 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
         const rows = fitRows(edit.heights[id], panelFor(view, id)!)
         if (rows === null) return fail('unavailable')
         rects[id].height = rows
+        delete rects[id].autoHeight
       }
       const placed = settle(view.panels, current.grid, rects, ids, width, false)
       if (placed) next = { ...current, rects: placed }

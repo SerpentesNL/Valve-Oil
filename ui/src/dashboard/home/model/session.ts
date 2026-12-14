@@ -1,4 +1,4 @@
-import { copy, layout, minHeight, minSpan, resolveHome, settle, validRect } from './geometry'
+import { copy, minHeight, minSpan, resolveHome, settle, validRect } from './geometry'
 import { editHome, type HomeEdit } from './edit'
 import { loadHome, saveHome, selectedView, type LoadedHome, type SaveResult } from './storage'
 import { MAX_PANEL_HEIGHT, SIZES, type EditResult, type Grid, type HomeView, type Rect, type Size, type ViewName } from './types'
@@ -30,17 +30,19 @@ export class HomeSession {
   resume(): boolean { if (!this.draft || !this.paused) return false; this.paused = false; return true }
   invalidateMeasurements(): void { this.revision++; this.fitSerial++ }
   materialize(bounds: { size: Size; width: number; grid: Grid; rects: Record<string, Rect> }): void {
-    if (!this.editing || !this.draft || this.draft.sizes[bounds.size]) return
+    if (!this.editing || !this.draft || this.beforeMaterialize) return
     const original = copy(this.draft)
-    const initial = layout(original, this.active, bounds.size, bounds.width)
-    const rects = Object.fromEntries(original.panels.map((panel) => {
+    const initial = resolveHome(original, this.active, bounds.size, bounds.width)
+    const rects = Object.fromEntries(initial.panels.map((panel) => {
       const observed = bounds.rects[panel.id]
       const candidate = observed && {
         ...observed,
         width: Math.max(observed.width, minSpan(panel, bounds.grid, bounds.width)),
         height: Math.min(MAX_PANEL_HEIGHT, Math.max(observed.height, minHeight(panel))),
       }
-      return [panel.id, candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : initial.rects[panel.id]]
+      const rect = candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : panel.rect
+      if (panel.heightMode === 'intrinsic') rect.autoHeight = true
+      return [panel.id, rect]
     })) as Record<string, Rect>
     const placed = settle(original.panels, bounds.grid, rects, Object.keys(bounds.rects), bounds.width, false)
     if (!placed) return

@@ -59,10 +59,11 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     observer.observe(node)
     return () => observer.disconnect()
   }, [onWidthChange])
-  const automatic = layout.panels[0]?.heightMode === 'intrinsic'
+  const automatic = layout.panels.some(panel => panel.heightMode === 'intrinsic')
+  const editing = !!editor
   const camera = cameras.length > 0 || jobActive
   useLayoutEffect(() => {
-    if (!automatic || !root.current) return
+    if (editing || !automatic || !root.current) return
     const frames = [...root.current.querySelectorAll<HTMLElement>('[data-dashboard-id]')]
     const measure = () => {
       const measurements: HomeMeasurements = {}
@@ -85,7 +86,7 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
       folds.observe(frame, { attributes: true, attributeFilter: ['aria-expanded'], subtree: true })
     }
     return () => { observer.disconnect(); folds.disconnect() }
-  }, [automatic, size, activeView, camera, spoolman, boxPresent, jobActive, onMeasure])
+  }, [automatic, editing, size, activeView, camera, spoolman, boxPresent, jobActive, onMeasure])
   const definition = homeDefinition(layout, activeView, view.settings, {
     boxPresent, spoolman, camera,
     cameras, jobs, activeTabs, editor, actions, renderPrint,

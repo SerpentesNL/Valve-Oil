@@ -61,7 +61,7 @@ export function scaleLayout(panels: Panel[], source: SizeLayout, grid: Grid, ava
     const right = Math.round((old.x + old.width) * tracks / source.grid.tracks)
     const span = Math.max(right - x, minSpan(panel, grid, availableWidth))
     if (span > tracks) return null
-    rects[panel.id] = { height: Math.max(minHeight(panel), old.height), y: old.y, x: Math.min(x, tracks - span), width: span }
+    rects[panel.id] = { ...old, height: Math.max(minHeight(panel), old.height), x: Math.min(x, tracks - span), width: span }
   }
   const placed = settle(panels, grid, rects, [], availableWidth)
   return placed ? { grid, rects: placed } : null
@@ -95,20 +95,38 @@ export function layout(view: HomeView, name: ViewName, size: Size, width = DEFAU
 
 export function resolveHome(view: HomeView, name: ViewName, size: Size, width = DEFAULT_WIDTH[size], measured?: HomeMeasurements): ResolvedHome {
   const current = layout(view, name, size, width)
-  const fixed = view.sizes[size] || (size === 'tablet' && view.sizes.desktop) || (size === 'phone' && (view.sizes.tablet || view.sizes.desktop))
+  const saved = view.sizes[size] || (size === 'tablet' && view.sizes.desktop) || (size === 'phone' && (view.sizes.tablet || view.sizes.desktop))
   const panels = view.panels.filter((panel) => current.rects[panel.id]).map((panel) => ({
     ...panel, tabs: [...panel.tabs], rect: { ...current.rects[panel.id] },
-    heightMode: fixed ? 'cells' as const : 'intrinsic' as const,
+    heightMode: saved && !current.rects[panel.id].autoHeight ? 'cells' as const : 'intrinsic' as const,
   })).sort(readingOrder)
-  if (!fixed && measured) {
+  const stretch = (id: string) => name === 'normal' && size === 'desktop' && !measured?.[id]?.folded &&
+    ['outputs', 'temperatures', 'console'].includes(id)
+  if (saved && measured) {
+    // Preserve each gap relative to the preceding cards, including across multiple tracks.
+    const before = Array<number>(current.grid.tracks).fill(0)
+    const after = [...before]
+    for (const panel of panels) {
+      const { id, rect } = panel
+      const { x, y, width, height } = rect
+      const end = x + width
+      const live = measured[id]
+      if (rect.autoHeight && live) {
+        const rows = fitRows(live.height, panel) ?? height
+        rect.height = stretch(id) ? Math.max(height, rows) : rows
+      }
+      rect.y += Math.max(...after.slice(x, end)) - Math.max(...before.slice(x, end))
+      before.fill(y + height, x, end)
+      after.fill(rect.y + rect.height, x, end)
+    }
+    panels.sort(readingOrder)
+  } else if (measured) {
     // Stack the visible cards in row units. A row already includes its trailing gap.
     const visible = panels.filter((panel) => measured[panel.id])
     const blocks = visible.map(({ id, rect }) => ({ id, ...rect }))
     const rows = Object.fromEntries(visible.map((panel) =>
       [panel.id, fitRows(measured[panel.id].height, panel) ?? panel.rect.height]))
     const { positions } = positionFlow({ blocks, columns: current.grid.tracks, gap: 0 }, rows)
-    const stretch = (id: string) => name === 'normal' && size === 'desktop' && !measured[id].folded &&
-      ['outputs', 'temperatures', 'console'].includes(id)
     const bottom = Math.max(0, ...positions.filter(({ id }) => !stretch(id)).map(({ top, height }) => top + height))
     for (const [i, { top, height, id }] of positions.entries()) {
       visible[i].rect.y = top

@@ -52,6 +52,16 @@ Home SHALL let operators move and resize panels, and fit a panel to its contents
 - **THEN** only Console changes size and every other visible panel keeps its rectangle through Preview, Save, reload and the next Edit
 - **AND** undo restores the starting arrangement and redo restores the resize without changing the fold choice
 
+#### Scenario: Change one panel while another is folded
+- **WHEN** an operator folds QIDI Box, resizes Recent files or changes its row count, saves, reloads and expands QIDI Box
+- **THEN** QIDI Box grows to fit its contents and shrinks again when the contents get shorter
+- **AND** a manual height on another card and gaps left by the operator survive these changes
+
+#### Scenario: A camera frame arrives during editing
+- **WHEN** the first frame changes the camera aspect ratio after Edit opens
+- **THEN** the panel frames and resize handles stay where they were in Edit and Preview, even before the first gesture
+- **AND** the frame does not create an edit or a saved size
+
 #### Scenario: Rearrange several panels
 - **WHEN** an operator selects several panels and moves them over another panel
 - **THEN** Home previews the result, keeps the selected panels together and makes room for them, or leaves the whole arrangement unchanged if the move cannot fit
