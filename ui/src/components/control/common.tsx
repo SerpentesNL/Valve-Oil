@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
-import { MenuButton } from '../ui'
+import { draftField, MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { createStore, useStore } from '../../lib/store'
 import { clampJog, jogFrom, moveGcode, type SentJog } from './gcode'
@@ -109,6 +109,7 @@ export function Slider({
   presets?: number[]
 }) {
   const [draft, setDraftState] = useState<number | null>(null)
+  const [controlPending, setControlPending] = useState(false)
   // The draft as of the last event, for the pointer handlers, which can run before React renders it.
   const latest = useRef<number | null>(null)
   const setDraft = (v: number | null) => {
@@ -133,12 +134,14 @@ export function Slider({
   now.current = { value, onCommit }
   const commit = () => {
     stopKeys()
+    setControlPending(false)
     const v = latest.current
     if (v != null && v !== now.current.value) now.current.onCommit(v)
     else setDraft(null)
   }
   const keyUp = () => {
     stopKeys()
+    setControlPending(true)
     keyTimer.current = setTimeout(commit, 400)
   }
   // Keys pressed just before the slider goes, as when its dialog closes, are still sent.
@@ -157,6 +160,7 @@ export function Slider({
     if (disabled || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return
     const mouse = e.pointerType === 'mouse'
     drag.current = { pointer: e.pointerId, mouse, x: e.clientX, y: e.clientY, from: value, dragging: mouse }
+    setControlPending(true)
     if (!mouse) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -185,16 +189,18 @@ export function Slider({
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     drag.current = null
+    setControlPending(false)
     if (d.dragging) commit()
   }
   const cancel = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer !== e.pointerId) return
     drag.current = null
+    setControlPending(false)
     setDraft(null)
   }
   const shown = draft ?? value
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3" data-home-control-pending={controlPending || undefined}>
       <div className={`vo-range-hit min-w-0 flex-1 ${disabled ? 'disabled' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         <input
           ref={input}
@@ -207,9 +213,9 @@ export function Slider({
           value={shown}
           disabled={disabled}
           style={{ ['--fill' as string]: `${((shown - min) / (max - min || 1)) * 100}%` }}
-          onChange={(e) => setDraft(Number(e.target.value))}
+          onChange={(e) => { setControlPending(true); setDraft(Number(e.target.value)) }}
           onKeyUp={keyUp}
-          onBlur={() => latest.current != null && !drag.current && commit()}
+          onBlur={(e) => { if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-home-edit-entry]')) && latest.current != null && !drag.current) commit() }}
         />
       </div>
       {presets && !disabled ? (
@@ -225,12 +231,6 @@ export function Slider({
       )}
     </div>
   )
-}
-
-/** Keys for a field that edits a draft: Enter applies it (by leaving the field), Escape drops it. */
-export const draftKeys = (setDraft: (draft: null) => void) => (e: KeyboardEvent) => {
-  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-  if (e.key === 'Escape') (setDraft(null), (e.target as HTMLInputElement).blur())
 }
 
 /** A small number input that applies on Enter or when it loses focus, and shows the printer's value otherwise. */
@@ -266,19 +266,8 @@ export function NumberInput({
       value={draft ?? value.toFixed(digits)}
       onFocus={(e) => !readOnly && (setDraft(value.toFixed(digits)), e.target.select())}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={draftKeys(setDraft)}
+      {...draftField(value.toFixed(digits), setDraft, commit)}
     />
-  )
-}
-
-/** A Control tab's two columns: the first card on the left, the rest stacked on the right; one column on a narrow screen. */
-export function Columns({ left, children }: { left: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
-      {left}
-      <div className="grid min-w-0 grid-cols-1 gap-3.5">{children}</div>
-    </div>
   )
 }
 

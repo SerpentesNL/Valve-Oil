@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { Camera, ChevronLeft, ChevronRight, Cpu, Film, Folder, Info, KeyRound, Layers, Move, Printer, Puzzle, RefreshCw, SlidersHorizontal, Tablet, Thermometer, Wifi } from 'lucide-react'
-import { PageHeader, Spinner } from '../components/ui'
+import { Spinner } from '../components/ui'
+import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { useMedia } from '../lib/browser'
 import { href, useSubPath } from '../lib/router'
 import { useConnected, usePrinter } from '../state/printer'
 import { readValveOilOnce, useValveOilView, valveOil } from '../state/valve-oil'
@@ -49,49 +51,59 @@ const sectionLabel = (s: Section) => t(`settings.sections.${s.key}.label` as Mes
 const sectionSub = (s: Section) => t(`settings.sections.${s.key}.sub` as MessageKey)
 
 export function SettingsScreen() {
+  useEffect(readValveOilOnce, [])
   const [sub] = useSubPath()
   const components = usePrinter((s) => s.server?.components ?? [])
   const open = useConnected()
   const sections = SECTIONS.filter((s) => !s.when || s.when(components))
   const current = sections.find((s) => s.id === sub)
-
-  return (
-    <div className="grid content-start gap-3.5">
-      <PageHeader
-        title={
-          current ? (
-            <span className="flex items-center gap-1.5">
-              <a href={href('settings')} className="iconbtn -ml-2 lg:hidden" aria-label={t('settings.screen.back')}>
-                <ChevronLeft size={20} />
-              </a>
-              <span className="lg:hidden">{sectionLabel(current)}</span>
-              <span className="hidden lg:inline">{t('settings.screen.title')}</span>
-            </span>
-          ) : (
-            t('settings.screen.title')
-          )
-        }
-      />
-      <div className="grid items-start gap-3.5 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <nav className={`${current ? 'hidden lg:grid' : 'grid'} gap-1.5 lg:sticky lg:top-0`} aria-label={t('settings.screen.sections')}>
+  const wide = useMedia('(min-width: 1024px)')
+  const showNavigation = wide || !current
+  const showSection = wide || !!current
+  const placements: Placement[] = [
+    ...(showNavigation ? [{ id: 'navigation', x: 0, y: 0, width: 1, sizing: 'intrinsic' as const, sticky: wide }] : []),
+    ...(showSection ? [{ id: 'section', x: wide ? 1 : 0, y: wide ? 0 : 1, width: wide ? 3 : 1, sizing: 'intrinsic' as const }] : []),
+  ]
+  const grid = { mode: 'flow' as const, columns: wide ? 4 : 1, gap: 14, placements }
+  const definition: PageDefinition<'settings'> = {
+    route: 'settings',
+    title: current ? (
+      <span className="flex items-center gap-1.5">
+        <a href={href('settings')} className="iconbtn -ml-2 lg:hidden" aria-label={t('settings.screen.back')}>
+          <ChevronLeft size={20} />
+        </a>
+        <span className="lg:hidden">{sectionLabel(current)}</span>
+        <span className="hidden lg:inline">{t('settings.screen.title')}</span>
+      </span>
+    ) : t('settings.screen.title'),
+    allowedKinds: ['navigation', 'section'],
+    blocks: [
+      { id: 'navigation', kind: 'region', widget: 'navigation' },
+      { id: 'section', kind: 'region', widget: 'section' },
+    ],
+    registry: {
+      navigation: { kind: 'region', render: () => (
+        <nav className="grid gap-1.5" aria-label={t('settings.screen.sections')}>
           {sections.map((s) => (
             <NavRow key={s.id} href={href('settings', s.id)} icon={s.icon} title={sectionLabel(s)} sub={sectionSub(s)} on={(current ?? (sub ? undefined : sections[0]))?.id === s.id} />
           ))}
           <UpdatesLink />
         </nav>
-        <div className={`${current ? 'grid' : 'hidden lg:grid'} min-w-0 content-start gap-3.5`}>
+      ) },
+      section: { kind: 'region', render: () => (
+        <div className="grid min-w-0 content-start gap-3.5">
           {/* The database is read on mount, so the sections wait for Moonraker to answer. */}
-          {open ? (
-            (current ?? sections[0]).body()
-          ) : (
+          {open ? (current ?? sections[0]).body() : (
             <div className="card flex items-center gap-2.5 text-ink-2">
               <Spinner size={14} /> {t('settings.screen.waiting')}
             </div>
           )}
         </div>
-      </div>
-    </div>
-  )
+      ) },
+    },
+    template: { id: 'settings', sizes: { desktop: grid, tablet: grid, phone: grid } },
+  }
+  return <DashboardPage definition={definition} />
 }
 
 /** A link in the list of sections; `on` is given for a section, which is outlined when open and has an arrow only on phones. */
@@ -114,7 +126,6 @@ function NavRow({ href, icon, title, sub, subClass = 'text-ink-3', on }: { href:
  * waiting update shows up.
  */
 function UpdatesLink() {
-  useEffect(readValveOilOnce, [])
   const auto = useStore(valveOil, (s) => s.status?.auto_update.enabled)
   const view = useValveOilView()
   const release = view?.release

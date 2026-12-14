@@ -2,10 +2,11 @@
 // the camera Home shows first, else the first camera, and nothing on a printer without one.
 import { memo, useState } from 'react'
 import { readLocal } from '../../lib/browser'
-import { CameraView, useWebcams } from '../../screens/Home'
+import { CameraView } from '../camera/CameraView'
+import { useWebcams } from '../camera/webcams'
 import { motionCamera } from './camera-choice'
 
-/** The camera Tune shows, or none. It uses the page's one camera list, which Home keeps; Home's choice is read once per mount. */
+/** The camera Tune shows, or none. Home and Tune share one camera list; Home's choice is read once per mount. */
 export function useTuneCamera() {
   const cams = useWebcams()
   const [saved] = useState(() => readLocal('vo-home-cams'))

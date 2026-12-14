@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Camera, ChevronRight, Folder, Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useLayoutEffect, useState } from 'react'
+import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { HoldButton, confirm } from '../components/ui'
-import { SpoolmanCard } from '../components/spoolman/LazySpoolmanCard'
-import { FileRow } from '../components/FileCard'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { MiniConsole } from '../components/MiniConsole'
 import { fmtLength } from '../components/Panels'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
@@ -14,91 +11,48 @@ import { RunoutContinue } from '../components/printing/RunoutContinue'
 import { PauseReason } from '../components/printing/PauseReason'
 import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
-import { CameraDeck } from '../components/home-deck/CameraDeck'
-import { MacrosDeck } from '../components/home-deck/Deck'
-import { OutputsDeck } from '../components/home-deck/OutputsCard'
-import { BoxDeck } from '../components/home-deck/BoxDeck'
-import { ExternalSpoolDeck } from '../components/home-deck/ExternalSpoolDeck'
-import { ToolheadCard } from '../components/home-deck/ToolheadCard'
-import { TempsCard } from '../components/home-deck/TempsCard'
-import { PhoneFoldTitle, usePhoneFold } from '../components/home-deck/fold'
 import { attempt } from '../components/toast'
-import { stopImage, useOnScreen, usePageVisible, useWindowFocused } from '../components/visibility'
-import { stillEveryMs, useSnapshots } from '../components/camera-stills'
 import { client, runGcode, usePrinter } from '../state/printer'
-import { createStore, useStore } from '../lib/store'
-import { useBoxPresent } from '../state/box'
 import { jobProgress, remainingSeconds, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
-import { fileHistory, printedFileGone, thumbnailUrl, useFileMeta, useFiles, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
+import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
-import { readLocal, saveLocal, useMedia } from '../lib/browser'
-import { href } from '../lib/router'
+import { HomeLayout } from '../dashboard/home/layout'
+import { HomeSession, homeSize } from '../dashboard/home/model'
+import { useHomeEditor } from '../dashboard/home/editor'
+import { setHomeInteraction } from '../lib/home-interaction'
+import { useBoxBusy } from '../state/box'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
 
-/**
- * Home, in four columns on a desktop. The camera spans the left two, in its own shape, with the Box (or, with no Box,
- * the external spool) and the fans and lights under it; then the toolhead over the temperatures; then the print,
- * recent files, and the macros and console, folded until opened. The last card in each column stretches, so the columns end together. A tablet has two columns
- * under the camera, each stacking its cards straight under one another, and a phone one.
- */
+export { RecentFiles } from '../components/home-deck/RecentFiles'
+
+const homeSession = new HomeSession()
 export function HomeScreen() {
-  // Only whether there is a job. The job's own numbers change every status, and they'd re-render all of Home.
+  const [width, setWidth] = useState(0)
+  const size = homeSize(width)
+  const connection = usePrinter((s) => `${s.conn}/${s.klippy}`)
+  const printEvent = usePrinter((s) => `${s.status.print_stats?.filename ?? ''}/${s.status.print_stats?.state ?? 'standby'}/${!!s.status.vo_box_runout_continue}/${!!s.status.vo_start_spool_choice}`)
+  const printState = usePrinter((s) => s.status.print_stats?.state)
   const showJob = usePrinter((s) => !!s.status.print_stats?.filename && (s.status.print_stats?.state ?? 'standby') !== 'standby')
   const jobs = useHistory(500)
-  const boxPresent = useBoxPresent()
-  const twoColumns = useMedia('(min-width: 768px) and (not (min-width: 100rem))')
-  const jobCard = showJob ? <JobCard /> : <ReadyCard jobs={jobs} />
-  const recent = <RecentFiles jobs={jobs} className="min-h-[240px]" />
-  const macros = <MacrosDeck className="min-h-[260px]" />
-  const consoleCard = <MiniConsole className="min-h-[320px]" />
-  // The camera and the first cards under it keep their places in every layout, so changing layout doesn't restart them.
-  return (
-    <div className="deck deck-4">
-      <div className="half">
-        <CameraDeck />
-        <div className="half-cols">
-          <div className="col">
-            {boxPresent ? <BoxDeck /> : <ExternalSpoolDeck />}
-            <SpoolmanCard />
-            {twoColumns && (
-              <>
-                <ToolheadCard />
-                {jobCard}
-                {macros}
-              </>
-            )}
-          </div>
-          <div className="col">
-            <OutputsDeck />
-            {twoColumns && (
-              <>
-                <TempsCard />
-                {recent}
-                {consoleCard}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-      {!twoColumns && (
-        <>
-          <div className="col">
-            <ToolheadCard />
-            <TempsCard />
-          </div>
-          <div className="col">
-            {jobCard}
-            {recent}
-            {macros}
-            {consoleCard}
-          </div>
-        </>
-      )}
-    </div>
-  )
+  const offer = usePowerLossOffer(showJob ? null : jobs?.[0])
+  const busy = useBoxBusy()
+  const onWidthChange = useCallback((next: number) => setWidth((old) => old === next ? old : next), [])
+  const hook = useHomeEditor({
+    session: homeSession, size, width,
+    safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
+      attention: printState === 'paused' ? t('home.job.paused') : offer ? t('home.power_loss.title') : undefined },
+    onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
+  })
+  useLayoutEffect(() => {
+    setHomeInteraction(hook.editing, hook.requestLeave)
+    return () => setHomeInteraction(false, null)
+  }, [hook.editing, hook.requestLeave])
+  return <>{hook.menu}<HomeLayout size={size} jobs={jobs} revision={hook.revision} view={hook.view} resolved={hook.resolved}
+    activeView={hook.activeView} activeTabs={hook.activeTabs} editor={hook.editor} actions={hook.controls}
+    onWidthChange={onWidthChange} onMeasure={hook.controller.setMeasurements} renderPrint={() => showJob ? <JobCard /> : <ReadyCard jobs={jobs} offer={offer} />} /></>
 }
 
 // ---- the current or last job ----
@@ -189,9 +143,11 @@ export function JobCard() {
         </div>
       </div>
       {job.message && job.state !== 'printing' && !resuming && <div className={`rounded-lg px-3 py-2 text-ink ${job.state === 'error' ? 'tone-bad' : 'tone-warn'}`}>{job.message}</div>}
-      {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
-      {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
-      {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} onCancel={confirmCancel} />}
+      {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
+        {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
+        {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
+        {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} onCancel={confirmCancel} />}
+      </div>}
       {!finished ? (
         <>
           {stages ? (
@@ -220,7 +176,7 @@ export function JobCard() {
               </div>
             </>
           )}
-          <div className="flex flex-wrap gap-2 [&>button]:flex-auto">
+          <div data-home-print-actions className="flex flex-wrap gap-2 [&>button]:flex-auto">
             {resuming ? (
               <button className="btn btn-primary btn-lg px-2!" disabled>
                 <Loader2 size={14} className="spin" /> {t('home.job.resuming_button')}
@@ -278,9 +234,8 @@ export function JobCard() {
 }
 
 // ---- between prints ----
-export function ReadyCard({ jobs }: { jobs: HistoryJob[] | null }) {
+export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
-  const offer = usePowerLossOffer(last)
   return (
     <section className="card grid grid-cols-1 content-start gap-3">
       <div>
@@ -342,7 +297,7 @@ function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
       () => discardPowerLoss(offer),
     )
   return (
-    <div className="mt-1 grid gap-2.5">
+    <div data-home-print-priority className="mt-1 grid gap-2.5">
       <div className="min-w-0">
         <div className="truncate font-semibold" title={offer.filename}>
           {displayName(offer.filename)}
@@ -359,56 +314,6 @@ function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
           <X size={14} /> {t('home.power_loss.discard')}
         </button>
       </div>
-    </div>
-  )
-}
-
-const RECENT_ROWS_KEY = 'vo-home-recent-rows'
-// A FileRow's height; the list is capped at 340 px in the narrower layouts.
-const RECENT_ROW_PX = 52
-
-export function RecentFiles({ jobs, className = '' }: { jobs: HistoryJob[] | null; className?: string }) {
-  const [open, setOpen] = useState<string | null>(null)
-  const fold = usePhoneFold('recent')
-  return (
-    <section className={fold.open ? `card grow ${className}` : 'card folded'}>
-      <h3 className="card-title">
-        <PhoneFoldTitle fold={fold}>
-          <Folder size={14} /> {t('home.recent.title')}
-        </PhoneFoldTitle>
-        {fold.open && (
-          <a href={href('files')} className="aside inline-flex items-center gap-1">
-            {t('home.recent.all')} <ChevronRight size={13} />
-          </a>
-        )}
-      </h3>
-      {/* The file list is read only while the card is open, so folded on a phone nothing reads the gcodes folder. */}
-      {fold.open && <RecentRows jobs={jobs} onOpen={setOpen} />}
-      {open && <PrintDialog filename={open} onClose={() => setOpen(null)} />}
-    </section>
-  )
-}
-
-function RecentRows({ jobs, onOpen }: { jobs: HistoryJob[] | null; onOpen: (path: string) => void }) {
-  const files = useFiles()
-  const recent = useMemo(() => {
-    if (!files) return []
-    const historyOf = fileHistory(jobs)
-    const rows = files.map((f) => ({ ...f, history: historyOf(f.path, f.modified) }))
-    const lastUsed = (f: (typeof rows)[number]) => Math.max(f.history?.last.start_time ?? 0, f.modified)
-    return rows.sort((a, b) => lastUsed(b) - lastUsed(a)).slice(0, 20)
-  }, [files, jobs])
-  // Until the list arrives, the card keeps the room its rows took last time, so the cards under it don't move.
-  useEffect(() => {
-    if (files) saveLocal(RECENT_ROWS_KEY, String(recent.length))
-  }, [files, recent.length])
-  const reserved = files ? undefined : Math.min(Number(readLocal(RECENT_ROWS_KEY)) || 0, 20) * RECENT_ROW_PX
-  return (
-    <div className="grow-body -mx-1.5 max-wide:max-h-[340px] max-wide:overflow-auto" style={reserved ? { minHeight: Math.min(reserved, 340) } : undefined}>
-      {recent.map((f) => (
-        <FileRow key={f.path} path={f.path} last={f.history?.last} count={f.history?.count ?? 0} onOpen={() => onOpen(f.path)} />
-      ))}
-      {files && files.length === 0 && <div className="px-1.5 text-ink-3">{t('home.recent.none')}</div>}
     </div>
   )
 }
@@ -436,255 +341,5 @@ function ReprintButton({ filename, started, small }: { filename: string; started
       </button>
       {open && <PrintDialog filename={file} onClose={() => setOpen(false)} />}
     </>
-  )
-}
-
-// ---- camera ----
-export type Webcam = { name: string; enabled: boolean; service: string; stream_url: string; snapshot_url: string; flip_horizontal: boolean; flip_vertical: boolean; rotation: number; aspect_ratio?: string; target_fps?: number; target_fps_idle?: number }
-
-const WEBCAMS_KEY = 'vo-webcams'
-
-/** The list this browser last read, or null when it has read none. */
-function savedWebcams(): Webcam[] | null {
-  const text = readLocal(WEBCAMS_KEY)
-  if (text == null) return null
-  try {
-    const v = JSON.parse(text)
-    return Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string' && typeof c.stream_url === 'string') : null
-  } catch {
-    return null
-  }
-}
-
-const streams = (list: Webcam[]) => list.filter((w) => w.enabled !== false && /mjpeg|uv4l|ipstream|stream/i.test(w.service + w.stream_url))
-
-// One list for the page, which every camera card shares, read when the page connects and kept current by
-// Moonraker's notice of a change, as Settings → Cameras changes it.
-const webcams = createStore<Webcam[] | null>(savedWebcams())
-let watchingWebcams = false
-
-function takeWebcams(list: Webcam[]) {
-  const shown = streams(list)
-  const text = JSON.stringify(shown)
-  saveLocal(WEBCAMS_KEY, text)
-  if (text !== JSON.stringify(webcams.get())) webcams.set(shown)
-}
-
-function loadWebcams() {
-  client
-    .call<{ webcams: Webcam[] }>('server.webcams.list')
-    .then((r) => takeWebcams(r.webcams))
-    .catch(() => webcams.set([]))
-}
-
-function watchWebcams() {
-  if (watchingWebcams) return
-  watchingWebcams = true
-  client.on('notify_webcams_changed', (p) => {
-    const list = (p[0] as { webcams?: Webcam[] } | undefined)?.webcams
-    if (Array.isArray(list)) takeWebcams(list)
-  })
-  client.onState((conn) => conn === 'open' && loadWebcams())
-  if (client.state === 'open') loadWebcams()
-}
-
-/**
- * Moonraker's enabled cameras that stream, in its order. It starts from the list this browser last read, so after a
- * reload the camera card is there from the start rather than arriving and pushing the cards below it down. Null until
- * a list is known: a browser that has never read one waits for Moonraker's.
- */
-export function useWebcams(): Webcam[] | null {
-  useEffect(watchWebcams, [])
-  return useStore(webcams, (c) => c)
-}
-
-/** Full screen for the camera: the browser's, or where a page element can't have it (iPhone), the whole page. */
-function useFullScreen() {
-  const box = useRef<HTMLDivElement>(null)
-  const [native, setNative] = useState(false)
-  const [page, setPage] = useState(false)
-  useEffect(() => {
-    const onChange = () => setNative(document.fullscreenElement != null && document.fullscreenElement === box.current)
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-  useEffect(() => {
-    if (!page) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPage(false)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [page])
-  const toggle = () => {
-    if (native) void document.exitFullscreen?.()
-    else if (page) setPage(false)
-    else if (document.fullscreenEnabled && box.current?.requestFullscreen) box.current.requestFullscreen().catch(() => setPage(true))
-    else setPage(true)
-  }
-  return { box, page, full: native || page, toggle }
-}
-
-/** The widest a camera of this shape can be and stay under the height Home's layout caps it at, if any. */
-export const camMaxWidth = (ratio: number) => `calc(var(--cam-max-h, 100000px) * ${ratio})`
-
-/** The camera's width over height: Moonraker's aspect_ratio ("4:3"), turned for a 90° or 270° rotation. */
-export function cameraRatio(cam: Webcam, measured?: number | null) {
-  const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(cam.aspect_ratio ?? '')
-  const r = measured ?? (m ? Number(m[1]) / Number(m[2]) : 16 / 9)
-  return cam.rotation % 180 ? 1 / r : r
-}
-
-/**
- * One camera's stream with its name and Full screen. `fit` gives it the camera's own shape, and in a row of cameras a
- * share of the width in proportion to that shape, so cameras side by side are the same height. `name` replaces the
- * name tag, for a camera picker.
- */
-export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: ReactNode; fit?: boolean; name?: ReactNode }) {
-  const [failed, setFailed] = useState(false)
-  const [exhausted, setExhausted] = useState(false)
-  const [retryKey, setRetryKey] = useState(0)
-  const failures = useRef(0)
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // The stream's own size, once its first frame arrives, so the card takes the camera's shape without letterboxing.
-  // The shape last measured in this browser comes first, so a reload doesn't change the card's height.
-  const shapeKey = `vo-camera-shape:${cam.stream_url}`
-  const [measured, setMeasured] = useState<number | null>(() => Number(readLocal(shapeKey)) || null)
-  const [shapeRead, setShapeRead] = useState(false)
-  const img = useRef<HTMLImageElement | null>(null)
-  // Stable, so React calls its cleanup only when the image goes, which then stops the stream.
-  const imgRef = useCallback((el: HTMLImageElement | null) => {
-    img.current = el
-    return () => {
-      stopImage(el)
-      if (img.current === el) img.current = null
-    }
-  }, [])
-  const fs = useFullScreen()
-  // The stream runs only while someone can see it, with the tab shown and the camera on screen. Each stream keeps the
-  // camera capturing at full rate on the printer and sends every frame over its Wi-Fi.
-  const pageVisible = usePageVisible()
-  const onScreen = useOnScreen(fs.box)
-  const live = pageVisible && onScreen
-  const clearRetry = () => {
-    if (retryTimer.current) clearTimeout(retryTimer.current)
-    retryTimer.current = null
-  }
-  const retry = () => {
-    clearRetry()
-    failures.current = 0
-    setFailed(false)
-    setExhausted(false)
-    setRetryKey((key) => key + 1)
-  }
-  useEffect(() => {
-    clearRetry()
-    failures.current = 0
-    setFailed(false)
-    setExhausted(false)
-    setShapeRead(false)
-    setRetryKey(0)
-    return clearRetry
-  }, [cam.stream_url])
-  // Paused, a retry waits; back, the stream starts again on a new connection, so the browser can't show a cached frame.
-  // The new address is set in the same render that shows the image again, so the stream is asked for once.
-  const [wasLive, setWasLive] = useState(live)
-  if (live !== wasLive) {
-    setWasLive(live)
-    if (live && failures.current <= 3) {
-      setFailed(false)
-      setRetryKey((key) => key + 1)
-    }
-  }
-  useEffect(() => {
-    if (!live) clearRetry()
-  }, [live])
-  // An adaptive camera shows stills at its FPS target, and at its target for an unfocused page while this one isn't
-  // focused, as Fluidd does, rather than its full-rate stream.
-  const adaptive = cam.service === 'mjpegstreamer-adaptive'
-  const focused = useWindowFocused()
-  const stills = useSnapshots(adaptive && live ? new URL(cam.snapshot_url, client.httpBase + '/').toString() : null, stillEveryMs(focused ? cam.target_fps : cam.target_fps_idle))
-  const still = live && !stills.failed ? stills.src : null
-  const unavailable = adaptive ? live && stills.failed : failed
-  const readShape = (el: HTMLImageElement | null) => {
-    if (!el?.naturalWidth || !el.naturalHeight) return false
-    const shape = el.naturalWidth / el.naturalHeight
-    saveLocal(shapeKey, String(shape))
-    setMeasured(shape)
-    setShapeRead(true)
-    return true
-  }
-  // Not every browser reports a stream's first frame as loaded, so its size is looked for until it arrives.
-  const showing = adaptive ? still != null : live && !failed
-  useEffect(() => {
-    if (!fit || shapeRead || !showing) return
-    const t = setInterval(() => readShape(img.current) && clearInterval(t), 250)
-    return () => clearInterval(t)
-  }, [fit, shapeRead, showing, cam.stream_url])
-  const srcUrl = new URL(cam.stream_url, client.httpBase + '/')
-  if (retryKey) srcUrl.searchParams.set('vo_retry', String(retryKey))
-  const src = srcUrl.toString()
-  const transform = [cam.flip_horizontal ? 'scaleX(-1)' : '', cam.flip_vertical ? 'scaleY(-1)' : '', cam.rotation ? `rotate(${cam.rotation}deg)` : ''].join(' ')
-  const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 rounded-[10px]' : 'relative aspect-video rounded-[10px] wide:aspect-auto wide:min-h-0 wide:flex-1'
-  const ratio = cameraRatio(cam, measured)
-  return (
-    <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, flex: `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } : undefined} onDoubleClick={fs.toggle}>
-      {adaptive ? (
-        still ? (
-          <img
-            ref={imgRef}
-            src={still}
-            alt={cam.name}
-            className="absolute inset-0 h-full w-full object-contain"
-            style={{ transform }}
-            onLoad={(e) => fit && !shapeRead && readShape(e.currentTarget)}
-          />
-        ) : null
-      ) : failed ? null : live ? (
-        <img
-          ref={imgRef}
-          src={src}
-          alt={cam.name}
-          className="absolute inset-0 h-full w-full object-contain"
-          style={{ transform }}
-          onLoad={(e) => {
-            clearRetry()
-            failures.current = 0
-            setExhausted(false)
-            if (fit && !shapeRead) readShape(e.currentTarget)
-          }}
-          onError={() => {
-            clearRetry()
-            const attempt = ++failures.current
-            setFailed(true)
-            const delays = [1000, 3000, 8000]
-            if (attempt <= delays.length) {
-              retryTimer.current = setTimeout(() => {
-                retryTimer.current = null
-                setFailed(false)
-                setRetryKey((key) => key + 1)
-              }, delays[attempt - 1])
-            } else {
-              setExhausted(true)
-            }
-          }}
-        />
-      ) : null}
-      {unavailable && (
-        <div className="grid h-full place-content-center justify-items-center gap-2 text-[#9aa1ad]">
-          <span className="flex items-center gap-2">
-            <Camera size={16} /> {t('home.camera.unavailable')}
-          </span>
-          {exhausted && (
-            <button className="btn btn-sm" onClick={retry}>
-              <RotateCcw size={13} /> {t('common.retry')}
-            </button>
-          )}
-        </div>
-      )}
-      <div className="absolute top-2.5 left-2.5 z-10">{name ?? <span className="cam-tag">{cam.name}</span>}</div>
-      <button className="absolute right-2.5 bottom-2.5 rounded-md border-0 bg-black/50 px-2 py-0.5 text-[11px] text-white" onClick={fs.toggle}>
-        {fs.full ? t('common.close') : t('home.camera.full_screen')}
-      </button>
-      {!fs.full && toggle}
-    </div>
   )
 }

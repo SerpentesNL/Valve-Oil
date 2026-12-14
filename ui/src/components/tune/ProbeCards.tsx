@@ -9,37 +9,11 @@ import { calibrationLog } from './calibration-log'
 import { lastProbeAccuracy } from './calibrate'
 import { Banner, Stat, usePrinterFlags } from './common'
 import { ProbeSamplesChart } from './ProbeSamplesChart'
-import { TuneCamera, useTuneCamera } from './TuneCamera'
+
 import { locale, t, type MessageKey } from '../../i18n'
 import { HelpTip } from './HelpTip'
 
-/** Tune's Probe tab: probe accuracy, the load-cell check and endstops, with the camera in a column of its own. */
-export function ProbeTab() {
-  const probeAccuracy = useHasCommand('PROBE_ACCURACY')
-  const centerAccuracy = useHasCommand('VO_PROBE_ACCURACY_CENTER')
-  const accuracy = probeAccuracy || centerAccuracy
-  const loadCell = useHasCommand('VO_TEST_PROBE')
-  const camera = !!useTuneCamera()
-  // Wide, the camera takes the right column and stays in view; narrower, it goes on top and the cards follow.
-  return (
-    <div className={`grid items-start gap-3.5 ${camera ? 'xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]' : ''}`}>
-      {camera && (
-        <div className="min-w-0 xl:sticky xl:top-3 xl:col-start-2 xl:row-start-1">
-          <TuneCamera card tall />
-        </div>
-      )}
-      <div className="grid min-w-0 content-start gap-3.5 xl:col-start-1 xl:row-start-1">
-        {accuracy && <ProbeAccuracyCard />}
-        <div className={`grid gap-3.5 ${loadCell ? 'md:grid-cols-2' : ''}`}>
-          {loadCell && <LoadCellCard />}
-          <EndstopsCard />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ProbeAccuracyCard() {
+export function ProbeAccuracyCard() {
   const { busy, homed } = usePrinterFlags()
   const log = useStore(calibrationLog, (l) => l)
   const acc = useMemo(() => lastProbeAccuracy(log), [log])
@@ -89,7 +63,7 @@ function ProbeAccuracyCard() {
   )
 }
 
-function EndstopsCard() {
+export function EndstopsCard() {
   const last = useObject('query_endstops').last_query as Record<string, string | number> | undefined
   const [queried, setQueried] = useState<Record<string, string> | null>(null)
   const [loading, setLoading] = useState(false)
@@ -136,7 +110,7 @@ const LOAD_CELL_RESULTS: Record<string, { key: MessageKey; tone: string }> = {
 }
 
 /** VO_TEST_PROBE: a guided, motion-free check that the nozzle load cell responds to light pressure. */
-function LoadCellCard() {
+export function LoadCellCard() {
   const test = useObject('vo_probe_test')
   const { busy } = usePrinterFlags()
   const last = usePrinter((s) => {

@@ -6,6 +6,7 @@ import { GCODE_EXTENSIONS } from './files/fs'
 import { fmtBytes } from '../lib/format'
 import { Spinner } from './ui'
 import { t } from '../i18n'
+import { homeEditing } from '../lib/home-interaction'
 
 const ACCEPT = GCODE_EXTENSIONS.join(',')
 
@@ -15,7 +16,9 @@ export function useUploader(root = 'gcodes', dir = '') {
   const mine = list.filter((u) => u.root === root && isPending(u))
   const total = mine.reduce((a, u) => a + u.size, 0)
   const progress = mine.length ? mine.reduce((a, u) => a + u.loaded, 0) / Math.max(1, total) : null
-  const upload = (files: FileList | File[] | FileWithPath[], print = false) => uploadFiles(root, dir, [...files], print)
+  const upload = (files: FileList | File[] | FileWithPath[], print = false) => {
+    if (!homeEditing()) uploadFiles(root, dir, [...files], print)
+  }
   return { progress, upload }
 }
 

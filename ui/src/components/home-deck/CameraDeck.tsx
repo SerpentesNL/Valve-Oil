@@ -7,7 +7,8 @@ import { LivePreview } from '../gcode-preview/LivePreview'
 import { useJobActive } from '../../state/job'
 import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
-import { CameraView, camMaxWidth, cameraRatio, useWebcams, type Webcam } from '../../screens/Home'
+import { CameraView, camMaxWidth, cameraRatio } from '../camera/CameraView'
+import type { Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
 
@@ -20,8 +21,7 @@ function saved(): string[] {
   }
 }
 
-export function CameraDeck() {
-  const list = useWebcams()
+export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
   const cams = list ?? []
   const printing = useJobActive()
   const [names, setNames] = useState<string[]>(saved)

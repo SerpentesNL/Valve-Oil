@@ -1,8 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { BoxToolsCard } from '../box/BoxTools'
 import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, ChevronDown, Gauge, House, Move as MoveIcon, Pipette, Snowflake, Wrench } from 'lucide-react'
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
-import { Columns, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
+import { NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, usePrinter } from '../../state/printer'
@@ -37,23 +36,6 @@ export function useClientMacro() {
   return usePrinter((s) => (s.objects.includes('gcode_macro _CLIENT_LINEAR_MOVE') ? '_CLIENT_LINEAR_MOVE' : null))
 }
 
-/** The Move tab: the toolhead, the extruder, Z offset, and speed and flow. */
-export function MoveTab() {
-  return (
-    <Columns
-      left={
-        <div className="grid min-w-0 grid-cols-1 gap-3.5">
-          <ToolheadCard />
-        </div>
-      }
-    >
-      <BoxToolsCard />
-      <ExtruderCard />
-      <ZOffsetCard />
-      <SpeedFlowCard />
-    </Columns>
-  )
-}
 
 /** Whether any stepper is powered. Printers without stepper_enable status count as on. */
 export function useSteppersOn() {

@@ -22,16 +22,16 @@ const slotTarget = (slot: number) => (slot === QIDI_BOX_EXTERNAL_SLOT ? t('spool
  * Shown only while Moonraker has its Spoolman component loaded. `slots` lists each Box slot's spool when Valve Oil's
  * vo_spoolman module reports them (on by default).
  */
-export function SpoolmanCard({ className = '', slots = true }: { className?: string; slots?: boolean }) {
+export function SpoolmanCard({ className = '', slots = true, grouped = false }: { className?: string; slots?: boolean; grouped?: boolean }) {
   const enabled = usePrinter((s) => !!s.server?.components.includes('spoolman'))
   useEffect(() => {
     if (enabled) return startSpoolman()
   }, [enabled])
   if (!enabled) return null
-  return <SpoolmanCardBody className={className} showSlots={slots} />
+  return <SpoolmanCardBody className={className} showSlots={slots} grouped={grouped} />
 }
 
-function SpoolmanCardBody({ className, showSlots }: { className: string; showSlots: boolean }) {
+function SpoolmanCardBody({ className, showSlots, grouped }: { className: string; showSlots: boolean; grouped: boolean }) {
   const connected = useSpoolman((s) => s.connected)
   const error = useSpoolman((s) => s.error)
   const raw = useSpoolman((s) => s.spools)
@@ -70,8 +70,8 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   return (
     <Card
       className={className}
-      fold={fold}
-      title="Spoolman"
+      fold={grouped ? undefined : fold}
+      title={grouped ? undefined : 'Spoolman'}
       icon={<Disc3 size={14} />}
       aside={
         <button
@@ -85,6 +85,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
         </button>
       }
     >
+      {grouped && <button className="btn btn-sm mb-2" disabled={!connected} onClick={() => { setChoice(null); setOpen(true) }}>{t('spoolman.change_spool')}</button>}
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (

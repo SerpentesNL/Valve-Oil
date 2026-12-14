@@ -71,13 +71,18 @@ export function stepBurst({ send, show, same = (a, b) => a === b, waitMs = STEP_
 /** A stepper's burst, kept for its life, with the value it shows while one waits. */
 export function useStepBurst(value: number, onChange: (v: number) => void, same?: (a: number, b: number) => boolean) {
   const [pending, setPending] = useState<number | null>(null)
+  const [waiting, setWaiting] = useState(false)
   const latest = useRef(onChange)
   latest.current = onChange
-  const [burst] = useState(() => stepBurst({ send: (v) => latest.current(v), show: setPending, same }))
+  const [burst] = useState(() => stepBurst({
+    send: (v) => { setWaiting(false); latest.current(v) },
+    show: (v) => { setPending(v); setWaiting(v !== null) },
+    same,
+  }))
   useEffect(() => burst.seen(value), [burst, value])
   // Clicks made just before the stepper goes, as when its dialog closes, still reach the printer.
   useEffect(() => () => burst.flush(), [burst])
-  return { burst, shown: pending ?? value }
+  return { burst, shown: pending ?? value, waiting }
 }
 
 /**

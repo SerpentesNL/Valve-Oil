@@ -1,0 +1,11 @@
+.home-layout { width: 100%; min-width: 0; }
+.home-layout .card { min-height: 0; }
+.home-layout .dashboard-block > .dashboard-live,
+.home-layout .dashboard-block > .dashboard-live > .card { height: 100%; }
+.home-layout .dashboard-block > .dashboard-live > .card:not(.grow) { height: auto; min-height: 100%; }
+.home-layout .dashboard-block .grow { display: flex; flex-direction: column; }
+.home-layout .dashboard-block .grow > .grow-body { overflow: auto; }
+.home-layout:not([data-tracks='12']) .dashboard-block .grow > .grow-body { max-height: 340px; }
+/* Recent files takes the cell it was given and scrolls its list, so the cards under it stay put. */
+.home-layout .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { flex: 1 1 auto; min-height: 0; }
+.home-layout[data-tracks='12'] .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { max-height: none; }

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Cpu, Download, ExternalLink, Info, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
-import { Card, Dialog, PageHeader, Notice } from '../components/ui'
+import { Card, Dialog, Notice } from '../components/ui'
+import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
 import { JobView, RunningBox } from '../components/settings/job-view'
 import { fmtDateTime, fmtTime, PendingToggleRow } from '../components/settings/common'
-import { InstallStepsCard, InstallerLogsCard } from '../components/updates/Install'
+import { InstallStepsCard, InstallerLogsCard, dismissedInstall, visibleInstall } from '../components/updates/Install'
 import { ReportRow } from '../components/updates/Report'
 import { UninstallRow } from '../components/updates/Uninstall'
 import { client } from '../state/printer'
 import { href } from '../lib/router'
+import { useMedia } from '../lib/browser'
 import { UTC_ZONE, zoneLabel } from '../components/settings/time-zone'
 import {
   VO_UPDATE_NOW_BLOCKERS,
@@ -161,36 +163,46 @@ export function UpdatesScreen() {
   useEffect(watchValveOil, [])
   const s = useValveOil()
   const view = useValveOilView()
+  const wide = useMedia('(min-width: 1024px)')
+  const extraWide = useMedia('(min-width: 1280px)')
+  const [dismissedInstallId, setDismissedInstallId] = useState(dismissedInstall)
+  const columns = !wide ? 1 : extraWide ? 5 : 2
+  const left = extraWide ? 3 : 1
 
-  if (!view) {
-    const text = reconnecting(s) ? reconnectText(s) : s.unavailable ? t('updates.unavailable') : t('updates.loading')
-    return (
-      <div className="grid content-start gap-3.5">
-        <PageHeader title={t('updates.title')} />
+  const progress = s.status?.progress ?? null
+  const hasSteps = !!view && visibleInstall(progress, dismissedInstallId)
+  const ids = !view ? ['status'] : [
+    ...(hasSteps ? ['steps'] : []),
+    'release', ...(view.boards.length ? ['boards'] : []), 'logs',
+  ]
+  const placements: Placement[] = ids.map((id, y) => ({
+    id, x: wide && (id === 'boards' || id === 'logs') ? left : 0,
+    y, width: wide ? id === 'status' || id === 'steps' ? columns : id === 'boards' || id === 'logs' ? columns - left : left : 1,
+    sizing: 'intrinsic',
+  }))
+  const grid = { mode: 'flow' as const, columns, gap: 14, placements }
+  const definition: PageDefinition<'updates'> = {
+    route: 'updates', title: t('updates.title'),
+    allowedKinds: ['status', 'steps', 'release', 'boards', 'logs'],
+    blocks: ['status', 'steps', 'release', 'boards', 'logs'].map((id) => ({ id, kind: 'region', widget: id })),
+    registry: {
+      status: { kind: 'region', render: () => (
         <Card>
           <div className="flex items-start gap-2.5 text-ink-2">
             {reconnecting(s) ? <LoaderCircle size={16} className="spin mt-0.5 flex-none" /> : <Info size={16} className="mt-0.5 flex-none text-ink-3" />}
-            <span>{text}</span>
+            <span>{reconnecting(s) ? reconnectText(s) : s.unavailable ? t('updates.unavailable') : t('updates.loading')}</span>
           </div>
-          {s.expectUpdate && reconnecting(s) && <div className="mt-2 font-medium text-warn">{DONT_POWER_OFF}</div>}
+          {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{DONT_POWER_OFF}</div>}
         </Card>
-      </div>
-    )
+      ) },
+      steps: { kind: 'region', render: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} /> },
+      release: { kind: 'region', render: () => view && <ValveOilCard s={s} view={view} /> },
+      boards: { kind: 'region', render: () => view && <BoardsCard view={view} /> },
+      logs: { kind: 'region', render: () => <InstallerLogsCard progress={progress} /> },
+    },
+    template: { id: 'updates', sizes: { desktop: grid, tablet: grid, phone: grid } },
   }
-
-  return (
-    <div className="grid grid-cols-1 content-start gap-3.5">
-      <PageHeader title={t('updates.title')} />
-      <div className="grid grid-cols-1 content-start items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <InstallStepsCard progress={s.status?.progress ?? null} />
-        <ValveOilCard s={s} view={view} />
-        <div className="grid grid-cols-1 content-start gap-3.5">
-          <BoardsCard view={view} />
-          <InstallerLogsCard progress={s.status?.progress ?? null} />
-        </div>
-      </div>
-    </div>
-  )
+  return <DashboardPage definition={definition} />
 }
 
 // The hours offered when a window is first set, before it's saved.

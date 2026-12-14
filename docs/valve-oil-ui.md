@@ -21,6 +21,14 @@ The screens are along the left, or along the bottom on a phone with the rest und
 - **Settings** has the printer's name, color, and icon, the language, theme, [Printer settings](#printer-settings), cameras, temperature presets, which can also set the auxiliary fan's speed, [Add-ons](addons.md), [Network](#network), and **Klipper**, which chooses [QIDI's Klipper or Valve Oil's](klipper.md).
 - **Updates** is covered [below](#updates).
 
+### Arrange Home
+
+Home has **Normal** and **Compact** views. Choose one from the **Home view** button in the top bar, which shows only on Home. Each view has its own arrangement, saved in this browser for this printer. Other browsers keep their own arrangements. Print and Filament remain separate so their controls are always available.
+
+Choose **Edit Home** from the same menu to move or resize cards for the current screen width. Drag a card by its label or resize it from the bottom right. The dashed cells show where it will land. Use the gear to change the current widget’s settings, or the card menu to fit or remove that card. A card you resize or fit keeps that height, and the others still grow and shrink with their contents. Select several cards to move them together or combine them as tabs from the toolbar. The toolbar also lets you add widgets and adjust a selection without dragging. You can reorder tabs, move a tab to another group, or separate it again. **Preview** shows the result without letting the cards operate the printer. **Save** keeps the arrangement; **Cancel** restores what you had. Leaving with unsaved changes asks whether to keep editing, save, or discard them.
+
+If a print needs attention while you edit, Home returns to its operating view so you can deal with it. Your unsaved arrangement is held, and you can return to editing afterwards. Reset from the editor to restore the chosen view's original arrangement without changing the other view. Your ordinary card preferences, such as a folded card, remain unchanged.
+
 When Klipper stops, every screen stays as it was, and a strip across the top gives Klipper's error with **Firmware restart** and **Restart Klipper**.
 
 For a full calibration after installation, open **Tune → Full calibration**. It runs the same steps as the [VO screen's Settings → Calibration](vo-screen.md#full-calibration), one at a time, and shows the same progress while each runs. A step already done shows **Done**, and **Calibrate again** or **Mesh again** runs it again. Finally, start a print and adjust the *print* Z offset on **Home** while it prints. Don't use the probe's factory Z offset for that. If the connection drops before the printer confirms the bed mesh, check it in **Tune → Bed**, then choose **I checked the saved mesh**.

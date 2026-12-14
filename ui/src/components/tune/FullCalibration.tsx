@@ -13,7 +13,6 @@ import { resultRuns, shakeTuneStatus } from './shaketune'
 import { useResults, useRunResults } from './motion/results'
 import { consoleLines } from './calibrate'
 import { meshColor } from './mesh'
-import { TuneCamera, useTuneCamera } from './TuneCamera'
 import { bedScript, calibrationBlock, meshLayout, meshPoints, PHASE_SCRIPT, phaseNeeded, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarningActive } from './full-calibration'
 
 type Operation = 'shaper' | 'phase' | 'bed'
@@ -187,7 +186,6 @@ export function FullCalibration({ phase }: { phase: boolean }) {
   const block = usePrinter((state) => calibrationBlock(state, false))
   const connected = usePrinter((state) => state.conn === 'open' && state.klippy === 'ready')
   const phaseState = phaseStatus(useObject('vo_phase_correction'))
-  const camera = !!useTuneCamera()
   const zTilt = usePrinter((state) => 'z_tilt' in state.status)
   const { shaperDone, phaseDone, bedResult, active, homing, shaperFrom, bedFrom, error } = useStore(progress, (state) => state)
   const shaperReady = shaperDone || saved
@@ -206,13 +204,7 @@ export function FullCalibration({ phase }: { phase: boolean }) {
   let n = 0
 
   return (
-    <div className={`grid items-start gap-3.5 ${camera ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]' : ''}`}>
-      {camera && (
-        <div className="min-w-0 xl:sticky xl:top-3 xl:col-start-2 xl:row-start-1">
-          <TuneCamera card tall />
-        </div>
-      )}
-      <div className="grid min-w-0 content-start gap-3.5 xl:col-start-1 xl:row-start-1">
+    <div className="grid min-w-0 content-start gap-3.5">
         <Step
           n={++n}
           title={t('tune.full.shaper')}
@@ -261,7 +253,6 @@ export function FullCalibration({ phase }: { phase: boolean }) {
           {bedReady && <a className="btn btn-primary justify-self-start" href={href('home')}>{t('tune.full.offset_open')}</a>}
         </Step>
         {error && <div role="alert" className="tone-warn rounded-xl px-3 py-2">{error}</div>}
-      </div>
     </div>
   )
 }
