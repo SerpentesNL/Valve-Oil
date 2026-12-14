@@ -225,12 +225,17 @@ class GCodeDispatch:
     # comment, line number or checksum.
     plain_move_r = re.compile(
         r'G[01](?: [XYZEF]-?[0-9]*\.?[0-9]*)+').fullmatch
+    # Valve Oil: the extruding line of dense infill, "G1 X1.2 Y3.4 E.05"
+    xye_move_r = re.compile(
+        r'G1 X(-?[0-9]*\.?[0-9]*) Y(-?[0-9]*\.?[0-9]*)'
+        r' E(-?[0-9]*\.?[0-9]*)').fullmatch
     def _process_commands(self, commands, need_ack=True):
         # 使用本地世代值以支持外部中断（如取消打印）后跳出循环
         local_epoch = self.abort_epoch
         # Valve Oil: looked up once per script rather than once per line
         args_split = self.args_r.split
         plain_move = self.plain_move_r
+        xye_move = self.xye_move_r
         strip = str.strip
         cmd_default = self.cmd_default
         for line in commands:
@@ -245,7 +250,14 @@ class GCodeDispatch:
                 if line:
                     logging.debug(line)
                 continue
-            if plain_move(line) is not None:
+            xye = xye_move(line)
+            if xye is not None:
+                # Valve Oil: the words the plain-move parse below would
+                # find, taken from the match.
+                cmd = 'G1'
+                x, y, e = xye.groups()
+                params = {'G': '1', 'X': x, 'Y': y, 'E': e}
+            elif plain_move(line) is not None:
                 # Valve Oil: a move in its usual form, such as
                 # "G1 X1.2 Y3.4 E.05", whose words are the parts the general
                 # parser below would find.
