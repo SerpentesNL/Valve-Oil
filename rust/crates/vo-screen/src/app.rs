@@ -812,8 +812,7 @@ impl App {
         }
     }
 
-    /// Dragging the Box filament page's Same as or In use strip, or its Brand or Filament list, scrolls only the one
-    /// the finger went down in.
+    /// The press decides which Box list, strip or backup handle owns a drag.
     fn box_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
         let ui =
             crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());

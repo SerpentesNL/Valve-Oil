@@ -53,12 +53,12 @@ Klipper command VO UI sends, kept in `src/data/commands.rs` with a test against 
 itself: the renderer compares each frame's steps with the last and redraws only what changed, so a screen rebuilds
 its whole frame whenever the state changes.
 
-The frame (rail and top bar) is drawn after the screen, so it covers anything a screen scrolls under the top bar; a
-scrolling screen covers the rest of what scrolled out with `screens::files::mask`, and a finger's drag reaches it as
-a `Gesture::Drag`, at most every 16 ms and only the latest one, since each drag is measured from where the finger
-went down. Pickers and other things that open over a screen are drawn after the frame. `ui::toggle` is VO
-UI's switch and `ui::picker` a list of choices over the screen, for what a `<select>` does in VO UI.
-
+The frame (rail and top bar) is drawn after the screen. Use `screens::scroll` for touch scrolling without a
+scrollbar. For a vertical pane, record `ui.hit_count()` before drawing the rows, then call `scroll::clip` before
+adding fixed controls. It masks overflow and clips the rows' touch targets to the same viewport. Lists that show
+whole rows use `scroll::Rows` for both layout and dragging. The app delivers only the latest `Gesture::Drag` at
+most every 16 ms, so measure each drag from the press. Pickers and other overlays are drawn after the frame.
+`ui::toggle` is VO UI's switch and `ui::picker` a list of choices over the screen, for what a `<select>` does in VO UI.
 Objects a screen reads must be subscribed: add them to `SUBSCRIBE` in `src/data/printer.rs`, or to `SUBSCRIBE_FIELDS`
 with only the fields read. Each subscribed field
 that changes costs the printer a message, and the screen a frame, though Klipper sends its status once a second and each

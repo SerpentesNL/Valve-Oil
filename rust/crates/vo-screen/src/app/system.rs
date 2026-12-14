@@ -21,7 +21,7 @@ use crate::panel::touch::Touch;
 use crate::screens::settings::{
     self, screen, Act, Ask, Edit, Editing, Local as SettingsView, Pane, TimeZonePage, TimelapsePage,
 };
-use crate::screens::{klipper, Action, Tab, View};
+use crate::screens::{klipper, scroll, Action, Tab, View};
 use crate::ui::keyboard::Keys;
 use crate::ui::slider;
 use serde_json::{json, Value};
@@ -695,21 +695,13 @@ impl App {
 
     /// Dragging the Timelapse page's rows scrolls them a row at a time.
     pub(super) fn timelapse_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
-        if self.view.tab != Tab::Settings
-            || self.view.settings.choose.is_some()
-            || !settings::timelapse::list_rect().contains(from.0, from.1)
-        {
+        if self.view.tab != Tab::Settings || self.view.settings.choose.is_some() {
             return;
         }
         let Some(page) = self.view.settings.timelapse.as_mut() else { return };
         let Some(base) = page.drag_from else { return };
-        let last = settings::timelapse::last_top(self.state.timelapse.rows(page.group).len());
-        let rows = ((from.1 - to.1) / settings::timelapse::ROW).round() as isize;
-        let top = (base as isize + rows).clamp(0, last as isize) as usize;
-        if top != page.top {
-            page.top = top;
-            self.dirty = true;
-        }
+        let count = self.state.timelapse.rows(page.group).len();
+        self.dirty |= settings::timelapse::LIST.drag(&mut page.top, base, from, to, count);
     }
 
     /// A finger went down: where a drag of Settings → Screen or Printer starts from.
@@ -740,11 +732,7 @@ impl App {
         } else {
             settings::screen::max_scroll(&ui, &self.state)
         };
-        let scroll = (base + from.1 - to.1).clamp(0.0, max);
-        if scroll != local.pane_scroll {
-            local.pane_scroll = scroll;
-            self.dirty = true;
-        }
+        self.dirty |= scroll::pixels(&mut local.pane_scroll, base, from.1, to.1, max);
     }
 
     pub(super) fn timelapse_reply(&mut self, v: Option<&Value>) {
@@ -1423,20 +1411,14 @@ impl App {
 
     /// Dragging the Time zone page's places scrolls them a row at a time.
     pub(super) fn time_zone_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
-        if self.view.tab != Tab::Settings || !settings::time_zone::list_rect().contains(from.0, from.1) {
+        if self.view.tab != Tab::Settings {
             return;
         }
         let Some(page) = self.view.settings.time_zone.as_mut() else { return };
         let Some(base) = page.drag_from else { return };
         let count =
             self.state.system.time_zone.info.as_ref().map_or(0, |i| time_zone::places(&i.zones, &page.region).len());
-        let last = count.saturating_sub(settings::time_zone::rows_shown());
-        let rows = ((from.1 - to.1) / settings::time_zone::ROW).round() as isize;
-        let top = (base as isize + rows).clamp(0, last as isize) as usize;
-        if top != page.top {
-            page.top = top;
-            self.dirty = true;
-        }
+        self.dirty |= settings::time_zone::LIST.drag(&mut page.top, base, from, to, count);
     }
 
     /// The status, or why it didn't come (VO UI's `poll`, `applyStatus`, and `onPollFailed`).
@@ -1731,7 +1713,7 @@ mod tests {
         let mut app = app("tests/fixtures/settings-timelapse-parking.json");
         let rows = app.state.timelapse.rows(crate::data::timelapse::Group::Parking).len();
         assert_eq!(rows, 10, "parked at a corner without firmware retraction");
-        let last = settings::timelapse::last_top(rows);
+        let last = settings::timelapse::LIST.last_top(rows);
         app.view.settings.timelapse.as_mut().unwrap().top = 0;
         app.timelapse_press();
         app.timelapse_drag((400.0, 300.0), (400.0, 300.0 - 2.0 * settings::timelapse::ROW));

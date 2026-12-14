@@ -13,7 +13,8 @@ use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
-use crate::screens::frame::CONTENT;
+use crate::screens::frame::{CONTENT, RAIL};
+use crate::screens::scroll;
 use crate::screens::{Action, Look};
 use crate::ui::frame::Ui;
 use crate::ui::segments::{self, Segment};
@@ -44,23 +45,18 @@ pub fn viewport() -> Rect {
 
 /// How far the separate language row makes Settings → Screen overflow.
 pub fn max_scroll(ui: &Ui<Action>, s: &State) -> f32 {
-    overflow(content_height(ui, note(ui, s).as_deref()))
-}
-
-fn overflow(content: f32) -> f32 {
-    (content - viewport().h).max(0.0)
+    scroll::overflow(content_height(ui, note(ui, s).as_deref()), viewport().h)
 }
 
 /// Draw Settings → Screen clipped to its viewport, so off-screen controls cannot be tapped. The note under the app
 /// choice and the overflow are worked out once a frame.
 pub fn draw(ui: &mut Ui<Action>, s: &State, look: &Look, local: &Local) {
     let note = note(ui, s);
-    let extra = overflow(content_height(ui, note.as_deref()));
+    let extra = scroll::overflow(content_height(ui, note.as_deref()), viewport().h);
     let scroll = local.pane_scroll.clamp(0.0, extra);
     let hits = ui.hit_count();
     draw_rows(ui, s, look, scroll, note.as_deref());
-    crate::screens::files::mask(ui, viewport(), crate::screens::frame::RAIL, 800.0);
-    ui.clip_hits(hits, viewport());
+    scroll::clip(ui, viewport(), hits, RAIL);
 }
 
 fn note(ui: &Ui<Action>, s: &State) -> Option<String> {

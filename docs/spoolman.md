@@ -26,7 +26,7 @@ Then restart Moonraker from Fluidd's power menu. The **Spoolman** card appears o
 
 - **In Fluidd:** with a slot loaded, choose **Change spool** on the Spoolman card. The spool becomes that slot's spool, and the console shows, for example, `Spoolman: 1B is spool 12.` With no Box slot loaded, it becomes the external spool's spool.
 - **In Valve Oil UI:** the same, with **Change spool** on the Spoolman card on Home. The card also lists each slot's spool, and tapping a slot chooses that slot's spool, loaded or not.
-- **On the VO screen:** on the Box tab, the spool button at the top right of a slot's card opens Spoolman's spools for that slot. Tap a spool to make it the slot's spool, or **No spool** to clear it. On Home, the loaded slot's spool number, or **Choose spool** when it has none, opens the same list.
+- **On the VO screen:** on the Box tab, the spool button at the top right of a slot's card opens Spoolman's spools for that slot. Swipe to see more spools. Tap a spool to assign it to the slot, or tap **Unassign spool** below the list to clear the assignment. On Home, the loaded slot's spool number, or **Choose spool** when it has none, opens the same list.
 - **In the console:** `VO_SPOOLMAN_SLOT SLOT=<n> SPOOL=<id>` sets any slot's spool without loading it. Slots are numbered from 0, the same as `VO_BOX_MOTION SLOT=`, so 1A is slot 0 and 2A is slot 4. The external spool is slot 16. Spool IDs are shown in Spoolman.
 
 A spool is in one slot at a time. Giving it to a slot takes it off the slot it was in.

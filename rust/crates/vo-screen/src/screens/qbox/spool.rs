@@ -18,7 +18,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::{CONTENT, RAIL};
-use crate::screens::{settings, Action};
+use crate::screens::{scroll, settings, Action};
 use crate::ui::frame::Ui;
 use crate::ui::keyboard::{self, Keys};
 use crate::ui::keypad::{self, KeypadLook};
@@ -374,7 +374,7 @@ fn viewport(s: &State, p: &SpoolPage) -> Rect {
 }
 
 fn max_scroll(n: usize, v: Rect) -> f32 {
-    (n as f32 * (ROW_H + ROW_GAP) - ROW_GAP - v.h).max(0.0)
+    scroll::overflow(n as f32 * (ROW_H + ROW_GAP) - ROW_GAP, v.h)
 }
 
 /// A finger went down at (x, y): remembers the scroll when it's on the list.
@@ -386,10 +386,8 @@ pub fn press(p: &mut SpoolPage, s: &State, x: f32, y: f32) {
 /// A drag scrolls the list it started on. True when it moved.
 pub fn drag(p: &mut SpoolPage, s: &State, from: (f32, f32), to: (f32, f32)) -> bool {
     let Some(base) = p.drag else { return false };
-    let value = (base + from.1 - to.1).clamp(0.0, max_scroll(shown(s, p).len(), viewport(s, p)));
-    let moved = value != p.list_y;
-    p.list_y = value;
-    moved
+    let max = max_scroll(shown(s, p).len(), viewport(s, p));
+    scroll::pixels(&mut p.list_y, base, from.1, to.1, max)
 }
 
 /// The material choice's label.
@@ -443,8 +441,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     let v = viewport(s, p);
     let hits = ui.hit_count();
     list(ui, s, p, v);
-    crate::screens::files::mask(ui, v, RAIL, 800.0);
-    ui.clip_hits(hits, v);
+    scroll::clip(ui, v, hits, RAIL);
     if filters(s, p) {
         top_row(ui, s, p);
     }
@@ -669,9 +666,7 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
     if spools.is_empty() {
         return empty(ui, s, v);
     }
-    let t = ui.theme;
-    let extra = max_scroll(spools.len(), v);
-    let scroll = p.list_y.clamp(0.0, extra);
+    let scroll = p.list_y.clamp(0.0, max_scroll(spools.len(), v));
     let current = p.current(s);
     let slots = sm::slot_spools(&s.printer).unwrap_or_default();
     let mut y = v.y - scroll;
@@ -684,11 +679,6 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
         let here = Some(sp.id) == current;
         let slot = slots.spools.iter().find(|(_, id)| **id == sp.id).map(|(slot, _)| *slot);
         row(ui, s, r, sp, here, slot);
-    }
-    if extra > 0.0 {
-        let height = v.h * v.h / (v.h + extra);
-        let r = Rect::new(v.right() + 4.0, v.y + scroll / extra * (v.h - height), 3.0, height);
-        ui.push(Step::Box { r, radius: 1.5, fill: t.ink_3, ring: None });
     }
 }
 

@@ -12,7 +12,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::CONTENT;
-use crate::screens::Action;
+use crate::screens::{scroll, Action};
 use crate::ui::frame::Ui;
 use crate::ui::picker::{self, Choice};
 use crate::ui::segments::{self, Segment};
@@ -27,20 +27,7 @@ const GROUPS: [(Group, &str); 3] =
 
 const LOCKED: &str = "Managed by your Moonraker configuration";
 
-/// The rows' card, where dragging scrolls it.
-pub fn list_rect() -> Rect {
-    CONTENT
-}
-
-/// The rows that fit.
-pub fn rows_shown() -> usize {
-    (list_rect().h / ROW).floor() as usize
-}
-
-/// The first row that can be shown at the top, for a tab of `count` rows.
-pub fn last_top(count: usize) -> usize {
-    count.saturating_sub(rows_shown())
-}
+pub(crate) const LIST: scroll::Rows = scroll::Rows { area: CONTENT, height: ROW };
 
 /// The top bar on the page: back, its name, and the tabs.
 pub fn title(ui: &mut Ui<Action>, r: Rect, page: &TimelapsePage) {
@@ -65,7 +52,7 @@ pub fn title(ui: &mut Ui<Action>, r: Rect, page: &TimelapsePage) {
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimelapsePage) {
     let tl = &s.timelapse;
-    let c = list_rect();
+    let c = LIST.area;
     if tl.settings.is_none() {
         let card = Rect::new(c.x, c.y, c.w, ROW);
         widgets::card(ui, card);
@@ -87,8 +74,8 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimelapsePage) {
         return;
     }
     let rows = tl.rows(page.group);
-    let shown = rows_shown();
-    let top = page.top.min(last_top(rows.len()));
+    let shown = LIST.shown();
+    let top = page.top.min(LIST.last_top(rows.len()));
     let count = rows.len().saturating_sub(top).min(shown);
     let card = Rect::new(c.x, c.y, c.w, count as f32 * ROW);
     widgets::card(ui, card);
