@@ -1079,3 +1079,137 @@ fn every_spool_page_draws() {
         assert!(!targets(&s, &v).is_empty(), "{name}");
     }
 }
+
+fn backup_contract(s: &mut State, order: &[usize], candidates: &[usize]) {
+    s.printer.merge(&json!({
+        "vo_box_runout_continue": {
+            "backup_editable": true,
+            "backup_orders": { "1": order },
+            "backup_candidates": { "1": candidates }
+        }
+    }));
+}
+
+fn raw_touch(
+    scale: crate::gfx::geom::Scale,
+    x: f32,
+    y: f32,
+) -> (crate::panel::touch::Axes, crate::panel::touch::Touch) {
+    let (w, h) = (scale.panel().w as usize, scale.panel().h as usize);
+    let axes = crate::panel::touch::Axes::new((0, w as i32 - 1), (0, h as i32 - 1), w, h, scale);
+    let (x, y) = axes.upright(scale.x(x).round() as i32, scale.y(y).round() as i32);
+    (axes, crate::panel::touch::Touch::Down(x, y))
+}
+
+#[test]
+fn ordered_backups_use_real_touch_drag_cancel_and_save_on_each_panel() {
+    use crate::gfx::geom::Scale;
+    use crate::panel::touch::{Gesture, Gestures, Touch};
+    use std::time::Instant;
+
+    for scale in [Scale::of_800x480(), Scale::of_480x272()] {
+        let (mut s, mut v) = load("box.json");
+        backup_contract(&mut s, &[0, 2, 3], &[0, 2, 3, 4]);
+        assert!(targets(&s, &v).contains(&BoxAction::Backups(1).into()));
+        act(&mut v, &mut s, BoxAction::Backups(1));
+
+        let (axes, Touch::Down(start_x, start_y)) = raw_touch(scale, 130.0, 168.0) else { unreachable!() };
+        let (end_x, end_y) = axes.upright(scale.x(130.0).round() as i32, scale.y(292.0).round() as i32);
+        let now = Instant::now();
+        let mut gestures = Gestures::default();
+        assert_eq!(gestures.touch(Touch::Down(start_x, start_y), now), Some(Gesture::Press(start_x, start_y)));
+        press(&mut v, &s, start_x, start_y);
+        let Some(Gesture::Drag { from, to }) = gestures.touch(Touch::Move(end_x, end_y), now) else {
+            panic!("drag was not recognized")
+        };
+        let fonts = Fonts::new();
+        let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+        let ui = crate::ui::frame::Ui::new(&fonts, &look.theme, None);
+        assert!(drag(&mut v, &ui, &s, from, to));
+        let Page::Backup(editor) = &v.qbox.page else { panic!("backup editor did not open") };
+        assert_eq!(editor.order, vec![2, 3, 0], "{scale:?}");
+        assert_eq!(gestures.touch(Touch::Up(end_x, end_y), now), Some(Gesture::Release));
+
+        let frame = build(&s, &look, &v, &fonts, None);
+        let (_, Touch::Down(x, y)) = raw_touch(scale, 40.0, 160.0) else { unreachable!() };
+        assert_eq!(frame.hit_at(x, y), Some(Action::Tab(Tab::Files)));
+        let (_, Touch::Down(x, y)) = raw_touch(scale, 122.0, 28.0) else { unreachable!() };
+        assert_eq!(frame.hit_at(x, y), Some(BoxAction::Back.into()));
+        assert!(act(&mut v, &mut s, BoxAction::Back).is_empty());
+        assert_eq!(v.qbox.page, Page::Slots);
+        act(&mut v, &mut s, BoxAction::Backups(1));
+        let Page::Backup(editor) = &v.qbox.page else { panic!("backup editor did not reopen") };
+        assert_eq!(editor.order, vec![0, 2, 3]);
+
+        act(&mut v, &mut s, BoxAction::BackupAdd(4));
+        let (_, Touch::Down(save_x, save_y)) = raw_touch(scale, 706.0, 436.0) else { unreachable!() };
+        assert_eq!(gestures.touch(Touch::Down(save_x, save_y), now), Some(Gesture::Press(save_x, save_y)));
+        press(&mut v, &s, save_x, save_y);
+        assert_eq!(gestures.touch(Touch::Up(save_x, save_y), now), Some(Gesture::Tap(save_x, save_y)));
+        assert_eq!(build(&s, &look, &v, &fonts, None).hit_at(save_x, save_y), Some(BoxAction::BackupSave.into()));
+        let sent = scripts(&act(&mut v, &mut s, BoxAction::BackupSave));
+        assert_eq!(sent, vec!["VO_BOX_BACKUPS SLOT=1 ORDER=0,2,3,4"], "{scale:?}");
+        assert_eq!(v.qbox.page, Page::Slots);
+    }
+}
+
+#[test]
+fn backup_control_requires_the_live_contract_source_key_and_something_to_edit() {
+    let (mut s, mut v) = load("box.json");
+    backup_contract(&mut s, &[], &[]);
+    assert!(!targets(&s, &v).contains(&BoxAction::Backups(1).into()), "no order and no spool to add hides Backups");
+    act(&mut v, &mut s, BoxAction::Backups(1));
+    assert_eq!(v.qbox.page, Page::Slots);
+    backup_contract(&mut s, &[2], &[]);
+    assert!(targets(&s, &v).contains(&BoxAction::Backups(1).into()), "a saved order can still be removed");
+    backup_contract(&mut s, &[], &[2]);
+    assert!(targets(&s, &v).contains(&BoxAction::Backups(1).into()));
+    s.printer.merge(&json!({"vo_box_runout_continue": {"backup_editable": true, "backup_orders": {"1": []}, "backup_candidates": {}}}));
+    assert!(!targets(&s, &v).contains(&BoxAction::Backups(1).into()), "missing source key offers no control");
+    act(&mut v, &mut s, BoxAction::Backups(1));
+    assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn a_saved_backup_order_shows_in_the_slot_details_like_valve_oil_ui() {
+    use crate::data::i18n::Language;
+    let (mut s, _) = load("box.json");
+    backup_contract(&mut s, &[3, 1], &[3, 1]);
+    s.printer.merge(&json!({"vo_box_runout_continue": {"backup_editable": false, "backup_orders": {"0": [3, 1]}}}));
+    let b = model::derive(&s);
+    let slot = b.slot(0).expect("slot 1A").clone();
+    assert!(slot.present, "the fixture's 1A holds a spool");
+    let english = model::details(&b, &slot, Language::English);
+    assert_eq!(english.last().map(String::as_str), Some("Backups · 1D → 1B"), "shown during a print too");
+    let russian = model::details(&b, &slot, Language::Russian);
+    assert_eq!(russian.last().map(String::as_str), Some("Резерв · 1D → 1B"));
+    s.printer.merge(&json!({"vo_box_runout_continue": {"backup_orders": {"0": [3, 16]}}}));
+    let b = model::derive(&s);
+    assert_ne!(model::details(&b, &slot, Language::English).last().map(String::as_str), Some("Backups · 1D → 1B"));
+}
+
+#[test]
+fn backups_hide_clear_and_a_lone_handle() {
+    let (mut s, mut v) = load("box.json");
+    backup_contract(&mut s, &[2], &[2, 3]);
+    act(&mut v, &mut s, BoxAction::Backups(1));
+    let fonts = Fonts::new();
+    let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+    let frame = build(&s, &look, &v, &fonts, None);
+    let icons = |frame: &crate::ui::frame::Frame<Action>| {
+        let handle = |step: &crate::ui::step::Step| {
+            matches!(step, crate::ui::step::Step::Icon { icon: crate::gfx::icons::Icon::Move, x, .. }
+                if *x > crate::screens::frame::CONTENT.x)
+        };
+        frame.items.iter().filter(|item| handle(&item.step)).count()
+    };
+    assert!(!frame.hits.iter().any(|(_, action)| format!("{action:?}").contains("Clear")));
+    assert_eq!(icons(&frame), 0, "one backup has nothing to reorder");
+    press(&mut v, &s, 130.0, 168.0);
+    let ui = crate::ui::frame::Ui::new(&fonts, &look.theme, None);
+    drag(&mut v, &ui, &s, (130.0, 168.0), (130.0, 292.0));
+    let Page::Backup(editor) = &v.qbox.page else { panic!("backup editor did not open") };
+    assert_eq!(editor.order, vec![2]);
+    act(&mut v, &mut s, BoxAction::BackupAdd(3));
+    assert_eq!(icons(&build(&s, &look, &v, &fonts, None)), 2);
+}

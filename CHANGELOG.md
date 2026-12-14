@@ -1,9 +1,11 @@
 # Changelog
 
 ## 26.12.06.1
-- On the VO screen, **RFID settings** now opens separately from the spool list. You can refresh an empty list, retry a failed request or clear filters when nothing matches.
+- On the VO screen, open **RFID settings** separately from the spool list. You can refresh an empty list, retry a failed request or clear filters when nothing matches.
+- While print start waits for the chamber to heat, the auxiliary fan now runs at 50% to move the bed's heat around the chamber, then goes back to the speed it had. Choose Off, 25, 50, 75, or 100% in Settings → Printer in Valve Oil UI or on the VO screen, which now scrolls there too. A fan already running faster keeps its speed. Max 4, Plus 5, and Q2. See [Auxiliary fan while heating the chamber](docs/print-start.md#auxiliary-fan-while-heating-the-chamber) and [issue #710](https://github.com/thelegendtubaguy/valve-oil/issues/710).
 - Valve Oil UI and the VO screen show **Read tag** only when the slot has filament at its inlet. If the Box needs the hub clear, they tell you which slot to unload first.
 - USB QIDI Box readers now appear in [Spoolman](docs/spoolman.md#spools-with-tags) when they read a spool tag. In Valve Oil UI or on the VO screen, you can turn on automatic spool creation and set a starting weight. Without a starting or catalog weight, choose the spool yourself.
+- In Valve Oil UI and on the VO screen, select a QIDI Box slot and open [Backups](docs/qidi-box.md#choosing-backups) to choose which spools to use next and in what order.
 - On the VO screen, **Settings** now scrolls without a scrollbar, just like **Files**. In **Time zone** and **Timelapse**, the last row fades out while there are more below.
 - Valve Oil UI now shows spool changes through the printer, even when only the printer can reach [Spoolman](docs/spoolman.md). The card recovers after a failed read without a page reload.
 - The VO screen's last-print card now has room for the full **Print again** label. Its duplicate **Files** button is gone; Files is still in the side navigation. **Print again** is now hidden while a print can't start, and for QIDI's power-loss copy of an interrupted print, as in Valve Oil UI.

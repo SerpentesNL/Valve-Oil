@@ -6,6 +6,7 @@
 //! The Box tab's own state (which Box, which slot, and a page over the slots) lives in [`BoxView`], part of the
 //! screens' `View`; [`act`] carries out a [`BoxAction`] and returns what the app sends.
 
+mod backups;
 mod edit;
 mod heater;
 mod parts;
@@ -27,6 +28,7 @@ use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, SEMIBOLD};
 use serde_json::Value;
 
+pub use backups::Editor as BackupEditor;
 pub use edit::Edit;
 use heater::Heat;
 pub use heater::{HeaterSetup, TurnOff};
@@ -47,6 +49,8 @@ pub enum Page {
     #[default]
     Slots,
     Edit(Edit),
+    /// A slot's ordered backups.
+    Backup(BackupEditor),
     Heater(HeaterSetup),
     /// A slot's Spoolman spool.
     Spool(spool::SpoolPage),
@@ -91,6 +95,11 @@ pub enum BoxAction {
     Edit(usize),
     /// The filament page opened from an empty Box slot only to write a spool tag.
     OpenTagWrite(usize),
+    /// Edit a source slot's ordered replacements.
+    Backups(usize),
+    BackupAdd(usize),
+    BackupRemove(usize),
+    BackupSave,
     /// Box N's heater page.
     Heater(usize),
     /// Use QIDI Box on or off, for every later print.
@@ -181,9 +190,9 @@ pub fn unit(b: &BoxModel, v: &BoxView) -> usize {
     v.unit.or_else(|| v.selected.and_then(of)).or_else(|| b.base.loaded.and_then(of)).unwrap_or(1).clamp(1, count)
 }
 
-/// Whether the page shown draws under the frame: the filament page, whose strips scroll under the rail.
+/// Draw scrolling pages under the rail and top bar.
 pub fn under_frame(v: &BoxView) -> bool {
-    matches!(v.page, Page::Edit(_) | Page::Spool(_))
+    matches!(v.page, Page::Edit(_) | Page::Spool(_) | Page::Backup(_))
 }
 
 /// Draws the Box tab.
@@ -193,6 +202,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
         Page::Edit(e) if b.slot(e.slot).is_some() => edit::draw(ui, s, &b, e),
         Page::Heater(h) if b.climate(h.number).is_some_and(|c| c.heater.is_some()) => heater::draw(ui, s, &b, h),
         Page::Spool(p) if s.spoolman => spool::draw(ui, s, p),
+        Page::Backup(editor) => {
+            let current = b.ready && backups::source(&s.printer, editor.source).as_ref() == Some(&editor.original);
+            backups::draw(ui, &b, editor, current);
+        }
         _ => slots::draw(ui, s, &b, v),
     }
 }
@@ -247,6 +260,7 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             crate::data::i18n::Language::Russian => format!("Нагрев Box {}", h.number),
         }),
         Page::Spool(p) => Some(spool::title(p.slot, language)),
+        Page::Backup(_) => Some(crate::data::i18n::text(language, "Backups").into()),
     }
 }
 
@@ -378,6 +392,12 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 v.page = Page::Edit(Edit::open(s, &b, &sl));
             }
         }
+        BoxAction::Backups(i) => {
+            if let Some(editor) = backups::open(&s.printer, i) {
+                v.selected = Some(i);
+                v.page = Page::Backup(editor);
+            }
+        }
         BoxAction::OpenTagWrite(i) => {
             if let Some(sl) = slot_of(i).filter(|sl| !sl.present && model::slot_actions(&b, sl).write_tag) {
                 v.selected = Some(i);
@@ -456,6 +476,35 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 return script.map(gcode).into_iter().collect();
             }
         }
+        BoxAction::BackupAdd(slot) => {
+            if let Page::Backup(editor) = &mut v.page {
+                if backups::source(&s.printer, editor.source).is_some() {
+                    editor.add(slot);
+                }
+            }
+        }
+        BoxAction::BackupRemove(slot) => {
+            if let Page::Backup(editor) = &mut v.page {
+                editor.remove(slot);
+            }
+        }
+        BoxAction::BackupSave => {
+            let Page::Backup(editor) = &v.page else { return Vec::new() };
+            if !b.ready
+                || !editor.can_save()
+                || backups::source(&s.printer, editor.source).as_ref() != Some(&editor.original)
+            {
+                return Vec::new();
+            }
+            let order = if editor.order.is_empty() {
+                "clear".into()
+            } else {
+                editor.order.iter().map(usize::to_string).collect::<Vec<_>>().join(",")
+            };
+            let source = editor.source;
+            v.page = Page::Slots;
+            return vec![gcode(format!("VO_BOX_BACKUPS SLOT={source} ORDER={order}"))];
+        }
         a @ (BoxAction::Step(_)
         | BoxAction::Family(_)
         | BoxAction::Type(_)
@@ -506,6 +555,7 @@ pub fn press(view: &mut View, s: &State, x: f32, y: f32) {
         return;
     }
     match &mut view.qbox.page {
+        Page::Backup(editor) => editor.press(x, y),
         Page::Edit(e) => {
             let b = model::derive(s);
             e.press(s, &b, x, y);
@@ -521,6 +571,7 @@ pub fn drag(view: &mut View, ui: &Ui<Action>, s: &State, from: (f32, f32), to: (
         return false;
     }
     match &mut view.qbox.page {
+        Page::Backup(editor) => editor.drag(from, to),
         Page::Edit(e) => {
             let b = model::derive(s);
             e.drag(ui, s, &b, from, to)

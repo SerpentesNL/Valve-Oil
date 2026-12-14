@@ -161,6 +161,65 @@ class PrintStartTests(checks.FlowTestCase):
                         self.assert_stages_follow_the_start(printer, trace,
                                                             head + leveling + ["mesh", "prime"])
 
+    def test_the_auxiliary_fan_runs_while_the_start_waits_for_the_chamber(self):
+        """Air moved across the hot bed warms the chamber sooner (issue #710), so the auxiliary fan runs at the saved
+        speed, 50% unless saved, while the start waits for the chamber, and goes back to its speed afterwards. 0 leaves
+        the fan alone."""
+        cases = (
+            ("unsaved", {}, 0., .5),
+            ("saved speed", {"vo_chamber_heat_aux_fan": 100}, 0., 1.),
+            ("off", {"vo_chamber_heat_aux_fan": 0}, 0., 0.),
+        )
+        helper = {"_VO_CHAMBER_AUX_FAN", "M106", "SET_FAN_SPEED", "SET_GCODE_VARIABLE"}
+        for printer_id in FIRMWARE:
+            for slicer_name in slicer.PACKS:
+                for staggered in (0, 1):
+                    for name, variables, before, during in cases:
+                        with self.subTest(printer=printer_id, slicer=slicer_name, staggered=staggered, case=name):
+                            printer = FlowPrinter(printer_id, box=BoxSetup(),
+                                                  variables={**variables, "vo_staggered_start_heating": staggered})
+                            if printer.lookup_object("heater_generic chamber", None) is None:
+                                continue
+                            fan = printer.lookup_object("fan_generic auxiliary_cooling_fan")
+                            fan.speed = before
+                            speeds = []
+
+                            class FanTrace(list):
+                                def append(self, command):
+                                    super().append(command)
+                                    speeds.append(fan.speed)
+                            printer.trace = trace = FanTrace()
+                            printer.set_filament_detected(True)
+                            job = slicer.print_from_start(slicer_name, printer_id, filaments=[slicer.Filament()],
+                                                          tool=0, chamber=50)
+                            printer.print_file(job.text)
+                            checks.assert_no_errors(self, printer)
+                            waits = [i for i, command in enumerate(trace) if command.name == "TEMPERATURE_WAIT"
+                                     and "heater_generic chamber" in command.line]
+                            # Staggered heating waits before homing and again in the filament prep.
+                            self.assertEqual(len(waits), 1 + staggered, [command.line for command in trace])
+                            self.assertAlmostEqual(speeds[waits[0]], during, places=2)
+                            for wait in waits:
+                                after = next(i for i in range(wait + 1, len(trace)) if trace[i].name not in helper)
+                                self.assertAlmostEqual(speeds[after], before, places=2)
+
+    def test_the_chamber_wait_leaves_the_auxiliary_fan_alone_when_it_has_nothing_to_do(self):
+        """A fan already faster than the saved speed, as a preset that heats the chamber leaves it, stays as it is,
+        and a chamber already warm has no wait to run the fan for."""
+        for printer_id in FIRMWARE:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                chamber = printer.lookup_object("heater_generic chamber", None)
+                if chamber is None:
+                    continue
+                fan = printer.lookup_object("fan_generic auxiliary_cooling_fan")
+                printer.gcode.run_script_from_command("M106 P2 S255\nVO_WAIT_CHAMBER S=50")
+                self.assertEqual([speed for _, speed in fan.changes], [1.])
+                printer.gcode.run_script_from_command("M106 P2 S0")
+                chamber.set_smoothed_temp(50.)
+                printer.gcode.run_script_from_command("VO_WAIT_CHAMBER S=50")
+                self.assertEqual([speed for _, speed in fan.changes], [1., 0.])
+
     def test_a_resumed_start_keeps_its_stages_until_the_prime_line_ends(self):
         """QIDI's PAUSE sets its main status to pausing and its RESUME to printing while the start carries on, so the
         start G-code's own change to printing at the end changes nothing. The stages stay through the pause and end
