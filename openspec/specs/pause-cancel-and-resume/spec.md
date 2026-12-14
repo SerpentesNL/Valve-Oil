@@ -421,3 +421,7 @@ The order SHALL override both automatic settings for the source and each backup,
 - **WHEN** 1A runs out with 1D listed as its backup and both hold PETG under different profiles
 - **THEN** the printer uses the filament still on its way to the toolhead and makes one attempt to load 1D when the toolhead runs out
 - **AND** the print stays paused unless the Box reports 1D loaded and the toolhead detects filament
+
+#### Scenario: The toolhead sensor is off
+- **WHEN** the USB Box reports 1A empty with 1D listed as its backup and the toolhead filament sensor is off
+- **THEN** the print pauses as a Box runout and continues from 1D

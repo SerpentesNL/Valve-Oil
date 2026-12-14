@@ -4,7 +4,7 @@ The USB Box can request `AUTO_RELOAD_FUNC SLOT=slot0` while the toolhead still h
 
 ## Decisions
 
-- Use the active tool's order at both entries. With an order, including an exhausted one, let the toolhead report the actual runout. If it already reads empty, run the same macro under the G-code lock. Without an order leave QIDI's reload settings in control.
+- Valve Oil takes over `AUTO_RELOAD_FUNC` and lets the toolhead report the actual runout, with or without an order, so `VO_FILAMENT_SENSOR_RUNOUT` applies the order and QIDI's reload setting the same way on every Box. If the toolhead already reads empty, run that macro under the G-code lock. With the toolhead sensor off, pause as a Box runout, or run QIDI's handler as on stock when its reload is on and the slot has no order.
 - Tie the queued choice to one pause, tool and source slot. Never retry a failed reload. Use QIDI's normal load, checking the reported slot and toolhead before `RESUME_PRINT` returns to the part. Keep the existing rollback and manual choices.
 
 ## Risks

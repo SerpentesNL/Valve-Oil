@@ -274,6 +274,9 @@ class BoxExtras:
         # Off while QIDI's RELOAD_ALL runs slots to the hub (static-recovered, 2026-12-12, box_extras.so
         # e0559288...); the inlet callback reads it.
         self.can_load_slot = True
+        # The slot QIDI's own auto reload watches; AUTO_RELOAD_FUNC leaves it at slot16 when it returns (harness,
+        # 2026-12-14, box_extras.so 3810035c..., Max 4).
+        self.auto_reload_loaded_slot = EMPTY_SLOT
 
     @property
     def b_endstop_state(self):
@@ -495,6 +498,15 @@ class BoxStepper:
         vendor.save_direct(self.slot, 0 if state else 3)
         if vendor.box_extras.can_load_slot and self.slot_not_unload:
             self.gcode.run_script("RELOAD_ALL RFID=1 FIRST=%d\nM400\n" % (self.number,))
+
+    def cmd_detect_auto_reload_func(self, gcmd):
+        """AUTO_RELOAD_FUNC SLOT=slot<n>, a mux command each slot registers on every printer's box_stepper.so
+        (harness, 2026-12-14). QIDI's Box sends it mid-print when the slot's inlet empties, before the tail reaches
+        the toolhead, and its handler starts QIDI's own reload and search for a matching spool, which pauses with
+        QDE_004_022 when none matches (field log in PR #722). It leaves box_extras' auto_reload_loaded_slot at slot16
+        when it returns (harness, 2026-12-14). Only the call is recorded; the reload isn't modelled."""
+        self.vendor.auto_reloads.append(self.slot)
+        self.vendor.box_extras.auto_reload_loaded_slot = EMPTY_SLOT
 
     def do_home(self, *args):
         """A slot home toward a sensor; here only when it starts, and a second of Box time."""
@@ -1236,6 +1248,8 @@ class Vendor:
         self.codes: list[str] = []
         # Each QIDI drying command QIDI's own handler ran.
         self.qidi_drying: list[str] = []
+        # Each slot QIDI's own AUTO_RELOAD_FUNC handler ran for.
+        self.auto_reloads: list[str] = []
         # Each slot QIDI's RFID read started on, and each slot_load with can_load_slot as it was.
         self.rfid_reads: list[str] = []
         self.slot_loads: list[tuple] = []
@@ -1398,6 +1412,8 @@ class Vendor:
                 # registers runout_button_callback through Klipper's buttons.register_buttons).
                 buttons.register_buttons(["%s:inlet_%s" % (mcu.get_name(), slot)],
                                          self.steppers[slot].runout_button_callback)
+                gcode.register_mux_command("AUTO_RELOAD_FUNC", "SLOT", slot,
+                                           self.steppers[slot].cmd_detect_auto_reload_func)
             # box_config generates two RFID readers per Box, each serving two slots (topology-and-control.md).
             for reader in (index * 2 + 1, index * 2 + 2):
                 printer.add_object("box_rfid card_reader_%d" % (reader,), _CardReader(self))

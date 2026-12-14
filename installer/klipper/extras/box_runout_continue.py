@@ -63,6 +63,14 @@
 # after an ordered runout, the order carries on after the picked slot, and
 # when that slot isn't listed its next runout pauses. A new print starts from
 # the saved orders again.
+#
+# QIDI's Box also notices a runout itself: when the running slot's inlet
+# empties it sends AUTO_RELOAD_FUNC, whose handler would start QIDI's reload
+# before the tail reaches the toolhead, whatever the order says. Valve Oil
+# takes that command over and leaves the runout to the toolhead sensor, so
+# every runout goes through VO_FILAMENT_SENSOR_RUNOUT. With the toolhead
+# sensor off it pauses at once as a Box runout instead, unless QIDI's reload
+# is on and the slot has no order, when QIDI's handler runs as on stock.
 
 import copy
 import logging
@@ -201,40 +209,78 @@ class BoxRunoutContinue:
         self.status_manager = lookup("print_stats_manager", None)
         self.save_vars = lookup("save_variables", None)
         self.gcode.register_output_handler(self._output)
+        help_text = self.gcode.gcode_help
         self.vendor_reload = self.gcode.register_command("AUTO_RELOAD_FUNC", None)
         if self.vendor_reload is not None:
-            self.gcode.register_command("AUTO_RELOAD_FUNC", self.cmd_AUTO_RELOAD_FUNC)
+            self.gcode.register_command(
+                "AUTO_RELOAD_FUNC", self.cmd_AUTO_RELOAD_FUNC,
+                desc=help_text.get("AUTO_RELOAD_FUNC"))
         self.resume_print = self.gcode.register_command("RESUME_PRINT", None)
         if self.resume_print is not None:
-            self.gcode.register_command("RESUME_PRINT", self.cmd_RESUME_PRINT)
+            self.gcode.register_command(
+                "RESUME_PRINT", self.cmd_RESUME_PRINT,
+                desc=help_text.get("RESUME_PRINT"))
 
     def cmd_AUTO_RELOAD_FUNC(self, gcmd):
-        # The USB Box's hub timer fires before the tail reaches the head.
-        # Let the same sensor that handles a print with reload off take it.
-        slot = gcmd.get("SLOT")
-        if (self.continuing is None and not self._paused()
-                and self.qidi_reload(self.active_order(self.orders()))):
+        # QIDI's Box sends AUTO_RELOAD_FUNC SLOT=slot<n> when a slot's inlet
+        # empties mid-print, before the tail reaches the toolhead, and QIDI's
+        # handler starts its own reload, which ignores the backup order.
+        # Valve Oil takes every Box runout at the toolhead sensor instead
+        # (VO_FILAMENT_SENSOR_RUNOUT), as on a Box that never sends this, so
+        # the backup order, the automatic continue, and QIDI's reload setting
+        # apply the same way. QIDI's reload runs here only with the toolhead
+        # sensor off, and only where VO_FILAMENT_SENSOR_RUNOUT would run it.
+        slot = gcmd.get("SLOT", "")
+        sensor = self._status(SENSOR, self._now())
+        watching = bool(sensor.get("enabled")) \
+            and sensor.get("filament_detected") is not None
+        if not watching and self.qidi_reload(self.active_order(self.orders())):
             return self.vendor_reload(gcmd)
+        try:
+            self._box_inlet_runout(gcmd, slot, sensor, watching)
+        except Exception as e:
+            # QIDI's own command never failed its caller, so this doesn't.
+            logging.exception("vo_box_runout_continue: handling %s's inlet"
+                              " runout failed", slot)
+            gcmd.respond_info("Valve Oil couldn't handle %s running out at"
+                              " the Box: %s" % (slot, e))
+
+    def _box_inlet_runout(self, gcmd, slot, sensor, watching):
         extras = self.printer.lookup_object("box_extras", None)
         if getattr(extras, "auto_reload_loaded_slot", None) == slot:
-            # QIDI clears its watch on return from this command.
+            # QIDI's handler leaves its watch here when it returns.
             extras.auto_reload_loaded_slot = "slot%d" % EXTERNAL_SLOT
         now = self._now()
-        if (self._paused() or self.continuing is not None
-                or self._status("print_stats", now).get("state") != "printing"
-                or _slot_number(slot) != self.runout_slot("box")
-                or not _truthy(self.variables().get("enable_box"))
-                or self._status("box_extras", now).get("is_tool_change")):
+        ignore = None
+        if self._paused() or self.continuing is not None:
+            ignore = "the print is paused"
+        elif self._status("print_stats", now).get("state") != "printing":
+            ignore = "no print is running"
+        elif _slot_number(slot) != self.runout_slot("box"):
+            ignore = "it isn't the running tool's slot"
+        elif not _truthy(self.variables().get("enable_box")):
+            ignore = "Use QIDI Box is off"
+        elif self._status("box_extras", now).get("is_tool_change"):
+            ignore = "a tool change is running"
+        if ignore is not None:
+            logging.info("vo_box_runout_continue: %s ran out at the Box"
+                         " inlet; ignored because %s", slot, ignore)
             return
-        sensor = self._status(SENSOR, now)
-        if not sensor.get("enabled") or sensor.get("filament_detected") is None:
-            self.gcode.run_script_from_command("PAUSE")
-            gcmd.respond_info("Check the toolhead filament sensor before resuming.")
-        elif sensor["filament_detected"]:
-            logging.info("vo_box_runout_continue: %s waiting for"
-                         " the toolhead runout", slot)
-        else:
+        if watching and sensor["filament_detected"]:
+            logging.info("vo_box_runout_continue: %s ran out at the Box"
+                         " inlet; the toolhead sensor takes the runout",
+                         slot)
+        elif watching:
+            # The tail is already past the toolhead sensor.
             self.gcode.run_script_from_command("VO_FILAMENT_SENSOR_RUNOUT")
+        else:
+            # Nothing else sees this runout, so pause now with the tail
+            # still in the tube, for the operator or the backup order.
+            gcmd.respond_info("%s ran out and the toolhead filament sensor is"
+                              " off, so the print pauses."
+                              % slot_label(_slot_number(slot)))
+            self.gcode.run_script_from_command(
+                "PAUSE\nSET_PRINT_SUB_STATUS SUB_STATUS=%s" % BOX_RUNOUT)
 
     # ----------------------------------------------------------- tracking
     def _sub_status(self, old, new):
@@ -693,8 +739,7 @@ class BoxRunoutContinue:
             if (_slot_number(loaded) != number or not present
                     or self.tool() != self.load_tool or not self._paused()
                     or self.tool_slot(self.load_tool) != number
-                    or self.printer.is_shutdown()
-                    or any("QDE_" in msg for msg in self.qidi_errors)):
+                    or self.printer.is_shutdown()):
                 raise gcmd.error("Couldn't confirm filament from %s at the"
                                  " toolhead." % slot_label(number))
         return self.resume_print(gcmd)
