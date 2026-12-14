@@ -386,7 +386,8 @@ pub fn press(p: &mut SpoolPage, s: &State, x: f32, y: f32) {
 /// A drag scrolls the list it started on. True when it moved.
 pub fn drag(p: &mut SpoolPage, s: &State, from: (f32, f32), to: (f32, f32)) -> bool {
     let Some(base) = p.drag else { return false };
-    let max = max_scroll(shown(s, p).len(), viewport(s, p));
+    let n = sm::filtered(s.spool_list.spools(), &p.search, p.material.as_deref()).count();
+    let max = max_scroll(n, viewport(s, p));
     scroll::pixels(&mut p.list_y, base, from.1, to.1, max)
 }
 
