@@ -23,7 +23,8 @@ import { ToolheadCard } from '../components/home-deck/ToolheadCard'
 import { TempsCard } from '../components/home-deck/TempsCard'
 import { PhoneFoldTitle, usePhoneFold } from '../components/home-deck/fold'
 import { attempt } from '../components/toast'
-import { stopImage, useOnScreen, usePageVisible } from '../components/visibility'
+import { stopImage, useOnScreen, usePageVisible, useWindowFocused } from '../components/visibility'
+import { stillEveryMs, useSnapshots } from '../components/camera-stills'
 import { client, runGcode, usePrinter } from '../state/printer'
 import { createStore, useStore } from '../lib/store'
 import { useBoxPresent } from '../state/box'
@@ -439,16 +440,19 @@ function ReprintButton({ filename, started, small }: { filename: string; started
 }
 
 // ---- camera ----
-export type Webcam = { name: string; enabled: boolean; service: string; stream_url: string; snapshot_url: string; flip_horizontal: boolean; flip_vertical: boolean; rotation: number; aspect_ratio?: string }
+export type Webcam = { name: string; enabled: boolean; service: string; stream_url: string; snapshot_url: string; flip_horizontal: boolean; flip_vertical: boolean; rotation: number; aspect_ratio?: string; target_fps?: number; target_fps_idle?: number }
 
 const WEBCAMS_KEY = 'vo-webcams'
 
-function savedWebcams(): Webcam[] {
+/** The list this browser last read, or null when it has read none. */
+function savedWebcams(): Webcam[] | null {
+  const text = readLocal(WEBCAMS_KEY)
+  if (text == null) return null
   try {
-    const v = JSON.parse(readLocal(WEBCAMS_KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string' && typeof c.stream_url === 'string') : []
+    const v = JSON.parse(text)
+    return Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string' && typeof c.stream_url === 'string') : null
   } catch {
-    return []
+    return null
   }
 }
 
@@ -456,7 +460,7 @@ const streams = (list: Webcam[]) => list.filter((w) => w.enabled !== false && /m
 
 // One list for the page, which every camera card shares, read when the page connects and kept current by
 // Moonraker's notice of a change, as Settings → Cameras changes it.
-const webcams = createStore<Webcam[]>(savedWebcams())
+const webcams = createStore<Webcam[] | null>(savedWebcams())
 let watchingWebcams = false
 
 function takeWebcams(list: Webcam[]) {
@@ -486,9 +490,10 @@ function watchWebcams() {
 
 /**
  * Moonraker's enabled cameras that stream, in its order. It starts from the list this browser last read, so after a
- * reload the camera card is there from the start rather than arriving and pushing the cards below it down.
+ * reload the camera card is there from the start rather than arriving and pushing the cards below it down. Null until
+ * a list is known: a browser that has never read one waits for Moonraker's.
  */
-export function useWebcams(): Webcam[] {
+export function useWebcams(): Webcam[] | null {
   useEffect(watchWebcams, [])
   return useStore(webcams, (c) => c)
 }
@@ -580,15 +585,25 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     return clearRetry
   }, [cam.stream_url])
   // Paused, a retry waits; back, the stream starts again on a new connection, so the browser can't show a cached frame.
-  const wasLive = useRef(live)
+  // The new address is set in the same render that shows the image again, so the stream is asked for once.
+  const [wasLive, setWasLive] = useState(live)
+  if (live !== wasLive) {
+    setWasLive(live)
+    if (live && failures.current <= 3) {
+      setFailed(false)
+      setRetryKey((key) => key + 1)
+    }
+  }
   useEffect(() => {
-    if (live === wasLive.current) return
-    wasLive.current = live
-    if (!live) return clearRetry()
-    if (failures.current > 3) return
-    setFailed(false)
-    setRetryKey((key) => key + 1)
+    if (!live) clearRetry()
   }, [live])
+  // An adaptive camera shows stills at its FPS target, and at its target for an unfocused page while this one isn't
+  // focused, as Fluidd does, rather than its full-rate stream.
+  const adaptive = cam.service === 'mjpegstreamer-adaptive'
+  const focused = useWindowFocused()
+  const stills = useSnapshots(adaptive && live ? new URL(cam.snapshot_url, client.httpBase + '/').toString() : null, stillEveryMs(focused ? cam.target_fps : cam.target_fps_idle))
+  const still = live && !stills.failed ? stills.src : null
+  const unavailable = adaptive ? live && stills.failed : failed
   const readShape = (el: HTMLImageElement | null) => {
     if (!el?.naturalWidth || !el.naturalHeight) return false
     const shape = el.naturalWidth / el.naturalHeight
@@ -598,7 +613,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     return true
   }
   // Not every browser reports a stream's first frame as loaded, so its size is looked for until it arrives.
-  const showing = live && !failed
+  const showing = adaptive ? still != null : live && !failed
   useEffect(() => {
     if (!fit || shapeRead || !showing) return
     const t = setInterval(() => readShape(img.current) && clearInterval(t), 250)
@@ -612,7 +627,18 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const ratio = cameraRatio(cam, measured)
   return (
     <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, flex: `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } : undefined} onDoubleClick={fs.toggle}>
-      {failed ? null : live ? (
+      {adaptive ? (
+        still ? (
+          <img
+            ref={imgRef}
+            src={still}
+            alt={cam.name}
+            className="absolute inset-0 h-full w-full object-contain"
+            style={{ transform }}
+            onLoad={(e) => fit && !shapeRead && readShape(e.currentTarget)}
+          />
+        ) : null
+      ) : failed ? null : live ? (
         <img
           ref={imgRef}
           src={src}
@@ -642,7 +668,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
           }}
         />
       ) : null}
-      {failed && (
+      {unavailable && (
         <div className="grid h-full place-content-center justify-items-center gap-2 text-[#9aa1ad]">
           <span className="flex items-center gap-2">
             <Camera size={16} /> {t('home.camera.unavailable')}

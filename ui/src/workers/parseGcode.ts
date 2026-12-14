@@ -281,11 +281,22 @@ const readArchive = async (response: Response, onDownload?: (received: number, t
   return archive.buffer
 }
 
+/**
+ * Valve Oil UI: thrown when the G-code is larger than the caller's limit, before the move arrays are allocated. A 3MF's
+ * G-code can be several times its download, and parsing holds memory in proportion to the G-code.
+ */
+export class LargeGcode extends Error {
+  constructor(readonly size: number) {
+    super(`G-code is ${size} bytes`) // i18n-ignore: the main thread asks by size
+  }
+}
+
 const parseGcode = async (
   url: string,
   fileSize: number,
   sendProgress: (filePosition: number) => void,
-  onDownload?: (received: number, total: number) => void
+  onDownload?: (received: number, total: number) => void,
+  askAbove?: number
 ) => {
   const response = await fetch(url)
 
@@ -301,6 +312,10 @@ const parseGcode = async (
   const { body, size } = is3mfUrl(url)
     ? extract3mfGcode(await readArchive(response, onDownload))
     : { body: response.body, size: fileSize }
+  if (askAbove != null && size > askAbove) {
+    body.cancel().catch(() => {})
+    throw new LargeGcode(size)
+  }
   const reportProgress = (position: number) => sendProgress(size === fileSize ? position : Math.min(fileSize, Math.round(position * fileSize / size)))
 
   const progressStep = Math.max(1, Math.floor(size / 100))

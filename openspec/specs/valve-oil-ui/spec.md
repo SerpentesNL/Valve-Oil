@@ -100,11 +100,15 @@ A search in Files SHALL list every matching file in the chosen sort order.
 - **THEN** the newest matching file is first and every match can be scrolled to
 
 ### Requirement: The preview asks before loading a large file
-The G-code preview screen SHALL wait for a tap before loading a file larger than 200 MB on a device with 8 GB of memory or more, 100 MB with 4 GB, and 50 MB with less or on a touch device that doesn't report its memory.
+The G-code preview screen SHALL wait for a tap before loading a file larger than 200 MB on a device with 8 GB of memory or more, 100 MB with 4 GB, and 50 MB with less or on a touch device that doesn't report its memory. Home's layer preview SHALL wait for a tap above 25 MB. For a sliced 3MF the limit SHALL apply to the G-code inside it as well as to the file, and the preview SHALL read no moves from G-code above the limit until tapped.
 
 #### Scenario: Large file on a phone
 - **WHEN** a phone opens the preview of a 120 MB file
 - **THEN** the screen shows the file's size and a Load button, and loads the file when tapped
+
+#### Scenario: A small 3MF holding large G-code
+- **WHEN** Home shows the layers of a 20 MB 3MF whose G-code is 130 MB
+- **THEN** Home shows the G-code's size and a Load button instead of the layers, and loads them when tapped
 
 ### Requirement: Zips made during a print are stored
 A zip of several files made while a print runs or is paused SHALL store the files without compressing them, so Moonraker spends less CPU beside the print.
@@ -212,7 +216,7 @@ VO UI's Box card and the VO screen's Box tab SHALL show whether Use QIDI Box is 
 - **THEN** VO UI's Box card and the VO screen's Box tab both show the new setting
 
 ### Requirement: The camera streams only while seen
-Valve Oil UI's cameras on Home and on Tune SHALL stream only while the browser tab is shown and the camera is on screen or about to scroll onto it, and SHALL end their stream when they leave the page. A camera that comes back into view SHALL start streaming again on its own.
+Valve Oil UI's cameras on Home and on Tune, and the camera form's preview in Settings, SHALL stream only while the browser tab is shown and the camera is on screen or about to scroll onto it, and SHALL end their stream when they leave the page or the form closes. A camera that comes back into view SHALL start streaming again on its own, asking for its stream once. Until Valve Oil UI knows the printer's cameras, Home SHALL show neither a camera nor the print's layers in the camera card's place.
 
 #### Scenario: Tab hidden or camera scrolled away
 - **WHEN** the operator switches to another tab, or scrolls the camera off screen
@@ -222,6 +226,17 @@ Valve Oil UI's cameras on Home and on Tune SHALL stream only while the browser t
 #### Scenario: Leaving Home
 - **WHEN** the operator opens another screen
 - **THEN** Home's camera stream ends
+
+#### Scenario: Closing the camera form
+- **WHEN** the operator closes the camera form in Settings → Cameras
+- **THEN** the printer stops sending the form's preview stream
+
+### Requirement: Adaptive cameras show stills at their FPS target
+Home and Tune SHALL show a camera whose stream type is adaptive as stills at its FPS target, or at its target when not in focus while the page doesn't have focus, as the camera form's preview does, and SHALL open no stream for it.
+
+#### Scenario: An adaptive camera
+- **WHEN** Home shows a camera whose stream type is adaptive with an FPS target of 3
+- **THEN** the page asks for 3 stills a second and opens no stream
 
 ### Requirement: The light effect preview holds still during a print
 Home's Fans and lights card SHALL animate its light effect previews only while the Light control tab is shown and on screen, and SHALL hold them still while a print is running or paused. Outside prints the previews SHALL move as the effects do, updating no more than 15 times a second. A preview that isn't animating SHALL draw once and then do no further animation or style work. When the browser asks for reduced motion, every preview SHALL stay still.

@@ -60,7 +60,8 @@
     "failed_detail": "No se pudo previsualizar el archivo G-code",
     "cancelled": "Vista previa cancelada.",
     "try_again": "Reintentar",
-    "load": "Cargar vista previa"
+    "load": "Cargar vista previa",
+    "gcode_size": "El G-code de este archivo ocupa {{size}}."
   },
   "screen": {
     "back": "Volver a archivos",
