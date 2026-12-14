@@ -450,7 +450,16 @@ class ToolHead:
         # In "main" state - flush lookahead if buffer runs low
         kin_flush_delay = self.motion_queuing.get_kin_flush_delay()
         if step_gen_time >= self.print_time - kin_flush_delay - 0.001:
-            self._flush_lookahead(is_runout=True)
+            # Valve Oil: first plan the lookahead's moves whose speeds are
+            # settled, and run out only if that isn't enough. Moves are
+            # otherwise planned once 0.15 s of them, timed at their commanded
+            # speed, are queued. Short lines the acceleration keeps slow can
+            # take the Max 4 as long to read as the 0.3 s between
+            # BUFFER_TIME_HIGH and the step lead, and a runout stops the
+            # toolhead in the middle of them (issue #686).
+            self._process_lookahead(lazy=True)
+            if step_gen_time >= self.print_time - kin_flush_delay - 0.001:
+                self._flush_lookahead(is_runout=True)
     def flush_step_generation(self):
         self._flush_lookahead()
         self.motion_queuing.flush_all_steps()
