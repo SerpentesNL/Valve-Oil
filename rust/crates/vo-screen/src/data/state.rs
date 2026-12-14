@@ -55,7 +55,7 @@ pub enum SpoolList {
     Closed,
     Loading,
     /// The unarchived spools.
-    Loaded(Vec<Spool>),
+    Loaded(super::spoolman::Spools),
     /// Spoolman, or Moonraker, couldn't give it, with the error when there was one.
     Failed(String),
 }

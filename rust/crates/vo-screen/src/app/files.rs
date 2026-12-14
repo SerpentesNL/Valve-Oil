@@ -16,7 +16,6 @@ use crate::gfx::image::Image;
 use crate::screens::files::{self as screen, FilesAction};
 use crate::screens::print_setup::{self, Setup};
 use crate::screens::{scroll, Tab};
-use crate::ui::frame::Ui;
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -509,13 +508,9 @@ impl App {
         if self.view.tab != Tab::Files || self.view.dialog.is_some() {
             return;
         }
-        let fonts = &self.renderer.fonts;
         let target = match self.view.setup.as_mut() {
             Some(setup) if !setup.choosing_mesh => {
-                let snapshot = setup.clone();
-                let mut ui: Ui<crate::screens::Action> =
-                    Ui::new(fonts, &self.look.theme, None).language(self.state.language());
-                let max = print_setup::max_scroll(&mut ui, &self.state, &snapshot);
+                let max = setup.most.get();
                 Some((&mut setup.scroll, max))
             }
             None if !self.view.files.sorting => {

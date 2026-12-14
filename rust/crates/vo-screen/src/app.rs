@@ -239,8 +239,8 @@ pub struct App {
     saver_previews_at: Option<Instant>,
     /// Next animation tick for Control → Lights RGB effect previews.
     light_preview_at: Option<Instant>,
-    /// A drag that came sooner than [`DRAG_EVERY`] after the last one shown: from where the finger went down, to
-    /// where it is now. Only the latest counts, since every drag is measured from where the finger went down.
+    /// A drag not shown yet: from where the finger went down, to where it is now. Only the latest counts, since every
+    /// drag is measured from where the finger went down.
     drag: Option<((f32, f32), (f32, f32))>,
     /// When the next drag may be shown.
     drag_at: Option<Instant>,
@@ -272,7 +272,8 @@ pub struct App {
     narrow_since: Option<Instant>,
     /// Fluidd's general settings and temperature presets as last read, each its own key.
     fluidd: (Value, Value),
-    warmed: bool,
+    /// The warm-up's next screen and the time its screens took, until it's done ([`App::warm`]).
+    warm: Option<(usize, Duration)>,
     /// When to drop the program's pages the screen on show doesn't run (`panel::memory`).
     trim_at: Option<Instant>,
     first_frame: bool,
@@ -333,7 +334,7 @@ impl App {
             want: None,
             narrow_since: None,
             fluidd: (Value::Null, Value::Null),
-            warmed: false,
+            warm: Some((0, Duration::ZERO)),
             trim_at: None,
             first_frame: true,
             first_ready: true,
@@ -379,12 +380,12 @@ impl App {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            if !self.warmed && !self.first_ready && !self.dirty {
+            if !self.first_ready && !self.dirty {
                 self.warm();
             }
             let now = Instant::now();
             if let Some(g) = self.gestures.poll(now) {
-                self.gesture_at(g, now);
+                self.gesture(g);
             }
             self.print_tick(now);
             self.probe_notice_tick(now);
@@ -431,9 +432,7 @@ impl App {
     /// The loop's own timers: a drag waiting for its frame, the calibration page's measurement drawing, and Control →
     /// Lights' effect preview.
     fn timers(&mut self, now: Instant) {
-        if self.drag.is_some() && self.drag_at.is_none_or(|at| now >= at) {
-            self.drag_now(now);
-        }
+        self.drag_now(now);
         let visible = self.view.tab == Tab::Settings
             && self.view.settings.pane == screens::settings::Pane::Calibration
             && !self.view.standby
@@ -515,6 +514,7 @@ impl App {
             self.drag.and(self.drag_at),
             self.clock_frame_at,
             self.probe_notice_due(),
+            (self.warm.is_some() && !self.first_ready).then(Instant::now),
         ]
         .into_iter()
         .flatten()
@@ -597,16 +597,24 @@ impl App {
     }
 
     /// Draws every tab and dialog once, unseen, after the first frame with Klipper's status, so a tap's first visit
-    /// to a screen doesn't wait for its glyphs and icons to be rasterized.
+    /// to a screen doesn't wait for its glyphs and icons to be rasterized. One screen a pass of the loop, so a touch
+    /// meanwhile waits for one screen at most.
     fn warm(&mut self) {
-        self.warmed = true;
+        let Some((part, took)) = self.warm else { return };
         let started = Instant::now();
-        let tabs = [Tab::Home, Tab::Files, Tab::Box, Tab::Control, Tab::Settings];
-        let subs = [control::Sub::Move, control::Sub::Heat, control::Sub::Fans, control::Sub::Lights];
-        for (tab, sub) in tabs.into_iter().flat_map(|t| subs.map(move |s| (t, s))) {
-            if tab != Tab::Control && sub != control::Sub::Move {
-                continue;
-            }
+        use control::Sub::{Fans, Heat, Lights, Move};
+        let tabs = [
+            (Tab::Home, Move),
+            (Tab::Files, Move),
+            (Tab::Box, Move),
+            (Tab::Control, Move),
+            (Tab::Control, Heat),
+            (Tab::Control, Fans),
+            (Tab::Control, Lights),
+            (Tab::Settings, Move),
+        ];
+        let settings = system::warm_views();
+        if let Some(&(tab, sub)) = tabs.get(part) {
             let control = control::ControlView { sub, ..control::ControlView::default() };
             // The dialogs and a pressed rail item look the same over any screen, so they're drawn over the first.
             let extras: &[(Option<Dialog>, Option<Action>)] = if tab == Tab::Home {
@@ -627,19 +635,23 @@ impl App {
             // Each screen's code is mapped as it is drawn; dropped again before the next, so the warm-up never holds
             // every screen's pages at once (panel::memory).
             self.trim();
-        }
-        let mut ui =
-            crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());
-        screens::print_flow::warm(&mut ui, &self.state);
-        let frame = ui.finish();
-        self.renderer.warm(&frame.items, self.look.theme.page);
-        for view in system::warm_views() {
-            let frame = screens::build(&self.state, &self.look, &view, &self.renderer.fonts, None);
+        } else if part == tabs.len() {
+            let mut ui =
+                crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());
+            screens::print_flow::warm(&mut ui, &self.state);
+            let frame = ui.finish();
+            self.renderer.warm(&frame.items, self.look.theme.page);
+        } else if let Some(view) = settings.get(part - tabs.len() - 1) {
+            let frame = screens::build(&self.state, &self.look, view, &self.renderer.fonts, None);
             self.renderer.warm(&frame.items, self.look.theme.page);
             self.trim();
+        } else {
+            self.warm = None;
+            self.note(format_args!("warmed in {:.1} ms", took.as_secs_f64() * 1000.0));
+            self.trim_at = Some(Instant::now() + TRIM_AFTER);
+            return;
         }
-        self.note(format_args!("warmed in {:.1} ms", started.elapsed().as_secs_f64() * 1000.0));
-        self.trim_at = Some(Instant::now() + TRIM_AFTER);
+        self.warm = Some((part + 1, took + started.elapsed()));
     }
 
     fn request(&mut self, method: &str, params: Value, why: Req) {
@@ -668,7 +680,7 @@ impl App {
                 }
                 if let Some(g) = self.gestures.touch(t, at) {
                     self.touch_at = Some(at);
-                    self.gesture_at(g, at);
+                    self.gesture(g);
                     self.tap = tap.map(|tap| probe::Tap { handled: Some(Instant::now()), ..tap });
                 }
             }
@@ -715,31 +727,27 @@ impl App {
         }
     }
 
-    #[cfg(test)]
+    /// Acts on what a finger did.
     fn gesture(&mut self, g: Gesture) {
-        self.gesture_at(g, Instant::now());
-    }
-
-    /// Acts on what a finger did at `now`.
-    fn gesture_at(&mut self, g: Gesture, now: Instant) {
         if let Gesture::Drag { from, to } = g {
-            // Shown at most every DRAG_EVERY; a drag sooner waits for that, and a later one takes its place.
+            // Shown by the loop once the events waiting are taken, so the frame has the finger's latest place, and a
+            // later drag takes its place.
             self.drag = Some((from, to));
-            if self.drag_at.is_none_or(|at| now >= at) {
-                self.drag_now(now);
-            }
             return;
         }
         // A drag waiting to be shown comes first, so the finger's last place counts before it lifts or presses.
-        if self.drag.is_some() {
-            self.drag_now(now);
+        if let Some((from, to)) = self.drag.take() {
+            self.gestured(Gesture::Drag { from, to });
         }
         self.drag_at = None;
         self.gestured(g);
     }
 
-    /// Shows the drag waiting, if any.
+    /// Shows the drag waiting, if any, unless one was shown less than DRAG_EVERY before `now`.
     fn drag_now(&mut self, now: Instant) {
+        if self.drag_at.is_some_and(|at| now < at) {
+            return;
+        }
         if let Some((from, to)) = self.drag.take() {
             self.drag_at = Some(now + DRAG_EVERY);
             self.gestured(Gesture::Drag { from, to });
@@ -2035,6 +2043,29 @@ mod tests {
         app.gesture(Gesture::Drag { from, to });
         app.gesture(Gesture::Release);
         app.draw(Instant::now());
+    }
+
+    #[test]
+    fn a_drag_shows_the_fingers_latest_place_at_most_every_drag_every() {
+        let mut app = app();
+        (app.state, app.view) = crate::fixture::load(Path::new("tests/fixtures/files-grid.json")).unwrap();
+        let from = (400.0, 300.0);
+        app.gesture(Gesture::Press(from.0, from.1));
+        app.gesture(Gesture::Drag { from, to: (400.0, 290.0) });
+        let shown = Instant::now();
+        app.timers(shown);
+        assert_eq!(app.view.files.scroll, 10.0);
+        // Drags that come while that frame is drawn wait for DRAG_EVERY after it, and the latest is shown.
+        app.gesture(Gesture::Drag { from, to: (400.0, 280.0) });
+        app.gesture(Gesture::Drag { from, to: (400.0, 270.0) });
+        app.timers(shown + DRAG_EVERY / 2);
+        assert_eq!(app.view.files.scroll, 10.0);
+        app.timers(shown + DRAG_EVERY);
+        assert_eq!(app.view.files.scroll, 30.0);
+        // Lifting the finger shows a drag still waiting first.
+        app.gesture(Gesture::Drag { from, to: (400.0, 260.0) });
+        app.gesture(Gesture::Release);
+        assert_eq!(app.view.files.scroll, 40.0);
     }
 
     fn offered(app: &App, action: BoxAction) -> Option<Rect> {

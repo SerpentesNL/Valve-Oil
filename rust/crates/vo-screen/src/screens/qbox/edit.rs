@@ -629,7 +629,7 @@ fn material_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled
     widgets::section_label(ui, c.x, y, ui.tr("Material"));
     y += LABEL + LABEL_GAP;
     let make = |v: String| -> Action { BoxAction::Family(v).into() };
-    parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), 6, 48.0, 16.0, &families, Some(&family), make, enabled);
+    parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 6, 48.0, 16.0, &families, Some(&family), make, enabled);
     y += parts::grid_height(families.len(), 6, 48.0) + 12.0;
     let types = filaments::types(db, &family);
     if types.len() > 1 {
@@ -642,7 +642,7 @@ fn material_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled
         let options: Vec<(String, String)> =
             types.iter().map(|t| (t.clone(), filaments::type_label(db, t, ui.locale()))).collect();
         let make = |v: String| -> Action { BoxAction::Type(v).into() };
-        parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), 4, 48.0, 16.0, &options, Some(&kind), make, enabled);
+        parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 4, 48.0, 16.0, &options, Some(&kind), make, enabled);
     }
 }
 
@@ -714,7 +714,7 @@ fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bo
         }
     };
     let grid = Rect::new(v.x, v.y + LIST_PAD - scroll, v.w, 0.0);
-    parts::chip_grid(ui, grid, LIST_COLS, h, 16.0, &options, value.as_deref(), make, enabled);
+    parts::chip_grid(ui, grid, Some(v), LIST_COLS, h, 16.0, &options, value.as_deref(), make, enabled);
     scroll::clip(ui, v, hits, RAIL);
     widgets::section_label(ui, CONTENT.x, CONTENT.y, &label);
 }
