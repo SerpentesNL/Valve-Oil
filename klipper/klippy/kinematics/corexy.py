@@ -108,7 +108,11 @@ class CoreXYKinematics:
             # Normal XY move - use defaults
             return
         # Move with Z - update velocity and accel for slower Z axis
-        self._check_endstops(move)
+        # Valve Oil: X and Y were checked above, so _check_endstops() only
+        # has Z left to find out of range.
+        zpos = move.end_pos[2]
+        if zpos < limits[2][0] or zpos > limits[2][1]:
+            self._check_endstops(move)
         z_ratio = move.move_d / abs(move.axes_d[2])
         move.limit_speed(
             self.max_z_velocity * z_ratio, self.max_z_accel * z_ratio)
