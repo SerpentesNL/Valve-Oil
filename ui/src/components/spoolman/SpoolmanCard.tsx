@@ -8,7 +8,7 @@ import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
 import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
-import { fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
+import { assignmentKey, fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
 import { t } from '../../i18n'
 import { usePhoneFold } from '../home-deck/fold'
 
@@ -53,8 +53,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
 
-  // Registration settings share this status but don't change which spools the card needs.
-  const assignments = perSlot && `${perSlot.loadedSlot}:${[...perSlot.spools].join()}:${[...perSlot.needsSpool].join()}`
+  const assignments = assignmentKey(perSlot)
   useEffect(refreshAssignments, [assignments])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).

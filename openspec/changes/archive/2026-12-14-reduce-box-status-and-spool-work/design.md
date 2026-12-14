@@ -8,4 +8,4 @@
 
 ## Risks
 
-Sharing data beyond one status update or one frame could hide a change. Compare full status responses, rendered images on both panels and catalog requests after a real assignment change.
+Sharing data beyond one status update or one frame could hide a change.
