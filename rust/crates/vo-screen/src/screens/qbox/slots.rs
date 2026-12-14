@@ -280,7 +280,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
 
 /// The buttons a slot shows, in VO UI's order, each with whether it's enabled: only those that fit where its
 /// filament is ([`model::shown_buttons`]).
-fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction, bool)> {
+fn slot_buttons(b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction, bool)> {
     let a = model::slot_actions(b, slot);
     let shown = model::shown_buttons(b, slot);
     let is_box = slot.index != EXTERNAL_SLOT;
@@ -297,9 +297,7 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
     if shown.cut {
         out.push(("Cut", Icon::Scissors, BoxAction::Cut, a.cut));
     }
-    if super::can_scan(s, b, slot.index) {
-        out.push(("Read tag", Icon::Nfc, BoxAction::Scan(slot.index), true));
-    } else if is_box && !a.rfid_needs_unload {
+    if is_box && slot.present && !a.rfid_needs_unload {
         out.push(("Read tag", Icon::Nfc, BoxAction::ReadTag(slot.index), a.rfid));
     }
     if b.can_edit_filament && slot.present {
@@ -395,7 +393,7 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         }
         v
     } else {
-        slot_buttons(s, b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
+        slot_buttons(b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
     };
     let actions: Vec<_> = list
         .into_iter()
@@ -609,7 +607,7 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
             ("Stop", Icon::Square, BoxAction::StopFlow.into(), b.ready),
         ]
     } else {
-        slot_buttons(s, b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
+        slot_buttons(b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
     };
     let actions: Vec<_> = list
         .into_iter()

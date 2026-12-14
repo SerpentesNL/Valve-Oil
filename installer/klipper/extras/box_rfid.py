@@ -72,7 +72,6 @@
 # While a Valve Oil install runs it holds the boot ID in SKIP_INIT_READ, and
 # the read is left out, with a console line, until the next Klipper start.
 
-import copy
 import hashlib
 import hmac
 import collections
@@ -752,15 +751,10 @@ class TagReader:
         # QIDI's polls so far, and the latest one's tag (None without one) as the hash of its UID and the UID as
         # hex, for BoxRfid's read sessions; kept out of the status.
         self.polls, self.uid, self.uid_hex = 0, None, None
-        self.inspect_uid = None
 
     def _select(self):
         params = self.select.send([self.rfid.oid])
-        ident = bytes(params["data"])
-        if self.inspect_uid is not None and params["status"] == 1 and uid_bytes(ident) != self.inspect_uid:
-            # Never pair the first tag's ID with a neighbor's profile after a reselect.
-            raise self.owner.printer.command_error("The tag changed while reading. Separate the spools and scan again.")
-        return params["status"], ident
+        return params["status"], bytes(params["data"])
 
     def _reselect(self):
         """Select the tag again after exchanging with it. A tag left active
@@ -1038,7 +1032,6 @@ class TagReader:
         name, filament_id = self.owner.database.find(decoded.brand, decoded.material, decoded.kind)
         brand = {"opentag3d": "OpenTag3D", "tigertag": "TigerTag"}.get(decoded.layout, decoded.brand)
         return dict(info, layout=decoded.layout, writable=False, colors=decoded.colors,
-                    brand=decoded.brand, material=decoded.material,
                     reason="holds %s data" % (brand,), sets_id=filament_id, sets_name=name)
 
     def _classify(self, info, area, blank):
@@ -1228,14 +1221,6 @@ class BoxRfid:
         self.captured = set()
         self.last_report = None
         self.job = {"run": 0, "running": False}
-        self.scan_uids = {}
-        self.scan_owner = None
-        self.scan_until = 0.
-        gcode = self.printer.lookup_object("gcode")
-        gcode.register_command("VO_BOX_RFID_SCAN", self.cmd_VO_BOX_RFID_SCAN,
-                               desc="Turn an unfed spool and list tags seen by its shared reader")
-        gcode.register_command("VO_BOX_RFID_ACCEPT", self.cmd_VO_BOX_RFID_ACCEPT,
-                               desc="Use one tag from the current scan for the scanned slot")
         self.printer.register_event_handler("klippy:connect", self._guard_init_read)
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.lookup_object("gcode").register_command(
@@ -1360,7 +1345,6 @@ class BoxRfid:
                     logging.info("vo_box_rfid: slot %s's read wasn't confirmed by one tag", slot_label(slot))
                 try:
                     profile = reader.spool_profile() if uid else None
-                    self._discard_scan()
                     self.printer.send_event(SLOT_READ_EVENT, slot, uid, uid_hex, profile)
                 except Exception:
                     logging.exception("vo_box_rfid: slot %s's read handlers failed", slot_label(slot))
@@ -1497,105 +1481,6 @@ class BoxRfid:
         self._job(gcmd, "write", slot, label, reader, seconds=seconds, area=area,
                   turn=-WRITE_TURN if jog else 0., jog=jog)
 
-    def _scan_idle(self):
-        if self.printer.is_shutdown():
-            return False
-        now = self.reactor.monotonic()
-        stats = self.printer.lookup_object("print_stats", None)
-        jog = self.printer.lookup_object("vo_box_slot_jog", None)
-        if stats is None or stats.get_status(now).get("state") not in ("standby", "complete", "cancelled"):
-            return False
-        if jog is None or jog.blocker() is not None:
-            return False
-        controller = self.printer.lookup_object("multi_color_controller", None)
-        if controller is not None:
-            state = controller.get_status(now)
-            task = state.get("task") or {}
-            operation = state.get("operation") or {}
-            if (hasattr(task, "get") and task.get("is_paused")) or (
-                    hasattr(operation, "get") and operation.get("box_button_state")):
-                return False
-        extras = self.printer.lookup_object("box_extras", None)
-        if extras is not None:
-            box = extras.get_status(now)
-            if box.get("box_button_state") or box.get("is_tool_change"):
-                return False
-        spare = self.printer.lookup_object("vo_box_spare_slots", None)
-        if spare is not None and spare.motors_busy():
-            return False
-        roll = self.printer.lookup_object("vo_box_spool_roll", None)
-        return roll is None or not roll.get_status(now).get("rolling")
-
-    def _scan_slots(self):
-        if not self.readers or self.job["running"] or not self._scan_idle():
-            return []
-        slots = []
-        for slot in range(16):
-            reader = self.readers.get("card_reader_%d" % (slot // 2 + 1))
-            if reader and getattr(reader.rfid, "read_rfid_timer", None) is None and self._slot_empty(slot):
-                slots.append(slot)
-        return slots
-
-    def _ownership(self):
-        saved = self.printer.lookup_object("save_variables").allVariables
-        return tuple(saved.get(key) for key in ("vo_spoolman_spools", "vo_spoolman_tags", "vo_spoolman_auto_create",
-                                                "slot_sync", "last_load_slot"))
-
-    def _discard_scan(self):
-        self.scan_owner = None
-        self.scan_uids.clear()
-        if self.job.get("scan_id"):
-            self._job_update(scan_id=None)
-
-    def cmd_VO_BOX_RFID_SCAN(self, gcmd):
-        slot = gcmd.get_int("SLOT", minval=0, maxval=15)
-        label = slot_label(slot)
-        reader = self._slot_reader(gcmd, slot, label)
-        jog = self._turner(gcmd, slot, label)
-        if gcmd.get_int("RUN", minval=0) != self.job["run"] or self.job["running"] or not self._scan_idle():
-            raise gcmd.error("The Box is busy or the scan request is out of date.")
-        self._job(gcmd, "scan", slot, label, reader, seconds=0., turn=-WRITE_TURN, jog=jog)
-        scan_id = os.urandom(8).hex()
-        self.scan_until = self.reactor.monotonic() + 120.
-        self._job_update(scan_id=scan_id)
-
-        # Don't revive an old choice after ejection or a print that ends before the operator returns.
-        def expire(eventtime):
-            if self.job.get("scan_id") != scan_id:
-                return self.reactor.NEVER
-            if eventtime < self.scan_until and self._choice_current(slot):
-                return min(self.scan_until, eventtime + 1.)
-            self._discard_scan()
-            return self.reactor.NEVER
-        self.reactor.register_timer(expire, self.reactor.monotonic() + 1.)
-
-    def _choice_current(self, slot):
-        return (self.reactor.monotonic() < self.scan_until and slot in self._scan_slots()
-                and self.scan_owner == self._ownership())
-
-    def cmd_VO_BOX_RFID_ACCEPT(self, gcmd):
-        slot = gcmd.get_int("SLOT", minval=0, maxval=15)
-        scan = gcmd.get("SCAN").lower()
-        tag = gcmd.get("TAG").lower()
-        job = self.job
-        if not scan or scan != job.get("scan_id") or job["slot"] != slot_label(slot) or tag not in self.scan_uids:
-            raise gcmd.error("Choose a tag from this slot's latest scan.")
-        if not self._choice_current(slot):
-            self._discard_scan()
-            raise gcmd.error("The scan expired or the Box changed. Check the spool and scan again.")
-        info = next(t for t in job["tags"] if t["tag"] == tag)
-        uid = self.scan_uids[tag]
-        name = info.get("sets_name")
-        profile = None
-        if name and info.get("sets_id") and info.get("colors"):
-            entry = self.database.entries().get(name, {})
-            profile = {"vendor": info.get("brand") or entry.get("filament_vendor"), "material": entry.get("type"),
-                       "colors": info["colors"], "name": info.get("material") or name, "format": info["layout"]}
-        self._discard_scan()
-        self.printer.send_event(SLOT_READ_EVENT, slot, tag, uid, profile)
-        self._job_update(result=tag)
-        gcmd.respond_info("Accepted tag %s for %s." % (tag, job["slot"]))
-
     def cmd_VO_BOX_RFID_TEST(self, gcmd):
         action = gcmd.get("ACTION", "SCAN").upper()
         if action not in ("SCAN", "WRITE"):
@@ -1619,9 +1504,6 @@ class BoxRfid:
              step=TURN_PIECE, only=None, test=False):
         """Scan READER, or write AREA to the first tag (or tag ONLY) it
         selects, while SLOT's spool turns TURN mm or for SECONDS."""
-        self._discard_scan()
-        if action == "scan" and not test:
-            self.scan_owner = copy.deepcopy(self._ownership())
         first = (slot // 2) * 2
         slots = [slot_label(first), slot_label(first + 1)]
         name = self.database.name_for(block_id(area)) if area else None
@@ -1650,7 +1532,6 @@ class BoxRfid:
             else:
                 self._job_run(reader, seconds, only, area)
         except Exception as e:
-            self._discard_scan()
             self._job_update(running=False, error=str(e))
             raise
         job = self.job
@@ -1689,20 +1570,10 @@ class BoxRfid:
         seen = {}
         position = [0.]
 
-        def check():
-            if not self.job["test"] and area is None and (
-                    self.scan_owner != self._ownership() or not self._slot_empty(slot) or not self._scan_idle()
-                    or getattr(reader.rfid, "read_rfid_timer", None) is not None):
-                raise self.printer.command_error("Scan stopped because the Box or slot changed.")
-
         def poll():
-            check()
             position[0] += step
-            done = self._job_poll(reader, only, area, seen, start, min(position[0], abs(turn)))
-            check()
-            return done
+            return self._job_poll(reader, only, area, seen, start, min(position[0], abs(turn)))
         self._job_poll(reader, only, area, seen, start, 0.)
-        check()
         if self.job["result"] is None:
             jog.move(slot, turn, TURN_SPEED, until=poll, piece=step)
         self._job_update(running=False)
@@ -1725,29 +1596,20 @@ class BoxRfid:
             if status == 2:
                 raise self.printer.command_error("Reader %s is not responding." % (reader.name,))
             tag = tag_id(ident) if status == 1 else None
-            if tag is not None and self.scan_owner is not None:
-                uid = uid_bytes(ident).hex().upper()
-                if self.scan_uids.setdefault(tag, uid) != uid:
-                    raise self.printer.command_error("Two tags have the same short ID. Separate the spools.")
             if tag is not None and (only is None or tag == only) and area is not None:
                 result = reader.write(ident, area)
                 if result.get("lost"):
                     self._job_update(lost=self.job["lost"] + 1)  # try again as it comes past
                 else:
                     self._job_update(result=result)
-            elif tag is not None and (tag not in seen or seen[tag]["layout"] == "read_failed"):
-                previous = seen.get(tag, {})
-                reader.inspect_uid = uid_bytes(ident) if self.scan_owner is not None else None
-                try:
-                    info = reader.inspect(ident)
-                finally:
-                    reader.inspect_uid = None
-                if self.scan_owner is not None:
-                    info.pop("data", None)  # raw blocks belong only in the diagnostic tool
-                seen[tag] = dict(info, tag=tag, hits=previous.get("hits", 0),
-                                 first=previous.get("first", round(now - start, 1)))
+            elif tag is not None and tag not in seen:
+                seen[tag] = dict(reader.inspect(ident), tag=tag, hits=0, first=round(now - start, 1))
                 if turned is not None:
-                    seen[tag]["first_mm"] = previous.get("first_mm", turned)
+                    seen[tag]["first_mm"] = turned
+            elif tag is not None and seen[tag]["layout"] == "read_failed":
+                # The tag left the field mid-read: read it again as it comes past.
+                kept = ("tag", "hits", "first", "first_mm")
+                seen[tag] = dict(reader.inspect(ident), **{k: seen[tag][k] for k in kept if k in seen[tag]})
         if tag in seen:
             seen[tag] = dict(seen[tag], hits=seen[tag]["hits"] + 1, last=round(now - start, 1))
             if turned is not None:
@@ -1764,7 +1626,7 @@ class BoxRfid:
                 "last_report": self.last_report, "init_read": self.init_read,
                 # _job_update replaces the job, and nothing changes a dict in
                 # it once it is in the job, so it is reported as it is.
-                "job": self.job, "scan_slots": self._scan_slots()}
+                "job": self.job}
 
 
 def load_config(config):

@@ -55,7 +55,7 @@ With a USB Box on the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), w
 - **A tag with no spool yet** clears the slot's spool, so the spool that was in the slot isn't charged for the new one. The console says so, and Valve Oil UI's Spoolman card and the VO screen's Box tab list the slot as **New spool**. Tap it to choose its spool. Until you do, the slot has no spool and its filament isn't charged.
 - **A spool without a tag**, or one whose tag the Box doesn't read, keeps the spool you gave the slot. Give the slot its new spool yourself when you change it.
 
-With Spoolman 0.27 or later, the first confirmed read sends the tag's serial number to the connected Spoolman and puts the reader under **Tag readers**. Slots A and B share one reader, C and D another. A reader test or writing a tag doesn't count. When you [scan an unfed spool](qidi-box.md#spool-tags), only the tag you choose counts as a read. The Box reads a tag when you insert filament, or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware and RS-485 Boxes don't pass on which tag they read, so their slots keep the spool you give them.
+With Spoolman 0.27 or later, the first confirmed read sends the tag's serial number to the connected Spoolman and puts the reader under **Tag readers**. Slots A and B share one reader, C and D another. A reader test or writing a tag doesn't count. The Box reads a tag when you insert filament, or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware and RS-485 Boxes don't pass on which tag they read, so their slots keep the spool you give them.
 
 ### Adding new spools from tags
 

@@ -9,7 +9,6 @@
 mod edit;
 mod heater;
 mod parts;
-pub mod scan;
 mod slots;
 pub mod spool;
 pub mod tag;
@@ -40,8 +39,6 @@ pub struct BoxView {
     /// The slot the operator picked; None follows the loaded slot.
     pub selected: Option<usize>,
     pub page: Page,
-    /// An unfed spool scan over either the slots or its filament page.
-    pub scan: Option<scan::Run>,
 }
 
 /// The slots, or a page over them with a back button.
@@ -88,12 +85,6 @@ pub enum BoxAction {
     Eject(usize),
     Cut,
     ReadTag(usize),
-    /// Scan an unfed spool on empty rollers, after warning about nearby tags.
-    Scan(usize),
-    ScanStart,
-    ScanUse(String),
-    ScanPage(bool),
-    ScanClose,
     Retry,
     StopFlow,
     /// The slot's filament page.
@@ -221,9 +212,6 @@ pub fn over(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
             }
         }
     }
-    if let Some(run) = &v.scan {
-        scan::draw(ui, &s.printer, run);
-    }
 }
 
 /// The top bar's title and back button over a page, or None on the slots.
@@ -289,17 +277,6 @@ pub fn use_box_switch(s: &State) -> Option<(bool, bool)> {
     Some((qbox::box_enabled(p), ready && !printing))
 }
 
-/// An unfed spool can scan only when Klipper's current status explicitly offers that empty slot between prints.
-pub(super) fn can_scan(s: &State, b: &BoxModel, slot: usize) -> bool {
-    s.connected
-        && b.ready
-        && !b.busy
-        && !b.in_print()
-        && slot != EXTERNAL_SLOT
-        && b.slot(slot).is_some_and(|slot| !slot.present)
-        && scan::eligible(&s.printer, slot)
-}
-
 /// How wide Use QIDI Box is in the top bar.
 pub fn switch_width(ui: &Ui<Action>) -> f32 {
     ui.measure(ui.tr(SWITCH_LABEL), &SWITCH_STYLE) + 10.0 + toggle::WIDTH
@@ -352,7 +329,6 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
             view.tab = Tab::Box;
             view.dialog = None;
             v.page = Page::Slots;
-            v.scan = None;
             // On the slot's Box, or Box 1, the one Home's strip shows.
             v.selected = slot.or(v.selected);
             v.unit = Some(slot.filter(|i| *i != EXTERNAL_SLOT).map_or(1, |i| i / 4 + 1));
@@ -395,42 +371,6 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 return vec![gcode(cmd::rfid(&b, i))];
             }
         }
-        BoxAction::Scan(i) => {
-            if can_scan(s, &b, i) {
-                v.scan = Some(scan::Run::Confirm { slot: i });
-            }
-        }
-        BoxAction::ScanStart => {
-            if let Some(scan::Run::Confirm { slot }) = v.scan.clone().filter(|run| can_scan(s, &b, run.slot())) {
-                let after = scan::run(&s.printer);
-                v.scan = Some(scan::Run::Running { slot, after, page: 0 });
-                return vec![gcode(cmd::scan(slot, after))];
-            }
-        }
-        BoxAction::ScanUse(tag) => {
-            if let Some(scan::Run::Running { slot, .. }) = v.scan.clone() {
-                if can_scan(s, &b, slot) {
-                    if let Some(scan_id) = v.scan.as_ref().and_then(|run| scan::can_accept(&s.printer, run, &tag)) {
-                        v.scan = None;
-                        return vec![gcode(cmd::accept_scan(slot, &scan_id, &tag))];
-                    }
-                }
-            }
-        }
-        BoxAction::ScanPage(next) => {
-            let pages = v.scan.as_ref().and_then(|run| match scan::status(&s.printer, run) {
-                scan::Status::Candidates { tags, .. } => Some(tags.len().div_ceil(scan::TAGS_PER_PAGE)),
-                _ => None,
-            });
-            if let (Some(pages), Some(scan::Run::Running { page, .. })) = (pages, &mut v.scan) {
-                if next {
-                    *page = (*page + 1).min(pages.saturating_sub(1));
-                } else {
-                    *page = page.saturating_sub(1);
-                }
-            }
-        }
-        BoxAction::ScanClose => v.scan = None,
         BoxAction::Retry if b.ready => return vec![gcode(cmd::retry())],
         BoxAction::StopFlow if b.ready => return vec![gcode(cmd::stop())],
         BoxAction::Retry | BoxAction::StopFlow => {}
@@ -604,7 +544,6 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
         unit: v["unit"].as_u64().map(|n| n as usize),
         selected: v["selected"].as_u64().map(|n| n as usize),
         page: Page::Slots,
-        scan: None,
     };
     let b = model::derive(s);
     match v["page"].as_str() {

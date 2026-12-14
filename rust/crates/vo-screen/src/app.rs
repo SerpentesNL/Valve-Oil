@@ -836,7 +836,6 @@ impl App {
                 self.leave_print_pages();
                 if tab == Tab::Box {
                     // The rail opens the Box tab on its slots, never on a page left open earlier.
-                    self.view.qbox.scan = None;
                     self.view.qbox.page = qbox::Page::Slots;
                     let effects = qbox::on_show(&self.state);
                     self.box_effects(effects);
@@ -1176,7 +1175,6 @@ impl App {
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
     fn klippy_lost(&mut self) {
-        self.view.qbox.scan = None;
         self.listing = false;
         self.listing_ready = false;
         self.subscribed = None;

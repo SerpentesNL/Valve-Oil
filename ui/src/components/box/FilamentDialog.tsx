@@ -9,10 +9,11 @@ import { Spool } from '../Spool'
 import { attempt } from '../toast'
 import { useStore } from '../../lib/store'
 import { normalizeQidiColor } from '../../qidi/qidi-box'
-import { filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
+import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { ColorSwatches, FilamentPicker, PillRow } from './FilamentPicker'
 import { colorLabel, inUseColors, sameAsSlots, sameColor, slotSaveLines } from './filament-choices'
+import { send } from '../control/common'
 import { t } from '../../i18n'
 
 const savedVendorOf = (index: number) => {
@@ -20,7 +21,7 @@ const savedVendorOf = (index: number) => {
   return v != null ? String(v) : null
 }
 
-export function FilamentDialog({ box, slot, onRead, onClose }: { box: BoxState; slot: QidiBoxSlot; onRead: () => void; onClose: () => void }) {
+export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
   const lists = useStore(filamentLists, (l) => l)
   const database = box.hasController ? lists.database : null
   const legacy = lists.legacy
@@ -74,8 +75,8 @@ export function FilamentDialog({ box, slot, onRead, onClose }: { box: BoxState; 
         <>
           {a.rfidHint ? (
             <span role="status" className="basis-full text-[12.5px] text-ink-2">{a.rfidHint}</span>
-          ) : slot.index !== QIDI_BOX_EXTERNAL_SLOT && (
-            <button className="btn mr-auto" disabled={!a.rfid} title={t('box.filament_dialog.read_tag_title')} onClick={onRead}>
+          ) : slot.index !== QIDI_BOX_EXTERNAL_SLOT && slot.present && (
+            <button className="btn mr-auto" disabled={!a.rfid} title={t('box.filament_dialog.read_tag_title')} onClick={() => (send(boxCommands.rfid(box, slot.index)), onClose())}>
               <Nfc size={15} /> {t('box.filament_dialog.read_tag')}
             </button>
           )}

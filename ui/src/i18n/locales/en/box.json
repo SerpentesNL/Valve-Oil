@@ -173,18 +173,6 @@
     "ending": "Ending",
     "ends": "ends {{time}}"
   },
-  "scan": {
-    "title": "Read tag in {{slot}}",
-    "confirm": "The Box will turn the spool in {{slot}} without feeding filament. The reader can also see nearby spools.",
-    "start": "Scan",
-    "running": "The Box is turning the spool without feeding filament.",
-    "empty": "No tag found. Move the spool or turn it over before scanning again.",
-    "choose": "Choose the tag for {{slot}}. The reader also sees nearby spools. If unsure, cancel.",
-    "hits": "Detections: {{n}}",
-    "use": "Use for {{slot}}",
-    "failed": "Could not read or apply the tag. Check the Box.",
-    "expired": "This scan is no longer available."
-  },
   "slot": {
     "unload_to_read": "Unload filament to read the tag.",
     "unload_to_read_slot": "Unload {{slot}} to read the tag.",

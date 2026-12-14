@@ -200,7 +200,7 @@ Slots are numbered from 0, so 1A is slot 0 and 2A is slot 4. `SLOT=2 FAST_SPEED_
 Push filament into a slot's inlet and the slot grabs it at once, 50 mm in, during a print or between prints, and the print never waits for it.
 
 - Between prints, several slots inserted together grab together. With **Detection on insertion** on in the Box settings and no filament at the hub, each slot then runs its filament up to the hub and parks it, one slot at a time, reading its spool tag on the way. If one of them fails, the rest stay grabbed.
-- During a print, or with filament at the hub, the slot stays grabbed and its tag isn't read. If 1A is loaded and 1B has filament at its inlet, Valve Oil UI and the VO screen tell you to unload 1A before asking QIDI to read 1B. With just the external spool loaded and the hub clear, you can read 1B without unloading. With no filament at 1B's inlet, you can [scan its spool on the rollers](#spool-tags) instead.
+- During a print, or with filament at the hub, the slot stays grabbed and its tag isn't read. If 1A is loaded and 1B has filament at its inlet, Valve Oil UI and the VO screen tell you to unload 1A before asking QIDI to read 1B. With just the external spool loaded and the hub clear, you can read 1B without unloading.
 - During a print, slots grab and eject one at a time, in the order you inserted or ejected them. Nobody has yet measured whether the Box's power supply holds up with several slot motors running at once, and a Box that resets stops the print.
 - While a print is paused, inserting filament works as on QIDI's firmware, so a slot you refill during a runout loads as QIDI's resume expects.
 - While the Box is loading, unloading, or changing tools, a grab waits until that's done.
@@ -301,10 +301,6 @@ When Klipper starts, it takes out of every nozzle size's list each filament whos
 The filaments taken out are kept in `~/printer_data/.vo_removed_filaments.json` and go back when you uninstall.
 
 ## Spool tags
-
-**Before feeding filament**, place the spool on the rollers of a USB Box with Valve Oil Box firmware. Between prints, select the slot in Valve Oil UI or on the VO screen, choose **Read tag** and confirm the turn. The Box turns only that spool. It neither feeds filament nor unloads another slot.
-
-One reader can see both slots in a pair. Check the filament, colors and short tag ID before choosing which tag to use for [Spoolman](spoolman.md#spools-with-tags). Even a single tag can belong to the neighboring spool. The detection count doesn't tell you which slot it came from. If unsure, cancel. The choice expires after two minutes. Scanning alone doesn't register a tag, write one or change the slot's filament settings.
 
 With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, the Box reads **Anycubic**, **Elegoo**, **Bambu Lab**, **Creality**, **TigerTag**, and **OpenTag3D** spool tags as well as QIDI's. They read as QIDI spools do, when you insert filament or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware read only QIDI tags.
 

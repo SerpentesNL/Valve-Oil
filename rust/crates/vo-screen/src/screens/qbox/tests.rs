@@ -331,74 +331,6 @@ fn write_tag_saves_the_slot_then_writes_its_tag() {
     assert_eq!(v.qbox.page, Page::Slots);
 }
 
-#[test]
-fn unfed_scan_requires_confirmation_and_a_current_choice() {
-    let (mut s, mut v) = load("box-slot-edit.json");
-    s.printer.objects.push("vo_box_rfid".into());
-    s.printer.merge(&json!({"vo_box_rfid": {"scan_slots": [1], "job": {"run": 0}}}));
-    s.printer.merge(&json!({"box_stepper slot1": {"runout_button": 1}}));
-
-    // The slot panel and the filament editor offer the same scan only while Klipper says this empty slot is eligible.
-    v.qbox.page = Page::Slots;
-    assert!(targets(&s, &v).contains(&BoxAction::Scan(1).into()));
-    act(&mut v, &mut s, BoxAction::OpenTagWrite(1));
-    assert!(matches!(v.qbox.page, Page::Edit(_)));
-    assert!(targets(&s, &v).contains(&BoxAction::Scan(1).into()));
-
-    act(&mut v, &mut s, BoxAction::Scan(1));
-    assert_eq!(v.qbox.scan, Some(scan::Run::Confirm { slot: 1 }));
-    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::ScanStart)), vec!["VO_BOX_RFID_SCAN SLOT=1 RUN=0"]);
-    assert!(act(&mut v, &mut s, BoxAction::ScanStart).is_empty(), "the scan is never retried");
-
-    s.printer.merge(&json!({"vo_box_rfid": {"scan_slots": [], "job": {
-        "run": 1, "action": "scan", "test": false, "slot": "1B", "running": true, "error": null, "tags": []
-    }}}));
-    assert!(!targets(&s, &v).iter().any(|action| matches!(action, Action::Box(BoxAction::ScanUse(_)))));
-
-    s.printer.merge(&json!({"vo_box_rfid": {"scan_slots": [1], "job": {
-        "run": 1, "action": "scan", "test": false, "slot": "1B", "running": false, "error": null,
-        "scan_id": "0123456789abcdef", "result": null,
-        "tags": [
-            {"tag": "deadbeef", "hits": 37, "sets_name": "PLA Basic", "colors": ["ff0000"]},
-            {"tag": "0123abcd", "hits": 3, "uid": "0011223344556677"}
-        ]
-    }}}));
-    let use_tag = BoxAction::ScanUse("deadbeef".into());
-    assert!(targets(&s, &v).contains(&use_tag.clone().into()));
-    assert!(!texts(&s, &v).iter().any(|text| text.contains("0011223344556677")), "the raw UID stays private");
-    assert_eq!(
-        scripts(&act(&mut v, &mut s, use_tag)),
-        vec!["VO_BOX_RFID_ACCEPT SLOT=1 SCAN=0123456789abcdef TAG=deadbeef"]
-    );
-    assert!(v.qbox.scan.is_none());
-    assert!(act(&mut v, &mut s, BoxAction::ScanUse("deadbeef".into())).is_empty(), "the choice is single-use");
-}
-
-#[test]
-fn unfed_scan_actions_stop_when_the_slot_is_busy_or_stale() {
-    let (mut s, mut v) = load("box-slot-edit.json");
-    s.printer.objects.push("vo_box_rfid".into());
-    s.printer.merge(&json!({"vo_box_rfid": {"scan_slots": [1], "job": {"run": 0}}}));
-    act(&mut v, &mut s, BoxAction::Scan(1));
-    s.printer.merge(&json!({"print_stats": {"state": "printing"}}));
-    assert!(act(&mut v, &mut s, BoxAction::ScanStart).is_empty());
-
-    s.printer.merge(&json!({"print_stats": {"state": "standby"}, "vo_box_rfid": {"scan_slots": [1], "job": {
-        "run": 2, "action": "scan", "test": false, "slot": "1B", "running": false,
-        "scan_id": "0123456789abcdef", "result": null, "tags": [{"tag": "deadbeef", "hits": 1}]
-    }}}));
-    v.qbox.scan = Some(scan::Run::Running { slot: 1, after: 0, page: 0 });
-    assert!(
-        act(&mut v, &mut s, BoxAction::ScanUse("deadbeef".into())).is_empty(),
-        "a superseded scan cannot assign a tag"
-    );
-    s.connected = false;
-    assert!(
-        act(&mut v, &mut s, BoxAction::ScanUse("deadbeef".into())).is_empty(),
-        "a disconnected screen cannot assign a tag"
-    );
-}
-
 fn set_vars(s: &mut State, patch: &[(&str, serde_json::Value)]) {
     let mut vars = s.printer.get("save_variables", "variables").clone();
     if let Some(map) = vars.as_object_mut() {
@@ -428,6 +360,12 @@ fn empty_slot_writes_a_tag_saves_the_slot_and_can_write_again() {
     act(&mut v, &mut s, BoxAction::Select(3));
     let offered = targets(&s, &v);
     assert!(offered.contains(&BoxAction::OpenTagWrite(3).into()));
+    let frame = build(&s, &Look::new(&s.identity), &v, &Fonts::new(), None);
+    assert!(!frame
+        .items
+        .iter()
+        .any(|item| matches!(&item.step, crate::ui::step::Step::Text { text, .. } if text == "Read tag")));
+    assert!(act(&mut v, &mut s, BoxAction::ReadTag(3)).is_empty());
     assert!(!offered.contains(&BoxAction::Edit(3).into()));
 
     // Opening tag write on an unsaved empty slot hides Save / Read tag and keeps Write tag disabled until chosen.

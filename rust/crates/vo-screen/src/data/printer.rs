@@ -144,8 +144,8 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     (crate::screens::print_flow::spool_choice::MACRO, &["pending"]),
     // The Box's slots' filament (flattened in `box`), its task, and its warnings, not the controller's settings.
     ("multi_color_controller", &["box", "task", "extra", "operation", "box_warning_info"]),
-    // The tag job and unfed slots eligible for a manual scan, not each reader's last poll.
-    ("vo_box_rfid", &["job", "scan_slots"]),
+    // The tag write under way, not each reader's last poll.
+    ("vo_box_rfid", &["job"]),
     ("vo_load_alert", &["pause"]),
     // Whether a Box step's flow recovery is wiping the nozzle ("Purging").
     ("vo_box_flow_recovery", &["wiping"]),
@@ -733,7 +733,7 @@ mod tests {
         assert!(sub["objects"]["multi_color_controller"].as_array().unwrap().contains(&json!("box")));
         assert_eq!(sub["objects"]["box_extras"], json!(["box_button_state", "b_endstop_state", "is_tool_change"]));
         assert_eq!(sub["objects"]["fan"], json!(["speed"]));
-        assert_eq!(sub["objects"]["vo_box_rfid"], json!(["job", "scan_slots"]));
+        assert_eq!(sub["objects"]["vo_box_rfid"], json!(["job"]));
         p.set_objects(&json!({"objects": ["vo_box_spare_slots"]}));
         assert_eq!(p.subscription()["objects"]["vo_box_spare_slots"], json!(["print_slots", "moving"]));
     }

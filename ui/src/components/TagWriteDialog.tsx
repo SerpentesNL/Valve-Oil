@@ -52,7 +52,7 @@ function Outcome({ tone, icon, children }: { tone: string; icon: ReactNode; chil
   )
 }
 
-export function TagWriteDialog({ box, slot, onScan, onClose }: { box: BoxState; slot: QidiBoxSlot; onScan?: () => void; onClose: () => void }) {
+export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
   const lists = useStore(filamentLists, (l) => l)
   const database = useMemo(() => lists.database ?? [], [lists.database])
   const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
@@ -182,7 +182,6 @@ export function TagWriteDialog({ box, slot, onScan, onClose }: { box: BoxState; 
           <button className="btn" onClick={close}>
             {t('common.cancel')}
           </button>
-          {onScan && <button className="btn" onClick={onScan}>{t('box.filament_dialog.read_tag')}</button>}
           <button className="btn btn-primary" disabled={!filament || box.busy || !box.canWriteTag} onClick={write}>
             {t('box.tag.write')}
           </button>

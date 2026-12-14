@@ -173,18 +173,6 @@
     "ending": "Terminando",
     "ends": "termina a las {{time}}"
   },
-  "scan": {
-    "title": "Leer etiqueta en {{slot}}",
-    "confirm": "Box girará la bobina de {{slot}} sin introducir filamento. El lector también detecta bobinas cercanas.",
-    "start": "Escanear",
-    "running": "Box está girando la bobina sin introducir filamento.",
-    "empty": "No se encontró ninguna etiqueta. Mueve o da la vuelta a la bobina antes de volver a escanear.",
-    "choose": "Elige la etiqueta de {{slot}}. El lector también detecta bobinas cercanas. Si tienes dudas, cancela.",
-    "hits": "Detecciones: {{n}}",
-    "use": "Usar en {{slot}}",
-    "failed": "No se pudo leer o aplicar la etiqueta. Comprueba el Box.",
-    "expired": "Este escaneo ya no está disponible."
-  },
   "slot": {
     "unload_to_read": "Descarga el filamento para leer la etiqueta.",
     "unload_to_read_slot": "Descarga {{slot}} para leer la etiqueta.",
