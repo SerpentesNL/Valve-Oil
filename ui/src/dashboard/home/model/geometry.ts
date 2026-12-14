@@ -1,5 +1,5 @@
 import { positionFlow } from '../../resolve'
-import { MIN_ROWS, MIN_WIDTH, WIDGET_ROWS, templateRects } from './templates'
+import { MIN_ROWS, MIN_WIDTH, defaultRows, templateRects } from './templates'
 import { MAX_PANEL_HEIGHT, MAX_ROWS, HOME_GRID, GRID_GAP, ROW_PITCH, type Grid, type HomeMeasurements, type HomeView, type Panel, type Rect, type ResolvedHome, type Size, type SizeLayout, type ViewName } from './types'
 
 export const DEFAULT_WIDTH: Record<Size, number> = { desktop: 1600, tablet: 900, phone: 320 }
@@ -41,7 +41,7 @@ export function settle(panels: Panel[], grid: Grid, rects: Record<string, Rect>,
 export function firstFree(panel: Panel, grid: Grid, placed: Record<string, Rect>, width: number, height?: number): Rect | null {
   const span = minSpan(panel, grid, width)
   if (span > grid.tracks) return null
-  const h = height ?? Math.max(...panel.tabs.map((id) => WIDGET_ROWS[id])) + (panel.tabs.length > 1 ? 1 : 0)
+  const h = height ?? defaultRows(panel.tabs)
   for (let y = 0; y + h <= MAX_ROWS; y++) {
     for (let x = 0; x + span <= grid.tracks; x++) {
       const rect = { x, y, width: span, height: h }
@@ -96,10 +96,12 @@ export function layout(view: HomeView, name: ViewName, size: Size, width = DEFAU
 export function resolveHome(view: HomeView, name: ViewName, size: Size, width = DEFAULT_WIDTH[size], measured?: HomeMeasurements): ResolvedHome {
   const current = layout(view, name, size, width)
   const saved = view.sizes[size] || (size === 'tablet' && view.sizes.desktop) || (size === 'phone' && (view.sizes.tablet || view.sizes.desktop))
-  const panels = view.panels.filter((panel) => current.rects[panel.id]).map((panel) => ({
-    ...panel, tabs: [...panel.tabs], rect: { ...current.rects[panel.id] },
-    heightMode: saved && !current.rects[panel.id].autoHeight ? 'cells' as const : 'intrinsic' as const,
-  })).sort(readingOrder)
+  const panels = view.panels.filter((panel) => current.rects[panel.id]).map((panel) => {
+    const rect = { ...current.rects[panel.id] }
+    // Older layouts stored every template height alongside the operator's custom sizes.
+    const automatic = rect.autoHeight ?? (!saved || rect.height === defaultRows(panel.tabs))
+    return { ...panel, tabs: [...panel.tabs], rect, heightMode: automatic ? 'intrinsic' as const : 'cells' as const }
+  }).sort(readingOrder)
   const stretch = (id: string) => name === 'normal' && size === 'desktop' && !measured?.[id]?.folded &&
     ['outputs', 'temperatures', 'console'].includes(id)
   if (saved && measured) {
@@ -111,7 +113,7 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
       const { x, y, width, height } = rect
       const end = x + width
       const live = measured[id]
-      if (rect.autoHeight && live) {
+      if (panel.heightMode === 'intrinsic' && live) {
         const rows = fitRows(live.height, panel) ?? height
         // A wider first frame fits the reserved camera slot. Don't pull cards up underneath it.
         const reserve = stretch(id) || (panel.tabs.length === 1 && panel.tabs[0] === 'camera')

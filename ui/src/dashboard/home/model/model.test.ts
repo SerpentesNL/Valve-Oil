@@ -98,8 +98,14 @@ describe('templates and geometry', () => {
     const view = builtIn('normal')
     const equal = accepted(editHome(view, 'normal', { kind: 'resize', size: 'desktop', id: 'outputs', width: 3, height: 5 }))
     const swapped = accepted(editHome(equal, 'normal', { kind: 'move', size: 'desktop', ids: ['filament'], dx: 3, dy: 0 }))
-    expect(swapped.sizes.desktop?.rects.filament).toEqual(equal.sizes.desktop?.rects.outputs)
-    expect(swapped.sizes.desktop?.rects.outputs).toEqual(equal.sizes.desktop?.rects.filament)
+    const { filament, outputs } = equal.sizes.desktop!.rects
+    expect(swapped.sizes.desktop?.rects.filament).toEqual({ ...filament, x: outputs.x, y: outputs.y })
+    expect(swapped.sizes.desktop?.rects.outputs).toEqual({ ...outputs, x: filament.x, y: filament.y })
+    const live = resolveHome(swapped, 'normal', 'desktop', 1600, {
+      filament: { height: 805, folded: false }, outputs: { height: 805, folded: false },
+    })
+    expect(live.panels.find(p => p.id === 'filament')!.rect.height).toBe(11)
+    expect(live.panels.find(p => p.id === 'outputs')!.rect.height).toBe(5)
     const reordered = accepted(editHome(view, 'normal', { kind: 'move', size: 'phone', ids: ['print', 'recent'], dx: 0, dy: -templateRects('normal', 'phone').print.y }))
     expect(resolveHome(reordered, 'normal', 'phone').panels.slice(0, 2).map((p) => p.id)).toEqual(['print', 'recent'])
     expect(resolveHome(view, 'normal', 'phone').panels[0].id).toBe('camera')
@@ -418,6 +424,32 @@ describe('browser-local saves and drafts', () => {
     const live = (height: number) => resolveHome(view, 'normal', size, 390, { camera: { height, folded: false } })
     expect(live(210)).toEqual(live(290))
     expect(live(420).panels.find(p => p.id === 'camera')!.rect.height).toBe(6)
+  })
+
+  it('restores automatic template rows in old layouts without losing manual heights', () => {
+    const view = builtIn('normal')
+    const rects = templateRects('normal', 'phone')
+    rects.console.height = 8
+    view.sizes.phone = { grid: { tracks: 1, gap: 16 }, rects }
+    const raw = JSON.stringify({ ...emptyRecord(), views: { normal: view, compact: null } })
+    store.setItem(HOME_KEY, raw)
+    const session = new HomeSession()
+    const live = (height: number) => resolveHome(session.view, 'normal', 'phone', 390, {
+      filament: { height, folded: height < 100 }, console: { height: 50, folded: true },
+    })
+    const folded = live(50)
+    expect(folded.panels.find(p => p.id === 'filament')!.rect.height).toBe(3)
+    expect(store.getItem(HOME_KEY)).toBe(raw)
+    session.begin()
+    session.materialize({ size: 'phone', width: 390, grid: folded.grid,
+      rects: Object.fromEntries(folded.panels.map(p => [p.id, p.rect])) })
+    expect(session.edit({ kind: 'resize', size: 'phone', id: 'recent', width: 1, height: 4 }).ok).toBe(true)
+    expect(session.save().status).toBe('saved')
+    const restored = resolveHome(new HomeSession().view, 'normal', 'phone', 390, {
+      filament: { height: 805, folded: false }, console: { height: 50, folded: true },
+    })
+    expect(restored.panels.find(p => p.id === 'filament')!.rect.height).toBe(11)
+    expect(restored.panels.find(p => p.id === 'console')!.rect.height).toBe(8)
   })
 
   it('saves only the Console resize in the visible phone stack without Spoolman', () => {

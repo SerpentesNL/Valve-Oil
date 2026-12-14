@@ -41,7 +41,7 @@ export class HomeSession {
         height: Math.min(MAX_PANEL_HEIGHT, Math.max(observed.height, minHeight(panel))),
       }
       const rect = candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : panel.rect
-      if (panel.heightMode === 'intrinsic') rect.autoHeight = true
+      rect.autoHeight = panel.heightMode === 'intrinsic'
       return [panel.id, rect]
     })) as Record<string, Rect>
     const placed = settle(original.panels, bounds.grid, rects, Object.keys(bounds.rects), bounds.width, false)

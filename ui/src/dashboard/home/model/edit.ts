@@ -136,7 +136,7 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
       const rects = copy(current.rects)
       rects[edit.id].width = edit.width
       rects[edit.id].height = edit.height
-      if (edit.height !== current.rects[edit.id].height) delete rects[edit.id].autoHeight
+      if (edit.height !== current.rects[edit.id].height) rects[edit.id].autoHeight = false
       const placed = settle(view.panels, current.grid, rects, [edit.id], width)
       if (placed) next = { ...current, rects: placed }
     } else {
@@ -147,7 +147,7 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
         const rows = fitRows(edit.heights[id], panelFor(view, id)!)
         if (rows === null) return fail('unavailable')
         rects[id].height = rows
-        delete rects[id].autoHeight
+        rects[id].autoHeight = false
       }
       const placed = settle(view.panels, current.grid, rects, ids, width, false)
       if (placed) next = { ...current, rects: placed }

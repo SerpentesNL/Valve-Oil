@@ -10,7 +10,7 @@ const widget = (id: unknown): id is WidgetId => typeof id === 'string' && WIDGET
 const viewName = (name: unknown): name is ViewName => name === 'normal' || name === 'compact'
 const integer = (n: unknown) => Number.isSafeInteger(n)
 const rect = (value: unknown): value is Rect => object(value) && keys(value, ['x', 'y', 'width', 'height', 'autoHeight']) &&
-  (value.autoHeight === undefined || value.autoHeight === true) &&
+  (value.autoHeight === undefined || typeof value.autoHeight === 'boolean') &&
   integer(value.x) && integer(value.y) && integer(value.width) && integer(value.height)
 export const validPanelId = (id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 80 &&
   !['__proto__', 'constructor', 'prototype'].includes(id) && /^[a-zA-Z0-9_-]+$/.test(id)

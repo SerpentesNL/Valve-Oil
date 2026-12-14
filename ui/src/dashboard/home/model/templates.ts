@@ -23,11 +23,15 @@ export function templatePanels(name: ViewName): Panel[] {
     : { id, tabs: [id] })
 }
 
+export function defaultRows(tabs: readonly WidgetId[]) {
+  return Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 1 : 0)
+}
+
 export function templateRects(name: ViewName, size: Size): Record<string, Rect> {
   const rects: Record<string, Rect> = {}
   const put = (id: string, x: number, y: number, width: number) => {
     const tabs = id === 'tools' ? ['macros', 'console'] as const : [id as WidgetId]
-    rects[id] = { x, y, width, height: Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 1 : 0) }
+    rects[id] = { x, y, width, height: defaultRows(tabs) }
     return rects[id].y + rects[id].height
   }
   if (size === 'phone') {
