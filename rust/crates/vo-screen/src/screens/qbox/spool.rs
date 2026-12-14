@@ -26,6 +26,7 @@ use crate::ui::picker::{self, Choice};
 use crate::ui::step::{Ring, Step};
 use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, REGULAR, SEMIBOLD};
+use std::rc::Rc;
 
 /// The spool page's state, part of the Box tab's view.
 #[derive(Clone, Debug, PartialEq)]
@@ -164,9 +165,12 @@ pub fn available(s: &State) -> usize {
     sm::filtered(s.spool_list.spools(), "", None).count()
 }
 
-/// The spools shown, filtered and sorted.
-pub fn shown(s: &State, p: &SpoolPage) -> Vec<Spool> {
-    sm::selectable(s.spool_list.spools(), &p.search, p.material.as_deref(), &s.spool_sort)
+/// The places in the list of the spools shown, filtered and sorted.
+pub fn shown(s: &State, p: &SpoolPage) -> Rc<[usize]> {
+    match &s.spool_list {
+        SpoolList::Loaded(list) => list.selectable(&p.search, p.material.as_deref(), &s.spool_sort),
+        _ => Rc::new([]),
+    }
 }
 
 fn spool_in_list(s: &State, id: u64) -> Option<&Spool> {
@@ -392,8 +396,7 @@ pub fn press(p: &mut SpoolPage, s: &State, x: f32, y: f32) {
 /// A drag scrolls the list it started on. True when it moved.
 pub fn drag(p: &mut SpoolPage, s: &State, from: (f32, f32), to: (f32, f32)) -> bool {
     let Some(base) = p.drag else { return false };
-    let n = sm::filtered(s.spool_list.spools(), &p.search, p.material.as_deref()).count();
-    let max = max_scroll(n, viewport(s, p));
+    let max = max_scroll(shown(s, p).len(), viewport(s, p));
     scroll::pixels(&mut p.list_y, base, from.1, to.1, max)
 }
 
@@ -683,15 +686,15 @@ fn empty(ui: &mut Ui<Action>, s: &State, v: Rect) {
 }
 
 fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
-    let spools = shown(s, p);
-    if spools.is_empty() {
+    let shown = shown(s, p);
+    if shown.is_empty() {
         return empty(ui, s, v);
     }
-    let scroll = p.list_y.clamp(0.0, max_scroll(spools.len(), v));
+    let scroll = p.list_y.clamp(0.0, max_scroll(shown.len(), v));
     let current = p.current(s);
     let slots = sm::slot_spools(&s.printer).unwrap_or_default();
     let mut y = v.y - scroll;
-    for sp in &spools {
+    for sp in shown.iter().map(|&i| &s.spool_list.spools()[i]) {
         let r = Rect::new(v.x, y, v.w, ROW_H);
         y += ROW_H + ROW_GAP;
         if r.bottom() < v.y || r.y > v.bottom() {

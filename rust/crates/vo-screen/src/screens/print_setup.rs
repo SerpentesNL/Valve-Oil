@@ -25,6 +25,7 @@ use crate::ui::picker::{self, Choice};
 use crate::ui::step::{Ring, Step};
 use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, SEMIBOLD};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 /// The size the file's picture is decoded at.
@@ -59,6 +60,8 @@ pub struct Setup {
     pub error: Option<String>,
     /// How far the right column is scrolled.
     pub scroll: f32,
+    /// How far the right column could scroll when last drawn, which a drag keeps within.
+    pub most: Cell<f32>,
     /// Where the back arrow returns to: Files, or Home for Print again.
     pub from: Tab,
 }
@@ -167,13 +170,6 @@ fn act(a: FilesAction) -> Action {
     Action::Files(a)
 }
 
-/// How far the right column can scroll.
-pub fn max_scroll(ui: &mut Ui<Action>, s: &State, setup: &Setup) -> f32 {
-    let i = info(s, setup);
-    let (_, right) = CONTENT.split_left(LEFT_W, GAP);
-    scroll::overflow(right_column(ui, s, setup, &i, right, 0.0, false), right.h)
-}
-
 pub fn draw(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
     let i = info(s, setup);
     let (left, right) = CONTENT.split_left(LEFT_W, GAP);
@@ -182,11 +178,12 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
     // shorter is it drawn again, scrolled back to its end.
     let mark = ui.mark();
     let scroll = setup.scroll.max(0.0);
-    let height = right_column(ui, s, setup, &i, right, scroll, true);
+    let height = right_column(ui, s, setup, &i, right, scroll);
     let most = scroll::overflow(height, right.h);
+    setup.most.set(most);
     if scroll > most {
         ui.rewind(mark);
-        right_column(ui, s, setup, &i, right, most, true);
+        right_column(ui, s, setup, &i, right, most);
     }
     scroll::clip(ui, right, mark.1, right.x - GAP / 2.0);
 }
@@ -337,32 +334,28 @@ fn note(ui: &mut Ui<Action>, x: f32, y: f32, w: f32, text: &str, tone: Tone, dra
     h
 }
 
-/// The right column, scrolled by `scroll`; drawn only when `draw`. Returns its height.
-fn right_column(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect, scroll: f32, draw: bool) -> f32 {
+/// The right column, scrolled by `scroll`. Returns its height.
+fn right_column(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect, scroll: f32) -> f32 {
     let mut y = r.y - scroll;
     if let Some(e) = &setup.error {
-        y += note(ui, r.x, y, r.w, e, Tone::Bad, draw) + GAP;
+        y += note(ui, r.x, y, r.w, e, Tone::Bad, true) + GAP;
     }
     if let (true, Some((tools, _))) = (i.has_box, &i.tools) {
-        y += box_card(ui, s, setup, i, tools, Rect::new(r.x, y, r.w, 0.0), draw) + GAP;
+        y += box_card(ui, s, setup, i, tools, Rect::new(r.x, y, r.w, 0.0)) + GAP;
     }
     let polar = i.chosen.polar_cooler;
     let card_h = OPTION_ROW * if polar.is_some() { 2.0 } else { 1.0 };
-    if draw {
-        options_card(ui, s, setup, i, Rect::new(r.x, y, r.w, card_h));
-    }
+    options_card(ui, s, setup, i, Rect::new(r.x, y, r.w, card_h));
     y += card_h + GAP;
-    if draw {
-        let ink_3 = ui.theme.ink_3;
-        widgets::text_fit(ui, r.x + 4.0, y, lh(13.0), ui.tr(FOOTNOTE), TextStyle::new(13.0, 400), ink_3, r.w - 8.0);
-    }
+    let ink_3 = ui.theme.ink_3;
+    widgets::text_fit(ui, r.x + 4.0, y, lh(13.0), ui.tr(FOOTNOTE), TextStyle::new(13.0, 400), ink_3, r.w - 8.0);
     y += lh(13.0);
     y - (r.y - scroll)
 }
 
 /// Each tool's source: its matching Box slots and the external spool, or, with Use QIDI Box off, the external spool
 /// with a note saying where the Box is turned on. Returns the card's height.
-fn box_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, tools: &[FileTool], r: Rect, draw: bool) -> f32 {
+fn box_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, tools: &[FileTool], r: Rect) -> f32 {
     let t = ui.theme;
     let ink = t.ink;
     let inner_x = r.x + 12.0;
@@ -501,9 +494,6 @@ fn box_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, tools: &[Fi
         h += 10.0 + nh;
     }
     h += 12.0;
-    if !draw {
-        return h;
-    }
     widgets::card(ui, Rect::new(r.x, r.y, r.w, h));
     let top = r.y + 12.0;
     widgets::text(

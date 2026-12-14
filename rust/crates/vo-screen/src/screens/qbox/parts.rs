@@ -75,10 +75,12 @@ pub fn grid_height(n: usize, cols: usize, h: f32) -> f32 {
 const GAP: f32 = 8.0;
 
 /// Every option as equal chips `h` tall, `cols` across `r`'s width from its top, with the picked one chosen. Nothing
-/// is held back behind More: a grid taller than its page scrolls (`r.y` is the top as scrolled).
+/// is held back behind More: a grid taller than its page scrolls (`r.y` is the top as scrolled) in `shown`, and only
+/// the rows that reach into it are recorded.
 pub fn chip_grid(
     ui: &mut Ui<Action>,
     r: Rect,
+    shown: Option<Rect>,
     cols: usize,
     h: f32,
     size: f32,
@@ -91,6 +93,10 @@ pub fn chip_grid(
     let w = (r.w - GAP * (cols as f32 - 1.0)) / cols as f32;
     for (i, (v, text)) in options.iter().enumerate() {
         let cell = Rect::new(r.x + (i % cols) as f32 * (w + GAP), r.y + (i / cols) as f32 * (h + GAP), w, h);
+        // A chip's ring and edge reach a pixel or two past it.
+        if shown.is_some_and(|v| cell.bottom() + GAP < v.y || cell.y - GAP > v.bottom()) {
+            continue;
+        }
         let kind = if value == Some(v.as_str()) { ButtonKind::On } else { ButtonKind::Plain };
         let fitted = ui.fit(text, &style, w - 12.0);
         widgets::button(ui, cell, kind, Label::new(&fitted, size), make(v.clone()), enabled);

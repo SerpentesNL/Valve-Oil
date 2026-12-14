@@ -1,11 +1,12 @@
 //! Which parts of the screen a new frame changes.
 //!
-//! The steps in one frame and not the other mark where pixels change. Every step but a polygon is drawn by the
-//! canvas's own per-pixel code, which gives the same pixels cut to any area as drawn whole, so an area is grown only
-//! to hold a polygon it touches whole (tiny-skia fills those), unless the polygon is hidden there under a later opaque
-//! box (a dialog's card). Areas that meet are merged when their union isn't much bigger than they are; areas that
-//! overlap are each drawn from the page up, so the overlap comes out the same. A frame identical to the last gives no
-//! areas and costs nothing to draw.
+//! The steps in one frame and not the other mark where pixels change, less the rows or columns of them that later
+//! opaque boxes in their frame hide, such as a scrolled pane's rows under its mask and the top bar. Every step but a
+//! polygon is drawn by the canvas's own per-pixel code, which gives the same pixels cut to any area as drawn whole, so
+//! an area is grown only to hold a polygon it touches whole (tiny-skia fills those), unless the polygon is hidden there
+//! under a later opaque box (a dialog's card). Areas that meet are merged when their union isn't much bigger than they
+//! are; areas that overlap are each drawn from the page up, so the overlap comes out the same. A frame identical to the
+//! last gives no areas and costs nothing to draw.
 
 use super::step::{Item, Step};
 use crate::gfx::geom::IRect;
@@ -23,6 +24,8 @@ const MERGE_SPARE: i64 = 4096;
 pub struct Tallies {
     counts: FxHashMap<u64, i32>,
     gone: FxHashMap<u64, i32>,
+    /// The places of a frame's opaque boxes, in paint order.
+    covers: Vec<usize>,
 }
 
 /// The areas to redraw to turn `old` into `new` on a `screen`-sized panel.
@@ -32,12 +35,11 @@ pub fn damage(old: &[Item], new: &[Item], screen: IRect) -> Vec<IRect> {
 
 /// [`damage`], counting in tallies kept from frame to frame.
 pub fn damage_with(tallies: &mut Tallies, old: &[Item], new: &[Item], screen: IRect) -> Vec<IRect> {
-    let mut seeds = changed(tallies, old, new);
+    let mut seeds = changed(tallies, old, new, screen);
+    seeds.retain(|r| !r.is_empty());
     if seeds.is_empty() {
         return seeds;
     }
-    seeds.iter_mut().for_each(|r| *r = r.intersect(&screen));
-    seeds.retain(|r| !r.is_empty());
     let mut areas = merge(seeds);
     loop {
         let mut grew = false;
@@ -75,32 +77,72 @@ pub fn damage_with(tallies: &mut Tallies, old: &[Item], new: &[Item], screen: IR
     areas
 }
 
-/// Bounds of the steps only one of the two frames has, counting repeats.
-fn changed(tallies: &mut Tallies, old: &[Item], new: &[Item]) -> Vec<IRect> {
-    let Tallies { counts, gone } = tallies;
+/// Bounds of the steps only one of the two frames has on `screen`, counting repeats, less what later opaque boxes hide.
+fn changed(tallies: &mut Tallies, old: &[Item], new: &[Item], screen: IRect) -> Vec<IRect> {
+    let Tallies { counts, gone, covers } = tallies;
     counts.clear();
     gone.clear();
     for item in old {
         *counts.entry(item.hash).or_default() += 1;
     }
     let mut out = Vec::new();
-    for item in new {
+    find_covers(new, covers);
+    for (i, item) in new.iter().enumerate() {
         match counts.get_mut(&item.hash) {
             Some(n) if *n > 0 => *n -= 1,
-            _ => out.push(item.bounds),
+            _ => out.push(shown(new, i, covers, screen)),
         }
     }
     // What's left of the old frame is gone from the new one.
     gone.extend(counts.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (*k, *n)));
-    for item in old.iter().rev() {
+    find_covers(old, covers);
+    for (i, item) in old.iter().enumerate().rev() {
         if let Some(n) = gone.get_mut(&item.hash) {
             if *n > 0 {
                 *n -= 1;
-                out.push(item.bounds);
+                out.push(shown(old, i, covers, screen));
             }
         }
     }
     out
+}
+
+/// The places of the opaque boxes in `items`, which hide what is drawn before them.
+fn find_covers(items: &[Item], covers: &mut Vec<usize>) {
+    covers.clear();
+    let opaque = |item: &Item| matches!(item.step, Step::Box { fill, .. } if fill.is_opaque());
+    covers.extend(items.iter().enumerate().filter(|(_, item)| opaque(item)).map(|(i, _)| i));
+}
+
+/// `items[i]`'s bounds on `screen` less the rows across them or columns down them that opaque boxes drawn later hide,
+/// as a pane's mask and the top bar hide its rows scrolled under them. A pixel hidden so shows those boxes, or what is
+/// drawn over them, in each frame, and those steps mark it when they change. Boxes are tried again while any cuts, so
+/// boxes that meet (a mask, a line, and the top bar) cut together.
+fn shown(items: &[Item], i: usize, covers: &[usize], screen: IRect) -> IRect {
+    let covers = &covers[covers.partition_point(|&c| c <= i)..];
+    let mut b = items[i].bounds.intersect(&screen);
+    loop {
+        let before = b;
+        for &c in covers {
+            let Step::Box { r, .. } = &items[c].step else { continue };
+            let hidden = b.intersect(&r.inner());
+            if hidden.is_empty() || !items[c].step.opaque_over(&hidden) {
+                continue;
+            }
+            let (across, down) = (hidden.x == b.x && hidden.w == b.w, hidden.y == b.y && hidden.h == b.h);
+            b = match () {
+                _ if across && down => return IRect::default(),
+                _ if across && hidden.y == b.y => IRect::from_edges(b.x, hidden.bottom(), b.right(), b.bottom()),
+                _ if across && hidden.bottom() == b.bottom() => IRect::from_edges(b.x, b.y, b.right(), hidden.y),
+                _ if down && hidden.x == b.x => IRect::from_edges(hidden.right(), b.y, b.right(), b.bottom()),
+                _ if down && hidden.right() == b.right() => IRect::from_edges(b.x, b.y, hidden.x, b.bottom()),
+                _ => continue,
+            };
+        }
+        if b == before {
+            return b;
+        }
+    }
 }
 
 /// Rectangles that overlap or touch, merged into their union until none do, unless the union is much bigger than the
@@ -216,6 +258,39 @@ mod tests {
         let areas = damage(&old, &new, SCREEN);
         assert_eq!(areas.len(), 1);
         assert!(!areas[0].contains_rect(&label.bounds), "{areas:?}");
+    }
+
+    #[test]
+    fn rows_scrolled_under_a_mask_are_redrawn_only_where_they_show() {
+        let fonts = Fonts::new();
+        let mask = |y: f32, h: f32| {
+            Item::new(
+                Step::Box { r: Rect::new(0.0, y, 800.0, h), radius: 0.0, fill: Color::hex(0x0b0f14), ring: None },
+                &fonts,
+            )
+        };
+        let frame = |scroll: f32| {
+            let mut items: Vec<Item> = (0..8)
+                .map(|i| {
+                    let r = Rect::new(100.0, 40.0 + i as f32 * 120.0 - scroll, 200.0, 110.0);
+                    Item::new(Step::Box { r, radius: 14.0, fill: Color::hex(0x161c25), ring: None }, &fonts)
+                })
+                .collect();
+            items.extend([mask(0.0, 100.0), mask(400.0, 80.0)]);
+            items
+        };
+        let areas = damage(&frame(0.0), &frame(2.0), SCREEN);
+        let viewport = IRect::new(0, 100, 800, 300);
+        assert!(!areas.is_empty() && areas.iter().all(|a| viewport.contains_rect(a)), "{areas:?}");
+        // A box hides only what is flat under it, clear of its round corners.
+        let rounded = |mut items: Vec<Item>| {
+            let last = items.len() - 1;
+            let r = Rect::new(95.0, 400.0, 210.0, 80.0);
+            items[last] = Item::new(Step::Box { r, radius: 20.0, fill: Color::hex(0x0b0f14), ring: None }, &fonts);
+            items
+        };
+        let areas = damage(&rounded(frame(0.0)), &rounded(frame(2.0)), SCREEN);
+        assert!(areas.iter().any(|a| a.bottom() > 400), "{areas:?}");
     }
 
     #[test]
