@@ -80,12 +80,23 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
-    const folds = new MutationObserver(measure)
-    for (const frame of frames) {
-      for (const child of frame.querySelectorAll('.dashboard-live > *, .dashboard-live > * > *')) observer.observe(child)
-      folds.observe(frame, { attributes: true, attributeFilter: ['aria-expanded'], subtree: true })
+    const observeContent = () => {
+      observer.disconnect()
+      for (const frame of frames) {
+        for (const child of frame.querySelectorAll('.dashboard-live > *, .dashboard-live > * > *')) observer.observe(child)
+      }
     }
-    return () => { observer.disconnect(); folds.disconnect() }
+    // Lazy cards can mount after their frame. Observe the replacement, not the empty placeholder.
+    const content = new MutationObserver((changes) => {
+      if (changes.some(change => change.type === 'childList')) observeContent()
+      measure()
+    })
+    observeContent()
+    for (const frame of frames) {
+      content.observe(frame, { attributes: true, attributeFilter: ['aria-expanded'], subtree: true })
+      content.observe(frame.querySelector('.dashboard-live')!, { childList: true })
+    }
+    return () => { observer.disconnect(); content.disconnect() }
   }, [automatic, editing, size, activeView, camera, spoolman, boxPresent, jobActive, onMeasure])
   const definition = homeDefinition(layout, activeView, view.settings, {
     boxPresent, spoolman, camera,

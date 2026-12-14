@@ -406,6 +406,20 @@ describe('browser-local saves and drafts', () => {
     expect(restored.view).toEqual(session.view)
   })
 
+  it('keeps the camera slot after a late, wider frame without fixing its height', () => {
+    const session = new HomeSession()
+    session.begin()
+    const size = 'phone'
+    const rects = templateRects('normal', size)
+    session.materialize({ size, width: 390, grid: { tracks: 1, gap: 16 }, rects })
+    expect(session.edit({ kind: 'resize', size, id: 'recent', width: 1, height: 4 }).ok).toBe(true)
+    expect(session.save().status).toBe('saved')
+    const view = new HomeSession().view
+    const live = (height: number) => resolveHome(view, 'normal', size, 390, { camera: { height, folded: false } })
+    expect(live(210)).toEqual(live(290))
+    expect(live(420).panels.find(p => p.id === 'camera')!.rect.height).toBe(6)
+  })
+
   it('saves only the Console resize in the visible phone stack without Spoolman', () => {
     const session = new HomeSession()
     session.begin()

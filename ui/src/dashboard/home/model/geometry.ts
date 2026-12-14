@@ -113,7 +113,9 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
       const live = measured[id]
       if (rect.autoHeight && live) {
         const rows = fitRows(live.height, panel) ?? height
-        rect.height = stretch(id) ? Math.max(height, rows) : rows
+        // A wider first frame fits the reserved camera slot. Don't pull cards up underneath it.
+        const reserve = stretch(id) || (panel.tabs.length === 1 && panel.tabs[0] === 'camera')
+        rect.height = reserve ? Math.max(height, rows) : rows
       }
       rect.y += Math.max(...after.slice(x, end)) - Math.max(...before.slice(x, end))
       before.fill(y + height, x, end)
