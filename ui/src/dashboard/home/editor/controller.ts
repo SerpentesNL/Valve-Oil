@@ -493,9 +493,11 @@ export class HomeEditorController {
   switchView = (name: ViewName) => {
     if (name === this.session.active) return
     if (!this.editing && this.pendingCommand) { this.message = 'blocked'; this.notify(); return }
+    // Switching from the editor's picker opens the other view in the editor.
+    const editing = this.editing
     this.requestLeave(() => {
       this.retryAction = (overwrite = false) => this.session.switchView(name, overwrite)
-      this.finishSave(this.retryAction())
+      if (this.finishSave(this.retryAction()) && editing && this.canEdit) this.begin()
     })
   }
   escape = () => {

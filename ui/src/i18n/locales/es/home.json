@@ -355,9 +355,14 @@
       "cancelled": "Se canceló el cambio sin terminar."
     },
     "sizes": {
-      "desktop": "Escritorio",
-      "tablet": "Tableta",
-      "phone": "Teléfono"
+      "desktop": "Diseño ancho",
+      "tablet": "Diseño medio",
+      "phone": "Diseño estrecho"
+    },
+    "sizes_hint": {
+      "desktop": "Se usa cuando Inicio mide 1100 px o más",
+      "tablet": "Se usa cuando Inicio mide de 600 a 1099 px",
+      "phone": "Se usa cuando Inicio mide menos de 600 px"
     }
   }
 }

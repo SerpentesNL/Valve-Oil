@@ -355,9 +355,14 @@
       "cancelled": "The unfinished change was cancelled."
     },
     "sizes": {
-      "desktop": "Desktop",
-      "tablet": "Tablet",
-      "phone": "Phone"
+      "desktop": "Wide layout",
+      "tablet": "Medium layout",
+      "phone": "Narrow layout"
+    },
+    "sizes_hint": {
+      "desktop": "Used when Home is 1100px or wider",
+      "tablet": "Used when Home is 600 to 1099px wide",
+      "phone": "Used when Home is narrower than 600px"
     }
   }
 }

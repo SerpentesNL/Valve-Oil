@@ -61,7 +61,7 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
             <option value="normal">{t('home.editor.normal')}</option><option value="compact">{t('home.editor.compact')}</option>
           </select>
         </label>
-        <span className="home-editor-size">{t(`home.editor.sizes.${c.options.size}` as MessageKey)}</span>
+        <span className="home-editor-size" title={t(`home.editor.sizes_hint.${c.options.size}` as MessageKey)}>{t(`home.editor.sizes.${c.options.size}` as MessageKey)}</span>
       </div>}
       {editing && c.options.size === 'desktop' && <HomeEditorTools controller={c} />}
       <div className="home-editor-buttons">

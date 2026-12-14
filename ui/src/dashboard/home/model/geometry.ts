@@ -3,6 +3,7 @@ import { MIN_ROWS, MIN_WIDTH, defaultRows, templateRects } from './templates'
 import { MAX_PANEL_HEIGHT, MAX_ROWS, HOME_GRID, GRID_GAP, ROW_PITCH, type Grid, type HomeMeasurements, type HomeView, type Panel, type Rect, type ResolvedHome, type ResolvedPanel, type Size, type SizeLayout, type ViewName } from './types'
 
 export const DEFAULT_WIDTH: Record<Size, number> = { desktop: 1600, tablet: 900, phone: 320 }
+const columns = (a: Pick<Rect, 'x' | 'width'>, b: Pick<Rect, 'x' | 'width'>) => a.x < b.x + b.width && b.x < a.x + a.width
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 export const readingOrder = (a: { id: string; rect: Rect }, b: { id: string; rect: Rect }) => a.rect.y - b.rect.y || a.rect.x - b.rect.x || a.id.localeCompare(b.id)
 export const copy = <T>(value: T): T => structuredClone(value)
@@ -101,9 +102,17 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
     // Only a manual height change or an explicit fit fixes a panel's rows.
     return { ...panel, tabs: [...panel.tabs], rect, heightMode: rect.autoHeight === false ? 'cells' as const : 'intrinsic' as const }
   }).sort(readingOrder)
-  const stretch = (id: string) => name === 'normal' && size === 'desktop' && !measured?.[id]?.folded &&
-    ['outputs', 'temperatures', 'console'].includes(id)
+  // Wide Normal keeps Home's columns ending together. The last open card in each column stretches to the
+  // tallest column, and Recent files takes the room between Print and Macros so Macros and Console stay at the bottom.
+  const wide = name === 'normal' && size === 'desktop'
+  const fills = (id: string) => wide && id === 'recent' && !measured?.[id]?.folded
+  const stretches = (id: string, rects: { id: string; rect: Pick<Rect, 'x' | 'y' | 'width'> }[]) => {
+    const own = rects.find((r) => r.id === id)
+    return wide && !!own && !fills(id) && !measured?.[id]?.folded &&
+      !rects.some((r) => r.id !== id && columns(r.rect, own.rect) && r.rect.y > own.rect.y)
+  }
   if (saved && measured) {
+    const shown = panels.filter((panel) => measured[panel.id])
     // Preserve each gap relative to the preceding cards, including across multiple tracks.
     const before = Array<number>(current.grid.tracks).fill(0)
     const after = [...before]
@@ -119,8 +128,9 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
       if (panel.heightMode === 'intrinsic') {
         const rows = fitRows(live.height, panel) ?? height
         // A wider first frame fits the reserved camera slot. Don't pull cards up underneath it.
-        const reserve = stretch(id) || (panel.tabs.length === 1 && panel.tabs[0] === 'camera')
-        rect.height = reserve ? Math.max(height, rows) : rows
+        const reserve = stretches(id, shown) || (panel.tabs.length === 1 && panel.tabs[0] === 'camera')
+        // Recent files scrolls in the room it was given rather than growing with the file list.
+        rect.height = fills(id) ? height : reserve ? Math.max(height, rows) : rows
       }
       rect.y = top
       after.fill(rect.y + rect.height, x, end)
@@ -132,11 +142,24 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
     const blocks = visible.map(({ id, rect }) => ({ id, ...rect }))
     const rows = Object.fromEntries(visible.map((panel) =>
       [panel.id, fitRows(measured[panel.id].height, panel) ?? panel.rect.height]))
-    const { positions } = positionFlow({ blocks, columns: current.grid.tracks, gap: 0 }, rows)
-    const bottom = Math.max(0, ...positions.filter(({ id }) => !stretch(id)).map(({ top, height }) => top + height))
+    const flow = () => positionFlow({ blocks, columns: current.grid.tracks, gap: 0 }, rows).positions
+    const ends = (list: { top: number; height: number }[]) => Math.max(0, ...list.map(({ top, height }) => top + height))
+    let positions = flow()
+    const filler = visible.find((panel) => fills(panel.id))
+    if (filler) {
+      const lane = (id: string) => columns(blocks.find((b) => b.id === id)!, filler.rect)
+      const others = positions.filter(({ id }) => !lane(id))
+      if (others.length) {
+        const room = rows[filler.id] + ends(others) - ends(positions.filter(({ id }) => lane(id)))
+        rows[filler.id] = Math.min(MAX_PANEL_HEIGHT, Math.max(3, minHeight(filler), room))
+        positions = flow()
+      }
+    }
+    const bottom = ends(positions)
+    const placed = positions.map(({ id, top }) => ({ id, rect: { ...blocks.find((b) => b.id === id)!, y: top } }))
     for (const [i, { top, height, id }] of positions.entries()) {
       visible[i].rect.y = top
-      visible[i].rect.height = stretch(id) ? Math.min(MAX_PANEL_HEIGHT, Math.max(height, bottom - top)) : height
+      visible[i].rect.height = stretches(id, placed) ? Math.min(MAX_PANEL_HEIGHT, Math.max(height, bottom - top)) : height
     }
     place(panels, current.grid, measured, width)
   }

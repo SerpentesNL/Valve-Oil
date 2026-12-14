@@ -461,6 +461,35 @@ describe('browser-local saves and drafts', () => {
     expect(live.panels.find(p => p.id === 'recent')).toMatchObject({ heightMode: 'intrinsic', rect: { height: 3 } })
   })
 
+  it('ends the wide Normal columns together with Macros and Console at the bottom', () => {
+    const heights: Record<string, number> = { camera: 400, filament: 500, outputs: 1500, toolhead: 450, temperatures: 300, print: 300, macros: 150, console: 300 }
+    const measure = (recent: number) => Object.fromEntries(Object.entries({ ...heights, recent }).map(([id, height]) => [id, { height, folded: false }]))
+    for (const recent of [1700, 200]) {
+      const live = resolveHome(builtIn('normal'), 'normal', 'desktop', 1600, measure(recent))
+      const rect = (id: string) => live.panels.find(p => p.id === id)!.rect
+      const fit = (id: string) => fitRows(heights[id], live.panels.find(p => p.id === id)!)!
+      const end = (id: string) => rect(id).y + rect(id).height
+      const bottom = Math.max(...live.panels.filter(p => p.id !== 'spoolman').map(p => p.rect.y + p.rect.height))
+      // The tallest column without Recent files sets the bottom, and Recent files takes what Print, Macros, and Console leave.
+      expect(bottom).toBe(fit('camera') + fit('outputs'))
+      for (const id of ['filament', 'outputs', 'temperatures', 'console']) expect(end(id)).toBe(bottom)
+      expect(rect('console').height).toBe(fit('console'))
+      expect(rect('macros').y).toBe(end('recent'))
+      expect(rect('recent').height).toBe(bottom - fit('print') - fit('macros') - fit('console'))
+    }
+    const folded = resolveHome(builtIn('normal'), 'normal', 'desktop', 1600, { ...measure(1100), recent: { height: 40, folded: true } })
+    const recent = folded.panels.find(p => p.id === 'recent')!
+    expect(recent.rect.height).toBe(fitRows(40, recent))
+  })
+
+  it('keeps the room Recent files was given in a saved wide Normal layout', () => {
+    const view = accepted(editHome(builtIn('normal'), 'normal', { kind: 'resize', size: 'desktop', id: 'outputs', width: 3, height: 6 }))
+    const recent = view.sizes.desktop!.rects.recent
+    const measured = Object.fromEntries(view.panels.map(p => [p.id, { height: p.id === 'recent' ? 1700 : 200, folded: false }]))
+    const live = resolveHome(view, 'normal', 'desktop', 1600, measured)
+    expect(live.panels.find(p => p.id === 'recent')!.rect.height).toBe(recent.height)
+  })
+
   it('closes a hidden camera slot in a saved layout without overlapping it', () => {
     const view = accepted(editHome(builtIn('normal'), 'normal', { kind: 'resize', size: 'phone', id: 'recent', width: 1, height: 9 }))
     const saved = view.sizes.phone!.rects

@@ -468,6 +468,22 @@ it('shows a page row only for an interrupted draft or a message to act on', () =
   c.message = 'blocked'
   expect(c.inPage).toBe(true)
 })
+it('stays in the editor when the view changes there', () => {
+  const c = setup(); c.begin()
+  c.switchView('compact')
+  expect(c.session.active).toBe('compact'); expect(c.editing).toBe(true)
+  remove(c, ['recent'])
+  c.switchView('normal')
+  expect(c.surface).toBe('leave'); expect(c.session.active).toBe('compact')
+  c.discard()
+  expect(c.session.active).toBe('normal'); expect(c.editing).toBe(true); expect(c.session.dirty).toBe(false)
+  const edit = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
+  expect(edit).toContain('title="Used when Home is narrower than 600px">Narrow layout<')
+})
+it('switching views outside the editor leaves Edit closed', () => {
+  const c = setup(); c.switchView('compact')
+  expect(c.session.active).toBe('compact'); expect(c.editing).toBe(false)
+})
 it('renders edit controls without importing live widgets', () => {
   const c = setup()
   c.begin(); const edit = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))

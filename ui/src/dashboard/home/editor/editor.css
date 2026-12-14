@@ -4,13 +4,13 @@
 .home-editor-primary, .home-editor-heading, .home-editor-buttons, .home-editor-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .home-editor-primary { justify-content: space-between; }
 .home-view-picker { min-width: 0; max-width: 100%; }
-.home-view-picker select { min-height: 44px; max-width: 100%; }
+.home-view-picker select { max-width: 100%; }
 .home-editor-size, .home-editor-muted { color: var(--ink-2); }
 .home-editor-controls > .home-editor-secondary { margin-top: 8px; }
 .home-editor-primary > .home-editor-secondary { flex: 1; }
 .home-editor-secondary.is-preview > span { flex: 1 1 240px; }
 .home-editor-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
-.home-editor-controls .btn, .home-editor-surfaces .btn { min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.home-editor-controls .btn, .home-editor-surfaces .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .home-editor-controls .btn svg, .home-editor-surfaces .btn svg { flex: none; }
 .home-editor-message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .home-editor-message > span:first-child { flex: 1 1 180px; }
@@ -42,32 +42,34 @@
 .home-editor-frame:has(> .dashboard-live > .folded) .home-panel-rail { padding-right: 46px; }
 .home-editor-resize::after { content: ''; position: absolute; bottom: 2px; right: 2px; width: 18px; height: 18px; border: solid var(--accent); border-width: 0 3px 3px 0; border-bottom-right-radius: 12px; opacity: .7; }
 .home-editor-resize:hover::after, .home-editor-resize:active::after { opacity: 1; }
+/* Touch screens get 44px targets. With a mouse the editor's controls match the rest of Valve Oil UI. */
 @media (pointer: coarse) {
   .home-panel-rail .iconbtn, .home-panel-grip, .home-panel-rail .menu button { min-width: 44px; min-height: 44px; }
+  .home-editor-controls .btn, .home-editor-surfaces .btn, .home-editor-surfaces .iconbtn, .home-editor-tabs > button,
+  .home-editor-panel-list .choice, .home-widget-settings .seg > button { min-width: 44px; min-height: 44px; }
+  .home-view-picker select, .home-editor-form .field, .home-editor-inspector summary, .home-editor-form summary, .home-editor-checkbox { min-height: 44px; }
   .home-editor-resize { width: 44px; height: 44px; }
 }
 .home-editor-tabs { display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; flex: 1; }
-.home-editor-tabs > button { min-width: 44px; min-height: 44px; flex: 1 1 100px; padding: 8px; border-radius: 8px; color: var(--ink); background: var(--surface); font-weight: 650; overflow-wrap: anywhere; cursor: pointer; }
+.home-editor-tabs > button { flex: 1 1 100px; padding: 8px; border-radius: 8px; color: var(--ink); background: var(--surface); font-weight: 650; overflow-wrap: anywhere; cursor: pointer; }
 .home-editor-tabs > [aria-selected='true'] { background: var(--accent-tint); color: var(--accent-ink); }
 .home-editor-tabs > button:hover { background: var(--hover); }
 .home-editor-form, .home-editor-inspector, .home-editor-tab-operations { display: grid; gap: 16px; min-width: 0; }
 .home-editor-inspector p, .home-editor-surfaces p { margin: 0; line-height: 1.5; }
 .home-editor-inspector details, .home-editor-form details { border-top: 1px solid var(--line); padding-top: 12px; }
-.home-editor-inspector summary, .home-editor-form summary { cursor: pointer; min-height: 44px; display: list-item; padding-block: 10px; color: var(--ink-2); }
-.home-editor-form .field { min-height: 44px; }
+.home-editor-inspector summary, .home-editor-form summary { cursor: pointer; display: list-item; padding-block: 10px; color: var(--ink-2); }
 .home-editor-panel-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.home-editor-panel-list .choice { min-height: 44px; min-width: 44px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.home-editor-panel-list .choice { white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .home-editor-panel-list small { display: block; }
 .home-editor-dimension { display: grid; grid-template-columns: minmax(0, 1fr) 44px 36px 44px; align-items: center; gap: 8px; }
 .home-editor-dimension > output { text-align: center; font-variant-numeric: tabular-nums; }
 .home-editor-step-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-.home-editor-checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.home-editor-checkbox { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .home-editor-form > div { display: grid; gap: 8px; }
 .home-editor-form .home-editor-checkbox { display: flex; justify-content: space-between; }
 .home-editor-surfaces .dialog:has(.home-widget-settings) { width: min(440px, 100%); }
 .home-editor-surfaces .dialog:has(.home-widget-settings) > :last-child { justify-content: space-between; }
 .home-editor-form.home-widget-settings > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.home-widget-settings .seg > button { min-width: 44px; min-height: 44px; }
 .home-editor-catalog { display: grid; gap: 12px; }
 .home-editor-catalog > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .home-editor-catalog > div > span { min-width: 0; overflow-wrap: anywhere; }
@@ -75,7 +77,6 @@
 .home-editor-surfaces .dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .home-editor-surfaces .dialog-backdrop { padding: 16px; backdrop-filter: blur(5px); }
 .home-editor-surfaces .dialog > :first-child { align-items: start; }
-.home-editor-surfaces .iconbtn { min-width: 44px; min-height: 44px; }
 .home-editor-detach { position: sticky; bottom: 12px; z-index: 16; display: flex; align-items: center; gap: 8px; padding: 16px; background: var(--surface); border: 2px dashed var(--accent); border-radius: 12px; }
 .home-editor-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Fitting removes stretch only on the measured live body, never on a cloned widget. */

@@ -58,6 +58,7 @@
 - [x] 8.6 Keep the live panel rectangles through Edit and Preview, even when the first camera frame arrives. Resize each panel in turn. Check undo, redo, save, reload and re-entry with and without optional widgets. Untouched cards still fold and grow after another card changes size or settings.
 - [x] 8.7 Keep a panel automatic after a display change or an add, so a folded Console shrinks to its heading. Give an unavailable widget's rows to the cards below it. Store only fixed heights and reject a stored grid other than the automatic one. Wrap Toolhead's readout at its minimum width.
 - [x] 8.8 Move the view choice and Edit Home into a Home view menu in the top bar. Show a page row only for an interrupted draft or a message to act on. Check the menu, entering and leaving Edit, and focus return at desktop and phone widths.
+- [x] 8.9 Stay in Edit when the view changes there. Keep 44px targets in the editor for touch screens only and name the sizes Wide, Medium and Narrow layout with their widths in a tooltip. In wide Normal, end every lane together, keep Macros and Console at the bottom and let Recent files fill the rows above them and scroll.
 
 ## Workflow follow-up
 

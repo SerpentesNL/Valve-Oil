@@ -6,3 +6,6 @@
 .home-layout .dashboard-block .grow { display: flex; flex-direction: column; }
 .home-layout .dashboard-block .grow > .grow-body { overflow: auto; }
 .home-layout:not([data-tracks='12']) .dashboard-block .grow > .grow-body { max-height: 340px; }
+/* Recent files takes the cell it was given and scrolls its list, so the cards under it stay put. */
+.home-layout .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { flex: 1 1 auto; min-height: 0; }
+.home-layout[data-tracks='12'] .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { max-height: none; }

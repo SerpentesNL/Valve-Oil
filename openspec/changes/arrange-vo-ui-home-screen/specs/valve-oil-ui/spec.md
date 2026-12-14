@@ -44,6 +44,12 @@ Home SHALL let operators move and resize panels, and fit a panel to its contents
 - **THEN** Home uses one track below 600px, six from 600px and twelve from 1100px, with equal track widths, 16px gaps and 64px edit rows
 - **AND** resizing alone does not save a layout
 
+#### Scenario: Normal on a wide screen
+
+- **WHEN** Home shows Normal at twelve tracks
+- **THEN** the last open card in each lane reaches the bottom of the tallest lane
+- **AND** Macros and Console sit at the bottom of the fourth lane and Recent files takes the rows between Print and Macros, scrolling its list when the files don't fit
+
 #### Scenario: Resize only Console
 
 - **WHEN** an operator enters Edit with Console folded or expanded
