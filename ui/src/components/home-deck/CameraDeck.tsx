@@ -7,7 +7,8 @@ import { LivePreview } from '../gcode-preview/LivePreview'
 import { useJobActive } from '../../state/job'
 import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
-import { CameraView, camMaxWidth, cameraRatio, useWebcams, type Webcam } from '../../screens/Home'
+import { CameraView, camMaxWidth, cameraRatio } from '../camera/CameraView'
+import { useWebcams, type Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
 
