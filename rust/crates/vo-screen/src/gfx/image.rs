@@ -14,6 +14,85 @@ pub struct Image {
     bgra: Vec<u8>,
 }
 
+/// A canvas's pixels (`sw` by `sh`, as the canvas keeps them) shrunk to `w` by `h`, fewer rows than `sh`, the same
+/// pixels [`Image::resized`] gives for a picture of them, taken a band of rows at a time so the canvas is never held
+/// whole: each new pixel's source span is worked out as `resized` works it out, and summed in integers. A new row's
+/// span overlaps the next one's by a row at most, so two rows are summed at a time.
+pub struct Shrink {
+    sw: usize,
+    w: usize,
+    h: usize,
+    cols: Vec<(usize, usize)>,
+    rows: Vec<(usize, usize)>,
+    /// The canvas's next row.
+    next: usize,
+    acc: [Vec<[u32; 4]>; 2],
+    out: Vec<u8>,
+}
+
+impl Shrink {
+    pub fn new(sw: usize, sh: usize, (w, h): (usize, usize)) -> Shrink {
+        debug_assert!(h < sh && w > 0 && h > 0, "{sw}x{sh} to {w}x{h} isn't shrinking");
+        let span = |i: usize, k: f32, n: usize| {
+            let a = (i as f32 * k) as usize;
+            let b = (((i + 1) as f32 * k).ceil() as usize).min(n);
+            (a, b.max(a + 1))
+        };
+        let (sx, sy) = (sw as f32 / w as f32, sh as f32 / h as f32);
+        Shrink {
+            sw,
+            w,
+            h,
+            cols: (0..w).map(|x| span(x, sx, sw)).collect(),
+            rows: (0..h).map(|y| span(y, sy, sh)).collect(),
+            next: 0,
+            acc: [vec![[0; 4]; w], vec![[0; 4]; w]],
+            out: vec![0; w * h * 4],
+        }
+    }
+
+    /// Adds the canvas's next rows.
+    pub fn add(&mut self, rows: &[u32]) {
+        for row in rows.chunks_exact(self.sw) {
+            let r = self.next;
+            self.next += 1;
+            let first = self.rows.partition_point(|&(_, y1)| y1 <= r);
+            for y in first..self.h {
+                let (y0, y1) = self.rows[y];
+                if y0 > r {
+                    break;
+                }
+                let acc = &mut self.acc[y % 2];
+                for (a, &(x0, x1)) in acc.iter_mut().zip(&self.cols) {
+                    for p in &row[x0..x1] {
+                        let b = p.to_ne_bytes();
+                        a[0] += b[0] as u32;
+                        a[1] += b[1] as u32;
+                        a[2] += b[2] as u32;
+                        a[3] += b[3] as u32;
+                    }
+                }
+                if r + 1 < y1 {
+                    continue;
+                }
+                for (x, (a, &(x0, x1))) in acc.iter_mut().zip(&self.cols).enumerate() {
+                    let n = ((x1 - x0) * (y1 - y0)) as u32;
+                    // Rounded half up, as resized's division and round() give for these sums.
+                    for (o, sum) in self.out[(y * self.w + x) * 4..][..4].iter_mut().zip(*a) {
+                        *o = ((2 * sum + n) / (2 * n)) as u8;
+                    }
+                    *a = [0; 4];
+                }
+            }
+        }
+    }
+
+    /// The shrunk picture, once every row is added.
+    pub fn finish(self, id: u64) -> Image {
+        Image::from_bgra(id, self.w, self.h, self.out)
+    }
+}
+
 impl PartialEq for Image {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id && self.width == other.width && self.height == other.height
@@ -208,50 +287,6 @@ impl Image {
         Image::from_bgra(image_id(&(self.id, w, h)), w, h, out)
     }
 
-    /// A canvas's pixels (`sw` by `sh`, as the canvas keeps them) shrunk to `w` by `h`, the same pixels
-    /// [`Image::resized`] gives for a picture of them, without copying them into one first: each new pixel's source
-    /// span is worked out as `resized` works it out, and summed in integers. A size that isn't smaller goes through
-    /// `resized`.
-    pub fn shrunk(id: u64, src: &[u32], sw: usize, sh: usize, w: usize, h: usize) -> Image {
-        let (sx, sy) = (sw as f32 / w.max(1) as f32, sh as f32 / h.max(1) as f32);
-        if sw == 0 || sh == 0 || w == 0 || h == 0 || src.len() != sw * sh || !(sx > 1.0 || sy > 1.0) {
-            let bgra = bytemuck::cast_slice::<u32, u8>(src).to_vec();
-            let img = Image::from_bgra(id, sw, sh, bgra).resized(w, h);
-            return Image { id, ..img };
-        }
-        let span = |i: usize, k: f32, n: usize| {
-            let a = (i as f32 * k) as usize;
-            let b = (((i + 1) as f32 * k).ceil() as usize).min(n);
-            (a, b.max(a + 1))
-        };
-        let cols: Vec<(usize, usize)> = (0..w).map(|x| span(x, sx, sw)).collect();
-        let mut out = vec![0u8; w * h * 4];
-        let mut acc = vec![[0u32; 4]; w];
-        for y in 0..h {
-            let (y0, y1) = span(y, sy, sh);
-            acc.fill([0; 4]);
-            for row in src[y0 * sw..y1 * sw].chunks_exact(sw) {
-                for (a, &(x0, x1)) in acc.iter_mut().zip(&cols) {
-                    for p in &row[x0..x1] {
-                        let b = p.to_ne_bytes();
-                        a[0] += b[0] as u32;
-                        a[1] += b[1] as u32;
-                        a[2] += b[2] as u32;
-                        a[3] += b[3] as u32;
-                    }
-                }
-            }
-            for (x, (a, &(x0, x1))) in acc.iter().zip(&cols).enumerate() {
-                let n = ((x1 - x0) * (y1 - y0)) as u32;
-                for c in 0..4 {
-                    // Rounded half up, as resized's division and round() give for these sums.
-                    out[(y * w + x) * 4 + c] = ((2 * a[c] + n) / (2 * n)) as u8;
-                }
-            }
-        }
-        Image::from_bgra(id, w, h, out)
-    }
-
     /// CSS `grayscale(1)` with `opacity`, as VO UI's faded thumbnail behind the part printed so far.
     pub fn grayscale(&self, opacity: f32) -> Image {
         let mut bgra = self.bgra.clone();
@@ -355,7 +390,15 @@ mod tests {
                 .collect();
             let picture = Image::from_bgra(1, sw, sh, bytemuck::cast_slice::<u32, u8>(&src).to_vec());
             let resized = picture.resized(w, h);
-            let shrunk = Image::shrunk(1, &src, sw, sh, w, h);
+            let mut shrink = Shrink::new(sw, sh, (w, h));
+            // In bands of rows, as the canvas is drawn.
+            let mut rows = src.as_slice();
+            while !rows.is_empty() {
+                let band = rows.len().min((next() % 7 + 1) as usize * sw);
+                shrink.add(&rows[..band]);
+                rows = &rows[band..];
+            }
+            let shrunk = shrink.finish(1);
             assert_eq!((shrunk.width, shrunk.height, shrunk.opaque), (resized.width, resized.height, resized.opaque));
             assert!(shrunk.bgra() == resized.bgra(), "{sw}x{sh} to {w}x{h}");
         }

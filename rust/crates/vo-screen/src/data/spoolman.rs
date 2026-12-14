@@ -6,8 +6,10 @@ use super::printer::Printer;
 use crate::data::qbox::EXTERNAL_SLOT;
 use crate::gfx::color::Color;
 use serde_json::{json, Value};
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// The `vo_spoolman` object Valve Oil's Klipper module reports the slots' spools in.
 pub const OBJECT: &str = "vo_spoolman";
@@ -305,36 +307,92 @@ fn collate(a: &str, b: &str) -> Ordering {
 
 /// Sorted by a Fluidd column key; spools without the value, such as never used ones by last used, go last either way.
 pub fn sort(spools: &mut [Spool], order: &SortOrder) {
-    spools.sort_by(|a, b| {
-        let (ka, kb) = (key(a, &order.key), key(b, &order.key));
-        let empty = |k: &Option<Key>| matches!(k, None | Some(Key::Text("")));
-        match (empty(&ka), empty(&kb)) {
-            (true, true) => return a.id.cmp(&b.id),
-            (true, false) => return Ordering::Greater,
-            (false, true) => return Ordering::Less,
-            _ => {}
-        }
-        let c = match (ka, kb) {
-            (Some(Key::Num(x)), Some(Key::Num(y))) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
-            (Some(Key::Text(x)), Some(Key::Text(y))) => collate(x, y),
-            _ => Ordering::Equal,
-        };
-        let c = if order.desc { c.reverse() } else { c };
-        c.then(a.id.cmp(&b.id))
-    });
+    spools.sort_by(|a, b| compare(a, b, order));
+}
+
+fn compare(a: &Spool, b: &Spool, order: &SortOrder) -> Ordering {
+    let (ka, kb) = (key(a, &order.key), key(b, &order.key));
+    let empty = |k: &Option<Key>| matches!(k, None | Some(Key::Text("")));
+    match (empty(&ka), empty(&kb)) {
+        (true, true) => return a.id.cmp(&b.id),
+        (true, false) => return Ordering::Greater,
+        (false, true) => return Ordering::Less,
+        _ => {}
+    }
+    let c = match (ka, kb) {
+        (Some(Key::Num(x)), Some(Key::Num(y))) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+        (Some(Key::Text(x)), Some(Key::Text(y))) => collate(x, y),
+        _ => Ordering::Equal,
+    };
+    let c = if order.desc { c.reverse() } else { c };
+    c.then(a.id.cmp(&b.id))
 }
 
 pub fn filtered<'a>(spools: &'a [Spool], query: &'a str, material: Option<&'a str>) -> impl Iterator<Item = &'a Spool> {
-    spools.iter().filter(move |s| {
-        !s.archived && matches(s, query) && material.is_none_or(|m| s.material.as_deref().unwrap_or("") == m)
-    })
+    spools.iter().filter(move |s| offered(s, query, material))
 }
 
-/// Unarchived spools matching the search and material, in the chosen order (`selectableSpools`).
-pub fn selectable(spools: &[Spool], query: &str, material: Option<&str>, order: &SortOrder) -> Vec<Spool> {
-    let mut out: Vec<Spool> = filtered(spools, query, material).cloned().collect();
-    sort(&mut out, order);
-    out
+/// Unarchived, and matching the search and material.
+fn offered(s: &Spool, query: &str, material: Option<&str>) -> bool {
+    !s.archived && matches(s, query) && material.is_none_or(|m| s.material.as_deref().unwrap_or("") == m)
+}
+
+/// The search, material, and order a list was last shown with, and the places of the spools it showed.
+type Shown = (String, Option<String>, SortOrder, Rc<[usize]>);
+
+/// Spoolman's spools, which keep the order they were last shown in until they, the search, the material, or the
+/// order change, so a frame that only scrolls them doesn't sort them again.
+#[derive(Clone, Debug, Default)]
+pub struct Spools {
+    list: Vec<Spool>,
+    shown: RefCell<Option<Shown>>,
+}
+
+impl Spools {
+    /// The places of the unarchived spools matching the search and material, in the chosen order
+    /// (`selectableSpools`).
+    pub fn selectable(&self, query: &str, material: Option<&str>, order: &SortOrder) -> Rc<[usize]> {
+        let mut shown = self.shown.borrow_mut();
+        if let Some((q, m, o, places)) = shown.as_ref() {
+            if q == query && m.as_deref() == material && o == order {
+                return places.clone();
+            }
+        }
+        let list = &self.list;
+        let mut places: Vec<usize> = (0..list.len()).filter(|&i| offered(&list[i], query, material)).collect();
+        places.sort_by(|&a, &b| compare(&list[a], &list[b], order));
+        let places: Rc<[usize]> = places.into();
+        *shown = Some((query.to_string(), material.map(String::from), order.clone(), places.clone()));
+        places
+    }
+}
+
+impl PartialEq for Spools {
+    fn eq(&self, other: &Spools) -> bool {
+        self.list == other.list
+    }
+}
+
+impl std::ops::Deref for Spools {
+    type Target = [Spool];
+
+    fn deref(&self) -> &[Spool] {
+        &self.list
+    }
+}
+
+impl std::ops::DerefMut for Spools {
+    /// A spool changed in place: the order is worked out again.
+    fn deref_mut(&mut self) -> &mut [Spool] {
+        *self.shown.get_mut() = None;
+        &mut self.list
+    }
+}
+
+impl FromIterator<Spool> for Spools {
+    fn from_iter<I: IntoIterator<Item = Spool>>(spools: I) -> Spools {
+        Spools { list: spools.into_iter().collect(), shown: RefCell::default() }
+    }
 }
 
 /// The unarchived spools' materials, in order.
@@ -582,11 +640,17 @@ mod tests {
     fn selectable_leaves_out_archived_and_other_materials() {
         let mut archived = spool(4, "PLA");
         archived.archived = true;
-        let list = vec![spool(1, "PLA"), spool(2, "PETG"), archived, spool(3, "")];
-        let ids = |v: Vec<Spool>| v.iter().map(|s| s.id).collect::<Vec<_>>();
-        assert_eq!(ids(selectable(&list, "", None, &SortOrder { key: "id".into(), desc: false })), [1, 2, 3]);
-        assert_eq!(ids(selectable(&list, "", Some("PLA"), &SortOrder::default())), [1]);
+        let mut list: Spools = [spool(1, "PLA"), spool(2, "PETG"), archived, spool(3, "")].into_iter().collect();
+        let ids = |list: &Spools, places: Rc<[usize]>| places.iter().map(|&i| list[i].id).collect::<Vec<_>>();
+        let by_id = SortOrder { key: "id".into(), desc: true };
+        assert_eq!(ids(&list, list.selectable("", None, &by_id)), [3, 2, 1]);
+        assert_eq!(ids(&list, list.selectable("", Some("PLA"), &SortOrder::default())), [1]);
         assert_eq!(materials(&list), ["PETG", "PLA"]);
+        // The order shown is kept until the spools or what's asked for change.
+        let shown = list.selectable("", None, &by_id);
+        assert!(Rc::ptr_eq(&shown, &list.selectable("", None, &by_id)));
+        list[1].archived = true;
+        assert_eq!(ids(&list, list.selectable("", None, &by_id)), [3, 1]);
     }
 
     #[test]

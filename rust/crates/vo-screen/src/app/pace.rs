@@ -281,6 +281,7 @@ mod tests {
         assert!(during.windows(2).all(|w| w[1] - w[0] >= 16), "at most one frame each 16 ms: {drawn:?}");
         // As far as one drag over the whole way scrolls it, to the column's end.
         let mut whole = app_on(t0, "print-setup-external.json");
+        whole.draw(t0);
         whole.gestured(crate::panel::touch::Gesture::Press(600.0, 400.0));
         whole.gestured(crate::panel::touch::Gesture::Drag { from: (600.0, 400.0), to: (600.0, 300.0) });
         let end = whole.view.setup.as_ref().unwrap().scroll;

@@ -47,8 +47,9 @@ pub struct Ui<'a, A> {
 }
 
 impl<'a, A: Clone + PartialEq> Ui<'a, A> {
+    /// A frame whose lists allocate nothing until something is recorded, so one made only to measure costs nothing.
     pub fn new(fonts: &'a Fonts, theme: &'a Theme, pressed: Option<A>) -> Ui<'a, A> {
-        Ui { fonts, theme, pressed, language: Language::English, items: Vec::with_capacity(256), hits: Vec::new() }
+        Ui { fonts, theme, pressed, language: Language::English, items: Vec::new(), hits: Vec::new() }
     }
 
     /// A frame recorded into the lists of `spare`, a frame finished with, so their room is reused.

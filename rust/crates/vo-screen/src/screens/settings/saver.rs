@@ -194,7 +194,8 @@ pub fn record(
     (frame, key)
 }
 
-/// Draws a recorded frame at full size and scales it down to the card's and the row's sizes, as asked.
+/// Draws a recorded frame at full size and scales it down to the card's and the row's sizes, as asked, a band of rows
+/// at a time, so the full-size frame is never held whole.
 pub fn make(
     frame: &crate::ui::frame::Frame<Action>,
     key: u64,
@@ -204,19 +205,28 @@ pub fn make(
     icons: &crate::gfx::icons::Icons,
 ) -> (Option<Rc<Image>>, Option<Rc<Image>>) {
     use crate::gfx::canvas::Canvas;
-    use crate::ui::frame::SCREEN;
+    use crate::gfx::geom::IRect;
+    use crate::gfx::image::Shrink;
+    use crate::ui::frame::{BAND_PIXELS, SCREEN};
     let (w, h) = (SCREEN.w as usize, SCREEN.h as usize);
-    let mut data = vec![0u32; w * h];
-    let mut canvas = Canvas::new(&mut data, SCREEN, fonts, icons);
-    canvas.clear(Color::BLACK);
-    for item in &frame.items {
-        item.step.draw(&mut canvas);
+    let shrink = |size: (usize, usize)| (size, Shrink::new(w, h, size));
+    let mut shrinks = [card.then(|| shrink(preview_size())), row.then(|| shrink(ROW_PREVIEW))];
+    let rows = BAND_PIXELS / SCREEN.w;
+    let mut data = vec![0u32; (rows * SCREEN.w) as usize];
+    for y in (0..SCREEN.h).step_by(rows as usize) {
+        let band = IRect::new(0, y, SCREEN.w, rows.min(SCREEN.h - y));
+        let data = &mut data[..(band.w * band.h) as usize];
+        let mut canvas = Canvas::new(data, band, fonts, icons);
+        canvas.clear(Color::BLACK);
+        for item in frame.items.iter().filter(|item| item.bounds.intersects(&band)) {
+            item.step.draw(&mut canvas);
+        }
+        shrinks.iter_mut().flatten().for_each(|(_, s)| s.add(data));
     }
-    let shrink = |(sw, sh): (usize, usize)| {
-        let id = crate::gfx::image::image_id(&(key, sw, sh, "preview"));
-        Rc::new(Image::shrunk(id, &data, w, h, sw, sh))
-    };
-    (card.then(|| shrink(preview_size())), row.then(|| shrink(ROW_PREVIEW)))
+    let [card, row] = shrinks.map(|made| {
+        made.map(|((sw, sh), s)| Rc::new(s.finish(crate::gfx::image::image_id(&(key, sw, sh, "preview")))))
+    });
+    (card, row)
 }
 
 /// Every offered screensaver drawn small, both sizes, as Settings shows them once each is made.

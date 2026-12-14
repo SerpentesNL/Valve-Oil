@@ -888,7 +888,7 @@ fn empty_inventory_search_and_failure_offer_different_actions() {
     assert!(!actions.contains(&Refresh.into()));
     assert!(spool_act(&mut v, &mut s, ResetFilters).is_empty());
     assert_eq!(spool::shown(&s, spool_page(&v)).len(), s.spool_list.spools().len());
-    s.spool_list = SpoolList::Loaded(vec![]);
+    s.spool_list = SpoolList::Loaded(Default::default());
     assert!(targets(&s, &v).contains(&Choose(None).into()), "the assigned spool can still be removed");
     s.printer.merge(&json!({"vo_spoolman":{"spools":{},"auto_create":true,"starting_weight":0}}));
     let actions = targets(&s, &v);
@@ -1072,7 +1072,9 @@ fn the_pencil_sets_the_filament_left_within_the_spools_weight() {
 #[test]
 fn materials_search_and_sort_filter_the_list_as_vo_ui_does() {
     let (mut s, mut v) = load("spoolman-pick.json");
-    let ids = |s: &State, v: &View| spool::shown(s, spool_page(v)).iter().map(|sp| sp.id).collect::<Vec<_>>();
+    let ids = |s: &State, v: &View| {
+        spool::shown(s, spool_page(v)).iter().map(|&i| s.spool_list.spools()[i].id).collect::<Vec<_>>()
+    };
     spool_act(&mut v, &mut s, spool::SpoolAct::Material(Some("PETG".into())));
     assert_eq!(ids(&s, &v), vec![15, 12]);
     spool_act(&mut v, &mut s, spool::SpoolAct::Material(None));

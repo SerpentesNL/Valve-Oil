@@ -422,33 +422,62 @@ fn screensavers_move_exactly_and_redraw_little() {
 }
 
 /// Scrolling screens, each scroll step drawn in part, match drawing them whole: the print setup's spools are kept as
-/// pictures however far they scroll, and the Files grid's cards.
+/// pictures however far they scroll, the Files grid's cards, and the rows under each pane's mask.
 #[test]
 fn scrolling_redraws_exactly() {
+    use vo_screen::screens::qbox::Page;
+    let names =
+        ["print-setup", "print-setup-external", "files-grid", "files-list", "spoolman-pick", "settings-printer"];
     for scale in PANELS {
-        for name in ["print-setup", "print-setup-external", "files-grid", "files-list"] {
+        for name in names {
             let (state, mut view) = fixture::load(&fixture_path(name)).expect("fixture");
             let look = Look::new(&state.identity);
             let (mut partial, mut panel) = renderer(scale);
             for i in 0..48 {
                 // Down three pixels a step, half a pixel off on the way back, as a finger's drag moves.
                 let scroll = if i < 24 { i as f32 * 3.0 } else { (48 - i) as f32 * 3.0 + 0.5 };
-                match view.setup.as_mut() {
-                    Some(setup) => setup.scroll = scroll,
-                    None => view.files.scroll = scroll,
+                match (view.setup.as_mut(), &mut view.qbox.page) {
+                    (Some(setup), _) => setup.scroll = scroll,
+                    (None, Page::Spool(p)) => p.list_y = scroll,
+                    _ if name == "settings-printer" => view.settings.pane_scroll = scroll,
+                    _ => view.files.scroll = scroll,
                 }
                 let frame = screens::build(&state, &look, &view, &partial.fonts, None);
                 partial.draw(frame.items, look.theme.page, &mut panel);
-                if i % 5 == 0 {
-                    let (mut whole, mut reference) = renderer(scale);
-                    let frame = screens::build(&state, &look, &view, &whole.fonts, None);
-                    whole.draw(frame.items, look.theme.page, &mut reference);
-                    assert!(
-                        panel.bgra == reference.bgra,
-                        "{name} at {scale:?}: scroll step {i} redrawn in part differs from drawing it whole"
-                    );
-                }
+                let (mut whole, mut reference) = renderer(scale);
+                let frame = screens::build(&state, &look, &view, &whole.fonts, None);
+                whole.draw(frame.items, look.theme.page, &mut reference);
+                assert!(
+                    panel.bgra == reference.bgra,
+                    "{name} at {scale:?}: scroll step {i} redrawn in part differs from drawing it whole"
+                );
             }
+        }
+    }
+}
+
+/// Settings' small drawings of each screensaver, drawn a band at a time, are the screensaver drawn whole and resized.
+#[test]
+fn screensaver_previews_are_the_whole_frame_resized() {
+    use vo_screen::data::system::Saver;
+    use vo_screen::gfx::image::{image_id, Image};
+    use vo_screen::screens::settings::saver::{make, preview_size, record, ROW_PREVIEW};
+    let (mut state, _) = fixture::load(&fixture_path("saver-spools")).expect("fixture");
+    let look = Look::new(&state.identity);
+    let (r, _) = renderer(Scale::of_800x480());
+    for saver in Saver::ALL {
+        let at = state.now;
+        let (frame, key) = record(&mut state, &look, &r.fonts, saver, at);
+        let mut whole = vec![0u32; 800 * 480];
+        let mut c = Canvas::new(&mut whole, IRect::new(0, 0, 800, 480), &r.fonts, &r.icons);
+        c.clear(Color::BLACK);
+        frame.items.iter().for_each(|item| item.step.draw(&mut c));
+        let picture = Image::from_bgra(0, 800, 480, bytemuck::cast_slice::<u32, u8>(&whole).to_vec());
+        let (card, row) = make(&frame, key, true, true, &r.fonts, &r.icons);
+        for (made, size) in [(card, preview_size()), (row, ROW_PREVIEW)] {
+            let made = made.expect("made");
+            assert_eq!(made.id, image_id(&(key, size.0, size.1, "preview")));
+            assert!(made.bgra() == picture.resized(size.0, size.1).bgra(), "{saver:?} at {size:?}");
         }
     }
 }
