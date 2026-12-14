@@ -52,7 +52,7 @@
 
 - [x] 8.1 Measure the reference grid and resize target in a browser. Record the row pitch, spare cells, selection, blur and widget settings in the design. Reproduce the mismatch in the original editor.
 - [x] 8.2 Finish the direct manipulation and visual pass. Compare the drag and resize preview with the snapped destination, scrolling on touch, label placement and toolbar height on short screens. A card menu must never act on the rest of the selection. Check the active tab’s gear and local reset against the reference.
-- [ ] 8.3 Verify the combined change in both views with real browser gestures, including a narrow Russian layout, multi-selection, fit, save, reload, legacy spacing and interrupted edits. Record remaining differences and provide screenshots for visual acceptance. Run the project checks against the final tree.
+- [x] 8.3 Verify the combined change in both views with real browser gestures, including a narrow Russian layout, multi-selection, fit, save, reload, legacy spacing and interrupted edits. Record remaining differences and provide screenshots for visual acceptance. Run the project checks against the final tree.
 
 ## Workflow follow-up
 
