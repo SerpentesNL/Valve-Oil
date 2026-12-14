@@ -15,7 +15,7 @@ use crate::data::qbox;
 use crate::gfx::image::Image;
 use crate::screens::files::{self as screen, FilesAction};
 use crate::screens::print_setup::{self, Setup};
-use crate::screens::Tab;
+use crate::screens::{scroll, Tab};
 use crate::ui::frame::Ui;
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
@@ -527,11 +527,7 @@ impl App {
         };
         let Some((scroll, max)) = target else { return };
         let base = *self.files.drag.get_or_insert(*scroll);
-        let next = (base + from.1 - to.1).clamp(0.0, max);
-        if next != *scroll {
-            *scroll = next;
-            self.dirty = true;
-        }
+        self.dirty |= scroll::pixels(scroll, base, from.1, to.1, max);
     }
 
     pub(super) fn files_drag_end(&mut self) {

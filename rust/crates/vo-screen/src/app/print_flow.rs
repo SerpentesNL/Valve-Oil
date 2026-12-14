@@ -138,17 +138,8 @@ impl App {
     pub(super) fn print_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
         let v = &mut self.view.print;
         let (Some(base), true) = (v.drag_from, v.page == Page::Objects) else { return };
-        if !objects::list_rect().contains(from.0, from.1) {
-            return;
-        }
         let (count, _) = objects::count(&self.state.printer);
-        let last = count.saturating_sub(objects::rows_shown());
-        let rows = ((from.1 - to.1) / objects::ROW).round() as isize;
-        let top = (base as isize + rows).clamp(0, last as isize) as usize;
-        if top != v.list_top {
-            v.list_top = top;
-            self.dirty = true;
-        }
+        self.dirty |= objects::LIST.drag(&mut v.list_top, base, from, to, count);
     }
 
     pub(super) fn leave_print_pages(&mut self) {

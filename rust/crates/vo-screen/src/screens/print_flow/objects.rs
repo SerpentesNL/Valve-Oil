@@ -4,7 +4,7 @@
 //! one line, and sends VO UI's `EXCLUDE_OBJECT`.
 
 use super::super::frame::CONTENT;
-use super::super::Action;
+use super::super::{scroll, Action};
 use super::{PrintAction, PrintView};
 use crate::data::printer::Printer;
 use crate::data::state::State;
@@ -112,16 +112,10 @@ fn bed(p: &Printer) -> (f64, f64, f64, f64) {
     (x0.max(0.0), y0.max(0.0), x1, y1)
 }
 
-/// The list's card, where dragging scrolls it.
-pub fn list_rect() -> Rect {
-    let map_card = MAP + 20.0;
-    Rect::new(CONTENT.x + map_card + GAP, CONTENT.y, CONTENT.w - map_card - GAP, CONTENT.h)
-}
-
-/// The list's rows that fit.
-pub fn rows_shown() -> usize {
-    (list_rect().h / ROW).floor() as usize
-}
+pub(crate) const LIST: scroll::Rows = scroll::Rows {
+    area: Rect::new(CONTENT.x + MAP + 20.0 + GAP, CONTENT.y, CONTENT.w - MAP - 20.0 - GAP, CONTENT.h),
+    height: ROW,
+};
 
 fn color(ui: &Ui<Action>, state: PartState) -> Color {
     match state {
@@ -142,7 +136,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     };
     let toolhead = view.toolhead.map(|(at, _)| at);
     plate(ui, Rect::new(map_card.x + 10.0, map_card.y + 10.0, MAP, MAP), p, &all, picked, toolhead);
-    list(ui, list_rect(), &all, view.list_top);
+    list(ui, LIST.area, &all, view.list_top);
 }
 
 /// The mockup's `ObjectsMap`.
@@ -241,8 +235,8 @@ fn list(ui: &mut Ui<Action>, r: Rect, all: &[(Part, PartState)], top: usize) {
     widgets::card(ui, r);
     let t = ui.theme;
     let (ink, ink_3, line) = (t.ink, t.ink_3, t.line);
-    let shown = rows_shown();
-    let top = top.min(all.len().saturating_sub(shown));
+    let shown = LIST.shown();
+    let top = top.min(LIST.last_top(all.len()));
     for (i, (part, state)) in all.iter().skip(top).take(shown).enumerate() {
         let row = Rect::new(r.x, r.y + i as f32 * ROW, r.w, ROW);
         if i > 0 {

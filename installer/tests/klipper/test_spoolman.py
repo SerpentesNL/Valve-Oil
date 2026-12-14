@@ -138,6 +138,41 @@ class SpoolmanTests(unittest.TestCase):
         self.read(0, FIRST)
         self.assertEqual(self.status(module)["spools"], {"slot0": 63, "slot1": 30})
 
+    def test_without_tracking_stops_a_new_tag_asking_until_the_slot_reads_another(self):
+        """Without tracking sent SPOOL=0, which left the unlinked tag waiting, so the slot stayed New spool. The choice
+        lasts through reads of the same tag and a restart. Another tag asks again, and a spool given later still
+        becomes the tag's spool."""
+        module = self.module(vo_spoolman_spools={"slot1": 30})
+        self.read(0, FIRST)
+        self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
+        self.slot(SLOT=0, SPOOL=0)
+        self.assertEqual(self.status(module)["needs_spool"], [])
+        self.assertIn("1A goes without a spool", Printer.console[-1])
+        self.read(0, FIRST)
+        self.assertEqual(self.status(module)["needs_spool"], [])
+        restarted = spoolman.load_config(types.SimpleNamespace(get_printer=lambda: self.printer))
+        self.assertEqual(self.status(restarted)["needs_spool"], [])
+        self.read(0, SECOND)
+        self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
+
+        self.slot(SLOT=0, SPOOL=0)
+        self.slot(SLOT=0, SPOOL=63)
+        self.assertEqual(self.printer.save_variables.allVariables["vo_spoolman_untracked"], {})
+        self.slot(SLOT=0, SPOOL=0)
+        self.read(0, SECOND)
+        self.assertEqual(self.status(module)["spools"], {"slot0": 63, "slot1": 30}, "the tag is 63's")
+        # Unassigning a spool whose tag is known is not Without tracking.
+        self.assertEqual(self.printer.save_variables.allVariables["vo_spoolman_untracked"], {})
+
+    def test_reset_forgets_slots_left_without_tracking(self):
+        module = self.module(vo_spoolman_spools={"slot1": 30})
+        self.read(0, FIRST)
+        self.slot(SLOT=0, SPOOL=0)
+        self.slot(RESET=1)
+        self.slot(SLOT=1, SPOOL=30)
+        self.read(0, FIRST)
+        self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
+
     def test_a_tagged_spool_takes_its_spool_to_the_slot_its_tag_is_read_in(self):
         """Moving a spool between slots needs no picking: its tag brings its spool, which leaves the slot it was in,
         and the active spool follows when that slot is loaded."""

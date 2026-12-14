@@ -33,6 +33,7 @@ STATE_VARIABLES = {
     "vo_box_hub_slot": "the slot whose filament is in the Box hub",
     "vo_spoolman_spools": "each slot's Spoolman spool, set with VO_SPOOLMAN_SLOT",
     "vo_spoolman_tags": "each spool tag's Spoolman spool",
+    "vo_spoolman_untracked": "VO_SPOOLMAN_SLOT SPOOL=0: the new tag each slot goes without a spool for",
     "vo_spoolman_auto_create": "VO_SPOOLMAN_SLOT AUTO_CREATE: whether new spools are created, and their starting grams (0 for the catalog)",
 }
 # VO_ macros only other macros call. They predate the _VO_ rule; new ones are named _VO_ instead.

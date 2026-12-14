@@ -2,10 +2,11 @@
 // open a page that chooses the slot's spool from Spoolman's list, as VO UI's Spoolman card and Spool selection do.
 // Proposed, not approved.
 import type { ReactNode } from 'react'
-import { ArrowDownToLine, ArrowDownWideNarrow, ArrowUpFromLine, ChevronRight, Delete, Droplets, Eject, Flame, Nfc, Pencil, Scissors, Search, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowDownWideNarrow, ArrowUpFromLine, ChevronRight, Delete, Droplets, Eject, Flame, Nfc, Pencil, RefreshCw, Scissors, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Frame, Spool } from './main'
 import { Act, Back, FansStrip, HeatTile, HeaterTile, LastPrint, chosen } from './home-box-files'
-import { Dim } from './flow'
+import { Dim, Toggle } from './flow'
+import { Row } from './system'
 import { BED, CHAMBER, NOZZLE, Bar, cool, hold } from './parts'
 import { SpoolIcon } from '../../src/components/spoolman/SpoolIcon'
 import type { Spool as SpoolmanSpool } from '../../src/components/spoolman/spoolman'
@@ -216,25 +217,44 @@ function SpoolRow({ s, current, edit }: { s: S; current?: boolean; edit?: boolea
   )
 }
 
-function NoSpoolRow() {
+function RegistrationButton() {
+  return <button className="btn h-[48px] w-[208px]"><SlidersHorizontal size={19} /> RFID settings</button>
+}
+
+function SpoolActions() {
   return (
-    <div className="flex h-[52px] flex-none items-center gap-3 rounded-xl bg-inset px-3">
-      <Ring s={null} size={30} />
-      <span className="flex-1 text-[16px] font-semibold text-ink-2">No spool</span>
+    <div className="flex shrink-0 items-center justify-between border-t border-line pt-3">
+      <RegistrationButton />
+      <button className="btn h-[48px] w-[208px]">Unassign spool</button>
     </div>
+  )
+}
+
+function TagSettings() {
+  return (
+    <Dim>
+      <div className="card w-[480px] p-0!">
+        <div className="flex h-[68px] items-center justify-between px-4">
+          <span className="text-[20px] font-bold">RFID · All slots</span>
+          <button className="btn h-[44px] w-[44px] p-0!"><X size={20} /></button>
+        </div>
+        <Row name="Auto-create spools from tags"><Toggle on /></Row>
+        <Row name="Starting weight"><button className="btn h-[44px]">Catalog <ChevronRight size={18} /></button></Row>
+      </div>
+    </Dim>
   )
 }
 
 const MATERIALS = ['All', 'PLA', 'PETG', 'ABS']
 
-function PickFrame({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
+function PickFrame({ children, overlay, empty }: { children: ReactNode; overlay?: ReactNode; empty?: boolean }) {
   return (
     <Frame
       tab="box"
       title={
         <div className="flex items-center gap-2">
           <Back>Box 1 · 1B spool</Back>
-          <button className="btn ml-auto h-[38px] w-[44px] p-0!"><Search size={19} /></button>
+          {!empty && <button className="btn ml-auto h-[38px] w-[44px] p-0!"><Search size={19} /></button>}
         </div>
       }
     >
@@ -256,9 +276,9 @@ function Pick({ material = 'All', edit, overlay }: { material?: string; edit?: b
           <button className="btn ml-auto h-[44px] gap-1.5! px-3! text-[15px]!"><ArrowDownWideNarrow size={18} /> Last used</button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
-          <NoSpoolRow />
           {list.map((s) => <SpoolRow key={s.id} s={s} current={s.slot === '1B'} edit={edit && s.slot === '1B'} />)}
         </div>
+        <SpoolActions />
       </div>
     </PickFrame>
   )
@@ -278,6 +298,7 @@ function PickSearched() {
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
           <SpoolRow s={SPOOLS[2]} />
         </div>
+        <SpoolActions />
       </div>
     </PickFrame>
   )
@@ -330,6 +351,21 @@ export const SPOOLMAN: Record<string, () => ReactNode> = {
   'spoolman-box': () => <BoxScreen sel={1} />,
   'spoolman-box-new-tag': () => <BoxScreen sel={2} newTag />,
   'spoolman-pick': () => <Pick />,
+  'spoolman-pick-rfid': () => <Pick overlay={<TagSettings />} />,
+  'spoolman-pick-empty': () => (
+    <PickFrame empty>
+      <div className="flex h-full flex-col gap-3">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4">
+          <Ring s={null} size={56} />
+          <span className="text-[20px] font-semibold">No available spools in Spoolman</span>
+          <div className="flex gap-3">
+            <RegistrationButton />
+            <button className="btn h-[48px] w-[208px]"><RefreshCw size={18} /> Refresh list</button>
+          </div>
+        </div>
+      </div>
+    </PickFrame>
+  ),
   'spoolman-pick-petg': () => <Pick material="PETG" />,
   'spoolman-pick-search': PickSearched,
   'spoolman-pick-confirm': () => <Pick material="PETG" overlay={<Mismatch />} />,
