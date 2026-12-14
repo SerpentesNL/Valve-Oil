@@ -1,4 +1,5 @@
 // Dev-only placement study. These are not persisted layouts or a production resolver.
+import { GRID_GAP as gap } from '../../src/dashboard/home/model/types'
 import type { Widget } from './fixtures'
 export type View = 'normal' | 'compact'
 export type Size = 'phone' | 'tablet' | 'desktop'
@@ -18,7 +19,7 @@ export const minimums: Record<Widget, { width: number; height: number }> = {
   macros: { width: 272, height: 294 }, console: { width: 272, height: 399 },
 }
 // Content dimensions are observed on the single visible fixture tree. Only placement changes.
-export function positions(view: View, size: Size, panels: Panel[], heights: Record<string, number>, gap: number, reordered: boolean, consoleFolded = false) {
+export function positions(view: View, size: Size, panels: Panel[], heights: Record<string, number>, reordered: boolean, consoleFolded = false) {
   const columns = size === 'desktop' ? 4 : size === 'tablet' ? 2 : 1
   const lanes = Array<number>(columns).fill(1)
   const result: Record<string, { column: string; row: string; minHeight?: number }> = {}

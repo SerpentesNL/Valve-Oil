@@ -1,9 +1,9 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckSquare, Eye, Grid2X2, Maximize2, Minus, MoreHorizontal, Move, Plus, Redo2, RotateCcw, Settings, Settings2, Square, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckSquare, Eye, Maximize2, Minus, MoreHorizontal, Move, Plus, Redo2, RotateCcw, Settings, Settings2, Square, Trash2, Undo2, X } from 'lucide-react'
 import { t, locale, type MessageKey } from '../../../i18n'
 import { Dialog, Field, MenuButton, Segmented, Toggle } from '../../../components/ui'
-import { builtIn, SETTINGS_OPTIONS, GAPS, REQUIRED, TRACKS, type Panel, type WidgetId, type WidgetSettings } from '../model'
+import { builtIn, SETTINGS_OPTIONS, REQUIRED, type Panel, type WidgetId, type WidgetSettings } from '../model'
 import type { HomeEditorController } from './controller'
 
 export const widgetLabel = (id: WidgetId) => t(`home.editor.widgets.${id}` as MessageKey)
@@ -70,7 +70,7 @@ function HomeEditorTools({ controller: c }: { controller: HomeEditorController }
         <Button onClick={() => c.setPreview(false)} icon={<ArrowLeft size={16} />}>{t('home.editor.back_to_edit')}</Button>
       </> : <>
         <Button compact onClick={() => c.open('catalog')} icon={<Plus size={16} />}>{t('home.editor.add')}</Button>
-        <Button compact onClick={() => c.open('grid')} icon={<Grid2X2 size={16} />}>{t('home.editor.grid')}</Button>
+        <Button compact onClick={() => c.open('reset')} icon={<RotateCcw size={16} />}>{t('home.editor.reset')}</Button>
         <Button disabled={!c.session.canUndo} onClick={c.undo} label={t('home.editor.undo')} icon={<Undo2 size={17} />} />
         <Button disabled={!c.session.canRedo} onClick={c.redo} label={t('home.editor.redo')} icon={<Redo2 size={17} />} />
         <Button label={t('home.editor.panels')} onClick={() => c.open('panels')} icon={<CheckSquare size={17} />}><span className="home-editor-count">{c.selection.length}</span></Button>
@@ -177,7 +177,6 @@ export function HomePanelInspector({ controller: c }: { controller: HomeEditorCo
     <details open={!c.selection.length}><summary>{t('home.editor.panels_short')}</summary><div className="home-editor-panel-list">
       {c.resolved.panels.map((panel) => <button key={panel.id} type="button" className={`choice ${c.selection.includes(panel.id) ? 'on' : ''}`} aria-pressed={c.selection.includes(panel.id)} onClick={(e) => c.select(panel.id, e.shiftKey)}>{panelLabel(panel.tabs)}{panel.tabs.every((tab) => c.catalog.find((item) => item.id === tab)?.available === false) && <small>{t('home.editor.not_available')}</small>}</button>)}
     </div></details>
-    <Button onClick={() => c.open('reset')} icon={<RotateCcw size={16} />}>{t('home.editor.reset')}</Button>
     <Message controller={c} />
   </div>
 }
@@ -201,18 +200,6 @@ function TabOperations({ controller: c, panel }: { controller: HomeEditorControl
   </div>
 }
 
-function GridSettings({ controller: c }: { controller: HomeEditorController }) {
-  const current = c.resolved.grid
-  const [tracks, setTracks] = useState(current.tracks)
-  const [gap, setGap] = useState(current.gap)
-  return <Dialog open title={t('home.editor.grid')} onClose={c.close} footer={<><Button onClick={c.close}>{t('common.cancel')}</Button><Button primary onClick={() => { if (c.grid(tracks, gap)) c.close() }}>{t('common.apply')}</Button></>}>
-    <div className="home-editor-form">
-      {c.options.size !== 'phone' && <Field label={t('home.editor.columns')}><select className="field" value={tracks} onChange={(event) => setTracks(Number(event.target.value))}>{TRACKS[c.options.size].map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>}
-      <Field label={t('home.editor.spacing')}><select className="field" value={gap} onChange={(event) => setGap(Number(event.target.value) as typeof gap)}>{GAPS.map((n) => <option key={n} value={n}>{t('home.editor.gap', { gap: n })}</option>)}</select></Field>
-      <Message controller={c} />
-    </div>
-  </Dialog>
-}
 function WidgetSettingsForm({ controller: c, widget }: { controller: HomeEditorController; widget: 'recent' | 'console' }) {
   const settings = c.view.settings
   const [rows, setRows] = useState(settings.recent.rows)
@@ -244,7 +231,6 @@ function EditorSurfaces({ controller: c }: { controller: HomeEditorController })
       {missing.map((item) => <div key={item.id}><span>{widgetLabel(item.id)}</span>{item.available ? <Button onClick={() => c.add(item.id)} label={t('home.editor.add_named', { name: widgetLabel(item.id) })} icon={<Plus size={16} />}>{t('common.add')}</Button> : <span className="home-editor-muted">{t('home.editor.not_available')}</span>}</div>)}
     </div></Dialog>
   }
-  if (c.surface === 'grid') content = <GridSettings controller={c} />
   if (c.surface === 'panels') content = <Dialog open title={t('home.editor.panels')} onClose={c.close}><HomePanelInspector controller={c} /></Dialog>
   if (c.surface === 'settings' && c.settingsWidget) content = <WidgetSettingsForm key={c.settingsWidget} controller={c} widget={c.settingsWidget} />
   if (c.surface === 'remove') content = <Dialog open title={t('home.editor.remove_title')} onClose={c.close} footer={<><Button onClick={c.close}>{t('common.cancel')}</Button><Button danger onClick={c.remove}>{t('common.remove')}</Button></>}><ul className="home-editor-names">{c.removeWidgets.map((widget) => <li key={widget}>{widgetLabel(widget)}</li>)}</ul><p>{t('home.editor.remove_body')}</p></Dialog>

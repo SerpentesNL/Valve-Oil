@@ -419,6 +419,9 @@ it('renders view picker and edit controls without importing live widgets', () =>
   expect(normal).toContain('<select'); expect(normal).toContain('Normal'); expect(normal).toContain('Compact'); expect(normal).toContain('Edit Home')
   c.begin(); const edit = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
   expect(edit).not.toContain('Print controls'); expect(edit).toContain('Save'); expect(edit).toContain('Preview')
+  expect(edit).not.toContain('Grid')
+  expect(edit).toContain('Reset view')
+  expect(renderToStaticMarkup(createElement(HomePanelInspector, { controller: c }))).not.toContain('Reset view')
 })
 
 describe('settled visible-content measurement', () => {

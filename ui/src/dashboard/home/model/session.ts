@@ -38,7 +38,7 @@ export class HomeSession {
       const candidate = observed && {
         ...observed,
         width: Math.max(observed.width, minSpan(panel, bounds.grid, bounds.width)),
-        height: Math.min(MAX_PANEL_HEIGHT, Math.max(observed.height, minHeight(panel, bounds.grid.gap))),
+        height: Math.min(MAX_PANEL_HEIGHT, Math.max(observed.height, minHeight(panel))),
       }
       return [panel.id, candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : initial.rects[panel.id]]
     })) as Record<string, Rect>

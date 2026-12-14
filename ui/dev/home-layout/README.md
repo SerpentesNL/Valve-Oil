@@ -41,19 +41,19 @@ Keyboard selection uses native buttons. Space or Enter toggles a selector, Shift
 
 ## Placement
 
-The breakpoints are viewport widths, as in the original Home. Actual placement uses the content width after the rail, padding and scrollbar. Normal has 14px gaps. Compact has 8px gaps, not smaller type or smaller editor touch targets.
+Both views use 16px gaps. The grid width excludes the rail, padding, scrollbar and any inspector.
 
 | Size | Normal | Compact |
 | --- | --- | --- |
-| Below 768px | Camera, Filament, Spoolman, Fans and lights, Toolhead, Temperatures, Print, Recent files, Macros, Console | Print, Temperatures, Camera, Filament, Toolhead, Fans and lights, Spoolman, Recent files, Macros + Console |
-| 768px to below 100rem | Camera across both lanes. Left stack has Filament, Spoolman, Toolhead, Print, Macros. Right has Fans and lights, Temperatures, Recent files, Console | Print and Temperatures side by side, then full-width Camera. Left stack has Filament, Fans and lights, Recent files. Right has Toolhead, Spoolman, Macros + Console |
-| From 100rem | Camera spans lanes 1–2. Under it, Filament then Spoolman in lane 1, Fans and lights in lane 2. Toolhead then Temperatures in lane 3. Print, Recent files, Macros, Console in lane 4 | Lane 1 has Print, Filament, Recent files. Lane 2 has Temperatures, Toolhead, Macros + Console. Camera spans lanes 3–4 above Fans and lights and Spoolman |
+| Below 600px | Camera, Filament, Spoolman, Fans and lights, Toolhead, Temperatures, Print, Recent files, Macros, Console | Print, Temperatures, Camera, Filament, Toolhead, Fans and lights, Spoolman, Recent files, Macros + Console |
+| 600px to below 1100px | Camera across both lanes. Left stack has Filament, Spoolman, Toolhead, Print, Macros. Right has Fans and lights, Temperatures, Recent files, Console | Print and Temperatures side by side, then full-width Camera. Left stack has Filament, Fans and lights, Recent files. Right has Toolhead, Spoolman, Macros + Console |
+| From 1100px | Camera spans lanes 1–2. Under it, Filament then Spoolman in lane 1, Fans and lights in lane 2. Toolhead then Temperatures in lane 3. Print, Recent files, Macros, Console in lane 4 | Lane 1 has Print, Filament, Recent files. Lane 2 has Temperatures, Toolhead, Macros + Console. Camera spans lanes 3–4 above Fans and lights and Spoolman |
 
-Normal preserves the original desktop lane weights `1 / 1 / 1.05 / 1`. Unfolded final cards stretch to the longest stack; folded Console does not stretch. Macros and Console begin folded in Normal. The optional card folds are available on phones. Print and Camera are not fold buttons.
+Normal uses four equal desktop lanes. Unfolded final cards stretch to the longest stack; folded Console does not stretch. Macros and Console begin folded in Normal. The optional card folds are available on phones. Print and Camera are not fold buttons.
 
-The desktop inspector is 296px wide, outside the panel grid. If its presence leaves less than four useful 272px panels plus gaps, the study uses two panel lanes. The phone and tablet use the footer's Panel controls dialog instead of squeezing a permanent inspector beside the cards. Safe-area insets and footer height are outside Home's scroll area.
+The desktop inspector is 296px wide, outside the panel grid. If its presence leaves less than 1100px, the study uses two panel lanes. The phone and tablet use the footer's Panel controls dialog instead of squeezing a permanent inspector beside the cards. Safe-area insets and footer height are outside Home's scroll area.
 
-## Normal compared with the source
+## Original measurements before the automatic grid
 
 The source was viewed with the repository's unmodified fake Moonraker in its printing scenario, isolated on loopback. The comparison covers 390×844, 900×1200 and 1728×1240. `verification.json` records the measured bounds.
 
@@ -65,7 +65,7 @@ The source was viewed with the repository's unmodified fake Moonraker in its pri
 
 The one-pixel camera difference comes from rounding the measured grid rows. Camera keeps a 4:3 fixture viewport, with its illustration contained rather than stretched. Below 100rem its image viewport stops at `min(55vh, 480px)`, as the source does. A production camera must continue using its own configured ratio, not this fixture's 4:3 constant.
 
-Normal matches the source's positions, breakpoint behavior, camera proportions, column widths and default folds. It is **not** a pixel-perfect replacement for every card body. The study adds a view toolbar and a development strip, so its cards start lower. Its fixture bodies use larger sample controls and shortened content. For example, at 390px the source Print is 347×382px and the sample is 347×373px. The source Box is taller than the sample. The study shows Spoolman to reserve its position, while the comparison fake has no connected Spoolman integration. Lower cards therefore have different vertical coordinates.
+The original study matched the source's positions, breakpoint behavior, camera proportions, column widths and default folds. The current grid uses the container thresholds and equal lanes above. It is **not** a pixel-perfect replacement for every card body. The study adds a view toolbar and a development strip, so its cards start lower. Its fixture bodies use larger sample controls and shortened content. For example, at 390px the source Print is 347×382px and the sample is 347×373px. The source Box is taller than the sample. The study shows Spoolman to reserve its position, while the comparison fake has no connected Spoolman integration. Lower cards therefore have different vertical coordinates.
 
 The study retains the heater table and mini history graphs from the Temperatures card. Keep the real card in production. Do not copy fixture readings, chart traces, body heights, action eligibility or the sample navigation into it.
 
@@ -91,13 +91,13 @@ The following expanded heights are measured at 272px with the long-label fixture
 
 The generic source's folded heights are smaller, 59px for Macros and 52px for Console in the comparison. The study's 74px folded height reserves its larger title affordance. Do not replace the source's folds with these fixture heights.
 
-For the proposed 32px-row editor, convert a settled outer content height `H` to `ceil((H + gap) / (32 + gap))` rows. The resulting outer height is `rows * 32 + (rows - 1) * gap`. Resolve minimum width spans from the available grid width, not the browser width. For `C` tracks and gap `g`, one track is `(availableWidth - (C - 1) * g) / C`, and the minimum span is `ceil((minimumWidth + g) / (trackWidth + g))`.
+For the 64px-row editor, convert a settled outer content height `H` to `ceil((H + gap) / (64 + gap))` rows. The resulting outer height is `rows * 64 + (rows - 1) * gap`. Resolve minimum width spans from the available grid width, not the browser width. For `C` tracks and gap `g`, one track is `(availableWidth - (C - 1) * g) / C`, and the minimum span is `ceil((minimumWidth + g) / (trackWidth + g))`.
 
-The study's `layout.ts` measures one fixture tree and places built-in lanes with integer-pixel grid rows. It is not the production 12/6/1-track resolver. Its Move commands demonstrate reading-order changes, and its height buttons add 32px of space. Fit removes that extra space. The real editor must use its shared geometry model, collision rules, per-size history and bounded one-shot fitting. Do not import this study into `src/`.
+The study's `layout.ts` measures one fixture tree and places built-in lanes with integer-pixel grid rows. It is not the production 12/6/1-track resolver. Its Move commands demonstrate reading-order changes, and its height buttons add 80px of space. Fit removes that extra space. The real editor must use its shared geometry model, collision rules, per-size history and bounded one-shot fitting. Do not import this study into `src/`.
 
 ## What the sample does and does not do
 
-Working presentation interactions include view choice, folds, camera/layer and fan/light tabs, named selection, range selection, step movement, extra height, fit, undo/redo, grid gap, display settings, remove/re-add, preview, reset, dirty cancellation and pause interruption. Print and Filament cannot be removed. The catalog excludes present widgets, including inactive group members. Removing and re-adding Recent files keeps its row limit.
+Working presentation interactions include view choice, folds, camera/layer and fan/light tabs, named selection, range selection, step movement, extra height, fit, undo/redo, display settings, remove/re-add, preview, reset, dirty cancellation and pause interruption. Print and Filament cannot be removed. The catalog excludes present widgets, including inactive group members. Removing and re-adding Recent files keeps its row limit.
 
 Save deliberately stays in memory. Reload restores the fixtures. Storage failures, concurrent tabs, pointer drag/resize, arbitrary merge/split/transfer, changing track counts, start-stage/runout/spool-choice variants, connection protocols and printer confirmations are not implemented here. They belong to the real editor, domain cards and integration tests. Console renders a bounded illustrative excerpt even when 50/100/150 lines is selected. It does not pretend to be a command terminal.
 
@@ -116,7 +116,7 @@ npm test -- --maxWorkers=2
 npm run build
 ```
 
-The dedicated TypeScript and Vitest configs are needed because the app's normal configs include `src/`, not development mockups. The standard production build does not publish this page. `verification.json` contains the browser measurements and interaction assertions. The task's evidence attachment contains the actual screenshots.
+The dedicated TypeScript and Vitest configs are needed because the app's normal configs include `src/`, not development mockups. The standard production build does not publish this page. `verification.json` contains the original browser measurements and interaction assertions. The task's evidence attachment contains the actual screenshots.
 
 The browser checks use Chromium and synthesized keyboard/touch input on local loopback. They do not establish Safari behavior, physical-device gestures, VoiceOver/TalkBack conformance, printer safety or camera subscription lifecycles. Recheck those on the integrated production implementation within its own test boundary.
 

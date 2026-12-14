@@ -19,9 +19,8 @@ import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, 
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout } from '../dashboard/home/layout'
-import { HomeSession } from '../dashboard/home/model'
+import { HomeSession, homeSize } from '../dashboard/home/model'
 import { useHomeEditor } from '../dashboard/home/editor'
-import { useDashboardSize } from '../dashboard'
 import { setHomeInteraction } from '../lib/home-interaction'
 import { useBoxBusy } from '../state/box'
 import { t } from '../i18n'
@@ -32,7 +31,7 @@ export { RecentFiles } from '../components/home-deck/RecentFiles'
 const homeSession = new HomeSession()
 export function HomeScreen() {
   const [width, setWidth] = useState(0)
-  const size = useDashboardSize()
+  const size = homeSize(width)
   const connection = usePrinter((s) => `${s.conn}/${s.klippy}`)
   const printEvent = usePrinter((s) => `${s.status.print_stats?.filename ?? ''}/${s.status.print_stats?.state ?? 'standby'}/${!!s.status.vo_box_runout_continue}/${!!s.status.vo_start_spool_choice}`)
   const printState = usePrinter((s) => s.status.print_stats?.state)
@@ -51,7 +50,7 @@ export function HomeScreen() {
     setHomeInteraction(hook.editing, hook.requestLeave)
     return () => setHomeInteraction(false, null)
   }, [hook.editing, hook.requestLeave])
-  return <HomeLayout session={homeSession} jobs={jobs} revision={hook.revision} view={hook.view} resolved={hook.resolved}
+  return <HomeLayout size={size} jobs={jobs} revision={hook.revision} view={hook.view} resolved={hook.resolved}
     activeView={hook.activeView} activeTabs={hook.activeTabs} editor={hook.editor} actions={hook.controls}
     onWidthChange={onWidthChange} renderPrint={() => showJob ? <JobCard /> : <ReadyCard jobs={jobs} offer={offer} />} />
 }

@@ -1,24 +1,19 @@
-import { MAX_PANEL_HEIGHT, type Grid, type HomeView, type Panel, type Rect, type Size, type ViewName, type WidgetId } from './types'
+import { type HomeView, type Panel, type Rect, type Size, type ViewName, type WidgetId } from './types'
 
 // Row spans reserve a stable starting shape. The shared grid may render these as intrinsic until an edit.
 export const WIDGET_ROWS: Record<WidgetId, number> = {
-  print: 9, temperatures: 9, camera: 8, filament: 10, toolhead: 13,
-  outputs: 8, spoolman: 7, recent: 9, macros: 8, console: 10,
+  print: 5, temperatures: 5, camera: 4, filament: 5, toolhead: 7,
+  outputs: 4, spoolman: 4, recent: 5, macros: 4, console: 5,
 }
-export const panelRows = (rows: number, gap: Grid['gap']) => gap === 16 ? Math.ceil(rows / 2) : rows
 export const MIN_ROWS: Record<WidgetId, number> = {
-  print: 6, temperatures: 5, camera: 4, filament: 6, toolhead: 6,
-  outputs: 4, spoolman: 4, recent: 4, macros: 4, console: 4,
+  print: 3, temperatures: 3, camera: 2, filament: 3, toolhead: 3,
+  outputs: 2, spoolman: 2, recent: 2, macros: 2, console: 2,
 }
 export const MIN_WIDTH: Record<WidgetId, number> = {
-  print: 230, temperatures: 230, camera: 260, filament: 230, toolhead: 270,
+  print: 230, temperatures: 230, camera: 260, filament: 230, toolhead: 263,
   outputs: 230, spoolman: 220, recent: 220, macros: 220, console: 240,
 }
 export const CATALOG = Object.freeze({ ...WIDGET_ROWS })
-export const DEFAULT_GRID: Record<ViewName, Record<Size, Grid>> = {
-  normal: { desktop: { tracks: 12, gap: 16 }, tablet: { tracks: 6, gap: 16 }, phone: { tracks: 1, gap: 16 } },
-  compact: { desktop: { tracks: 12, gap: 8 }, tablet: { tracks: 6, gap: 8 }, phone: { tracks: 1, gap: 8 } },
-}
 const normal = ['camera', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'print', 'recent', 'macros', 'console'] as const
 const compact = ['print', 'temperatures', 'camera', 'filament', 'toolhead', 'outputs', 'spoolman', 'recent', 'tools'] as const
 
@@ -30,9 +25,9 @@ export function templatePanels(name: ViewName): Panel[] {
 
 export function templateRects(name: ViewName, size: Size): Record<string, Rect> {
   const rects: Record<string, Rect> = {}
-  const put = (id: string, x: number, y: number, width: number, height?: number) => {
+  const put = (id: string, x: number, y: number, width: number) => {
     const tabs = id === 'tools' ? ['macros', 'console'] as const : [id as WidgetId]
-    rects[id] = { x, y, width, height: height ?? panelRows(Math.min(MAX_PANEL_HEIGHT, Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 2 : 0)), DEFAULT_GRID[name][size].gap) }
+    rects[id] = { x, y, width, height: Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 1 : 0) }
     return rects[id].y + rects[id].height
   }
   if (size === 'phone') {

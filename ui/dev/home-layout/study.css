@@ -30,7 +30,6 @@ html, body, #root { height: 100%; }
 .study-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1px; align-items: stretch; position: relative; min-width: 0; }
 .study-grid.tablet { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--study-gap); }
 .study-grid.desktop { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--study-gap); }
-.study-grid.desktop.normal { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr); }
 .study-panel.card { padding: 0; align-self: stretch; overflow-wrap: anywhere; scroll-margin-block: 14px; }
 .study-panel-measure { padding: 16px; min-width: 0; }
 .study-panel[data-panel='camera'] .study-fixture-body { display: block; position: relative; }
@@ -119,7 +118,7 @@ html, body, #root { height: 100%; }
 .study-draft { background: var(--inset); }
 .study-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .study-edit-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.is-editing .study-grid { background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: 100% calc(32px + var(--study-gap)); }
+.is-editing .study-grid { background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: 100% var(--study-pitch); }
 .study-panel.selected { outline: 2px solid var(--accent); outline-offset: -1px; }
 .study-panel-selector { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; min-height: 44px; padding: 0 0 12px; margin-bottom: 12px; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; background: none; }
 .study-panel-selector > strong { flex: 1; min-width: 100px; }

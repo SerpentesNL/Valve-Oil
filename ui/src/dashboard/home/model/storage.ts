@@ -1,7 +1,7 @@
 import { readLocal, saveLocal } from '../../../lib/browser'
-import { overlaps, validRect } from './geometry'
+import { overlaps, scaleLayout, validRect } from './geometry'
 import { builtIn } from './templates'
-import { GAPS, REQUIRED, type Grid, SIZES, WIDGET_IDS, type HomeRecord, type HomeView, type Panel, type Rect, type ViewName, type WidgetId } from './types'
+import { HOME_GRID, ROW_PITCH, REQUIRED, type Size, SIZES, WIDGET_IDS, type HomeRecord, type HomeView, type Panel, type Rect, type ViewName, type WidgetId } from './types'
 
 export const HOME_KEY = 'vo-home-layout-v1'
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -14,7 +14,34 @@ const rect = (value: unknown): value is Rect => object(value) && keys(value, ['x
 export const validPanelId = (id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 80 &&
   !['__proto__', 'constructor', 'prototype'].includes(id) && /^[a-zA-Z0-9_-]+$/.test(id)
 
-export function validView(value: unknown): value is HomeView {
+// Only the v1 reader accepts the former track counts and 32px rows. Convert the
+// parsed copy, never the stored record. Validate the result again before use.
+function restoreGrid(entry: Record<string, unknown>, size: Size, panels: Panel[]) {
+  if (!object(entry.grid) || !object(entry.rects)) return false
+  const { tracks, gap } = entry.grid
+  const grid = HOME_GRID[size]
+  if (tracks === grid.tracks && gap === grid.gap) return true
+  if (tracks !== grid.tracks && !(size === 'desktop' && tracks === 8) && !(size === 'tablet' && tracks === 4)) return false
+  if (gap !== 8 && gap !== 14 && gap !== grid.gap) return false
+  const ratio = gap === grid.gap ? 1 : (32 + gap) / ROW_PITCH
+  const original: Rect[] = []
+  const rects: Record<string, Rect> = {}
+  for (const panel of panels) {
+    const r = entry.rects[panel.id]
+    if (!rect(r) || !validRect(r, panel, { ...grid, tracks }, Infinity) || original.some((other) => overlaps(r, other))) return false
+    original.push(r)
+    rects[panel.id] = { ...r, y: Math.round(r.y * ratio), height: Math.round(r.height * ratio) }
+  }
+  const converted = scaleLayout(panels, { grid: { ...grid, tracks }, rects }, grid, Infinity)
+  if (!converted) return false
+  entry.grid = converted.grid
+  entry.rects = converted.rects
+  return true
+}
+
+export function validView(value: unknown): value is HomeView { return checkView(value, false) }
+
+function checkView(value: unknown, restore: boolean): value is HomeView {
   if (!object(value) || !keys(value, ['panels', 'settings', 'sizes']) || !Array.isArray(value.panels) ||
     value.panels.length < 2 || value.panels.length > WIDGET_IDS.length || !object(value.settings) || !object(value.sizes)) return false
   const ids = new Set<string>()
@@ -45,10 +72,10 @@ export function validView(value: unknown): value is HomeView {
     const entry = value.sizes[size]
     if (entry === undefined) continue
     if (!object(entry) || !keys(entry, ['grid', 'rects']) || !object(entry.grid) || !object(entry.rects) ||
-      !keys(entry.grid, ['tracks', 'gap']) || !GAPS.includes(entry.grid.gap as Grid['gap']) ||
-      !(size === 'phone' ? [1] : size === 'tablet' ? [6, 4] : [12, 8]).includes(entry.grid.tracks as number) ||
-      Object.keys(entry.rects).length !== panels.length || !keys(entry.rects, [...ids])) return false
-    const grid = { tracks: entry.grid.tracks as number, gap: entry.grid.gap as Grid['gap'] }
+      !keys(entry.grid, ['tracks', 'gap']) || Object.keys(entry.rects).length !== panels.length || !keys(entry.rects, [...ids])) return false
+    if (restore && !restoreGrid(entry, size, panels)) return false
+    const grid = HOME_GRID[size]
+    if (entry.grid.tracks !== grid.tracks || entry.grid.gap !== grid.gap) return false
     const used: Rect[] = []
     for (const panel of panels) {
       const position = entry.rects[panel.id]
@@ -73,7 +100,7 @@ export function loadHome(): LoadedHome {
     const invalid: ViewName[] = []
     for (const name of ['normal', 'compact'] as const) {
       if (parsed.views[name] === null) continue
-      if (!validView(parsed.views[name])) invalid.push(name)
+      if (!checkView(parsed.views[name], true)) invalid.push(name)
       else record.views[name] = parsed.views[name]
     }
     record.active = viewName(parsed.active) ? parsed.active : 'normal'

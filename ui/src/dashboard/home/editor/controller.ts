@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import {
-  HomeSession, REQUIRED, rowHeight, minHeight, minSpan, MAX_PANEL_HEIGHT, MAX_ROWS, type Grid, editHome, homeCatalog, resolveHome,
+  HomeSession, REQUIRED, ROW_PITCH, minHeight, minSpan, MAX_PANEL_HEIGHT, MAX_ROWS, editHome, homeCatalog, resolveHome,
   type HomeEdit, type HomeView, type SaveResult, type Size, type ViewName, type WidgetId, type WidgetSettings,
 } from '../model'
 import { phoneOffset, selectPanel, selectionActions } from './selection'
@@ -22,7 +22,7 @@ export type HomeEditorOptions = {
   measureContent?: ContentMeasure
 }
 export type EditorMessage = 'protected' | 'missing' | 'invalid' | 'no-space' | 'unavailable' | 'refused' | 'blocked' | 'restored' | 'cancelled'
-export type EditorSurface = 'catalog' | 'grid' | 'panels' | 'remove' | 'reset' | 'leave' | 'conflict' | 'settings' | null
+export type EditorSurface = 'catalog' | 'panels' | 'remove' | 'reset' | 'leave' | 'conflict' | 'settings' | null
 export type TabDrag = { widget: WidgetId; from: string }
 type Gesture = {
   pointerId: number; element: HTMLElement; x: number; y: number; id: string; resize: boolean
@@ -89,7 +89,7 @@ export class HomeEditorController {
     const source = resolveHome(g.base, this.session.active, g.size, g.width)
     const rect = source.panels.find((panel) => panel.id === id)!.rect
     const unit = (g.width + source.grid.gap) / source.grid.tracks
-    const step = rowHeight(source.grid.gap) + source.grid.gap
+    const step = ROW_PITCH
     return {
       gridColumn: `${rect.x + 1} / span ${rect.width}`, gridRow: `${rect.y + 1} / span ${rect.height}`,
       transform: g.resize ? undefined : `translate(${g.dx}px, ${g.dy}px)`,
@@ -215,7 +215,7 @@ export class HomeEditorController {
   }
   edit = (command: HomeEdit, clear = false) => {
     this.cancelTransient()
-    if (['move', 'resize', 'grid', 'fit', 'merge', 'split', 'remove', 'transfer', 'detach', 'add'].includes(command.kind)) this.prepareSpatial()
+    if (['move', 'resize', 'fit', 'merge', 'split', 'remove', 'transfer', 'detach', 'add'].includes(command.kind)) this.prepareSpatial()
     return this.accept(command, clear)
   }
   move = (dx: number, dy: number) => {
@@ -233,7 +233,6 @@ export class HomeEditorController {
     if (!this.actions.resize || !panel) return false
     return this.edit({ kind: 'resize', size: this.options.size, id: panel.id, width: panel.rect.width + dw, height: panel.rect.height + dh, availableWidth: this.options.width })
   }
-  grid = (tracks: number, gap: Grid['gap']) => this.edit({ kind: 'grid', size: this.options.size, tracks, gap, width: this.options.width })
   undo = () => { this.cancelTransient(); this.session.undo(); this.selection = []; this.message = null; this.notify() }
   redo = () => { this.cancelTransient(); this.session.redo(); this.selection = []; this.message = null; this.notify() }
   reset = () => { if (this.edit({ kind: 'reset' }, true)) this.close() }
@@ -355,7 +354,7 @@ export class HomeEditorController {
     if (!g.moved) return
     const source = resolveHome(g.base, this.session.active, g.size, g.width)
     const unit = (g.width + source.grid.gap) / source.grid.tracks
-    const step = rowHeight(source.grid.gap) + source.grid.gap
+    const step = ROW_PITCH
     const panel = source.panels.find((p) => p.id === g.id)!
     const { rect } = panel
     const selected = source.panels.filter((p) => g.ids.includes(p.id))
@@ -366,13 +365,13 @@ export class HomeEditorController {
       ? clamp(rawX, (minSpan(panel, source.grid, g.width) - rect.width) * unit, (source.grid.tracks - rect.x - rect.width) * unit)
       : clamp(rawX, -Math.min(...selected.map((p) => p.rect.x)) * unit, (source.grid.tracks - Math.max(...selected.map((p) => p.rect.x + p.rect.width))) * unit)
     g.dy = g.resize
-      ? clamp(rawY, (minHeight(panel, source.grid.gap) - rect.height) * step, (Math.min(MAX_PANEL_HEIGHT, MAX_ROWS - rect.y) - rect.height) * step)
+      ? clamp(rawY, (minHeight(panel) - rect.height) * step, (Math.min(MAX_PANEL_HEIGHT, MAX_ROWS - rect.y) - rect.height) * step)
       : clamp(rawY, -Math.min(...selected.map((p) => p.rect.y)) * step, (MAX_ROWS - Math.max(...selected.map((p) => p.rect.y + p.rect.height))) * step)
     const dx = Math.round(g.dx / unit), dy = Math.round(g.dy / step)
     const command: HomeEdit = g.resize
       ? { kind: 'resize', size: g.size, id: g.id, availableWidth: g.width,
           width: Math.min(source.grid.tracks - rect.x, Math.max(minSpan(panel, source.grid, g.width), rect.width + dx)),
-          height: Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel, source.grid.gap), rect.height + dy)) }
+          height: Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel), rect.height + dy)) }
       : { kind: 'move', size: g.size, ids: g.ids, dx, dy, width: g.width }
     const result = editHome(g.base, this.session.active, command)
     this.proposal = result.ok ? result.view : null

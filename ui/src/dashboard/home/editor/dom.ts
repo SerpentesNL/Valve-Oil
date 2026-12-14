@@ -1,4 +1,4 @@
-import { rowHeight, type Grid, type Rect, type Size } from '../model'
+import { ROW_PITCH, type Grid, type Rect, type Size } from '../model'
 
 export type HomeEditorBounds = { size: Size; width: number; grid: Grid; rects: Record<string, Rect> }
 export type ContentMeasure = (id: string, frame: HTMLDivElement) => number | null
@@ -16,9 +16,9 @@ export function readBounds(size: Size, grid: Grid, frames: ReadonlyMap<string, H
     if (r.width <= 0 || r.height <= 0) return
     rects[id] = {
       x: Math.max(0, Math.round((r.left - outer.left) / unit)),
-      y: Math.max(0, Math.round((r.top - outer.top) / (rowHeight(grid.gap) + grid.gap))),
+      y: Math.max(0, Math.round((r.top - outer.top) / ROW_PITCH)),
       width: Math.max(1, Math.round((r.width + grid.gap) / unit)),
-      height: Math.max(1, Math.ceil((r.height + grid.gap) / (rowHeight(grid.gap) + grid.gap))),
+      height: Math.max(1, Math.ceil((r.height + grid.gap) / ROW_PITCH)),
     }
   })
   return { size, width: outer.width, grid, rects }

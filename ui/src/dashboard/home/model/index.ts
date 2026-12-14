@@ -1,6 +1,6 @@
 export * from './types'
-export { CATALOG, DEFAULT_GRID, WIDGET_ROWS, MIN_WIDTH, MIN_ROWS, builtIn, templatePanels, templateRects } from './templates'
-export { DEFAULT_WIDTH, TRACKS, minSpan, minHeight, fitRows, resolveHome, layout } from './geometry'
+export { CATALOG, WIDGET_ROWS, MIN_WIDTH, MIN_ROWS, builtIn, templatePanels, templateRects } from './templates'
+export { DEFAULT_WIDTH, minSpan, minHeight, fitRows, resolveHome, layout } from './geometry'
 export { editHome, type HomeEdit } from './edit'
 export { HOME_KEY, emptyRecord, validView, validPanelId, loadHome, saveHome, selectedView, type LoadedHome, type SaveResult } from './storage'
 export { SETTINGS_OPTIONS, widgetSettings, homeCatalog } from './catalog'

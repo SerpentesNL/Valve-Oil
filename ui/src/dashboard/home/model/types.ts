@@ -5,8 +5,16 @@ export type Size = 'desktop' | 'tablet' | 'phone'
 export type Rect = { x: number; y: number; width: number; height: number }
 export type Panel = { id: string; tabs: WidgetId[] }
 export type WidgetSettings = { recent: { rows: 5 | 10 | 20 }; console: { timestamps: boolean; lines: 50 | 100 | 150 } }
-export const GAPS = [8, 14, 16] as const
-export type Grid = { tracks: number; gap: typeof GAPS[number] }
+export const GRID_GAP = 16
+export const ROW_HEIGHT = 64
+export const ROW_PITCH = ROW_HEIGHT + GRID_GAP
+export type Grid = { tracks: number; gap: typeof GRID_GAP }
+export const HOME_GRID: Record<Size, Grid> = {
+  desktop: { tracks: 12, gap: GRID_GAP }, tablet: { tracks: 6, gap: GRID_GAP }, phone: { tracks: 1, gap: GRID_GAP },
+}
+export function homeSize(width: number): Size {
+  return width >= 1100 ? 'desktop' : width >= 600 ? 'tablet' : 'phone'
+}
 export type SizeLayout = { grid: Grid; rects: Record<string, Rect> }
 export type HomeView = {
   panels: Panel[]
@@ -20,7 +28,5 @@ export type ResolvedHome = { grid: Grid; panels: ResolvedPanel[] }
 export type EditResult = { ok: true; view: HomeView } | { ok: false; reason: 'protected' | 'missing' | 'invalid' | 'no-space' | 'unavailable' }
 export const SIZES: Size[] = ['desktop', 'tablet', 'phone']
 export const REQUIRED: WidgetId[] = ['print', 'filament']
-// Retain the original pitch of saved 8px and 14px grids.
-export const rowHeight = (gap: Grid['gap']) => gap === 16 ? 64 : 32
 export const MAX_ROWS = 400
 export const MAX_PANEL_HEIGHT = 40

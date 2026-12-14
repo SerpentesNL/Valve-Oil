@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
-import { DashboardPage, useDashboardSize, type DashboardEditor, type PageDefinition, type Placement } from '..'
+import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { DashboardPage, type DashboardEditor, type PageDefinition, type Placement } from '..'
 import { CameraDeck } from '../../components/home-deck/CameraDeck'
 import { MacrosDeck } from '../../components/home-deck/Deck'
 import { OutputsDeck } from '../../components/home-deck/OutputsCard'
@@ -16,44 +16,38 @@ import type { HistoryJob } from '../../state/files'
 import { usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { t } from '../../i18n'
-import { HomeSession, WIDGET_IDS, rowHeight, type HomeView, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
+import { WIDGET_IDS, ROW_HEIGHT, type Size, type HomeView, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
 import './layout.css'
 
 const noSubscription = () => () => {}
 
 export type HomeLayoutProps = {
-  session: HomeSession
+  size: Size
   jobs: HistoryJob[] | null
   revision?: number
-  view?: HomeView
-  resolved?: ResolvedHome
-  activeView?: ViewName
+  view: HomeView
+  resolved: ResolvedHome
+  activeView: ViewName
   activeTabs?: Readonly<Record<string, WidgetId>>
   editor?: DashboardEditor
   actions?: ReactNode
-  onWidthChange?: (width: number) => void
+  onWidthChange: (width: number) => void
   renderPrint: () => ReactNode
 }
 
-export function HomeLayout({ session, jobs, revision, view, resolved, activeView, activeTabs, editor, actions, onWidthChange, renderPrint }: HomeLayoutProps) {
-  const size = useDashboardSize()
+export function HomeLayout({ size, jobs, revision, view, resolved: layout, activeView, activeTabs, editor, actions, onWidthChange, renderPrint }: HomeLayoutProps) {
   const root = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
   const boxPresent = useBoxPresent()
   const jobActive = useJobActive()
   const spoolman = usePrinter((s) => !!s.server?.components.includes('spoolman'))
-  const layout = resolved ?? session.resolve(size, width || undefined)
   const cameraPlaced = layout.panels.some((panel) => panel.tabs.includes('camera'))
   const cameras = useSyncExternalStore(cameraPlaced ? webcamStore.subscribe : noSubscription, webcamStore.get, webcamStore.get)
   useLayoutEffect(() => {
     const node = root.current
     if (!node) return
     const measure = () => {
-      const next = node.clientWidth
-      if (next > 0) {
-        setWidth(next)
-        onWidthChange?.(next)
-      }
+      const next = node.getBoundingClientRect().width
+      if (next > 0) onWidthChange(next)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') {
@@ -64,14 +58,12 @@ export function HomeLayout({ session, jobs, revision, view, resolved, activeView
     observer.observe(node)
     return () => observer.disconnect()
   }, [onWidthChange])
-  const selectedView = view ?? session.view
-  const selectedName = activeView ?? session.active
-  const definition = homeDefinition(layout, selectedName, selectedView.settings, {
+  const definition = homeDefinition(layout, activeView, view.settings, {
     boxPresent, spoolman, camera: cameras.length > 0 || jobActive,
     cameras, jobs, activeTabs, editor, actions, renderPrint,
   })
-  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${rowHeight(layout.grid.gap)}px` } as CSSProperties} data-view={selectedName} data-tracks={layout.grid.tracks} data-revision={revision}>
-    <DashboardPage definition={definition} />
+  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${ROW_HEIGHT}px` } as CSSProperties} data-view={activeView} data-tracks={layout.grid.tracks} data-revision={revision}>
+    <DashboardPage definition={definition} size={size} />
   </div>
 }
 

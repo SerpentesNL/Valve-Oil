@@ -1,12 +1,11 @@
 import { builtIn } from './templates'
 import { validPanelId } from './storage'
-import { copy, DEFAULT_WIDTH, firstFree, fitRows, layout, minHeight, minSpan, overlaps, readingOrder, scaleLayout, settle, TRACKS, validRect } from './geometry'
-import { GAPS, MAX_ROWS, REQUIRED, SIZES, WIDGET_IDS, type EditResult, type Grid, type HomeView, type Rect, type Size, type SizeLayout, type ViewName, type WidgetId, type WidgetSettings } from './types'
+import { copy, DEFAULT_WIDTH, firstFree, fitRows, layout, minHeight, minSpan, overlaps, readingOrder, settle, validRect } from './geometry'
+import { MAX_ROWS, REQUIRED, SIZES, WIDGET_IDS, type EditResult, type HomeView, type Rect, type Size, type SizeLayout, type ViewName, type WidgetId, type WidgetSettings } from './types'
 
 export type HomeEdit =
   | { kind: 'move'; size: Size; ids: string[]; dx: number; dy: number; width?: number }
   | { kind: 'resize'; size: Size; id: string; width: number; height: number; availableWidth?: number }
-  | { kind: 'grid'; size: Size; tracks: number; gap: Grid['gap']; width?: number }
   | { kind: 'fit'; size: Size; heights: Record<string, number>; width?: number }
   | { kind: 'add'; widget: WidgetId; measurements?: Partial<Record<Size, number>>; widths?: Partial<Record<Size, number>> }
   | { kind: 'remove'; widgets: WidgetId[] }
@@ -41,9 +40,9 @@ function remap(view: HomeView, name: ViewName, prior: HomeView, preferred: Recor
       if (rects[panel.id]) {
         rects[panel.id].width = Math.max(rects[panel.id].width, minSpan(panel, old.grid, width))
         rects[panel.id].x = Math.min(rects[panel.id].x, old.grid.tracks - rects[panel.id].width)
-        rects[panel.id].height = Math.max(rects[panel.id].height, minHeight(panel, old.grid.gap))
+        rects[panel.id].height = Math.max(rects[panel.id].height, minHeight(panel))
       } else {
-        const rows = measured?.[size] ? fitRows(measured[size], old.grid.gap, panel) : undefined
+        const rows = measured?.[size] ? fitRows(measured[size], panel) : undefined
         if (measured?.[size] !== undefined && rows === null) return false
         const free = firstFree(panel, old.grid, rects, width, rows ?? undefined)
         if (!free) return false
@@ -93,16 +92,12 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
     }
     return { ok: true, view }
   }
-  if (edit.kind === 'move' || edit.kind === 'resize' || edit.kind === 'grid' || edit.kind === 'fit') {
+  if (edit.kind === 'move' || edit.kind === 'resize' || edit.kind === 'fit') {
     const width = (edit.kind === 'resize' ? edit.availableWidth : edit.width) ?? DEFAULT_WIDTH[edit.size]
     if (!Number.isFinite(width) || width <= 0) return fail('invalid')
     const current = geometry(view, name, edit.size, width)
     let next: SizeLayout | null = null
-    if (edit.kind === 'grid') {
-      if (!TRACKS[edit.size].includes(edit.tracks) || !GAPS.includes(edit.gap)) return fail('invalid')
-      if (current.grid.tracks === edit.tracks && current.grid.gap === edit.gap) return { ok: true, view }
-      next = scaleLayout(view.panels, current, edit.tracks, edit.gap, width)
-    } else if (edit.kind === 'move') {
+    if (edit.kind === 'move') {
       if (!unique(edit.ids) || !edit.ids.every((id) => panelFor(view, id)) || ![edit.dx, edit.dy].every(Number.isSafeInteger)) return fail('invalid')
       if (edit.dx === 0 && edit.dy === 0) return { ok: true, view }
       if (edit.size === 'phone') {
@@ -147,7 +142,7 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
       if (!unique(ids) || !ids.every((id) => panelFor(view, id))) return fail('missing')
       const rects = copy(current.rects)
       for (const id of ids) {
-        const rows = fitRows(edit.heights[id], current.grid.gap, panelFor(view, id)!)
+        const rows = fitRows(edit.heights[id], panelFor(view, id)!)
         if (rows === null) return fail('unavailable')
         rects[id].height = rows
       }

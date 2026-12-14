@@ -12,7 +12,7 @@ The ten browser routes each arrange their own content. Keeping the fixed Home fo
 - Only Home offers layout editing. Keep the other nine pages under application control, including file previews, settings sections and Updates while the printer reconnects.
 
 - Offer two editable views. The Normal template reproduces today's arrangement by default. Compact puts the job and temperatures first and groups secondary tools into tabs. Keep each view's changes separately.
-- Let operators adjust the grid, move and resize panels, fit their height to content, add or remove widgets and edit the display options a widget supports.
+- Let operators move and resize panels on an automatic grid, fit their height to content, add or remove widgets and edit the display options a widget supports.
 - Support selection, group moves, merging into tabs, splitting, undo and redo with a mouse, touch or keyboard. Preview changes before saving them in this browser.
 - Keep print status and recovery available in every view. Editing Home must never operate the printer.
 

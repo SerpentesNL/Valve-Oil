@@ -11,9 +11,9 @@ export function useDashboardSize(): DashboardSize {
   return desktop ? 'desktop' : tablet ? 'tablet' : 'phone'
 }
 
-export function DashboardPage({ definition }: { definition: PageDefinition }) {
-  const size = useDashboardSize()
-  const layout = resolveLayout(definition, size)
+export function DashboardPage({ definition, size }: { definition: PageDefinition; size?: DashboardSize }) {
+  const viewportSize = useDashboardSize()
+  const layout = resolveLayout(definition, size ?? viewportSize)
   return (
     <div className="dashboard-page" data-route={definition.route} style={definition.maxWidth ? { maxWidth: definition.maxWidth } : undefined}>
       {(definition.title != null || definition.actions != null) && <PageHeader title={definition.title}>{definition.actions}</PageHeader>}

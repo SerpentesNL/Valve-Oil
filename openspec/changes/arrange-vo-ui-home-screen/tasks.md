@@ -28,7 +28,7 @@
 
 ## 5. Placement and edit mode
 
-- [x] 5.1 Implement per-size grid placement, spacing and column changes. Test inherited and edited widths, minimum sizes, equal-size swaps, collision chains, rejected group moves and phone reorder with Vitest.
+- [x] 5.1 Implement per-size panel placement on the automatic grid. Test inherited and edited widths, minimum sizes, equal-size swaps, collision chains, rejected group moves and phone reorder with Vitest.
 - [x] 5.2 Add the isolated draft, undo/redo, Save, Cancel and dirty navigation handling. Test atomic undo, redo invalidation, reset, retry after failed save and preservation of the other view.
 - [x] 5.3 Add full-page editing with preview, localized controls, dashed grid cells, blurred inactive content, corner resizing, keyboard and touch step controls. Verify range selection, select all, clear, group motion, focus order and cancelling a drag on rotation. Document editing and cancellation in the Home guide.
 - [x] 5.4 Guard printer inputs, holds, shortcuts and file drops in Edit. With the fake printer, interrupt a drag with a pause and a disconnect. Verify no commands or uploads, no trailing click and immediate access to the operating view and draft recovery.
@@ -42,7 +42,7 @@
 
 ## 7. Integration checks
 
-- [x] 7.1 Exercise both views and the editor against the fake printer at 320px, both sides of 768px and 100rem, and a wide desktop. Check long translations, focus return, touch targets, folds, camera proportions and no clipped controls or horizontal page scroll.
+- [x] 7.1 Exercise both views and the editor against the fake printer at 320px, both sides of the Home container thresholds, and a wide desktop. Check long translations, focus return, touch targets, folds, camera proportions and no clipped controls or horizontal page scroll.
 - [x] 7.2 Replay idle, print start, printing, pause, runout, spool choice, power-loss recovery, completion and the next job, including Klipper and Moonraker restarts. Verify current actions and confirmations, preserved drafts and no duplicate streams, subscriptions or file reads during rearrangement.
 - [x] 7.3 Exercise every route in the [migration map](design.md#route-migration-and-acceptance-map) with the fake printer at phone, tablet and desktop widths. Assert the expected independent regions in one page and grid, including subpaths and reconnect states. Verify that none of the nine fixed pages reads or writes Home layout data, registers edit shortcuts or offers layout actions.
 - [x] 7.4 Audit the route host, imports, styles, tests and documentation. Remove former screen wrappers, `twoColumns`, `.deck-4`, `.half-cols`, obsolete column rules and stale references. Reject whole-screen widgets, competing placement rules, fallback renderers, hidden copies and feature flags. Check lazy chunks and active subscriptions after navigation. Require all ten routes and the complete Home editor before acceptance.
@@ -54,6 +54,7 @@
 - [x] 8.2 Finish the direct manipulation and visual pass. Compare the drag and resize preview with the snapped destination, scrolling on touch, label placement and toolbar height on short screens. A card menu must never act on the rest of the selection. Check the active tab’s gear and local reset against the reference.
 - [x] 8.3 Verify the combined change in both views with real browser gestures, including a narrow Russian layout, multi-selection, fit, save, reload, legacy spacing and interrupted edits. Record remaining differences and provide screenshots for visual acceptance. Run the project checks against the final tree.
 - [x] 8.4 Remove the Print controls shortcut from Edit and Preview in both the app and the study. Check idle and printing states and verify that a pause still reveals the job and preserves the draft.
+- [x] 8.5 Use the reference container breakpoints and fixed cells for both views. Remove grid controls and editing commands, adapt existing saved placements and verify threshold crossings, gestures and reload.
 
 ## Workflow follow-up
 

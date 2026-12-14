@@ -31,7 +31,18 @@ Valve Oil UI SHALL offer layout editing only on Home. Normal SHALL start with th
 - **THEN** Compact opens with its original widgets and placement, and switching to Normal restores the operator's changes there
 
 ### Requirement: Home panels can be arranged and fitted
-Home SHALL let operators change grid spacing and column count where space permits, move and resize panels, and fit a panel to its contents without overlapping or losing controls. Operators SHALL be able to do this with a pointer, by touch without dragging and with the keyboard.
+Home SHALL let operators move and resize panels, and fit a panel to its contents without overlapping or losing controls. Operators SHALL be able to do this with a pointer, by touch without dragging and with the keyboard. Home SHALL choose the grid automatically in both views and SHALL NOT offer controls for column count or spacing.
+
+#### Scenario: The available width changes
+
+- **WHEN** the Home container reaches 600px or 1100px, or shrinks below either threshold
+- **THEN** Home uses one track below 600px, six from 600px and twelve from 1100px, with equal track widths, 16px gaps and 64px edit rows
+- **AND** resizing alone does not save a layout
+
+#### Scenario: A saved layout used different grid dimensions
+
+- **WHEN** the operator opens a valid older layout
+- **THEN** Home maps its panels to the automatic grid without losing widgets, groups or display settings or writing on load
 
 #### Scenario: Rearrange several panels
 - **WHEN** an operator selects several panels and moves them over another panel
@@ -76,15 +87,15 @@ Home SHALL let operators add missing widgets, remove optional ones individually 
 Home SHALL keep edits in a draft until Save. Cancel SHALL restore the last saved view. A save SHALL affect only this browser at this printer address and SHALL report a failure rather than claim success.
 
 #### Scenario: Abandon a change
-- **WHEN** an operator changes grid settings, removes a widget and cancels editing
-- **THEN** the previous grid, widgets, groups and display choices return together
+- **WHEN** an operator moves a panel, removes a widget and cancels editing
+- **THEN** the previous positions, widgets, groups and display choices return together
 
 #### Scenario: Arrange a card without changing another card's settings
 
 - **WHEN** an operator enters Edit, drags a card or resizes it from its bottom-right corner
 - **THEN** the panels and dashed empty cells share the same grid, the proposed bounds snap to it and only the inert content behind the controls is blurred
 - **AND** opening a widget's settings affects only that widget, even with multiple panels selected
-- **AND** only the toolbar offers selection-wide actions and view reset
+- **AND** the toolbar offers view reset directly, outside selection-wide actions
 
 #### Scenario: Browser storage fails
 - **WHEN** the browser refuses a save

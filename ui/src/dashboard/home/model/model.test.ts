@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HomeSession, HOME_KEY, WIDGET_IDS, SIZES, builtIn, editHome, emptyRecord, fitRows, homeCatalog, loadHome, resolveHome, saveHome, templateRects, validView, widgetSettings, type HomeView } from './index'
+import { HomeSession, HOME_KEY, WIDGET_IDS, SIZES, homeSize, builtIn, editHome, emptyRecord, fitRows, homeCatalog, loadHome, resolveHome, saveHome, templateRects, validView, widgetSettings, type HomeView } from './index'
 
 const accepted = (result: ReturnType<typeof editHome>): HomeView => {
   expect(result).toMatchObject({ ok: true })
@@ -79,13 +79,9 @@ describe('templates and geometry', () => {
     expect(resolveHome(phone, 'normal', 'tablet')).toEqual(tablet)
   })
 
-  it('changes tracks and gap, maintains legal spans, pushes neighbors and rejects an impossible group atomically', () => {
+  it('maintains legal spans, pushes neighbors and rejects an impossible group atomically', () => {
     const source = builtIn('normal')
-    expect(editHome(source, 'normal', { kind: 'grid', size: 'desktop', tracks: 12, gap: 16 })).toEqual({ ok: true, view: source })
     expect(editHome(source, 'normal', { kind: 'resize', size: 'desktop', id: 'camera', width: 6, height: 4 })).toEqual({ ok: true, view: source })
-    const grid = accepted(editHome(source, 'normal', { kind: 'grid', size: 'desktop', tracks: 8, gap: 8 }))
-    expect(resolveHome(grid, 'normal', 'desktop').grid).toEqual({ tracks: 8, gap: 8 })
-    expect(grid.sizes.tablet).toBeUndefined()
     const moving = accepted(editHome(source, 'normal', { kind: 'move', size: 'desktop', ids: ['filament', 'spoolman'], dx: 3, dy: 0 }))
     expect(moving.sizes.desktop?.rects.filament.x).toBe(3)
     expect(moving.sizes.desktop?.rects.spoolman.x).toBe(3)
@@ -96,7 +92,6 @@ describe('templates and geometry', () => {
     expect(editHome(source, 'normal', { kind: 'move', size: 'desktop', ids: ['filament', 'spoolman'], dx: 11, dy: 0 })).toEqual({ ok: false, reason: 'no-space' })
     expect(source).toEqual(builtIn('normal'))
     expect(editHome(source, 'normal', { kind: 'resize', size: 'desktop', id: 'toolhead', width: 1, height: 2 })).toEqual({ ok: false, reason: 'no-space' })
-    expect(editHome(source, 'normal', { kind: 'grid', size: 'tablet', tracks: 12, gap: 8 })).toEqual({ ok: false, reason: 'invalid' })
   })
 
   it('swaps two equal singletons halfway and reorders a phone selection as a block', () => {
@@ -110,23 +105,50 @@ describe('templates and geometry', () => {
     expect(resolveHome(view, 'normal', 'phone').panels[0].id).toBe('camera')
   })
 
-  it('uses the same pitch for normal row boundaries and preserves older spacing', () => {
+  it('uses the container width and the same cell pitch in both views', () => {
+    for (const name of ['normal', 'compact'] as const) {
+      for (const [width, tracks] of [[599.9, 1], [600, 6], [1099.9, 6], [1100, 12]]) {
+        const home = resolveHome(builtIn(name), name, homeSize(width), width)
+        expect(home.grid).toEqual({ tracks, gap: 16 })
+        if (width === 1100) expect(home.panels.find((panel) => panel.id === 'toolhead')?.rect.width).toBe(3)
+      }
+    }
     const camera = builtIn('normal').panels[0]
-    expect(fitRows(144, 16, camera)).toBe(2)
-    expect(fitRows(145, 16, camera)).toBe(3)
-    expect(fitRows(170, 14, camera)).toBe(4)
-    const legacy = accepted(editHome(builtIn('normal'), 'normal', { kind: 'grid', size: 'desktop', tracks: 12, gap: 14 }))
-    expect(validView(legacy)).toBe(true)
-    expect(resolveHome(legacy, 'normal', 'desktop').grid.gap).toBe(14)
+    expect(fitRows(144, camera)).toBe(2)
+    expect(fitRows(145, camera)).toBe(3)
+  })
+
+  it('converts saved coordinates without writing on load or dropping tabs and settings', () => {
+    const panels = [{ id: 'print', tabs: ['print'] }, { id: 'filament', tabs: ['filament'] }, { id: 'tools', tabs: ['console', 'recent'] }]
+    const settings = { recent: { rows: 10 }, console: { timestamps: true, lines: 50 } }
+    const sizes = {
+      desktop: { grid: { tracks: 8, gap: 8 }, rects: {
+        print: { x: 0, y: 0, width: 4, height: 8 }, filament: { x: 4, y: 0, width: 4, height: 8 }, tools: { x: 0, y: 12, width: 8, height: 10 },
+      } },
+      tablet: { grid: { tracks: 4, gap: 14 }, rects: {
+        print: { x: 0, y: 0, width: 2, height: 8 }, filament: { x: 2, y: 0, width: 2, height: 8 }, tools: { x: 0, y: 10, width: 4, height: 10 },
+      } },
+    }
+    const raw = JSON.stringify({ version: 1, active: 'compact', views: { normal: null, compact: { panels, settings, sizes } } })
+    store.setItem(HOME_KEY, raw)
+    const { record, invalid } = loadHome()
+    expect(invalid).toEqual([])
+    expect(store.getItem(HOME_KEY)).toBe(raw)
+    const view = record.views.compact!
+    expect(view).toMatchObject({ panels, settings })
+    expect(view.sizes.desktop?.rects.tools).toEqual({ x: 0, y: 6, width: 12, height: 5 })
+    expect(view.sizes.tablet?.rects.filament).toEqual({ x: 3, y: 0, width: 3, height: 5 })
+    expect(saveHome(record, raw).status).toBe('saved')
+    expect(loadHome().record).toEqual(record)
   })
 
   it('fits bounded content by row rounding, shrinks, and rejects missing measurements all at once', () => {
     const view = builtIn('compact')
-    expect(fitRows(100, 8, view.panels[0])).toBe(6)
-    expect(fitRows(2000, 8, view.panels[0])).toBe(40)
+    expect(fitRows(100, view.panels[0])).toBe(3)
+    expect(fitRows(4000, view.panels[0])).toBe(40)
     const grown = accepted(editHome(view, 'compact', { kind: 'fit', size: 'phone', heights: { print: 900, temperatures: 88 } }))
-    expect(grown.sizes.phone?.rects.print.height).toBe(fitRows(900, 8, view.panels[0]))
-    expect(grown.sizes.phone?.rects.temperatures.height).toBe(5)
+    expect(grown.sizes.phone?.rects.print.height).toBe(fitRows(900, view.panels[0]))
+    expect(grown.sizes.phone?.rects.temperatures.height).toBe(3)
     const stable = accepted(editHome(grown, 'compact', { kind: 'fit', size: 'phone', heights: { print: 900, temperatures: 88 } }))
     expect(stable).toEqual(grown)
     expect(editHome(view, 'compact', { kind: 'fit', size: 'phone', heights: { print: 500, temperatures: 0 } })).toEqual({ ok: false, reason: 'unavailable' })
@@ -188,7 +210,7 @@ describe('widgets and tabs', () => {
     const original = session.view
     expect(session.edit({ kind: 'settings', widget: 'recent', settings: { rows: 5 }, fit: { size: 'phone', height: 500, width: 320 } }).ok).toBe(true)
     expect(session.view.settings.recent.rows).toBe(5)
-    expect(session.view.sizes.phone?.rects.recent.height).toBe(fitRows(500, 16, original.panels.find((panel) => panel.id === 'recent')!))
+    expect(session.view.sizes.phone?.rects.recent.height).toBe(fitRows(500, original.panels.find((panel) => panel.id === 'recent')!))
     expect(session.undo()).toBe(true)
     expect(session.view).toEqual(original)
     expect(session.canUndo).toBe(false)
@@ -345,7 +367,7 @@ describe('browser-local saves and drafts', () => {
     session.begin()
     const measured = Object.fromEntries(Object.entries(templateRects('normal', 'desktop')).map(([id, rect]) => [id, { ...rect, height: rect.height + (id === 'camera' ? 1 : 0) }]))
     const before = session.view
-    session.materialize({ size: 'desktop', width: 1600, grid: { tracks: 12, gap: 14 }, rects: measured })
+    session.materialize({ size: 'desktop', width: 1600, grid: { tracks: 12, gap: 16 }, rects: measured })
     expect(session.edit({ kind: 'move', size: 'desktop', ids: ['print'], dx: 0, dy: 20 }).ok).toBe(true)
     expect(session.view.sizes.desktop?.rects.camera.height).toBe(measured.camera.height)
     expect(session.view.sizes.tablet).toBeUndefined()
