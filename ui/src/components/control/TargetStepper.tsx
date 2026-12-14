@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from '../toast'
 import { targetError, targetSteps, type TargetRange } from './heaters'
-import { draftKeys } from './common'
+import { draftField } from '../ui'
 import { useStepBurst } from './step-burst'
 import { t } from '../../i18n'
 
@@ -32,7 +32,7 @@ export function TargetStepper({
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   // Quick clicks each count, and go to the printer as one target once they stop.
-  const { burst, shown } = useStepBurst(Math.round(target), onSet)
+  const { burst, shown, waiting } = useStepBurst(Math.round(target), onSet)
   const cur = shown
   const { down, up } = targetSteps(burst.base(Math.round(target)), range, step, start)
   const check = (v: number) => {
@@ -52,7 +52,7 @@ export function TargetStepper({
   }
   const big = size === 'lg'
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
       <button type="button" className={`pm ${big ? 'h-11! w-11! text-[20px]' : ''}`} disabled={disabled || down == null} onClick={() => click(down)} aria-label={t('common.lower_named', { name: label })}>
         −
       </button>
@@ -65,8 +65,7 @@ export function TargetStepper({
           value={draft ?? (cur > 0 ? String(cur) : t('common.off'))}
           onFocus={(e) => (setDraft(String(cur)), e.target.select())}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={draftKeys(setDraft)}
+          {...draftField(cur > 0 ? String(cur) : t('common.off'), setDraft, commit)}
         />
         {cur > 0 && draft == null && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">°C</span>}
       </div>

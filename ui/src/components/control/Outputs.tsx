@@ -1,6 +1,6 @@
 import { Fan, Lightbulb, ToggleRight } from 'lucide-react'
 import { Card, Empty, Toggle } from '../ui'
-import { ColorInput, Columns, Note, Slider, objectLabel, pickObjects, send } from './common'
+import { ColorInput, Note, Slider, objectLabel, pickObjects, send } from './common'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { t, type MessageKey } from '../../i18n'
@@ -44,17 +44,7 @@ export function useOutputs(types: string[]) {
   )
 }
 
-/** The Outputs tab: fans, then pins, then lights. */
-export function OutputsTab() {
-  return (
-    <Columns left={<FansCard />}>
-      <PinsCard />
-      <LedsCard />
-    </Columns>
-  )
-}
-
-function FansCard() {
+export function FansCard() {
   const fans = useOutputs(FAN_TYPES)
   const rank = (o: string) => (QIDI_FAN_ORDER.includes(nameOf(o)) ? QIDI_FAN_ORDER.indexOf(nameOf(o)) : 99)
   const settable = fans.filter((o) => ['fan', 'fan_generic'].includes(typeOf(o))).sort((a, b) => rank(a) - rank(b))
@@ -141,7 +131,7 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
   )
 }
 
-function PinsCard() {
+export function PinsCard() {
   const pins = useOutputs(PIN_TYPES)
   if (!pins.length) return null
   return (
@@ -180,7 +170,7 @@ export function PinRow({ obj }: { obj: string }) {
   )
 }
 
-function LedsCard() {
+export function LedsCard() {
   const leds = useOutputs(LED_TYPES)
   if (!leds.length) return null
   return (

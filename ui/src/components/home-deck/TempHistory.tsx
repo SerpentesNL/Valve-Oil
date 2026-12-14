@@ -287,7 +287,7 @@ function layout(series: ChartSeries[], temps: Record<string, TempSeries>, picked
     return d
   }
   const minutes = win / 60
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ x: pad.l + f * iw, now: f === 1, text: f === 1 ? t('app.chart.now') : t('app.chart.minutes_back', { m: Math.round(minutes * (1 - f)) }) }))
+  const ticks = (iw < 340 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => ({ x: pad.l + f * iw, now: f === 1, text: f === 1 ? t('app.chart.now') : t('app.chart.minutes_back', { m: Math.round(minutes * (1 - f)) }) }))
   // The picked line goes last, on top of the rest.
   const order = [...data.filter((d) => d.x.obj !== picked), ...data.filter((d) => d.x.obj === picked)]
   const faded = (obj: string) => (picked && obj !== picked ? 0.45 : 1)

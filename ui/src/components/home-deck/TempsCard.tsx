@@ -2,7 +2,8 @@
 // grouped by Box and printer. Chart, or a heater's little chart, opens the full chart.
 import { useMemo, useState } from 'react'
 import { ChartLine, Flame } from 'lucide-react'
-import { draftKeys, objectLabel, send } from '../control/common'
+import { objectLabel, send } from '../control/common'
+import { draftField } from '../ui'
 import { boxHeaterNumber, heaterGcode, targetError, targetRange, type HeaterConfig } from '../control/heaters'
 import { heaterObjects } from '../TempChart'
 import { bucketPoints } from '../temp-chart-points'
@@ -66,24 +67,25 @@ function useSensorGroups() {
   return groups
 }
 
-export function TempsCard({ className = '' }: { className?: string }) {
+export function TempsCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
   const heaters = usePrinter((s) => heaterObjects(s.objects))
   const groups = useSensorGroups()
   const [chart, setChart] = useState<{ picked: string | null } | null>(null)
   const fold = usePhoneFold('temps')
+  const open = grouped || fold.open
   const series: ChartSeries[] = [
     ...heaters.map((obj, i) => ({ obj, label: heaterLabel(obj), color: `var(--series-${(i % HEATER_COLORS) + 1})`, heater: true })),
     ...groups.flatMap((g) => g.sensors.map((s) => ({ obj: s.obj, label: s.label, color: s.color, heater: false, group: s.group }))),
   ]
   const chartGroups: ChartGroup[] = groups.map((g) => ({ label: g.label, note: g.humidity != null ? t('home.temps.humidity_note', { pct: g.humidity }) : undefined }))
   return (
-    <section className={`card tc ${fold.open ? '' : 'folded'} ${className}`}>
+    <section className={`card tc ${open ? '' : 'folded'} ${className}`}>
       <h3 className="card-title">
-        <PhoneFoldTitle fold={fold}>
+        {!grouped && <PhoneFoldTitle fold={fold}>
           <Flame size={14} /> {t('control.screen.tab_temps')}
-        </PhoneFoldTitle>
-        {fold.open && (
-          <span className="aside flex gap-1.5">
+        </PhoneFoldTitle>}
+        {open && (
+          <span className="aside flex min-w-0 flex-wrap justify-end gap-1.5">
             <TempActions />
             <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" onClick={() => setChart({ picked: null })}>
               <ChartLine size={12} /> {t('home.temps.chart')}
@@ -91,7 +93,7 @@ export function TempsCard({ className = '' }: { className?: string }) {
           </span>
         )}
       </h3>
-      {fold.open && (
+      {open && (
         <>
           <table className="tc-tab">
             <thead>
@@ -255,8 +257,7 @@ function TargetField({ label, value, disabled, onSet }: { label: string; value: 
         value={draft ?? (value > 0 ? String(value) : '')}
         onFocus={(e) => (setDraft(value > 0 ? String(value) : ''), e.target.select())}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={draftKeys(setDraft)}
+        {...draftField(value > 0 ? String(value) : '', setDraft, commit)}
       />
       {(value > 0 || draft != null) && <span className="unit">°</span>}
     </label>

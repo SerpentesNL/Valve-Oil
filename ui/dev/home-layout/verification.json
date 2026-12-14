@@ -1,0 +1,2931 @@
+{
+  "summary": {
+    "engine": "Chromium, CDP viewport/keyboard/synthesized-touch checks",
+    "sourceBase": "0a83a2d6408634543d592f9701fd2080b3efef1a",
+    "layoutCases": 24,
+    "criticalCases": 9,
+    "interactionAssertions": 43,
+    "minimumWidthCases": 10,
+    "dataStates": 3,
+    "websocketEndpoints": [
+      "ws://127.0.0.1:5199/"
+    ],
+    "apiRequestsFromMock": 0,
+    "physicalDevicesTested": false,
+    "SafariTested": false,
+    "screenReaderTested": false,
+    "upstreamApprovalClaimed": false
+  },
+  "matrix-final": [
+    {
+      "mode": "normal",
+      "width": 320,
+      "height": 844,
+      "viewport": 320,
+      "grid": "study-grid normal phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 277,
+          "height": 213,
+          "naturalHeight": 213
+        },
+        {
+          "id": "filament",
+          "width": 277,
+          "height": 683,
+          "naturalHeight": 683
+        },
+        {
+          "id": "spoolman",
+          "width": 277,
+          "height": 184,
+          "naturalHeight": 184
+        },
+        {
+          "id": "outputs",
+          "width": 277,
+          "height": 562,
+          "naturalHeight": 562
+        },
+        {
+          "id": "toolhead",
+          "width": 277,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 277,
+          "height": 663,
+          "naturalHeight": 663
+        },
+        {
+          "id": "print",
+          "width": 277,
+          "height": 481,
+          "naturalHeight": 481
+        },
+        {
+          "id": "recent",
+          "width": 277,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 277,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 277,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 63,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 320,
+      "height": 844,
+      "viewport": 320,
+      "grid": "study-grid compact phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 277,
+          "height": 481,
+          "naturalHeight": 481
+        },
+        {
+          "id": "temperatures",
+          "width": 277,
+          "height": 663,
+          "naturalHeight": 663
+        },
+        {
+          "id": "camera",
+          "width": 277,
+          "height": 213,
+          "naturalHeight": 213
+        },
+        {
+          "id": "filament",
+          "width": 277,
+          "height": 683,
+          "naturalHeight": 683
+        },
+        {
+          "id": "toolhead",
+          "width": 277,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 277,
+          "height": 562,
+          "naturalHeight": 562
+        },
+        {
+          "id": "spoolman",
+          "width": 277,
+          "height": 184,
+          "naturalHeight": 184
+        },
+        {
+          "id": "recent",
+          "width": 277,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 277,
+          "height": 344,
+          "naturalHeight": 344
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 63,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 320,
+      "height": 844,
+      "viewport": 320,
+      "grid": "study-grid compact phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 277,
+          "height": 495,
+          "naturalHeight": 495
+        },
+        {
+          "id": "temperatures",
+          "width": 277,
+          "height": 677,
+          "naturalHeight": 677
+        },
+        {
+          "id": "camera",
+          "width": 277,
+          "height": 272,
+          "naturalHeight": 272
+        },
+        {
+          "id": "filament",
+          "width": 277,
+          "height": 697,
+          "naturalHeight": 697
+        },
+        {
+          "id": "toolhead",
+          "width": 277,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 277,
+          "height": 576,
+          "naturalHeight": 576
+        },
+        {
+          "id": "spoolman",
+          "width": 277,
+          "height": 198,
+          "naturalHeight": 198
+        },
+        {
+          "id": "recent",
+          "width": 277,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 277,
+          "height": 358,
+          "naturalHeight": 358
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 783,
+      "navHeight": 61,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 390,
+      "height": 844,
+      "viewport": 390,
+      "grid": "study-grid normal phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 347,
+          "height": 266,
+          "naturalHeight": 265
+        },
+        {
+          "id": "filament",
+          "width": 347,
+          "height": 663,
+          "naturalHeight": 662
+        },
+        {
+          "id": "spoolman",
+          "width": 347,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 347,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "toolhead",
+          "width": 347,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 347,
+          "height": 533,
+          "naturalHeight": 532
+        },
+        {
+          "id": "print",
+          "width": 347,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "recent",
+          "width": 347,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 347,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 347,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 63,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 390,
+      "height": 844,
+      "viewport": 390,
+      "grid": "study-grid compact phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 347,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "temperatures",
+          "width": 347,
+          "height": 533,
+          "naturalHeight": 532
+        },
+        {
+          "id": "camera",
+          "width": 347,
+          "height": 266,
+          "naturalHeight": 265
+        },
+        {
+          "id": "filament",
+          "width": 347,
+          "height": 663,
+          "naturalHeight": 662
+        },
+        {
+          "id": "toolhead",
+          "width": 347,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 347,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "spoolman",
+          "width": 347,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 347,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 347,
+          "height": 333,
+          "naturalHeight": 333
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 63,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 390,
+      "height": 844,
+      "viewport": 390,
+      "grid": "study-grid compact phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 347,
+          "height": 392,
+          "naturalHeight": 392
+        },
+        {
+          "id": "temperatures",
+          "width": 347,
+          "height": 547,
+          "naturalHeight": 546
+        },
+        {
+          "id": "camera",
+          "width": 347,
+          "height": 325,
+          "naturalHeight": 324
+        },
+        {
+          "id": "filament",
+          "width": 347,
+          "height": 677,
+          "naturalHeight": 676
+        },
+        {
+          "id": "toolhead",
+          "width": 347,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 347,
+          "height": 558,
+          "naturalHeight": 558
+        },
+        {
+          "id": "spoolman",
+          "width": 347,
+          "height": 184,
+          "naturalHeight": 183
+        },
+        {
+          "id": "recent",
+          "width": 347,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 347,
+          "height": 347,
+          "naturalHeight": 347
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 783,
+      "navHeight": 61,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 767,
+      "height": 1024,
+      "viewport": 767,
+      "grid": "study-grid normal phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 724,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "filament",
+          "width": 724,
+          "height": 622,
+          "naturalHeight": 622
+        },
+        {
+          "id": "spoolman",
+          "width": 724,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 724,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "toolhead",
+          "width": 724,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 724,
+          "height": 471,
+          "naturalHeight": 470
+        },
+        {
+          "id": "print",
+          "width": 724,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "recent",
+          "width": 724,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 724,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 724,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 63,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 767,
+      "height": 1024,
+      "viewport": 767,
+      "grid": "study-grid compact phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 724,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "temperatures",
+          "width": 724,
+          "height": 471,
+          "naturalHeight": 470
+        },
+        {
+          "id": "camera",
+          "width": 724,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "filament",
+          "width": 724,
+          "height": 622,
+          "naturalHeight": 622
+        },
+        {
+          "id": "toolhead",
+          "width": 724,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 724,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "spoolman",
+          "width": 724,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 724,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 724,
+          "height": 281,
+          "naturalHeight": 281
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 63,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 767,
+      "height": 1024,
+      "viewport": 767,
+      "grid": "study-grid compact phone",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 724,
+          "height": 392,
+          "naturalHeight": 392
+        },
+        {
+          "id": "temperatures",
+          "width": 724,
+          "height": 485,
+          "naturalHeight": 484
+        },
+        {
+          "id": "camera",
+          "width": 724,
+          "height": 568,
+          "naturalHeight": 568
+        },
+        {
+          "id": "filament",
+          "width": 724,
+          "height": 636,
+          "naturalHeight": 636
+        },
+        {
+          "id": "toolhead",
+          "width": 724,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 724,
+          "height": 514,
+          "naturalHeight": 514
+        },
+        {
+          "id": "spoolman",
+          "width": 724,
+          "height": 184,
+          "naturalHeight": 183
+        },
+        {
+          "id": "recent",
+          "width": 724,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 724,
+          "height": 295,
+          "naturalHeight": 295
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 963,
+      "navHeight": 61,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 768,
+      "height": 1024,
+      "viewport": 768,
+      "grid": "study-grid normal tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 629,
+          "height": 477,
+          "naturalHeight": 477
+        },
+        {
+          "id": "filament",
+          "width": 308,
+          "height": 663,
+          "naturalHeight": 662
+        },
+        {
+          "id": "spoolman",
+          "width": 308,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 308,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "toolhead",
+          "width": 308,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 308,
+          "height": 533,
+          "naturalHeight": 532
+        },
+        {
+          "id": "print",
+          "width": 308,
+          "height": 430,
+          "naturalHeight": 430
+        },
+        {
+          "id": "recent",
+          "width": 308,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 308,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 308,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 768,
+      "height": 1024,
+      "viewport": 768,
+      "grid": "study-grid compact tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 311,
+          "height": 430,
+          "naturalHeight": 430
+        },
+        {
+          "id": "temperatures",
+          "width": 311,
+          "height": 533,
+          "naturalHeight": 532
+        },
+        {
+          "id": "camera",
+          "width": 629,
+          "height": 477,
+          "naturalHeight": 477
+        },
+        {
+          "id": "filament",
+          "width": 311,
+          "height": 663,
+          "naturalHeight": 662
+        },
+        {
+          "id": "toolhead",
+          "width": 311,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 311,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "spoolman",
+          "width": 311,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 311,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 311,
+          "height": 333,
+          "naturalHeight": 333
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 768,
+      "height": 1024,
+      "viewport": 768,
+      "grid": "study-grid compact tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 311,
+          "height": 444,
+          "naturalHeight": 444
+        },
+        {
+          "id": "temperatures",
+          "width": 311,
+          "height": 547,
+          "naturalHeight": 546
+        },
+        {
+          "id": "camera",
+          "width": 629,
+          "height": 536,
+          "naturalHeight": 536
+        },
+        {
+          "id": "filament",
+          "width": 311,
+          "height": 677,
+          "naturalHeight": 676
+        },
+        {
+          "id": "toolhead",
+          "width": 311,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 311,
+          "height": 558,
+          "naturalHeight": 558
+        },
+        {
+          "id": "spoolman",
+          "width": 311,
+          "height": 184,
+          "naturalHeight": 183
+        },
+        {
+          "id": "recent",
+          "width": 311,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 311,
+          "height": 347,
+          "naturalHeight": 347
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 1024,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 900,
+      "height": 1200,
+      "viewport": 900,
+      "grid": "study-grid normal tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 761,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "filament",
+          "width": 374,
+          "height": 642,
+          "naturalHeight": 642
+        },
+        {
+          "id": "spoolman",
+          "width": 374,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 374,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "toolhead",
+          "width": 374,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 374,
+          "height": 530,
+          "naturalHeight": 529
+        },
+        {
+          "id": "print",
+          "width": 374,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "recent",
+          "width": 374,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 374,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 374,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 900,
+      "height": 1200,
+      "viewport": 900,
+      "grid": "study-grid compact tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 377,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "temperatures",
+          "width": 377,
+          "height": 530,
+          "naturalHeight": 529
+        },
+        {
+          "id": "camera",
+          "width": 761,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "filament",
+          "width": 377,
+          "height": 642,
+          "naturalHeight": 642
+        },
+        {
+          "id": "toolhead",
+          "width": 377,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 377,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "spoolman",
+          "width": 377,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 377,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 377,
+          "height": 333,
+          "naturalHeight": 333
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 900,
+      "height": 1200,
+      "viewport": 900,
+      "grid": "study-grid compact tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 377,
+          "height": 392,
+          "naturalHeight": 392
+        },
+        {
+          "id": "temperatures",
+          "width": 377,
+          "height": 544,
+          "naturalHeight": 543
+        },
+        {
+          "id": "camera",
+          "width": 761,
+          "height": 568,
+          "naturalHeight": 568
+        },
+        {
+          "id": "filament",
+          "width": 377,
+          "height": 656,
+          "naturalHeight": 656
+        },
+        {
+          "id": "toolhead",
+          "width": 377,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 377,
+          "height": 558,
+          "naturalHeight": 558
+        },
+        {
+          "id": "spoolman",
+          "width": 377,
+          "height": 184,
+          "naturalHeight": 183
+        },
+        {
+          "id": "recent",
+          "width": 377,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 377,
+          "height": 347,
+          "naturalHeight": 347
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 1200,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 1599,
+      "height": 1000,
+      "viewport": 1599,
+      "grid": "study-grid normal tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 1460,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "filament",
+          "width": 723,
+          "height": 622,
+          "naturalHeight": 622
+        },
+        {
+          "id": "spoolman",
+          "width": 723,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 723,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "toolhead",
+          "width": 723,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 723,
+          "height": 471,
+          "naturalHeight": 470
+        },
+        {
+          "id": "print",
+          "width": 723,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "recent",
+          "width": 723,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 723,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 723,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 1599,
+      "height": 1000,
+      "viewport": 1599,
+      "grid": "study-grid compact tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 726,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "temperatures",
+          "width": 726,
+          "height": 471,
+          "naturalHeight": 470
+        },
+        {
+          "id": "camera",
+          "width": 1460,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "filament",
+          "width": 726,
+          "height": 622,
+          "naturalHeight": 622
+        },
+        {
+          "id": "toolhead",
+          "width": 726,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 726,
+          "height": 500,
+          "naturalHeight": 500
+        },
+        {
+          "id": "spoolman",
+          "width": 726,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 726,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 726,
+          "height": 281,
+          "naturalHeight": 281
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 1599,
+      "height": 1000,
+      "viewport": 1599,
+      "grid": "study-grid compact tablet",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 726,
+          "height": 392,
+          "naturalHeight": 392
+        },
+        {
+          "id": "temperatures",
+          "width": 726,
+          "height": 485,
+          "naturalHeight": 484
+        },
+        {
+          "id": "camera",
+          "width": 1460,
+          "height": 568,
+          "naturalHeight": 568
+        },
+        {
+          "id": "filament",
+          "width": 726,
+          "height": 636,
+          "naturalHeight": 636
+        },
+        {
+          "id": "toolhead",
+          "width": 726,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 726,
+          "height": 514,
+          "naturalHeight": 514
+        },
+        {
+          "id": "spoolman",
+          "width": 726,
+          "height": 184,
+          "naturalHeight": 183
+        },
+        {
+          "id": "recent",
+          "width": 726,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 726,
+          "height": 295,
+          "naturalHeight": 295
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 1000,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 1600,
+      "height": 1000,
+      "viewport": 1600,
+      "grid": "study-grid normal desktop",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 715,
+          "height": 542,
+          "naturalHeight": 541
+        },
+        {
+          "id": "filament",
+          "width": 350,
+          "height": 663,
+          "naturalHeight": 662
+        },
+        {
+          "id": "spoolman",
+          "width": 350,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 350,
+          "height": 847,
+          "naturalHeight": 544
+        },
+        {
+          "id": "toolhead",
+          "width": 368,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 368,
+          "height": 1090,
+          "naturalHeight": 529
+        },
+        {
+          "id": "print",
+          "width": 350,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "recent",
+          "width": 350,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 350,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 350,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 1600,
+      "height": 1000,
+      "viewport": 1600,
+      "grid": "study-grid compact desktop",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 359,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "temperatures",
+          "width": 359,
+          "height": 530,
+          "naturalHeight": 529
+        },
+        {
+          "id": "camera",
+          "width": 727,
+          "height": 550,
+          "naturalHeight": 550
+        },
+        {
+          "id": "filament",
+          "width": 359,
+          "height": 642,
+          "naturalHeight": 642
+        },
+        {
+          "id": "toolhead",
+          "width": 359,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 359,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "spoolman",
+          "width": 359,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 359,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 359,
+          "height": 333,
+          "naturalHeight": 333
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 1600,
+      "height": 1000,
+      "viewport": 1600,
+      "grid": "study-grid compact desktop",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 281,
+          "height": 495,
+          "naturalHeight": 495
+        },
+        {
+          "id": "temperatures",
+          "width": 281,
+          "height": 658,
+          "naturalHeight": 657
+        },
+        {
+          "id": "camera",
+          "width": 571,
+          "height": 492,
+          "naturalHeight": 492
+        },
+        {
+          "id": "filament",
+          "width": 281,
+          "height": 697,
+          "naturalHeight": 697
+        },
+        {
+          "id": "toolhead",
+          "width": 281,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 281,
+          "height": 576,
+          "naturalHeight": 576
+        },
+        {
+          "id": "spoolman",
+          "width": 281,
+          "height": 198,
+          "naturalHeight": 198
+        },
+        {
+          "id": "recent",
+          "width": 281,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 281,
+          "height": 358,
+          "naturalHeight": 358
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 1000,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "normal",
+      "width": 1728,
+      "height": 1240,
+      "viewport": 1728,
+      "grid": "study-grid normal desktop",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "camera",
+          "width": 778,
+          "height": 589,
+          "naturalHeight": 588
+        },
+        {
+          "id": "filament",
+          "width": 382,
+          "height": 642,
+          "naturalHeight": 642
+        },
+        {
+          "id": "spoolman",
+          "width": 382,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "outputs",
+          "width": 382,
+          "height": 826,
+          "naturalHeight": 544
+        },
+        {
+          "id": "toolhead",
+          "width": 401,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "temperatures",
+          "width": 401,
+          "height": 1116,
+          "naturalHeight": 532
+        },
+        {
+          "id": "print",
+          "width": 382,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "recent",
+          "width": 382,
+          "height": 414,
+          "naturalHeight": 414
+        },
+        {
+          "id": "macros",
+          "width": 382,
+          "height": 74,
+          "naturalHeight": 74
+        },
+        {
+          "id": "console",
+          "width": 382,
+          "height": 74,
+          "naturalHeight": 74
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "compact",
+      "width": 1728,
+      "height": 1240,
+      "viewport": 1728,
+      "grid": "study-grid compact desktop",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 391,
+          "height": 378,
+          "naturalHeight": 378
+        },
+        {
+          "id": "temperatures",
+          "width": 391,
+          "height": 530,
+          "naturalHeight": 529
+        },
+        {
+          "id": "camera",
+          "width": 791,
+          "height": 598,
+          "naturalHeight": 598
+        },
+        {
+          "id": "filament",
+          "width": 391,
+          "height": 642,
+          "naturalHeight": 642
+        },
+        {
+          "id": "toolhead",
+          "width": 391,
+          "height": 299,
+          "naturalHeight": 299
+        },
+        {
+          "id": "outputs",
+          "width": 391,
+          "height": 544,
+          "naturalHeight": 544
+        },
+        {
+          "id": "spoolman",
+          "width": 391,
+          "height": 170,
+          "naturalHeight": 169
+        },
+        {
+          "id": "recent",
+          "width": 391,
+          "height": 394,
+          "naturalHeight": 394
+        },
+        {
+          "id": "tools",
+          "width": 391,
+          "height": 333,
+          "naturalHeight": 333
+        }
+      ],
+      "estopVisible": true,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    },
+    {
+      "mode": "edit",
+      "width": 1728,
+      "height": 1240,
+      "viewport": 1728,
+      "grid": "study-grid compact desktop",
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "overlaps": [],
+      "clipped": [],
+      "cards": [
+        {
+          "id": "print",
+          "width": 313,
+          "height": 444,
+          "naturalHeight": 444
+        },
+        {
+          "id": "temperatures",
+          "width": 313,
+          "height": 547,
+          "naturalHeight": 546
+        },
+        {
+          "id": "camera",
+          "width": 635,
+          "height": 540,
+          "naturalHeight": 540
+        },
+        {
+          "id": "filament",
+          "width": 313,
+          "height": 677,
+          "naturalHeight": 676
+        },
+        {
+          "id": "toolhead",
+          "width": 313,
+          "height": 313,
+          "naturalHeight": 313
+        },
+        {
+          "id": "outputs",
+          "width": 313,
+          "height": 558,
+          "naturalHeight": 558
+        },
+        {
+          "id": "spoolman",
+          "width": 313,
+          "height": 184,
+          "naturalHeight": 183
+        },
+        {
+          "id": "recent",
+          "width": 313,
+          "height": 408,
+          "naturalHeight": 408
+        },
+        {
+          "id": "tools",
+          "width": 313,
+          "height": 347,
+          "naturalHeight": 347
+        }
+      ],
+      "estopVisible": true,
+      "footerBottom": 1240,
+      "navHeight": 0,
+      "errors": [],
+      "sockets": [
+        "ws://127.0.0.1:5199/"
+      ],
+      "apiRequests": []
+    }
+  ],
+  "critical-states": [
+    {
+      "state": "paused",
+      "width": 320,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 161,
+      "printHeight": 553,
+      "printInView": true,
+      "actions": [
+        {
+          "label": "Resume print",
+          "bottom": 582,
+          "visible": true
+        },
+        {
+          "label": "Tune",
+          "bottom": 582,
+          "visible": true
+        },
+        {
+          "label": "Cancel",
+          "bottom": 634,
+          "visible": true
+        }
+      ],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "offline",
+      "width": 320,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 161,
+      "printHeight": 445,
+      "printInView": true,
+      "actions": [],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "recovery",
+      "width": 320,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 161,
+      "printHeight": 574,
+      "printInView": true,
+      "actions": [
+        {
+          "label": "Resume print",
+          "bottom": 602,
+          "visible": true
+        },
+        {
+          "label": "Discard print",
+          "bottom": 654,
+          "visible": true
+        }
+      ],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "paused",
+      "width": 900,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 644,
+      "printHeight": 450,
+      "printInView": true,
+      "actions": [
+        {
+          "label": "Resume print",
+          "bottom": 1044,
+          "visible": true
+        },
+        {
+          "label": "Tune",
+          "bottom": 1044,
+          "visible": true
+        },
+        {
+          "label": "Cancel",
+          "bottom": 1044,
+          "visible": true
+        }
+      ],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "offline",
+      "width": 900,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 720,
+      "printHeight": 374,
+      "printInView": true,
+      "actions": [],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "recovery",
+      "width": 900,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 644,
+      "printHeight": 450,
+      "printInView": true,
+      "actions": [
+        {
+          "label": "Resume print",
+          "bottom": 1044,
+          "visible": true
+        },
+        {
+          "label": "Discard print",
+          "bottom": 1044,
+          "visible": true
+        }
+      ],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "paused",
+      "width": 1728,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 116,
+      "printHeight": 450,
+      "printInView": true,
+      "actions": [
+        {
+          "label": "Resume print",
+          "bottom": 516,
+          "visible": true
+        },
+        {
+          "label": "Tune",
+          "bottom": 516,
+          "visible": true
+        },
+        {
+          "label": "Cancel",
+          "bottom": 516,
+          "visible": true
+        }
+      ],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "offline",
+      "width": 1728,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 116,
+      "printHeight": 374,
+      "printInView": true,
+      "actions": [],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    },
+    {
+      "state": "recovery",
+      "width": 1728,
+      "pageOverflow": false,
+      "scrollOverflow": false,
+      "printTop": 116,
+      "printHeight": 450,
+      "printInView": true,
+      "actions": [
+        {
+          "label": "Resume print",
+          "bottom": 516,
+          "visible": true
+        },
+        {
+          "label": "Discard print",
+          "bottom": 516,
+          "visible": true
+        }
+      ],
+      "editVisible": false,
+      "focus": "panel-print",
+      "estopVisible": true,
+      "navVisible": true
+    }
+  ],
+  "minimums-final": [
+    {
+      "id": "camera",
+      "width": 272,
+      "height": 209,
+      "overflow": false
+    },
+    {
+      "id": "filament",
+      "width": 272,
+      "height": 683,
+      "overflow": false
+    },
+    {
+      "id": "spoolman",
+      "width": 272,
+      "height": 184,
+      "overflow": false
+    },
+    {
+      "id": "outputs",
+      "width": 272,
+      "height": 562,
+      "overflow": false
+    },
+    {
+      "id": "toolhead",
+      "width": 272,
+      "height": 299,
+      "overflow": false
+    },
+    {
+      "id": "temperatures",
+      "width": 272,
+      "height": 663,
+      "overflow": false
+    },
+    {
+      "id": "print",
+      "width": 272,
+      "height": 481,
+      "overflow": false
+    },
+    {
+      "id": "recent",
+      "width": 272,
+      "height": 414,
+      "overflow": false
+    },
+    {
+      "id": "macros",
+      "width": 272,
+      "height": 294,
+      "overflow": false
+    },
+    {
+      "id": "console",
+      "width": 272,
+      "height": 399,
+      "overflow": false
+    }
+  ],
+  "data-states": [
+    {
+      "data": "loading",
+      "rows": 5,
+      "height": 394
+    },
+    {
+      "data": "empty",
+      "rows": 0,
+      "height": 394
+    },
+    {
+      "data": "populated",
+      "rows": 5,
+      "height": 394
+    }
+  ],
+  "source-comparison": [
+    {
+      "width": 390,
+      "height": 844,
+      "source": [
+        {
+          "label": "Chamber\nFull screen\nCamera\nLayers",
+          "width": 347,
+          "height": 265,
+          "x": 14,
+          "y": 103
+        },
+        {
+          "label": "QIDI Box\nUse QIDI Box",
+          "width": 347,
+          "height": 823,
+          "x": 14,
+          "y": 382
+        },
+        {
+          "label": "Fans and lights\nFans off",
+          "width": 347,
+          "height": 468,
+          "x": 14,
+          "y": 1218
+        },
+        {
+          "label": "Toolhead",
+          "width": 347,
+          "height": 249,
+          "x": 14,
+          "y": 1700
+        },
+        {
+          "label": "Temperatures\nPresets\nCool down\nChart",
+          "width": 347,
+          "height": 447,
+          "x": 14,
+          "y": 1963
+        },
+        {
+          "label": "Now printing\nplanter_ribbed\nPLA\nPLA\n62%\n",
+          "width": 347,
+          "height": 382,
+          "x": 14,
+          "y": 2424
+        },
+        {
+          "label": "Recent files\nAll files",
+          "width": 347,
+          "height": 404,
+          "x": 14,
+          "y": 2820
+        },
+        {
+          "label": "Macros\nOrganize",
+          "width": 347,
+          "height": 59,
+          "x": 14,
+          "y": 3237
+        },
+        {
+          "label": "Console",
+          "width": 347,
+          "height": 52,
+          "x": 14,
+          "y": 3310
+        }
+      ],
+      "normal": [
+        {
+          "id": "camera",
+          "width": 347,
+          "height": 266,
+          "x": 14,
+          "y": 231
+        },
+        {
+          "id": "filament",
+          "width": 347,
+          "height": 622,
+          "x": 14,
+          "y": 511
+        },
+        {
+          "id": "spoolman",
+          "width": 347,
+          "height": 170,
+          "x": 14,
+          "y": 1147
+        },
+        {
+          "id": "outputs",
+          "width": 347,
+          "height": 544,
+          "x": 14,
+          "y": 1331
+        },
+        {
+          "id": "toolhead",
+          "width": 347,
+          "height": 299,
+          "x": 14,
+          "y": 1889
+        },
+        {
+          "id": "temperatures",
+          "width": 347,
+          "height": 530,
+          "x": 14,
+          "y": 2202
+        },
+        {
+          "id": "print",
+          "width": 347,
+          "height": 373,
+          "x": 14,
+          "y": 2746
+        },
+        {
+          "id": "recent",
+          "width": 347,
+          "height": 414,
+          "x": 14,
+          "y": 3133
+        },
+        {
+          "id": "macros",
+          "width": 347,
+          "height": 74,
+          "x": 14,
+          "y": 3561
+        },
+        {
+          "id": "console",
+          "width": 347,
+          "height": 74,
+          "x": 14,
+          "y": 3649
+        }
+      ]
+    },
+    {
+      "width": 900,
+      "height": 1200,
+      "source": [
+        {
+          "label": "Chamber\nFull screen\nCamera\nLayers",
+          "width": 761,
+          "height": 500,
+          "x": 106,
+          "y": 72
+        },
+        {
+          "label": "QIDI Box\nUse QIDI Box",
+          "width": 374,
+          "height": 776,
+          "x": 106,
+          "y": 586
+        },
+        {
+          "label": "Toolhead",
+          "width": 374,
+          "height": 249,
+          "x": 106,
+          "y": 1376
+        },
+        {
+          "label": "Now printing\nplanter_ribbed\nPLA\nPLA\n62%\n",
+          "width": 374,
+          "height": 382,
+          "x": 106,
+          "y": 1639
+        },
+        {
+          "label": "Macros\nOrganize",
+          "width": 374,
+          "height": 59,
+          "x": 106,
+          "y": 2035
+        },
+        {
+          "label": "Fans and lights\nFans off",
+          "width": 374,
+          "height": 468,
+          "x": 494,
+          "y": 586
+        },
+        {
+          "label": "Temperatures\nPresets\nCool down\nChart",
+          "width": 374,
+          "height": 447,
+          "x": 494,
+          "y": 1068
+        },
+        {
+          "label": "Recent files\nAll files",
+          "width": 374,
+          "height": 501,
+          "x": 494,
+          "y": 1528
+        },
+        {
+          "label": "Console",
+          "width": 374,
+          "height": 52,
+          "x": 494,
+          "y": 2043
+        }
+      ],
+      "normal": [
+        {
+          "id": "camera",
+          "width": 761,
+          "height": 500,
+          "x": 106,
+          "y": 184
+        },
+        {
+          "id": "filament",
+          "width": 374,
+          "height": 622,
+          "x": 106,
+          "y": 698
+        },
+        {
+          "id": "spoolman",
+          "width": 374,
+          "height": 170,
+          "x": 106,
+          "y": 1334
+        },
+        {
+          "id": "outputs",
+          "width": 374,
+          "height": 544,
+          "x": 494,
+          "y": 698
+        },
+        {
+          "id": "toolhead",
+          "width": 374,
+          "height": 299,
+          "x": 106,
+          "y": 1518
+        },
+        {
+          "id": "temperatures",
+          "width": 374,
+          "height": 530,
+          "x": 494,
+          "y": 1256
+        },
+        {
+          "id": "print",
+          "width": 374,
+          "height": 373,
+          "x": 106,
+          "y": 1831
+        },
+        {
+          "id": "recent",
+          "width": 374,
+          "height": 414,
+          "x": 494,
+          "y": 1800
+        },
+        {
+          "id": "macros",
+          "width": 374,
+          "height": 74,
+          "x": 106,
+          "y": 2218
+        },
+        {
+          "id": "console",
+          "width": 374,
+          "height": 74,
+          "x": 494,
+          "y": 2228
+        }
+      ]
+    },
+    {
+      "width": 1728,
+      "height": 1240,
+      "source": [
+        {
+          "label": "Chamber\nFull screen\nCamera\nLayers",
+          "width": 778,
+          "height": 588,
+          "x": 106,
+          "y": 72
+        },
+        {
+          "label": "QIDI Box\nUse QIDI Box",
+          "width": 382,
+          "height": 776,
+          "x": 106,
+          "y": 674
+        },
+        {
+          "label": "Fans and lights\nFans off",
+          "width": 382,
+          "height": 776,
+          "x": 502,
+          "y": 674
+        },
+        {
+          "label": "Toolhead",
+          "width": 401,
+          "height": 249,
+          "x": 898,
+          "y": 72
+        },
+        {
+          "label": "Temperatures\nPresets\nCool down\nChart",
+          "width": 401,
+          "height": 1116,
+          "x": 898,
+          "y": 335
+        },
+        {
+          "label": "Now printing\nplanter_ribbed\nPLA\nPLA\n63%\n",
+          "width": 382,
+          "height": 382,
+          "x": 1313,
+          "y": 72
+        },
+        {
+          "label": "Recent files\nAll files",
+          "width": 382,
+          "height": 844,
+          "x": 1313,
+          "y": 468
+        },
+        {
+          "label": "Macros\nOrganize",
+          "width": 382,
+          "height": 59,
+          "x": 1313,
+          "y": 1326
+        },
+        {
+          "label": "Console",
+          "width": 382,
+          "height": 52,
+          "x": 1313,
+          "y": 1399
+        }
+      ],
+      "normal": [
+        {
+          "id": "camera",
+          "width": 778,
+          "height": 589,
+          "x": 106,
+          "y": 184
+        },
+        {
+          "id": "filament",
+          "width": 382,
+          "height": 622,
+          "x": 106,
+          "y": 787
+        },
+        {
+          "id": "spoolman",
+          "width": 382,
+          "height": 170,
+          "x": 106,
+          "y": 1423
+        },
+        {
+          "id": "outputs",
+          "width": 382,
+          "height": 806,
+          "x": 502,
+          "y": 787
+        },
+        {
+          "id": "toolhead",
+          "width": 401,
+          "height": 299,
+          "x": 898,
+          "y": 184
+        },
+        {
+          "id": "temperatures",
+          "width": 401,
+          "height": 1096,
+          "x": 898,
+          "y": 497
+        },
+        {
+          "id": "print",
+          "width": 382,
+          "height": 373,
+          "x": 1313,
+          "y": 184
+        },
+        {
+          "id": "recent",
+          "width": 382,
+          "height": 414,
+          "x": 1313,
+          "y": 571
+        },
+        {
+          "id": "macros",
+          "width": 382,
+          "height": 74,
+          "x": 1313,
+          "y": 999
+        },
+        {
+          "id": "console",
+          "width": 382,
+          "height": 74,
+          "x": 1313,
+          "y": 1087
+        }
+      ]
+    }
+  ],
+  "interactions": [
+    {
+      "name": "edit bodies inert",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "protected selection hides removal",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "dialog focus inside",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "Escape restores footer opener",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "single named selector",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "keyboard move changes order",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "undo restores order",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "height step",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "fit removes extra height",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "settings applied to draft",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "remove confirmation names widget",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "panel removed only from draft",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "catalog offers missing only",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "re-add once and retains settings",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "re-add returns panel focus",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "preview uses inert bodies",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "dirty cancel requires decision",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "pause suspends editor",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "pause reveals print actions",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "printing does not auto-enter editor",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "draft survived pause",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "save returns operating sample",
+      "passed": true,
+      "value": true
+    }
+  ],
+  "additional-interactions": [
+    {
+      "name": "gap applies",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "undo restores gap",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "redo restores gap",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "discard restores saved gap",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "Compact removal leaves Normal intact",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "Compact recalls its own saved sample",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "reset restores Compact defaults",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "responsive reflow retains keyed panel node",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "responsive reflow retains selection",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "responsive reflow retains focus",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "console settings update only its sample",
+      "passed": true,
+      "value": true
+    }
+  ],
+  "input-accessibility": [
+    {
+      "name": "synthesized touch selects panel",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "touch opens panel controls",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "touch step moves panel",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "Tab stays within modal",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "named modal and operation buttons in AX tree",
+      "passed": true
+    },
+    {
+      "name": "Escape returns focus after touch",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "vertical touch scroll crosses inert card",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "touch scroll does not select other panels",
+      "passed": true,
+      "value": true
+    },
+    {
+      "name": "selection dialog buttons at least 44px and dialog fits 320px",
+      "passed": true
+    },
+    {
+      "name": "shared Dialog waits for language initialization and emits no console warnings",
+      "passed": true,
+      "warnings": []
+    }
+  ],
+  "accessibility-tree": [
+    {
+      "role": "button",
+      "name": "Stop"
+    },
+    {
+      "role": "button",
+      "name": "Print controls"
+    },
+    {
+      "role": "button",
+      "name": "Cancel"
+    },
+    {
+      "role": "button",
+      "name": "Preview"
+    },
+    {
+      "role": "button",
+      "name": "Save"
+    },
+    {
+      "role": "button",
+      "name": "Home"
+    },
+    {
+      "role": "button",
+      "name": "Files"
+    },
+    {
+      "role": "button",
+      "name": "Control"
+    },
+    {
+      "role": "button",
+      "name": "More"
+    },
+    {
+      "role": "button",
+      "name": "Dismiss message"
+    },
+    {
+      "role": "dialog",
+      "name": "Panel controls"
+    },
+    {
+      "role": "button",
+      "name": "Print controls"
+    },
+    {
+      "role": "button",
+      "name": "Add widget"
+    },
+    {
+      "role": "button",
+      "name": "Grid"
+    },
+    {
+      "role": "button",
+      "name": "Undo layout change"
+    },
+    {
+      "role": "button",
+      "name": "Reset"
+    },
+    {
+      "role": "button",
+      "name": "1 selected · Panel controls"
+    },
+    {
+      "role": "button",
+      "name": "Close"
+    },
+    {
+      "role": "button",
+      "name": "Select all"
+    },
+    {
+      "role": "button",
+      "name": "Clear"
+    },
+    {
+      "role": "button",
+      "name": "Move up"
+    },
+    {
+      "role": "button",
+      "name": "Move down"
+    },
+    {
+      "role": "button",
+      "name": "Reduce panel height by 32 pixels"
+    },
+    {
+      "role": "button",
+      "name": "Increase panel height by 32 pixels"
+    },
+    {
+      "role": "button",
+      "name": "Fit to content"
+    },
+    {
+      "role": "button",
+      "name": "Temperatures"
+    },
+    {
+      "role": "button",
+      "name": "Print Required"
+    },
+    {
+      "role": "button",
+      "name": "Camera / Layers"
+    },
+    {
+      "role": "button",
+      "name": "Filament Required"
+    },
+    {
+      "role": "button",
+      "name": "Toolhead"
+    },
+    {
+      "role": "button",
+      "name": "Fans and lights"
+    },
+    {
+      "role": "button",
+      "name": "Spoolman"
+    },
+    {
+      "role": "button",
+      "name": "Recent files"
+    },
+    {
+      "role": "button",
+      "name": "Macros + Console"
+    },
+    {
+      "role": "button",
+      "name": "Macros"
+    },
+    {
+      "role": "button",
+      "name": "Console"
+    }
+  ]
+}

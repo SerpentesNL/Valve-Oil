@@ -40,12 +40,13 @@ export function readLocal(key: string): string | null {
   }
 }
 
-/** Keeps a value in this browser; private browsing can refuse it, which only loses the choice. */
-export function saveLocal(key: string, value: string) {
+/** Keeps a value in this browser; callers that need durable saves can check the result. */
+export function saveLocal(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value)
+    return true
   } catch {
-    // Kept for this page only.
+    return false
   }
 }
 

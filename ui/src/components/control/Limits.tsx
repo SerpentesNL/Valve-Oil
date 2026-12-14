@@ -1,20 +1,11 @@
 import type { ReactNode } from 'react'
 import { Gauge, ScanLine, Undo2 } from 'lucide-react'
 import { Card, Empty, Stepper, Toggle } from '../ui'
-import { Columns, Note, objectLabel, send } from './common'
+import { Note, objectLabel, send } from './common'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
 
-/** The Limits tab: printer limits, runout sensors, and firmware retraction where the printer has it. */
-export function LimitsTab() {
-  return (
-    <Columns left={<LimitsCard />}>
-      <RunoutCard />
-      <RetractCard />
-    </Columns>
-  )
-}
 
 /** A labelled stepper with the configured value to go back to. */
 function Limit({ label, value, reset, unit, step, min, max, digits = 0, onSet }: { label: ReactNode; value: number; reset: number; unit: string; step: number; min: number; max: number; digits?: number; onSet: (v: number) => void }) {

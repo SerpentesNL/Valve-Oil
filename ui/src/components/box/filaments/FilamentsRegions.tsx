@@ -43,7 +43,7 @@ async function readConfig(): Promise<QidiFilamentConfig> {
 type Editor = { draft: QidiFilamentDraft; previousKey?: string; sourceKey?: string }
 type Imported = { config: QidiFilamentConfig; items: QidiFilamentImportItem[] }
 
-export function FilamentsPage() {
+export function useFilamentsRegions() {
   const printing = useJobActive()
   // The printer's nozzle limit, which QIDI's flushes and Box flows heat up to; unknown while Klipper isn't ready.
   const maxTemp = usePrinter((s) => {
@@ -182,8 +182,8 @@ export function FilamentsPage() {
   }
 
   const off = config == null || busy
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
+  const notices = (
+    <>
       {restartNeeded && (
         <div className="tone-info flex flex-wrap items-center gap-3 rounded-xl px-4 py-2.5">
           <span className="min-w-0 flex-1 text-ink">{t('box.filaments.restart_note')}</span>
@@ -197,6 +197,9 @@ export function FilamentsPage() {
         <TriangleAlert size={16} className="mt-0.5 flex-none" />
         <span className="text-ink">{t('box.filaments.update_warning')}</span>
       </div>
+    </>
+  )
+  const library = (
       <Card
         title={t('box.filaments.title')}
         aside={
@@ -297,9 +300,13 @@ export function FilamentsPage() {
           </>
         )}
       </Card>
+  )
+  const dialogs = (
+    <>
       <input ref={file} type="file" accept={/iPad|iPhone|iPod/.test(navigator.userAgent) ? undefined : '.json'} hidden onChange={(e) => (importFile(e.target.files?.[0]), (e.target.value = ''))} />
       {config && editor && <FilamentEditDialog config={config} initial={editor.draft} previousKey={editor.previousKey} sourceKey={editor.sourceKey} maxTemp={maxTemp} busy={busy} onSave={save} onClose={() => setEditor(null)} />}
       {imported && <FilamentImportDialog items={imported.items} maxTemp={maxTemp} busy={busy} onImport={doImport} onClose={() => setImported(null)} />}
-    </div>
+    </>
   )
+  return { notices, library, dialogs }
 }

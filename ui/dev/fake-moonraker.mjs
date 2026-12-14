@@ -247,6 +247,10 @@ function applyScenario(name) {
     st.fan.speed = 1
     st['fan_generic chamber_circulation_fan'].speed = 0.4
     for (const line of ['// Print start: homing', '// Adaptive mesh 3x5', '// Loading 1B', '// Purge to chute complete', '// Chamber guard raised exhaust to 40%', '// Swapped to 2B for layer 118', '// Layer 145 of 240']) state.console.push({ message: line, time: now() - 600, type: 'response' })
+  } else if (name === 'completed') {
+    Object.assign(st.print_stats, { filename: 'planter_ribbed.gcode.3mf', state: 'complete', print_duration: 7200, total_duration: 7300, info: { current_layer: 240, total_layer: 240 } })
+    st.virtual_sdcard.progress = 1
+    st.display_status.progress = 1
   } else if (name === 'box-busy') {
     vars().slot_sync = 'slot-1'
     st.multi_color_controller.task = { flow_id: 4, current_queue: ['BOX_HEAT', 'BOX_CUT', 'BOX_UNLOAD', 'BOX_LOAD', 'BOX_WIPE'], current_step: 'BOX_HEAT', is_paused: false }
