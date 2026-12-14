@@ -16,7 +16,7 @@ import type { HistoryJob } from '../../state/files'
 import { usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { t } from '../../i18n'
-import { WIDGET_IDS, ROW_HEIGHT, type Size, type HomeView, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
+import { WIDGET_IDS, ROW_HEIGHT, type Size, type HomeView, type HomeMeasurements, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
 import './layout.css'
 
 const noSubscription = () => () => {}
@@ -32,10 +32,11 @@ export type HomeLayoutProps = {
   editor?: DashboardEditor
   actions?: ReactNode
   onWidthChange: (width: number) => void
+  onMeasure: (measurements: HomeMeasurements) => void
   renderPrint: () => ReactNode
 }
 
-export function HomeLayout({ size, jobs, revision, view, resolved: layout, activeView, activeTabs, editor, actions, onWidthChange, renderPrint }: HomeLayoutProps) {
+export function HomeLayout({ size, jobs, revision, view, resolved: layout, activeView, activeTabs, editor, actions, onWidthChange, onMeasure, renderPrint }: HomeLayoutProps) {
   const root = useRef<HTMLDivElement>(null)
   const boxPresent = useBoxPresent()
   const jobActive = useJobActive()
@@ -58,8 +59,35 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     observer.observe(node)
     return () => observer.disconnect()
   }, [onWidthChange])
+  const automatic = layout.panels[0]?.heightMode === 'intrinsic'
+  const camera = cameras.length > 0 || jobActive
+  useLayoutEffect(() => {
+    if (!automatic || !root.current) return
+    const frames = [...root.current.querySelectorAll<HTMLElement>('[data-dashboard-id]')]
+    const measure = () => {
+      const measurements: HomeMeasurements = {}
+      // Remove the row stretch for one synchronous read, not the widget's own list limits.
+      for (const frame of frames) frame.classList.add('home-fit-measuring')
+      for (const frame of frames) {
+        const live = frame.querySelector<HTMLElement>('.dashboard-live')!
+        const height = Math.ceil(live.getBoundingClientRect().height)
+        if (height) measurements[frame.dataset.dashboardId!] = { height, folded: !!live.firstElementChild?.classList.contains('folded') }
+      }
+      for (const frame of frames) frame.classList.remove('home-fit-measuring')
+      onMeasure(measurements)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    const folds = new MutationObserver(measure)
+    for (const frame of frames) {
+      for (const child of frame.querySelectorAll('.dashboard-live > *, .dashboard-live > * > *')) observer.observe(child)
+      folds.observe(frame, { attributes: true, attributeFilter: ['aria-expanded'], subtree: true })
+    }
+    return () => { observer.disconnect(); folds.disconnect() }
+  }, [automatic, size, activeView, camera, spoolman, boxPresent, jobActive, onMeasure])
   const definition = homeDefinition(layout, activeView, view.settings, {
-    boxPresent, spoolman, camera: cameras.length > 0 || jobActive,
+    boxPresent, spoolman, camera,
     cameras, jobs, activeTabs, editor, actions, renderPrint,
   })
   return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${ROW_HEIGHT}px` } as CSSProperties} data-view={activeView} data-tracks={layout.grid.tracks} data-revision={revision}>
@@ -86,15 +114,8 @@ export function homeDefinition(resolved: ResolvedHome, view: ViewName, settings:
       id: panel.id, kind: 'group' as const, widgets: panel.tabs, active: cards.activeTabs?.[panel.id] && panel.tabs.includes(cards.activeTabs[panel.id]) ? cards.activeTabs[panel.id] : panel.tabs[0],
     })),
   ]
-  const cells = !!cards.editor?.decoratePanel || resolved.panels.some((panel) => panel.heightMode === 'cells')
-  const placements: Placement[] = resolved.panels.map((panel) => ({
-    id: panel.id, x: panel.rect.x, y: panel.rect.y, width: panel.rect.width,
-    stretch: !cells && panel.stretch,
-    ...(cells ? { height: panel.rect.height } : {}),
-    sizing: cells ? 'cells' : 'intrinsic',
-  }))
-  const grid = { mode: cells ? 'cells' as const : 'flow' as const,
-    columns: resolved.grid.tracks, gap: resolved.grid.gap, placements }
+  const placements: Placement[] = resolved.panels.map(({ id, rect }) => ({ id, ...rect, sizing: 'cells' }))
+  const grid = { mode: 'cells' as const, columns: resolved.grid.tracks, gap: resolved.grid.gap, placements }
   return {
     route: 'home', allowedKinds: WIDGET_IDS, blocks,
     registry: {

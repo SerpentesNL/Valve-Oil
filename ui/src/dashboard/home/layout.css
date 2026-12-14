@@ -1,5 +1,8 @@
 .home-layout { width: 100%; min-width: 0; }
 .home-layout .card { min-height: 0; }
+.home-layout .dashboard-block > .dashboard-live,
+.home-layout .dashboard-block > .dashboard-live > .card { height: 100%; }
+.home-layout .dashboard-block > .dashboard-live > .card:not(.grow) { height: auto; min-height: 100%; }
 .home-layout .dashboard-block .grow { display: flex; flex-direction: column; }
-.home-layout .dashboard-block .grow > .grow-body { min-height: 0; overflow: auto; }
+.home-layout .dashboard-block .grow > .grow-body { overflow: auto; }
 .home-layout:not([data-tracks='12']) .dashboard-block .grow > .grow-body { max-height: 340px; }

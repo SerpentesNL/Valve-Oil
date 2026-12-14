@@ -42,7 +42,7 @@ function MiniConsoleBody({ timestamps, limit }: { timestamps: boolean; limit: 50
   return (
     <>
       {flip && input}
-      <ConsoleOutput entries={recent} known={known} flip={flip} showTime={timestamps} className="grow-body min-h-[160px] flex-1 max-md:h-[300px] max-md:flex-none md:max-wide:h-0" />
+      <ConsoleOutput entries={recent} known={known} flip={flip} showTime={timestamps} className="grow-body min-h-[160px] flex-1 max-md:h-[300px] max-md:flex-none md:h-0" />
       {!flip && input}
     </>
   )

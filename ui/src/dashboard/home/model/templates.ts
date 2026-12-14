@@ -1,13 +1,13 @@
 import { type HomeView, type Panel, type Rect, type Size, type ViewName, type WidgetId } from './types'
 
-// Row spans reserve a stable starting shape. The shared grid may render these as intrinsic until an edit.
+// Initial spans before the mounted cards can be measured.
 export const WIDGET_ROWS: Record<WidgetId, number> = {
   print: 5, temperatures: 5, camera: 4, filament: 5, toolhead: 7,
   outputs: 4, spoolman: 4, recent: 5, macros: 4, console: 5,
 }
 export const MIN_ROWS: Record<WidgetId, number> = {
   print: 3, temperatures: 3, camera: 2, filament: 3, toolhead: 3,
-  outputs: 2, spoolman: 2, recent: 2, macros: 2, console: 2,
+  outputs: 2, spoolman: 2, recent: 2, macros: 1, console: 1,
 }
 export const MIN_WIDTH: Record<WidgetId, number> = {
   print: 230, temperatures: 230, camera: 260, filament: 230, toolhead: 263,

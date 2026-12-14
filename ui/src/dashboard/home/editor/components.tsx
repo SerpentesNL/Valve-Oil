@@ -81,8 +81,8 @@ function HomeEditorTools({ controller: c }: { controller: HomeEditorController }
 }
 
 export function HomeGridGuides({ controller: c }: { controller: HomeEditorController }) {
-  const { grid, panels } = c.resolved
-  const rows = Math.max(0, ...panels.map(({ rect }) => rect.y + rect.height)) + 3
+  const { grid } = c.resolved
+  const rows = c.guideRows + 3
   return <><div className="home-grid-guides" aria-hidden="true" style={{ gridRow: `1 / span ${rows}` }}>
     {Array.from({ length: rows * grid.tracks }, (_, i) => <div key={i} />)}
   </div>{c.destinations.map(({ id, rect }) => <div key={id} className="home-editor-destination" data-home-destination={id} aria-hidden="true" style={{ gridColumn: `${rect.x + 1} / span ${rect.width}`, gridRow: `${rect.y + 1} / span ${rect.height}` }} />)}</>

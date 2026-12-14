@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import {
   HomeSession, REQUIRED, ROW_PITCH, minHeight, minSpan, MAX_PANEL_HEIGHT, MAX_ROWS, editHome, homeCatalog, resolveHome,
-  type HomeEdit, type HomeView, type SaveResult, type Size, type ViewName, type WidgetId, type WidgetSettings,
+  type HomeEdit, type HomeMeasurements, type HomeView, type SaveResult, type Size, type ViewName, type WidgetId, type WidgetSettings,
 } from '../model'
 import { phoneOffset, selectPanel, selectionActions } from './selection'
 import { measureVisibleContent, readBounds, revealWhenSettled, waitForContent, type ContentMeasure, type HomeEditorBounds } from './dom'
@@ -27,7 +27,7 @@ export type TabDrag = { widget: WidgetId; from: string }
 type Gesture = {
   pointerId: number; element: HTMLElement; x: number; y: number; id: string; resize: boolean
   base: HomeView; command: HomeEdit | null; moved: boolean; width: number; size: Size
-  order: string[]; ids: string[]; dx: number; dy: number; gridTop: number
+  order: string[]; ids: string[]; dx: number; dy: number; gridTop: number; rows: number
 }
 
 /** Transient interaction state only. HomeSession remains the sole owner of saved data, draft and history. */
@@ -77,7 +77,13 @@ export class HomeEditorController {
         .some((input) => !!input.value.trim())
   }
   get view() { return this.proposal ?? this.session.view }
-  get resolved() { return resolveHome(this.view, this.session.active, this.options.size, this.options.width) }
+  private measurements?: HomeMeasurements
+  setMeasurements = (next: HomeMeasurements) => {
+    if (JSON.stringify(this.measurements) === JSON.stringify(next)) return
+    this.measurements = next
+    this.notify()
+  }
+  get resolved() { return resolveHome(this.view, this.session.active, this.options.size, this.options.width, this.measurements) }
   get order() { return this.resolved.panels.map((panel) => panel.id) }
   get actions() { return selectionActions(this.view, this.selection) }
   get catalog() { return homeCatalog(this.view, this.options.capabilities) }
@@ -101,6 +107,10 @@ export class HomeEditorController {
   get gestureActive() { return this.gesture !== null || this.tabDrag !== null }
   // Keep the captured DOM node in place until release, independently of the proposed reading order.
   get gestureOrder() { return this.gesture?.order }
+  get guideRows() {
+    // Shrinking the last card must not clamp scrollTop and count that scroll as pointer movement.
+    return Math.max(this.gesture?.rows ?? 0, ...this.resolved.panels.map(({ rect }) => rect.y + rect.height))
+  }
   get selectionWidgets() { return this.view.panels.filter((panel) => this.selection.includes(panel.id)).flatMap((panel) => panel.tabs) }
   panelName(id: string) { return this.view.panels.find((panel) => panel.id === id)?.tabs ?? [] }
 
@@ -338,7 +348,7 @@ export class HomeEditorController {
     if (!this.editing || !this.canEdit || this.preview || event.button !== 0) return
     this.cancelTransient(); this.releaseCleanup?.()
     this.gesture = { pointerId: event.pointerId, element: event.currentTarget, x: event.clientX, y: event.clientY, id, resize, base: this.session.view, command: null, moved: false, width: this.options.width, size: this.options.size,
-      order: this.order, ids: [], dx: 0, dy: 0, gridTop: this.root?.getBoundingClientRect().top ?? 0 }
+      order: this.order, rows: this.guideRows, ids: [], dx: 0, dy: 0, gridTop: this.root?.getBoundingClientRect().top ?? 0 }
     event.currentTarget.setPointerCapture(event.pointerId)
     this.notify()
   }

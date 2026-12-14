@@ -7,10 +7,6 @@
 .dashboard-block[data-sizing='fill'] { display: flex; flex-direction: column; overflow: hidden; }
 .dashboard-block[data-sizing='fill'] > .dashboard-live { flex: 1; display: flex; flex-direction: column; }
 .dashboard-block[data-sizing='fill'] > .dashboard-live > :first-child { flex: 1; min-height: 0; }
-.dashboard-block[data-stretch='true'] { display: flex; flex-direction: column; }
-.dashboard-block[data-stretch='true'] > .dashboard-live { flex: 1; display: flex; flex-direction: column; }
-.dashboard-block[data-stretch='true'] > .dashboard-live > :first-child { flex: 1; }
-.dashboard-block[data-stretch='true']:has(> .dashboard-live > .folded) { height: auto !important; }
 .dashboard-grid[data-mode='cells'] .dashboard-block { height: 100%; overflow: auto; }
 .dashboard-grid[data-mode='cells'] .dashboard-block > :first-child { min-height: 0; }
 .dashboard-group { display: flex; flex-direction: column; min-width: 0; height: 100%; }

@@ -23,7 +23,8 @@ export type HomeView = {
   sizes: Partial<Record<Size, SizeLayout>>
 }
 export type HomeRecord = { version: 1; active: ViewName; views: Record<ViewName, HomeView | null> }
-export type ResolvedPanel = Panel & { rect: Rect; heightMode: 'intrinsic' | 'cells'; stretch: boolean }
+export type HomeMeasurements = Record<string, { height: number; folded: boolean }>
+export type ResolvedPanel = Panel & { rect: Rect; heightMode: 'intrinsic' | 'cells' }
 export type ResolvedHome = { grid: Grid; panels: ResolvedPanel[] }
 export type EditResult = { ok: true; view: HomeView } | { ok: false; reason: 'protected' | 'missing' | 'invalid' | 'no-space' | 'unavailable' }
 export const SIZES: Size[] = ['desktop', 'tablet', 'phone']

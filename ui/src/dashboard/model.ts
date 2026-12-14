@@ -15,7 +15,6 @@ export type Placement = Pick<Rectangle, 'x' | 'y' | 'width'> & {
   minWidth?: number
   maxWidth?: number
   sticky?: boolean
-  stretch?: boolean
 }
 
 export type GridDefinition = {

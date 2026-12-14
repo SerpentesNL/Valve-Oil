@@ -42,7 +42,7 @@ export class HomeSession {
       }
       return [panel.id, candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : initial.rects[panel.id]]
     })) as Record<string, Rect>
-    const placed = settle(original.panels, bounds.grid, rects, [], bounds.width)
+    const placed = settle(original.panels, bounds.grid, rects, Object.keys(bounds.rects), bounds.width, false)
     if (!placed) return
     this.beforeMaterialize = original
     this.draft.sizes[bounds.size] = { grid: bounds.grid, rects: placed }

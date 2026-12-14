@@ -313,6 +313,15 @@ it('resizes continuously between row stops, with one atomic commit and cancellat
   expect(c.destinations.find((p) => p.id === 'camera')!.rect.height * 80 - 16).toBe(height + 80)
   c.escape(); expect(c.view).toEqual(before); expect(c.session.canUndo).toBe(false); expect(c.panelStyle('camera')).toBeUndefined()
 })
+it('keeps the bottom scroll limit while shrinking Console until pointer release', () => {
+  const c = setup(); c.begin()
+  const rows = c.guideRows
+  c.startGesture('console', true, { pointerId: 1, clientX: 0, clientY: 0, currentTarget: frame(), button: 0 })
+  c.moveGesture({ pointerId: 1, clientX: 0, clientY: -60 })
+  expect(c.guideRows).toBe(rows)
+  c.endGesture(1)
+  expect(c.guideRows).toBe(rows - 1)
+})
 it('clamps a whole selection at the grid edges without changing member offsets', () => {
   const c = setup({ size: 'desktop', width: 1600 }); c.begin(); c.select('camera'); c.select('print')
   c.startGesture('camera', false, { pointerId: 1, clientX: 0, clientY: 0, currentTarget: frame(), button: 0 })

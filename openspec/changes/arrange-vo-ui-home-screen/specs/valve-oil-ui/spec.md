@@ -44,6 +44,14 @@ Home SHALL let operators move and resize panels, and fit a panel to its contents
 - **WHEN** the operator opens a valid older layout
 - **THEN** Home maps its panels to the automatic grid without losing widgets, groups or display settings or writing on load
 
+#### Scenario: Resize only Console
+
+- **WHEN** an operator enters Edit with Console folded or expanded
+- **THEN** the panel frames retain their current sizes and positions relative to the grid
+- **WHEN** the operator resizes only Console into free space
+- **THEN** only Console changes size and every other visible panel keeps its rectangle through Preview, Save, reload and the next Edit
+- **AND** undo restores the starting arrangement and redo restores the resize without changing the fold choice
+
 #### Scenario: Rearrange several panels
 - **WHEN** an operator selects several panels and moves them over another panel
 - **THEN** Home previews the result, keeps the selected panels together and makes room for them, or leaves the whole arrangement unchanged if the move cannot fit

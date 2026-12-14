@@ -39,6 +39,7 @@
 [data-home-selected='true'] .home-panel-grip { color: var(--accent-ink); }
 .home-panel-selector:active, .home-panel-grip:active { cursor: grabbing; }
 .home-editor-resize { position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; cursor: se-resize; touch-action: none; }
+.home-editor-frame:has(> .dashboard-live > .folded) .home-panel-rail { padding-right: 46px; }
 .home-editor-resize::after { content: ''; position: absolute; bottom: 2px; right: 2px; width: 18px; height: 18px; border: solid var(--accent); border-width: 0 3px 3px 0; border-bottom-right-radius: 12px; opacity: .7; }
 .home-editor-resize:hover::after, .home-editor-resize:active::after { opacity: 1; }
 @media (pointer: coarse) {

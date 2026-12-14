@@ -1,5 +1,6 @@
+import { positionFlow } from '../../resolve'
 import { MIN_ROWS, MIN_WIDTH, WIDGET_ROWS, templateRects } from './templates'
-import { MAX_PANEL_HEIGHT, MAX_ROWS, HOME_GRID, GRID_GAP, ROW_PITCH, type Grid, type HomeView, type Panel, type Rect, type ResolvedHome, type Size, type SizeLayout, type ViewName } from './types'
+import { MAX_PANEL_HEIGHT, MAX_ROWS, HOME_GRID, GRID_GAP, ROW_PITCH, type Grid, type HomeMeasurements, type HomeView, type Panel, type Rect, type ResolvedHome, type Size, type SizeLayout, type ViewName } from './types'
 
 export const DEFAULT_WIDTH: Record<Size, number> = { desktop: 1600, tablet: 900, phone: 320 }
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -92,16 +93,34 @@ export function layout(view: HomeView, name: ViewName, size: Size, width = DEFAU
   return scaleLayout(view.panels, { grid, rects }, grid, width) ?? { grid, rects }
 }
 
-export function resolveHome(view: HomeView, name: ViewName, size: Size, width = DEFAULT_WIDTH[size]): ResolvedHome {
+export function resolveHome(view: HomeView, name: ViewName, size: Size, width = DEFAULT_WIDTH[size], measured?: HomeMeasurements): ResolvedHome {
   const current = layout(view, name, size, width)
-  return {
-    grid: current.grid,
-    panels: view.panels.filter((panel) => current.rects[panel.id]).map((panel) => ({
-      ...panel, tabs: [...panel.tabs], rect: { ...current.rects[panel.id] },
-      heightMode: view.sizes[size] || (size === 'tablet' && view.sizes.desktop) || (size === 'phone' && (view.sizes.tablet || view.sizes.desktop)) ? 'cells' as const : 'intrinsic' as const,
-      stretch: name === 'normal' && size === 'desktop' && ['outputs', 'temperatures', 'console'].includes(panel.id),
-    })).sort(readingOrder),
+  const fixed = view.sizes[size] || (size === 'tablet' && view.sizes.desktop) || (size === 'phone' && (view.sizes.tablet || view.sizes.desktop))
+  const panels = view.panels.filter((panel) => current.rects[panel.id]).map((panel) => ({
+    ...panel, tabs: [...panel.tabs], rect: { ...current.rects[panel.id] },
+    heightMode: fixed ? 'cells' as const : 'intrinsic' as const,
+  })).sort(readingOrder)
+  if (!fixed && measured) {
+    // Stack the visible cards in row units. A row already includes its trailing gap.
+    const visible = panels.filter((panel) => measured[panel.id])
+    const blocks = visible.map(({ id, rect }) => ({ id, ...rect }))
+    const rows = Object.fromEntries(visible.map((panel) =>
+      [panel.id, fitRows(measured[panel.id].height, panel) ?? panel.rect.height]))
+    const { positions } = positionFlow({ blocks, columns: current.grid.tracks, gap: 0 }, rows)
+    const stretch = (id: string) => name === 'normal' && size === 'desktop' && !measured[id].folded &&
+      ['outputs', 'temperatures', 'console'].includes(id)
+    const bottom = Math.max(0, ...positions.filter(({ id }) => !stretch(id)).map(({ top, height }) => top + height))
+    for (const [i, { top, height, id }] of positions.entries()) {
+      visible[i].rect.y = top
+      visible[i].rect.height = stretch(id) ? Math.min(MAX_PANEL_HEIGHT, Math.max(height, bottom - top)) : height
+    }
+    // A disconnected camera or Spoolman still owns a slot, never a visible card's slot.
+    const rects = Object.fromEntries(panels.map(({ id, rect }) => [id, rect]))
+    const placed = settle(panels, current.grid, rects, visible.map((panel) => panel.id), width)
+    if (placed) for (const panel of panels) panel.rect = placed[panel.id]
+    panels.sort(readingOrder)
   }
+  return { grid: current.grid, panels }
 }
 export function fitRows(height: number, panel: Panel): number | null {
   if (!Number.isFinite(height) || height <= 0) return null

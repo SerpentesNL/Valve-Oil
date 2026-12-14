@@ -39,6 +39,24 @@ describe('Home dashboard mapping', () => {
     expect(definition.registry.console.render({ grouped: true })).toMatchObject({ props: { hideTitle: true, limit: 150 } })
     expect(definition.registry.recent.render({ grouped: false })).toMatchObject({ props: { hideTitle: false, limit: 5 } })
   })
+  it('keeps the same live rows in Edit, even with no camera or Spoolman', () => {
+    const model = builtIn('normal')
+    const measured = Object.fromEntries(model.panels.filter((p) => !['camera', 'spoolman'].includes(p.id)).map(({ id }) => {
+      const folded = id === 'console' || id === 'macros'
+      return [id, { folded, height: folded ? 52 : 440 }]
+    }))
+    const resolved = resolveHome(model, 'normal', 'phone', 390, measured)
+    const cards = { boxPresent: true, spoolman: false, camera: false, cameras: [], jobs: [], renderPrint: () => null }
+    const normal = resolveLayout(homeDefinition(resolved, 'normal', model.settings, cards), 'phone')
+    const edit = resolveLayout(homeDefinition(resolved, 'normal', model.settings, {
+      ...cards, editor: { toolbar: null, decoratePanel: () => null },
+    }), 'phone')
+    expect(edit).toEqual(normal)
+    expect(edit.blocks.map(({ id, y, height }) => [id, y, height])).toEqual([
+      ['filament', 0, 6], ['outputs', 6, 6], ['toolhead', 12, 6], ['temperatures', 18, 6],
+      ['print', 24, 6], ['recent', 30, 6], ['macros', 36, 1], ['console', 37, 1],
+    ])
+  })
   it('maps saved explicit rectangles without a second placement tree', () => {
     const model = builtIn('normal')
     const original = resolveHome(model, 'normal', 'phone')

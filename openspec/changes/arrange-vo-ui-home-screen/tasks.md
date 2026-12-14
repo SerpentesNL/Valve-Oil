@@ -55,6 +55,7 @@
 - [x] 8.3 Verify the combined change in both views with real browser gestures, including a narrow Russian layout, multi-selection, fit, save, reload, legacy spacing and interrupted edits. Record remaining differences and provide screenshots for visual acceptance. Run the project checks against the final tree.
 - [x] 8.4 Remove the Print controls shortcut from Edit and Preview in both the app and the study. Check idle and printing states and verify that a pause still reveals the job and preserves the draft.
 - [x] 8.5 Use the reference container breakpoints and fixed cells for both views. Remove grid controls and editing commands, adapt existing saved placements and verify threshold crossings, gestures and reload.
+- [x] 8.6 Keep the live panel rectangles when opening Edit. Resize only Console from folded and expanded states; compare every visible panel through Preview, undo, redo, save, reload and re-entry, including a layout with unavailable widgets.
 
 ## Workflow follow-up
 

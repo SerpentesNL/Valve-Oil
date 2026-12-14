@@ -92,16 +92,6 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
     const trailing = following.reduce((sum, candidate) => sum + (heights[candidate.id] ?? 0) + layout.gap, 0)
     measured[block.id] = Math.max(240, fillHeight - top - trailing)
   }
-  if (layout.mode === 'flow' && layout.blocks.some((block) => block.stretch)) {
-    const initial = positionFlow(layout, measured)
-    const anchor = Math.max(0, ...initial.positions.filter((position) => !layout.blocks.find((block) => block.id === position.id)?.stretch)
-      .map((position) => position.top + position.height))
-    for (const block of layout.blocks.filter((placement) => placement.stretch)) {
-      if (root.current?.querySelector(`[data-dashboard-id="${block.id}"] .folded`)) continue
-      const position = initial.positions.find((item) => item.id === block.id)
-      if (position) measured[block.id] = Math.max(position.height, anchor - position.top)
-    }
-  }
   const flow = positionFlow(layout, measured)
   const flowPositions = new Map(flow.positions.map(({ id, top, height }) => [id, { top, height }] as const))
   const byId = useMemo(() => new Map(blocks.map((block) => [block.id, block])), [blocks])
@@ -115,7 +105,7 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
           gridRow: layout.mode === 'cells' ? `${placement.y + 1} / span ${placement.height}` : `${(pos?.top ?? 0) + 1} / span ${pos?.height ?? 240}`,
           minWidth: placement.minWidth ? `min(100%, ${placement.minWidth}px)` : undefined,
           maxWidth: placement.maxWidth ? `min(100%, ${placement.maxWidth}px)` : undefined,
-          ...(placement.sizing === 'fill' || placement.stretch && !root.current?.querySelector(`[data-dashboard-id="${placement.id}"] .folded`) ? { height: measured[placement.id] } : {}),
+          ...(placement.sizing === 'fill' ? { height: measured[placement.id] } : {}),
         }
         return <DashboardPanel key={placement.id} placement={placement} byId={byId} registry={registry} editor={editor} style={style} />
       })}
@@ -136,7 +126,7 @@ function DashboardPanel({ placement, byId, registry, editor, style }: {
     return () => editor?.panelRef?.(placement.id, null)
   }, [placement.id, editor?.panelRef])
   return (
-    <div ref={ref} data-dashboard-id={placement.id} data-sizing={placement.sizing} data-sticky={placement.sticky || undefined} data-stretch={placement.stretch || undefined} className="dashboard-block" style={{ ...style, ...editor?.panelStyle?.(placement.id) }}>
+    <div ref={ref} data-dashboard-id={placement.id} data-sizing={placement.sizing} data-sticky={placement.sticky || undefined} className="dashboard-block" style={{ ...style, ...editor?.panelStyle?.(placement.id) }}>
       <div className="dashboard-live" inert={editor ? true : undefined}>
         {placement.block.kind === 'group'
           ? <DashboardGroup block={placement.block} byId={byId} registry={registry} controlled={!!editor} />

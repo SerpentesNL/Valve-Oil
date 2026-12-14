@@ -375,6 +375,21 @@ describe('browser-local saves and drafts', () => {
     expect(session.view).toEqual(before)
   })
 
+  it('saves only the Console resize in the visible phone stack without Spoolman', () => {
+    const session = new HomeSession()
+    session.begin()
+    const visible = session.view.panels.filter((panel) => panel.id !== 'spoolman')
+    const rects = Object.fromEntries(visible.map(({ id }, index) => [id, {
+      x: 0, y: index * 6, width: 1, height: id === 'console' ? 1 : 6,
+    }]))
+    session.materialize({ size: 'phone', width: 390, grid: { tracks: 1, gap: 16 }, rects })
+    expect(session.edit({ kind: 'resize', size: 'phone', id: 'console', width: 1, height: 2 }).ok).toBe(true)
+    expect(session.save().status).toBe('saved')
+    const saved = new HomeSession().view.sizes.phone!.rects
+    expect(saved).toMatchObject({ ...rects, console: { ...rects.console, height: 2 } })
+    expect(saved.spoolman.y).toBeGreaterThanOrEqual(saved.console.y + saved.console.height)
+  })
+
   it('suspends a draft for printer recovery without saving or accepting edits and resumes it explicitly', () => {
     const session = new HomeSession()
     session.begin()

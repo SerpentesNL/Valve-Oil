@@ -82,7 +82,7 @@ export function resolveLayout(definition: PageDefinition, size: DashboardSize): 
 export type FlowPosition = { id: string; top: number; height: number }
 
 // Each track has its own vertical cursor; a camera spanning two tracks advances both.
-export function positionFlow(layout: ResolvedLayout, heights: Readonly<Record<string, number>>, fallback = 240): { positions: FlowPosition[]; height: number } {
+export function positionFlow<T extends { columns: number; gap: number; blocks: readonly Pick<Placement, 'id' | 'x' | 'width'>[] }>(layout: T, heights: Readonly<Record<string, number>>, fallback = 240): { positions: FlowPosition[]; height: number } {
   const ends = Array(layout.columns).fill(0) as number[]
   const positions = layout.blocks.map((placement) => {
     const top = Math.max(...ends.slice(placement.x, placement.x + placement.width))
