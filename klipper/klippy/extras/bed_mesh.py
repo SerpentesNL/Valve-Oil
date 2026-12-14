@@ -218,14 +218,29 @@ class BedMesh:
             pos[2] += self.fade_target
             self.toolhead.move(pos, speed)
         else:
-            self.splitter.build_move(self.last_position, newpos, factor)
-            while not self.splitter.traverse_complete:
-                split_move = self.splitter.split()
-                if split_move:
-                    self.toolhead.move(split_move, speed)
-                else:
-                    raise self.gcode.error(
-                        "Mesh Leveling: Error splitting move ")
+            splitter = self.splitter
+            last = self.last_position
+            dx = newpos[0] - last[0]
+            dy = newpos[1] - last[1]
+            dz = newpos[2] - last[2]
+            if not splitter.move_check_distance < math.sqrt(
+                    dx*dx + dy*dy + dz*dz):
+                # Valve Oil: a move no longer than move_check_distance isn't
+                # split, so it goes out as split() would end it, with the Z
+                # offset at its end, without setting up the split.
+                splitter.z_factor = factor
+                pos = list(newpos)
+                pos[2] += splitter._calc_z_offset(pos)
+                self.toolhead.move(pos, speed)
+            else:
+                splitter.build_move(last, newpos, factor)
+                while not splitter.traverse_complete:
+                    split_move = splitter.split()
+                    if split_move:
+                        self.toolhead.move(split_move, speed)
+                    else:
+                        raise self.gcode.error(
+                            "Mesh Leveling: Error splitting move ")
         self.last_position[:] = newpos
     def get_status(self, eventtime=None):
         return self.status
@@ -1433,22 +1448,36 @@ class ZMesh:
     def calc_z(self, x, y):
         tbl = self.mesh_matrix
         if tbl is not None:
-            # Valve Oil: _get_linear_index() and lerp() written out
+            # Valve Oil: _get_linear_index() and lerp() written out, and the
+            # clamps as comparisons, which give what min() and max() do,
+            # NaN included.
             mesh_offsets = self.mesh_offsets
             coord = x + mesh_offsets[0]
             mesh_min = self.mesh_x_min
             mesh_dist = self.mesh_x_dist
-            xidx = int(math.floor((coord - mesh_min) / mesh_dist))
-            xidx = min(self.mesh_x_count - 2, max(0, xidx))
+            xidx = math.floor((coord - mesh_min) / mesh_dist)
+            if xidx < 0:
+                xidx = 0
+            elif xidx > self.mesh_x_count - 2:
+                xidx = self.mesh_x_count - 2
             tx = (coord - (mesh_min + mesh_dist * xidx)) / mesh_dist
-            tx = min(1., max(0., tx))
+            if not tx > 0.:
+                tx = 0.
+            elif tx > 1.:
+                tx = 1.
             coord = y + mesh_offsets[1]
             mesh_min = self.mesh_y_min
             mesh_dist = self.mesh_y_dist
-            yidx = int(math.floor((coord - mesh_min) / mesh_dist))
-            yidx = min(self.mesh_y_count - 2, max(0, yidx))
+            yidx = math.floor((coord - mesh_min) / mesh_dist)
+            if yidx < 0:
+                yidx = 0
+            elif yidx > self.mesh_y_count - 2:
+                yidx = self.mesh_y_count - 2
             ty = (coord - (mesh_min + mesh_dist * yidx)) / mesh_dist
-            ty = min(1., max(0., ty))
+            if not ty > 0.:
+                ty = 0.
+            elif ty > 1.:
+                ty = 1.
             row0 = tbl[yidx]
             row1 = tbl[yidx+1]
             omtx = 1. - tx

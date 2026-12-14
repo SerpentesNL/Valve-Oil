@@ -13,6 +13,16 @@ from extras import motion_queuing
 
 # Class to track each move request
 class Move:
+    # Valve Oil: slots for the attributes every move gets, which are read for
+    # each move in the lookahead and as it's queued. __dict__ keeps other
+    # attributes working.
+    __slots__ = (
+        'toolhead', 'start_pos', 'end_pos', 'accel', 'junction_deviation',
+        'timing_callbacks', 'is_kinematic_move', 'move_d', 'axes_d',
+        'axes_r', 'min_move_t', 'max_start_v2', 'max_cruise_v2', 'delta_v2',
+        'next_junction_v2', 'max_mcr_start_v2', 'mcr_delta_v2', 'start_v',
+        'cruise_v', 'end_v', 'accel_t', 'cruise_t', 'decel_t',
+        '__dict__', '__weakref__')
     def __init__(self, toolhead, start_pos, end_pos, speed):
         self.toolhead = toolhead
         self.start_pos = start_pos = tuple(start_pos)
