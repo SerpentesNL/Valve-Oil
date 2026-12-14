@@ -49,7 +49,7 @@ pub enum Page {
     #[default]
     Slots,
     Edit(Edit),
-    /// The full-screen ordered backup editor for a source slot.
+    /// A slot's ordered backups.
     Backup(BackupEditor),
     Heater(HeaterSetup),
     /// A slot's Spoolman spool.
@@ -101,7 +101,6 @@ pub enum BoxAction {
     BackupRemove(usize),
     BackupClear,
     BackupSave,
-    BackupCancel,
     /// Box N's heater page.
     Heater(usize),
     /// Use QIDI Box on or off, for every later print.
@@ -192,9 +191,9 @@ pub fn unit(b: &BoxModel, v: &BoxView) -> usize {
     v.unit.or_else(|| v.selected.and_then(of)).or_else(|| b.base.loaded.and_then(of)).unwrap_or(1).clamp(1, count)
 }
 
-/// Whether the page shown draws under the frame: the filament page, whose strips scroll under the rail.
+/// Draw scrolling pages under the rail and top bar.
 pub fn under_frame(v: &BoxView) -> bool {
-    matches!(v.page, Page::Edit(_) | Page::Spool(_))
+    matches!(v.page, Page::Edit(_) | Page::Spool(_) | Page::Backup(_))
 }
 
 /// Draws the Box tab.
@@ -262,7 +261,7 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             crate::data::i18n::Language::Russian => format!("Нагрев Box {}", h.number),
         }),
         Page::Spool(p) => Some(spool::title(p.slot, language)),
-        Page::Backup(_) => None,
+        Page::Backup(_) => Some(crate::data::i18n::text(language, "Backups").into()),
     }
 }
 
@@ -448,7 +447,7 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 }
             }
         }
-        BoxAction::Back | BoxAction::BackupCancel => match &mut v.page {
+        BoxAction::Back => match &mut v.page {
             Page::Edit(e) if e.step.is_some() => e.step = None,
             Page::Spool(p) if p.covered() => {
                 p.back();

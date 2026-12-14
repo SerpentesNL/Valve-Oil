@@ -963,29 +963,23 @@ fn ordered_backups_use_real_touch_drag_cancel_and_save_on_each_panel() {
         assert_eq!(editor.order, vec![2, 3, 0], "{scale:?}");
         assert_eq!(gestures.touch(Touch::Up(end_x, end_y), now), Some(Gesture::Release));
 
-        // Cancel never changes the confirmed printer order.
-        assert!(act(&mut v, &mut s, BoxAction::BackupCancel).is_empty());
+        let frame = build(&s, &look, &v, &fonts, None);
+        let (_, Touch::Down(x, y)) = raw_touch(scale, 40.0, 160.0) else { unreachable!() };
+        assert_eq!(frame.hit_at(x, y), Some(Action::Tab(Tab::Files)));
+        let (_, Touch::Down(x, y)) = raw_touch(scale, 122.0, 28.0) else { unreachable!() };
+        assert_eq!(frame.hit_at(x, y), Some(BoxAction::Back.into()));
+        assert!(act(&mut v, &mut s, BoxAction::Back).is_empty());
         assert_eq!(v.qbox.page, Page::Slots);
         act(&mut v, &mut s, BoxAction::Backups(1));
         let Page::Backup(editor) = &v.qbox.page else { panic!("backup editor did not reopen") };
         assert_eq!(editor.order, vec![0, 2, 3]);
 
         act(&mut v, &mut s, BoxAction::BackupAdd(4));
-        assert!(build(&s, &look, &v, &fonts, None).hit_at(40.0, 160.0).is_none());
         let (_, Touch::Down(save_x, save_y)) = raw_touch(scale, 706.0, 436.0) else { unreachable!() };
         assert_eq!(gestures.touch(Touch::Down(save_x, save_y), now), Some(Gesture::Press(save_x, save_y)));
         press(&mut v, &s, save_x, save_y);
         assert_eq!(gestures.touch(Touch::Up(save_x, save_y), now), Some(Gesture::Tap(save_x, save_y)));
-        let Some(crate::screens::Action::Box(BoxAction::BackupSave)) = build(
-            &s,
-            &Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None },
-            &v,
-            &Fonts::new(),
-            None,
-        )
-        .hit_at(save_x, save_y) else {
-            panic!("Save was not hit at {save_x},{save_y} on {scale:?}");
-        };
+        assert_eq!(build(&s, &look, &v, &fonts, None).hit_at(save_x, save_y), Some(BoxAction::BackupSave.into()));
         let sent = scripts(&act(&mut v, &mut s, BoxAction::BackupSave));
         assert_eq!(sent, vec!["VO_BOX_BACKUPS SLOT=1 ORDER=0,2,3,4"], "{scale:?}");
         assert_eq!(v.qbox.page, Page::Slots);

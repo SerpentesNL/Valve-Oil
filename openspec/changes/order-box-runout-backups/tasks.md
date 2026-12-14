@@ -8,7 +8,7 @@
 ## 2. Choosing backups
 
 - [x] 2.1 Add the localized Box backup editor to Valve Oil UI and test selection, drag ordering and save.
-- [x] 2.2 Add the full-screen VO editor and test touch reordering, cancellation and save on both panel sizes.
+- [x] 2.2 Keep the sidebar and top bar available in the VO editor and test navigation, touch reordering, cancellation and save on both panel sizes.
 
 ## 3. Delivery
 

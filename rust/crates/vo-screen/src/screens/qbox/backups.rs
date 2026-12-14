@@ -1,4 +1,4 @@
-//! The full-screen ordered Box backup editor. Its draft stays on the screen until Save.
+//! A slot's backup order stays local until Save.
 
 use super::BoxAction;
 use crate::data::box_model::{self as model, BoxModel};
@@ -7,6 +7,7 @@ use crate::data::qbox::Slot;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
+use crate::screens::frame::{CONTENT, RAIL};
 use crate::screens::Action;
 use crate::ui::frame::Ui;
 use crate::ui::step::{Ring, Step};
@@ -15,8 +16,9 @@ use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, REGULAR};
 const OBJECT: &str = "vo_box_runout_continue";
 const ROW: f32 = 52.0;
 const GAP: f32 = 8.0;
-const LIST: Rect = Rect::new(108.0, 142.0, 668.0, 250.0);
-const FOOT: Rect = Rect::new(108.0, 410.0, 668.0, 52.0);
+const SOURCE: Rect = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, ROW);
+const FOOT: Rect = Rect::new(CONTENT.x, CONTENT.y + CONTENT.h - ROW, CONTENT.w, ROW);
+const LIST: Rect = Rect::new(CONTENT.x, SOURCE.y + ROW + 12.0, CONTENT.w, CONTENT.h - 2.0 * (ROW + 12.0));
 
 /// The printer-confirmed backup state for one source slot. A candidates key, including an empty list, proves this
 /// firmware supports editing that source.
@@ -146,12 +148,7 @@ impl Editor {
 }
 
 pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
-    // Replace the frame and its hit targets, not just the pixels above them.
-    ui.rewind((0, 0));
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     let t = ui.theme;
-    ui.push(Step::Box { r: screen, radius: 0.0, fill: t.page, ring: None });
-
     let hits = ui.hit_count();
     for (index, slot) in editor.order.iter().enumerate() {
         let y = editor.row_y(index);
@@ -185,42 +182,11 @@ pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
         ui.push(Step::Box { r: Rect::new(LIST.right() - 4.0, y, 3.0, h), radius: 1.5, fill: t.ink_3, ring: None });
     }
 
-    for r in [Rect::new(0.0, 0.0, screen.w, LIST.y), Rect::new(0.0, LIST.bottom(), screen.w, screen.h - LIST.bottom())]
-    {
-        ui.push(Step::Box { r, radius: 0.0, fill: t.page, ring: None });
-    }
-    let title = ui.tr("Backups");
-    widgets::text(ui, 108.0, 20.0, lh(24.0), title, TextStyle::new(24.0, BOLD), t.ink);
-    widgets::text(
-        ui,
-        108.0,
-        48.0,
-        lh(14.0),
-        ui.tr(if !current {
-            "Reopen to refresh"
-        } else if editor.order.len() > 1 {
-            "Drag to reorder"
-        } else {
-            ""
-        }),
-        TextStyle::new(14.0, REGULAR),
-        t.ink_2,
-    );
-    let cancel = Rect::new(692.0, 16.0, 84.0, 40.0);
-    widgets::button(
-        ui,
-        cancel,
-        ButtonKind::Plain,
-        Label::new(ui.tr("Cancel"), 15.0),
-        BoxAction::BackupCancel.into(),
-        true,
-    );
-    let source = b.slot(editor.source);
-    let source_card = Rect::new(108.0, 76.0, 668.0, 50.0);
-    widgets::card(ui, source_card);
-    widgets::section_label(ui, source_card.x + 14.0, source_card.y + 8.0, ui.tr("Source"));
-    if let Some(slot) = source {
-        slot_line(ui, slot, source_card.x + 92.0, source_card.y + 10.0, source_card.w - 108.0, false);
+    crate::screens::files::mask(ui, LIST, RAIL, 800.0);
+    widgets::card(ui, SOURCE);
+    widgets::section_label(ui, SOURCE.x + 14.0, SOURCE.center_y() - lh(11.0) / 2.0, ui.tr("Source"));
+    if let Some(slot) = b.slot(editor.source) {
+        slot_line(ui, slot, SOURCE.x + 104.0, SOURCE.y + 8.0, SOURCE.w - 120.0, false);
     }
 
     let clear = Rect::new(FOOT.x, FOOT.y, 140.0, FOOT.h);
@@ -232,7 +198,11 @@ pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
         BoxAction::BackupClear.into(),
         !editor.order.is_empty(),
     );
-    let save = Rect::new(FOOT.right() - 140.0, FOOT.y, 140.0, FOOT.h);
+    let save = Rect::new(FOOT.right() - clear.w, FOOT.y, clear.w, FOOT.h);
+    if !current || editor.order.len() > 1 {
+        let hint = ui.tr(if current { "Drag to reorder" } else { "Reopen to refresh" });
+        widgets::centered_label(ui, FOOT.inset_xy(clear.w, 0.0), &Label::new(hint, 14.0), REGULAR, 0.0, t.ink_2);
+    }
     widgets::button(
         ui,
         save,

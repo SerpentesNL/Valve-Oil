@@ -29,6 +29,10 @@ Between prints, Valve Oil UI and the VO screen SHALL let the operator save, clea
 - **WHEN** a listed slot no longer has filament of the same type at runout
 - **THEN** the printer skips it before loading and pauses if none remain, without trying an unlisted slot or retrying a failed load
 
+#### Scenario: Edit backups on the VO screen
+- **WHEN** the operator opens Backups and changes the order
+- **THEN** the sidebar and top bar remain visible and usable, and Back returns to the slots without saving
+
 #### Scenario: Reorder or clear
 - **WHEN** the operator drags 1B ahead of 1D and saves on one interface
 - **THEN** the other shows 1B first, and clearing the list restores normal selection without changing global settings

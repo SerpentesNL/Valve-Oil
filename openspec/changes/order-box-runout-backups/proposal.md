@@ -6,7 +6,7 @@ An operator with Generic PETG in 1A and Elegoo PETG in 1D sees no matching backu
 
 ## What Changes
 
-- Choose one or more filled Box slots of the same filament type for a source slot in Valve Oil UI or on the VO screen. Drag to set the order.
+- Choose one or more filled Box slots of the same filament type for a source slot in Valve Oil UI or on the VO screen. Drag to set the order. The VO screen keeps the sidebar and top bar available while editing.
 - Follow that order across successive runouts. Skip unavailable slots before loading and pause if none remain or a load fails.
 - Keep existing automatic selection for slots without an order. Leave manual recovery, external spools, filament profiles, RFID and spool tracking alone. None specifies the order of replacement slots.
 
