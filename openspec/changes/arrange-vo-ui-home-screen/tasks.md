@@ -48,6 +48,12 @@
 - [x] 7.4 Audit the route host, imports, styles, tests and documentation. Remove former screen wrappers, `twoColumns`, `.deck-4`, `.half-cols`, obsolete column rules and stale references. Reject whole-screen widgets, competing placement rules, fallback renderers, hidden copies and feature flags. Check lazy chunks and active subscriptions after navigation. Require all ten routes and the complete Home editor before acceptance.
 - [x] 7.5 Run `npm test` and `npm run build` in `ui/`, then `openspec validate arrange-vo-ui-home-screen --strict --no-interactive` and `python3 scripts/check_changed.py` from the repository root. Resolve failures before review.
 
+## 8. Revisit the editor against the working reference
+
+- [x] 8.1 Measure the reference grid and resize target in a browser. Record the row pitch, spare cells, selection, blur and widget settings in the design. Reproduce the mismatch in the original editor.
+- [ ] 8.2 Finish the direct manipulation and visual pass. Compare the drag and resize preview with the snapped destination, scrolling on touch, label placement and toolbar height on short screens. A card menu must never act on the rest of the selection. Check the active tab’s gear and local reset against the reference.
+- [ ] 8.3 Verify the combined change in both views with real browser gestures, including a narrow Russian layout, multi-selection, fit, save, reload, legacy spacing and interrupted edits. Record remaining differences and provide screenshots for visual acceptance. Run the project checks against the final tree.
+
 ## Workflow follow-up
 
 - After implementation and acceptance, sync the spec and archive this change on the same branch before marking the draft ready for review.
