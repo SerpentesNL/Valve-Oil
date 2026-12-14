@@ -383,12 +383,34 @@ class RollMover:
         return True
 
 
+class Runout:
+    """The parts of vo_box_runout_continue that vo_box_spare_slots reads: the runout setting and each slot's
+    (type, filament, vendor, color)."""
+
+    def __init__(self, printer, mode):
+        self.printer, self.runout_mode = printer, mode
+
+    def mode(self):
+        return self.runout_mode
+
+    def filament(self, slot, eventtime):
+        variables = self.printer.variables
+        return (str(variables.get("type_slot%d" % slot, "")), str(variables.get("filament_slot%d" % slot, "")), "",
+                str(variables.get("color_slot%d" % slot, "")))
+
+    def orders(self):
+        return {}
+
+    def order_for(self, tool, slot, orders):
+        return None
+
+
 class Printer:
     """One USB QIDI Box, slots 0-3; slot 0 is loaded and printing T0, the rest empty unless given. The file's tools are
     read in the first half second."""
 
     def __init__(self, *, print_state="printing", inlets=(True, False, False, False), variables=None,
-                 motion_queuing=False, file_text=b"; used_extruders = 0\n"):
+                 motion_queuing=False, file_text=b"; used_extruders = 0\n", runout=None):
         self.ffi = Ffi()
         self.module = load_modules(self.ffi, motion_queuing)
         self.reactor = Reactor()
@@ -426,6 +448,8 @@ class Printer:
             "box_rfid card_reader_1": Reader(self),
             "box_rfid card_reader_2": Reader(self),
         }
+        if runout is not None:
+            self.objects["vo_box_runout_continue"] = Runout(self, runout)
         if motion_queuing:
             self.motion_queuing = MotionQueuing(self.ffi)
             self.objects["motion_queuing"] = self.motion_queuing
@@ -861,9 +885,9 @@ class EjectTests(unittest.TestCase):
             "the loaded slot": ({}, 0),
             "no filament at the inlet": ({}, 1),
             "a slot a tool maps": ({"variables": {"value_t1": "slot2"}, "file_text": b"; used_extruders = 0;1\n"}, 2),
-            "QIDI's reload would switch to it": (
-                {"variables": {"auto_reload_detect": 1, "filament_slot0": 1, "color_slot0": 3,
-                               "filament_slot2": 1, "color_slot2": 3}}, 2),
+            "a runout would continue from it": (
+                {"runout": "type_color", "variables": {"type_slot0": "PLA", "color_slot0": 3,
+                                                       "type_slot2": "PLA", "color_slot2": 3}}, 2),
             "a tool change": ({}, 2),
         }
         for name, (kwargs, slot) in cases.items():
@@ -908,14 +932,25 @@ class PrintSlotsTests(unittest.TestCase):
         self.assertEqual(printer.status()["print_slots"], [0, 1])
 
     def test_slots_a_runout_could_switch_to_count(self):
-        variables = {"auto_reload_detect": 1, "filament_slot0": 1, "color_slot0": 3,
-                     "filament_slot1": 1, "color_slot1": 3, "filament_slot2": 1, "color_slot2": 4}
-        printer = self.printer(b"; used_extruders = 0\n", variables=variables, inlets=(True, True, True, False))
+        """Same type and color: a slot of the same type in another color stays free until it's edited to match."""
+        variables = {"type_slot0": "PLA", "color_slot0": 3, "type_slot1": "pla", "color_slot1": 3,
+                     "type_slot2": "PLA", "color_slot2": 4}
+        printer = self.printer(b"; used_extruders = 0\n", variables=variables, inlets=(True, True, True, False),
+                               runout="type_color")
         self.assertEqual(printer.status()["print_slots"], [0, 1])
         # A filament edit is picked up.
         printer.variables["color_slot2"] = 3
         printer.run(2.)
         self.assertEqual(printer.status()["print_slots"], [0, 1, 2])
+
+    def test_same_type_counts_every_color_and_pause_none(self):
+        variables = {"type_slot0": "PLA", "color_slot0": 3, "type_slot1": "PLA", "color_slot1": 4,
+                     "type_slot2": "PETG", "color_slot2": 3}
+        for mode, slots in (("type", [0, 1]), ("pause", [0])):
+            with self.subTest(mode):
+                printer = self.printer(b"; used_extruders = 0\n", variables=variables,
+                                       inlets=(True, True, True, False), runout=mode)
+                self.assertEqual(printer.status()["print_slots"], slots)
 
     def test_outside_a_print_there_are_none(self):
         printer = Printer(print_state="standby")

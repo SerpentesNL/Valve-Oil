@@ -1,6 +1,6 @@
 //! Paused after a runout (mockup `runout`, approved 2026-12-06): which slot or spool ran out and the sources
 //! `vo_box_runout_continue` offers to continue from, in its order, each continuing the print with VO UI's
-//! `VO_RUNOUT_CONTINUE`. The one QIDI's reload would pick comes first, and the external spool, after a Box slot
+//! `VO_RUNOUT_CONTINUE`. The one the runout setting would pick comes first, and the external spool, after a Box slot
 //! runout, last on a row of its own. Resume tries what ran out again. While a continue or resume runs, every choice
 //! waits.
 
@@ -202,7 +202,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         let sub = if slot.index == r.slot {
             ui.tr("New spool").to_string()
         } else if suggestion {
-            ui.tr("Same filament").to_string()
+            ui.tr("Suggested").to_string()
         } else {
             slot.name.clone().or_else(|| slot.kind.clone()).unwrap_or_else(|| ui.tr("Unknown filament").into())
         };

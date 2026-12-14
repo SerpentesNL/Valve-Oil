@@ -561,7 +561,8 @@ Valve Oil's configuration SHALL run the vendor tool change, `T_MANAGER` as calle
 
 #### Scenario: The vendor tool change fails after a slot runs out
 - **WHEN** the vendor tool change raises its `'loaded_stepper'` `AttributeError` after the loaded slot ran out, with `last_load_slot` naming a Box slot
-- **THEN** the print pauses as above, and the console names the slot that ran out, says `RESUME` loads the new tool's slot, and says to put filament in the slot that ran out before the print needs it again
+- **THEN** the print pauses as above, every tool on the slot that ran out moves to the slot its backup order or `vo_box_runout` picks, and the console names the slot that ran out and says `RESUME` loads the new tool's slot
+- **AND** it names the slot the tools moved to, or with none picked says to put filament in the slot that ran out before the print needs it again
 
 ### Requirement: QIDI Box unload with filament caught at the toolhead
 Valve Oil's configuration SHALL let the extruder pull at most 20 mm past a vendor unload's pull-back, its first two extruder pulls, while the toolhead sensor detects filament. When the vendor asks for another pull with the sensor still detecting filament, the unload SHALL stop before the Box pulls, with an error that names the slot, says how far the extruder pulled, and says why it stopped.
@@ -789,7 +790,7 @@ While a print is printing, `VO_BOX_SLOT_EJECT SLOT=<n>` SHALL eject a USB QIDI B
 - **THEN** the eject is dropped, and the slot stays saved with filament at its inlet for the vendor eject to take from there
 
 ### Requirement: The QIDI Box slots a print uses are published
-While a print is printing or paused, Valve Oil's configuration SHALL publish the Box slots it uses or may switch to: the slots its file's tools map to, or every tool's slot until those are read or when the file names none, the slots at the hub, toolhead, or auto-feed, and any slot QIDI's automatic reload or Valve Oil's automatic runout continue could switch to, including the remaining backups in a saved order. It SHALL also publish the slots it is moving and has queued.
+While a print is printing or paused, Valve Oil's configuration SHALL publish the Box slots it uses or may switch to: the slots its file's tools map to, or every tool's slot until those are read or when the file names none, the slots at the hub, toolhead, or auto-feed, and any slot `vo_box_runout` could switch to, including the remaining backups in a saved order. It SHALL also publish the slots it is moving and has queued.
 
 #### Scenario: Tools the file names
 - **WHEN** a print file names its tools as QIDI Studio, OrcaSlicer, or PrusaSlicer write them

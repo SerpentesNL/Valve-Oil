@@ -54,7 +54,7 @@
     "continuing_external": "Calentando la boquilla. Empuja el filamento de la bobina externa en el cabezal, y la impresión se reanuda cuando esté cargado.",
     "external": "Bobina externa",
     "external_sub": "Empuja su filamento cuando la boquilla esté caliente",
-    "same_filament": "Mismo filamento",
+    "suggested": "Sugerida",
     "refilled": "Bobina nueva",
     "unknown_filament": "Filamento desconocido",
     "none_family": "Ninguna ranura cargada tiene {{family}}. Carga una bobina para continuar.",

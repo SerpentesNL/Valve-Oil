@@ -43,34 +43,41 @@
 # A paused print continues only from a runout. While a continue runs,
 # `continuing` names its slot.
 #
-# With the saved variable vo_box_runout_auto_continue at 1 (off by default),
-# a Box slot runout continues by itself, so a print can run through spools of
-# one material in any color: the first offered Box slot whose filament has
-# the same type as the one that ran out (PLA to PLA, not PLA-CF or PLA-S),
-# whatever its filament name, color, or vendor. It runs once Klipper's G-code
-# lock is free after the runout pause, so the pause alert stays quiet when it
-# loads. It never picks the external spool, needs the filament that ran out
-# to have a type, and tries once per runout. After QIDI's own reload failed
-# (auto_reloading_failed), after its load fails, or with no slot to pick, the
-# print stays paused for the operator as without it, and `error` says why.
+# What happens when a Box slot runs out is one setting, the saved variable
+# vo_box_runout: "pause", "type" (another loaded slot with the same filament
+# type, PLA to PLA, not PLA-CF or PLA-S, in any color and from any vendor) or
+# "type_color" (the same type and the same color). A slot's saved backup order
+# (below) comes before it. Until it's saved it follows the two settings it
+# replaced: vo_box_runout_auto_continue 1 is "type", QIDI's auto_reload_detect
+# 1 "type_color", else "pause"; Klipper's first start saves it.
+#
+# QIDI's Box code does the work and Valve Oil picks the slot. With QIDI's
+# auto_reload_detect on, which this keeps on, box_extras starts watching when
+# the hub sensor clears mid-print, waits for 650 mm of extrusion (550 mm on
+# the Plus 5 and Smart 5) and sends AUTO_RELOAD_FUNC. QIDI pauses, purges the
+# tail at the chute until the toolhead sensor clears, and asks the slot's
+# switch_next_slot for the next slot. Valve Oil replaces that method on each
+# slot, so the pick follows the backup order and the setting, and maps every
+# tool on the empty slot to the pick, since QIDI's resume loads the tool's
+# slot. With nothing to pick QIDI ends with auto_reloading_failed, still
+# paused, and the operator picks. (Harness, 2026-12-14, Max 4 01.01.07.02.)
+#
+# When the toolhead sensor sees the runout first, VO_FILAMENT_SENSOR_RUNOUT
+# pauses with box_filament_exhausted and the same pick continues the print by
+# itself once Klipper's G-code lock is free, so the pause alert stays quiet
+# when it loads. It never picks the external spool, needs the filament that
+# ran out to have a type, and tries once per runout. After QIDI's own reload
+# failed (auto_reloading_failed), after its load fails, or with nothing to
+# pick, the print stays paused for the operator, and `error` says why.
 #
 # VO_BOX_BACKUPS SLOT=<n> ORDER=<a,b,...> saves Box slot n's backups between
 # prints, in vo_box_backups. A runout of a slot with a saved order continues
-# from its first listed slot that still holds the same type, whatever either
-# automatic setting says, and QIDI's reload doesn't run. The rest of the order
-# follows the tool to that slot, so its next runout takes the next listed
-# slot, and with none left the print pauses. When the operator picks a slot
-# after an ordered runout, the order carries on after the picked slot, and
-# when that slot isn't listed its next runout pauses. A new print starts from
-# the saved orders again.
-#
-# QIDI's Box also notices a runout itself: when the running slot's inlet
-# empties it sends AUTO_RELOAD_FUNC, whose handler would start QIDI's reload
-# before the tail reaches the toolhead, whatever the order says. Valve Oil
-# takes that command over and leaves the runout to the toolhead sensor, so
-# every runout goes through VO_FILAMENT_SENSOR_RUNOUT. With the toolhead
-# sensor off it pauses at once as a Box runout instead, unless QIDI's reload
-# is on and the slot has no order, when QIDI's handler runs as on stock.
+# from its first listed slot that still holds the same type, whatever the
+# setting says. The rest of the order follows the tool to that slot, so its
+# next runout takes the next listed slot, and with none left the print
+# pauses. When the operator picks a slot after an ordered runout, the order
+# carries on after the picked slot, and when that slot isn't listed its next
+# runout pauses. A new print starts from the saved orders again.
 
 import copy
 import logging
@@ -90,6 +97,8 @@ FILAMENT_LIST = "officiall_filas_list.cfg"
 BOX_ON_FOR_RUNOUT = "vo_box_on_for_runout"
 BOX_OFF_FOR_EXTERNAL = "vo_box_off_for_external_tool"
 AUTO_CONTINUE = "vo_box_runout_auto_continue"
+MODE = "vo_box_runout"
+MODES = ("pause", "type", "type_color")
 BACKUPS = "vo_box_backups"
 # The sub status of a plain Box runout, the one an automatic continue follows.
 BOX_RUNOUT = "box_filament_exhausted"
@@ -198,9 +207,8 @@ class BoxRunoutContinue:
                  " or the external spool with SLOT=16")
         self.gcode.register_command(
             "_VO_RUNOUT_AUTO_CONTINUE", self.cmd__VO_RUNOUT_AUTO_CONTINUE,
-            desc="Continue a print paused by a Box slot runout from the first"
-                 " loaded slot of the same filament type, when"
-                 " vo_box_runout_auto_continue is on")
+            desc="Continue a print paused by a Box slot runout from the slot"
+                 " its backup order or vo_box_runout picks")
 
     def _ready(self):
         lookup = self.printer.lookup_object
@@ -209,78 +217,85 @@ class BoxRunoutContinue:
         self.status_manager = lookup("print_stats_manager", None)
         self.save_vars = lookup("save_variables", None)
         self.gcode.register_output_handler(self._output)
-        help_text = self.gcode.gcode_help
-        self.vendor_reload = self.gcode.register_command("AUTO_RELOAD_FUNC", None)
-        if self.vendor_reload is not None:
-            self.gcode.register_command(
-                "AUTO_RELOAD_FUNC", self.cmd_AUTO_RELOAD_FUNC,
-                desc=help_text.get("AUTO_RELOAD_FUNC"))
         self.resume_print = self.gcode.register_command("RESUME_PRINT", None)
         if self.resume_print is not None:
             self.gcode.register_command(
                 "RESUME_PRINT", self.cmd_RESUME_PRINT,
-                desc=help_text.get("RESUME_PRINT"))
+                desc=self.gcode.gcode_help.get("RESUME_PRINT"))
+        for name, stepper in self.printer.lookup_objects("box_stepper"):
+            number = _slot_number(name.split()[-1])
+            original = getattr(stepper, "switch_next_slot", None)
+            if number is not None and callable(original):
+                stepper.switch_next_slot = self._qidi_picker(number)
+        if self.printer.lookup_object("multi_color_controller", None) \
+                is not None:
+            self.reactor.register_callback(self._adopt_setting)
 
-    def cmd_AUTO_RELOAD_FUNC(self, gcmd):
-        # QIDI's Box sends AUTO_RELOAD_FUNC SLOT=slot<n> when a slot's inlet
-        # empties mid-print, before the tail reaches the toolhead, and QIDI's
-        # handler starts its own reload, which ignores the backup order.
-        # Valve Oil takes every Box runout at the toolhead sensor instead
-        # (VO_FILAMENT_SENSOR_RUNOUT), as on a Box that never sends this, so
-        # the backup order, the automatic continue, and QIDI's reload setting
-        # apply the same way. QIDI's reload runs here only with the toolhead
-        # sensor off, and only where VO_FILAMENT_SENSOR_RUNOUT would run it.
-        slot = gcmd.get("SLOT", "")
-        sensor = self._status(SENSOR, self._now())
-        watching = bool(sensor.get("enabled")) \
-            and sensor.get("filament_detected") is not None
-        if not watching and self.qidi_reload(self.active_order(self.orders())):
-            return self.vendor_reload(gcmd)
-        try:
-            self._box_inlet_runout(gcmd, slot, sensor, watching)
-        except Exception as e:
-            # QIDI's own command never failed its caller, so this doesn't.
-            logging.exception("vo_box_runout_continue: handling %s's inlet"
-                              " runout failed", slot)
-            gcmd.respond_info("Valve Oil couldn't handle %s running out at"
-                              " the Box: %s" % (slot, e))
+    def _adopt_setting(self, eventtime):
+        """Save the runout setting the first time, from the settings it
+        replaced, and keep QIDI's auto reload on, as its Box code does the
+        purge and the load."""
+        variables = self.variables()
+        script = []
+        if _text(variables.get(MODE)) not in MODES:
+            script.append("SAVE_VARIABLE VARIABLE=%s VALUE='\"%s\"'"
+                          % (MODE, self.mode()))
+        if not _truthy(variables.get("auto_reload_detect")):
+            script.append("SAVE_VARIABLE VARIABLE=auto_reload_detect VALUE=1")
+        if script:
+            try:
+                self.gcode.run_script("\n".join(script))
+            except Exception:
+                logging.exception("vo_box_runout_continue: saving the runout"
+                                  " setting failed")
 
-    def _box_inlet_runout(self, gcmd, slot, sensor, watching):
-        extras = self.printer.lookup_object("box_extras", None)
-        if getattr(extras, "auto_reload_loaded_slot", None) == slot:
-            # QIDI's handler leaves its watch here when it returns.
-            extras.auto_reload_loaded_slot = "slot%d" % EXTERNAL_SLOT
-        now = self._now()
-        ignore = None
-        if self._paused() or self.continuing is not None:
-            ignore = "the print is paused"
-        elif self._status("print_stats", now).get("state") != "printing":
-            ignore = "no print is running"
-        elif _slot_number(slot) != self.runout_slot("box"):
-            ignore = "it isn't the running tool's slot"
-        elif not _truthy(self.variables().get("enable_box")):
-            ignore = "Use QIDI Box is off"
-        elif self._status("box_extras", now).get("is_tool_change"):
-            ignore = "a tool change is running"
-        if ignore is not None:
-            logging.info("vo_box_runout_continue: %s ran out at the Box"
-                         " inlet; ignored because %s", slot, ignore)
-            return
-        if watching and sensor["filament_detected"]:
-            logging.info("vo_box_runout_continue: %s ran out at the Box"
-                         " inlet; the toolhead sensor takes the runout",
-                         slot)
-        elif watching:
-            # The tail is already past the toolhead sensor.
-            self.gcode.run_script_from_command("VO_FILAMENT_SENSOR_RUNOUT")
-        else:
-            # Nothing else sees this runout, so pause now with the tail
-            # still in the tube, for the operator or the backup order.
-            gcmd.respond_info("%s ran out and the toolhead filament sensor is"
-                              " off, so the print pauses."
-                              % slot_label(_slot_number(slot)))
-            self.gcode.run_script_from_command(
-                "PAUSE\nSET_PRINT_SUB_STATUS SUB_STATUS=%s" % BOX_RUNOUT)
+    def _qidi_picker(self, number):
+        def switch_next_slot(*args, **kwargs):
+            try:
+                return self._pick_for_qidi(number)
+            except Exception:
+                logging.exception("vo_box_runout_continue: picking the slot"
+                                  " after %s failed", slot_label(number))
+                return -1
+        return switch_next_slot
+
+    def _pick_for_qidi(self, ran):
+        """QIDI's switch_next_slot: the slot to continue from, or -1 to stay
+        paused. QIDI's runout reload then resumes, which loads the tool's
+        slot."""
+        number, reason = self.move_tools(ran)
+        label = slot_label(ran)
+        if number is None:
+            self.error = ("%s ran out, so the print is paused. %s"
+                          % (label, reason)).strip()
+            logging.info("vo_box_runout_continue: %s", self.error)
+            self.gcode.respond_info(self.error)
+            return -1
+        self.gcode.respond_info("%s ran out. Continuing from %s."
+                                % (label, slot_label(number)))
+        return number
+
+    def move_tools(self, ran):
+        """Map every tool on Box slot `ran`, which ran out, to the slot the
+        backup order or the runout setting picks: (the slot, "") or (None,
+        why nothing was picked)."""
+        variables = self.variables()
+        tools = [t for t in range(16)
+                 if _slot_number(variables.get("value_t%d" % (t,))) == ran]
+        tool = self.tool()
+        if tool not in tools:
+            tool = tools[0] if tools else None
+        number, rest, reason = self.pick(ran, tool, self._now())
+        if number is None:
+            return None, reason
+        for t in tools:
+            self._save("value_t%d" % (t,), "slot%d" % (number,))
+        if rest is not None and tool is not None:
+            self.remaining[tool] = (number, rest)
+        logging.info("vo_box_runout_continue: %s ran out; T%s now use slot%d",
+                     slot_label(ran), ",".join(str(t) for t in tools),
+                     number)
+        return number, ""
 
     # ----------------------------------------------------------- tracking
     def _sub_status(self, old, new):
@@ -326,13 +341,64 @@ class BoxRunoutContinue:
     def variables(self):
         return getattr(self.save_vars, "allVariables", None) or {}
 
-    def qidi_reload(self, order):
-        # An empty suffix means the order ran out, not that it was unset.
-        return order is None and _truthy(self.variables().get("auto_reload_detect"))
+    def mode(self):
+        variables = self.variables()
+        saved = _text(variables.get(MODE))
+        if saved in MODES:
+            return saved
+        if _truthy(variables.get(AUTO_CONTINUE)):
+            return "type"
+        if _truthy(variables.get("auto_reload_detect")):
+            return "type_color"
+        return "pause"
 
     def auto_enabled(self):
-        return self.active_order(self.orders()) is not None or _truthy(
-            self.variables().get(AUTO_CONTINUE, 0))
+        return self.active_order(self.orders()) is not None \
+            or self.mode() != "pause"
+
+    def pick(self, ran, tool, eventtime):
+        """(the slot to continue from after `ran` ran out, or None; the
+        order's rest when the order picked it, else None; why nothing was
+        picked). An order, even one used up, comes before the setting."""
+        resolved = self._resolved(eventtime)
+        kind, _, _, color = self.filament(ran, eventtime, resolved)
+        orders = self.orders()
+        order = self.order_for(tool, ran, orders) if tool is not None \
+            else orders.get(str(ran))
+        available = self.available_types(eventtime)
+        if order is not None:
+            for index, number in enumerate(order):
+                if number != ran and same_type(available.get(number), kind):
+                    return number, order[index + 1:], ""
+            return None, None, "No loaded %s backup remains." % (
+                kind or "matching",)
+        mode = self.mode()
+        if mode == "pause":
+            return None, None, ""
+        if not kind:
+            return None, None, ("%s has no filament set, so no slot holds the"
+                                " same filament type." % slot_label(ran))
+        for number in self._match_first(ran, eventtime, resolved):
+            if number == ran or not same_type(available.get(number), kind):
+                continue
+            if mode == "type_color" and (not color or self.filament(
+                    number, eventtime, resolved)[3] != color):
+                continue
+            return number, None, ""
+        if mode == "type_color":
+            return None, None, ("No other loaded slot holds %s in that color."
+                                % (kind,))
+        return None, None, "No other loaded slot holds %s." % (kind,)
+
+    def _match_first(self, ran, eventtime, resolved):
+        """Box slots in order, with any holding the same filament, vendor,
+        and color as `ran` first."""
+        ran_out = self.filament(ran, eventtime, resolved)
+        numbers = list(range(self.box_count() * 4))
+        if ran_out[1] and ran_out[3]:
+            numbers.sort(key=lambda n: self.filament(
+                n, eventtime, resolved)[1:] != ran_out[1:])
+        return numbers
 
     def orders(self):
         saved = self.variables().get(BACKUPS, {})
@@ -590,14 +656,14 @@ class BoxRunoutContinue:
                 listed.get("colordict", {}).get(color, color).upper())
 
     def choices(self, source, eventtime):
-        """(slots offered in order, the one QIDI's reload would pick or None,
-        the family that ran out)."""
+        """(slots offered in order, the one the runout setting or the order
+        would pick or None, the family that ran out)."""
         resolved = self._resolved(eventtime)
         ran_slot = self.runout_slot(source)
         ran_out = ("", "", "", "") if ran_slot is None \
             else self.filament(ran_slot, eventtime, resolved)
         wanted = family(ran_out[0])
-        offered, suggested = [], None
+        offered = []
         for number in range(self.box_count() * 4):
             if not self.inlet_filament(number):
                 continue
@@ -605,9 +671,11 @@ class BoxRunoutContinue:
             if wanted and family(filament[0]) != wanted:
                 continue
             offered.append(number)
-            same = ran_out[1] and ran_out[3] and filament[1:] == ran_out[1:]
-            if suggested is None and same and number != ran_slot:
-                suggested = number
+        suggested = None
+        if source == "box" and ran_slot is not None:
+            suggested = self.pick(ran_slot, self.tool(), eventtime)[0]
+            if suggested not in offered:
+                suggested = None
         if suggested is not None:
             offered.remove(suggested)
             offered.insert(0, suggested)
@@ -625,13 +693,12 @@ class BoxRunoutContinue:
                                       if source else ([], None, ""))
         editable = self.backup_editable(eventtime)
         orders = self.orders()
-        order = self.active_order(orders)
         return {
             "backup_orders": orders,
             "backup_candidates": self.backup_candidates(eventtime) if editable else {},
             "backup_editable": editable,
-            "ordered_runout": order is not None,
-            "qidi_reload": self.qidi_reload(order),
+            "ordered_runout": self.active_order(orders) is not None,
+            "mode": self.mode(),
             "runout": source is not None,
             "source": source or "",
             "tool": -1 if tool is None else tool,
@@ -698,27 +765,16 @@ class BoxRunoutContinue:
             return
         ran_slot = self.tool_slot(tool)
         ran_label = slot_label(ran_slot)
-        kind = self.filament(ran_slot, eventtime)[0]
-        if not kind:
-            self._auto_stopped(gcmd, "%s has no filament set, so no slot holds"
-                               " the same filament type." % (ran_label,))
-            return
-        order = self.active_order(self.orders())
-        candidates = order if order is not None else self.choices("box", eventtime)[0]
-        available = self.available_types(eventtime)
-        number = next((n for n in candidates if n != ran_slot
-                       and same_type(available.get(n), kind)), None)
+        number, rest, reason = self.pick(ran_slot, tool, eventtime)
         if number is None:
-            reason = ("No loaded %s backup remains." if order is not None else
-                      "No other loaded slot holds %s.")
-            self._auto_stopped(gcmd, reason % kind)
+            self._auto_stopped(gcmd, reason)
             return
-        if order is not None:
+        if rest is not None:
             gcmd.respond_info("%s ran out. Continuing from backup %s."
                               % (ran_label, slot_label(number)))
         else:
-            gcmd.respond_info("%s ran out. Continuing from the next %s slot"
-                              " automatically." % (ran_label, kind))
+            gcmd.respond_info("%s ran out. Continuing from %s automatically."
+                              % (ran_label, slot_label(number)))
         self._continue_slot(gcmd, "box", tool, number)
 
     def _auto_stopped(self, gcmd, reason):

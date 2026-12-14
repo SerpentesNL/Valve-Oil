@@ -33,15 +33,6 @@ export interface QidiFilament {
   vendor: string;
 }
 
-// Loaded Box slots that reload into each other, lettered in slot order.
-export interface QidiBoxReloadGroup {
-  letter: string;
-  color: string | null;
-  members: number[];
-}
-
-export type QidiBoxReloadGroups = Record<number, QidiBoxReloadGroup>
-
 // A Box's aht20_f humidity and temperature, and its heater_generic target while drying.
 export interface QidiBoxClimate {
   humidity: number | null;
@@ -276,36 +267,6 @@ export const qidiBoxSlots = (printer: Record<string, any>, list: QidiFilamentLis
       reading: stepper?.rfid_state === 1
     }
   })
-}
-
-// Loaded Box slots with the same color, filament, and vendor reload into each other when one runs out.
-// Groups are lettered in slot order.
-export const qidiBoxReloadGroups = (slots: QidiBoxSlot[]): QidiBoxReloadGroups => {
-  const byKey = new Map<string, number[]>()
-
-  for (const slot of slots) {
-    if (slot.index === QIDI_BOX_EXTERNAL_SLOT || !slot.present) continue
-
-    const key = `${slot.color}-${slot.name}-${slot.vendor}`
-
-    byKey.set(key, [...(byKey.get(key) ?? []), slot.index])
-  }
-
-  const groups: QidiBoxReloadGroups = {}
-
-  Array.from(byKey.values())
-    .filter(members => members.length > 1)
-    .forEach((members, i) => {
-      const group = {
-        letter: String.fromCharCode(65 + i),
-        color: slots.find(slot => slot.index === members[0])?.color ?? null,
-        members
-      }
-
-      members.forEach(member => { groups[member] = group })
-    })
-
-  return groups
 }
 
 const sameType = (a: string | null, b: string) => a != null && a.toUpperCase() === b.trim().toUpperCase()

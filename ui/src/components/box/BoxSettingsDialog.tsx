@@ -10,7 +10,7 @@ import { BoxMotion } from './BoxMotion'
 import { t, type MessageKey } from '../../i18n'
 
 // Each setting's title and help are box.settings.<key> and box.settings.<key>_help.
-const SETTINGS: BoxSetting[] = ['auto_read_rfid', 'auto_init_detect', 'auto_reload_detect']
+const SETTINGS: BoxSetting[] = ['auto_read_rfid', 'auto_init_detect']
 const row = (key: BoxSetting, value: boolean) => ({ key, title: t(`box.settings.${key}` as MessageKey), help: t(`box.settings.${key}_help` as MessageKey), value })
 
 export function BoxSettingsDialog({ box, open, onClose }: { box: BoxState; open: boolean; onClose: () => void }) {
@@ -30,7 +30,6 @@ export function BoxSettingsDialog({ box, open, onClose }: { box: BoxState; open:
             <Toggle checked={r.value} label={r.title} disabled={!ready} onChange={(v) => attempt(() => runGcode(boxCommands.setting(r.key, v, box)))} />
           </label>
         ))}
-        {box.autoReload && Object.keys(box.reloadGroups).length === 0 && <div className="-mt-1 pb-3 text-[12.5px] text-ink-3">{t('box.settings.no_reload_groups')}</div>}
       </div>
       {hasMotion && (
         <div className="mt-1 border-t border-line pt-4">
