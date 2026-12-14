@@ -28,9 +28,14 @@ Normal install and update SHALL patch QIDI's Moonraker Spoolman component, indep
 - **THEN** Moonraker answers `_VO_SPOOLMAN_TAG` with the spool Spoolman lists that UID among the tags of, or with none when Spoolman is disconnected, fails, predates tag links, or links the UID to no spool
 - **AND** a slot, tag, or UID that isn't in the form Klipper sends reaches neither Spoolman nor Klipper
 
+#### Scenario: The Box reports a scan
+- **WHEN** a Box slot accepts a confirmed tag and the connected Spoolman supports scans
+- **THEN** Spoolman receives the UID from a stable reader shared by the same pair of slots on that printer
+- **AND** a test, a tag write, a failed read and an unconfirmed UID report no scan
+
 #### Scenario: An earlier release's patched file is updated
-- **WHEN** Moonraker's Spoolman component holds an earlier release's patch, without the tag lookup
-- **THEN** install and update add the tag lookup and keep the rest of that patch
+- **WHEN** Moonraker's Spoolman component holds an earlier release's patch, with or without the tag lookup
+- **THEN** install and update add reader reporting and keep the rest of that patch
 
 #### Scenario: Unrecognized Spoolman sources are preserved
 - **WHEN** Moonraker's Spoolman component is missing or does not contain the reviewed source
@@ -162,7 +167,7 @@ On USB Boxes running the Valve Oil Box firmware, a spool assigned to a slot SHAL
 - **AND** an answer that arrives after the slot read again, the tag was read in another slot, or the operator gave the slot a spool changes nothing
 
 #### Scenario: A spool with a new tag replaces a slot's spool
-- **WHEN** QIDI's read of a slot accepts a tag that has no spool and Spoolman links to none, while any slot or tag has one
+- **WHEN** QIDI's read of a slot accepts a tag that has no spool and Spoolman links to none, while any slot or tag has one and no new spool is registered
 - **THEN** the slot's spool is cleared so the spool it held is not charged, the console says how to choose one, and Valve Oil UI lists the slot as needing a spool until one is given
 - **AND** while Spoolman is asked, for at most 15 seconds, the console message and the listing wait for its answer
 
@@ -173,6 +178,29 @@ On USB Boxes running the Valve Oil Box firmware, a spool assigned to a slot SHAL
 #### Scenario: A read finds no tag
 - **WHEN** QIDI's read of a slot ends without accepting a tag, or its two confirming reads came from different tags
 - **THEN** no slot's spool changes
+
+#### Scenario: A new spool in an empty inventory
+- **WHEN** automatic creation is enabled and Spoolman confirms the tag is unlinked, the Box identifies the filament and the starting weight is known
+- **THEN** Spoolman gains one tagged spool and any missing vendor and filament, and both interfaces show the assignment for that slot
+- **AND** a later read reuses the spool and its remaining weight, even in a different slot
+
+#### Scenario: Choosing how to register new spools
+- **WHEN** Spoolman is configured
+- **THEN** Valve Oil UI and the VO screen let the operator turn automatic creation on or off and set an optional starting weight in grams for all slots
+- **AND** creation starts off, turning it off keeps the starting weight, and both interfaces show the printer's saved choice after a reconnect or restart
+
+#### Scenario: A missing weight
+- **WHEN** neither the operator nor the matching filament in Spoolman supplies a starting weight
+- **THEN** Valve Oil creates no vendor, filament or spool and leaves the unlinked tag as New spool for manual selection without prompting for grams
+
+#### Scenario: Preserving ownership
+- **WHEN** creation is off, a tag belongs to a filament or archived spool, the tag already has a local assignment, or the lookup is inconclusive
+- **THEN** no new spool is created and no existing remote link is replaced
+- **AND** an operator can still assign an existing spool, and with registration enabled a fresh unlinked tag can be linked to that choice
+
+#### Scenario: A registration is interrupted
+- **WHEN** a service disconnects or restarts during registration, including during a print or pause
+- **THEN** printing and slot reads continue, no unconfirmed new assignment takes effect and another scan cannot blindly repeat an uncertain spool creation
 
 ### Requirement: QIDI Box processor temperature
 Valve Oil's configuration SHALL provide a temperature sensor named `BoxN_MCU` for the processor of each USB QIDI Box Klipper is configured with, numbered as that Box's MCU, and none when no Box is configured. These sensors SHALL set no temperature limits.
@@ -544,3 +572,22 @@ Valve Oil UI's Spool selection and the VO screen's spool page SHALL each let an 
 #### Scenario: Spool with no initial weight
 - **WHEN** Spoolman knows neither the spool's nor its filament's weight
 - **THEN** neither UI offers to set the filament left on it
+
+### Requirement: Manual Box tag reads with filament loaded
+Valve Oil UI and the VO screen SHALL offer a manual tag read only for a Box slot with filament at its inlet and SHALL explain when the Box controller needs filament unloaded first.
+
+#### Scenario: No filament at the inlet
+- **WHEN** the operator selects a slot with no filament at its inlet
+- **THEN** neither interface offers a read
+
+#### Scenario: Another slot is loaded
+- **WHEN** 1A is loaded and the operator selects 1B with filament at its inlet or edits its filament between prints
+- **THEN** both views say to unload 1A before reading the tag and send neither a read nor an unload command
+
+#### Scenario: The external spool is loaded
+- **WHEN** the external spool is loaded between prints and a Box slot has filament at its inlet
+- **THEN** both interfaces offer a controller read with the hub clear and withhold it if the hub detects filament
+
+#### Scenario: The path clears
+- **WHEN** the operator unloads the filament and the Box is idle with filament at the selected inlet
+- **THEN** the explanation clears and the operator can request a read without an automatic retry

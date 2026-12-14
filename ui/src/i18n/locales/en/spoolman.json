@@ -39,6 +39,10 @@
     "never": "Never"
   },
   "select": {
+    "auto_create": "Auto-create spools from tags",
+    "starting_weight": "Starting weight (g)",
+    "catalog": "Catalog",
+    "grams_range": "Enter a whole number from 0 to 100000. Use 0 for the catalog weight.",
     "title": "Spool selection",
     "manage": "Manage spools",
     "select": "Select",

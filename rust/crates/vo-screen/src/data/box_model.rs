@@ -570,6 +570,7 @@ pub struct SlotActions {
     pub unload: bool,
     pub eject: bool,
     pub rfid: bool,
+    pub rfid_needs_unload: bool,
     pub edit: bool,
     pub write_tag: bool,
     pub cut: bool,
@@ -585,6 +586,9 @@ pub fn edit_free(b: &BoxModel, slot: &Slot) -> bool {
 pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
     let is_box = slot.index != EXTERNAL_SLOT;
     let base = !b.busy && is_box && slot.present;
+    // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
+    let rfid_needs_unload =
+        base && b.has_controller && (b.base.loaded.is_some_and(|i| i < EXTERNAL_SLOT) || b.hub_sensor == Some(0.0));
     let at_hub_loaded = b.hub_sensor == Some(0.0) && b.last_load_slot == Some(slot.index);
     let external = !is_box && !b.busy && external_spool_loads(b);
     let external_with_box =
@@ -609,12 +613,24 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
             || external_load_with_box,
         unload,
         eject,
-        rfid: base,
+        rfid: base && !rfid_needs_unload,
+        rfid_needs_unload,
         edit: edit_free(b, slot) && slot.present && b.can_edit_filament,
         // A spool on an empty slot's rollers can be tagged before its filament is fed.
         write_tag: b.can_write_tag && is_box && !b.busy,
         cut: b.can_cut && !b.mapping_locked,
         hint: b.stranded_recovery.then(|| stranded_hint(b, slot, crate::data::i18n::Language::English)),
+    }
+}
+
+pub fn rfid_hint(b: &BoxModel, language: crate::data::i18n::Language) -> String {
+    use crate::data::i18n::Language::{English, Russian};
+    let loaded = b.base.loaded.filter(|&i| i < EXTERNAL_SLOT).or(b.hub_slot).map(slot_label);
+    match (language, loaded) {
+        (English, Some(slot)) => format!("Unload {slot} to read the tag."),
+        (English, None) => "Unload filament to read the tag.".into(),
+        (Russian, Some(slot)) => format!("Чтобы считать метку, выгрузите филамент из {slot}."),
+        (Russian, None) => "Чтобы считать метку, выгрузите филамент.".into(),
     }
 }
 
@@ -1023,9 +1039,9 @@ mod tests {
         assert!(!b.busy);
         let loaded = b.slot(1).unwrap();
         let a = slot_actions(&b, loaded);
-        assert!(!a.load && a.unload && a.rfid && a.cut);
+        assert!(!a.load && a.unload && !a.rfid && a.cut);
         let other = slot_actions(&b, b.slot(0).unwrap());
-        assert!(other.load && !other.unload);
+        assert!(other.load && !other.unload && !other.rfid);
         let empty = slot_actions(&b, b.slot(2).unwrap());
         assert!(!empty.load && !empty.unload && !empty.rfid);
         assert_eq!(overline(&b, loaded, crate::data::i18n::Language::English), "Box 1 · 1B · T1 · loaded");

@@ -297,7 +297,7 @@ fn slot_buttons(b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction
     if shown.cut {
         out.push(("Cut", Icon::Scissors, BoxAction::Cut, a.cut));
     }
-    if is_box {
+    if is_box && slot.present && !a.rfid_needs_unload {
         out.push(("Read tag", Icon::Nfc, BoxAction::ReadTag(slot.index), a.rfid));
     }
     if b.can_edit_filament && slot.present {
@@ -356,8 +356,13 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         }),
         None => widgets::card(ui, r),
     }
-    let inner = r.inset(12.0);
-    let (text_area, buttons) = inner.split_bottom(52.0, 8.0);
+    let (text_area, buttons) = if model::slot_actions(b, slot).rfid_needs_unload {
+        let (area, row) = r.inset_xy(GAP, 8.0).split_bottom(52.0, lh(13.0) + 8.0);
+        super::parts::rfid_hint(ui, b, row);
+        (area, row)
+    } else {
+        r.inset(12.0).split_bottom(52.0, 8.0)
+    };
     if b.task.is_some() {
         operation(ui, text_area, b, slot);
     } else {
@@ -421,18 +426,19 @@ fn slot_text(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot) {
     let editable = b.can_edit_filament && slot.present;
     let a = model::slot_actions(b, slot);
     let pencil = if editable && a.edit { 8.0 + 16.0 } else { 0.0 };
-    let w = widgets::text_fit(ui, r.x, y, lh(19.0), &name, style, color, r.w - pencil);
+    let name_h = if a.rfid_needs_unload { 24.0 } else { lh(19.0) };
+    let w = widgets::text_fit(ui, r.x, y, name_h, &name, style, color, r.w - pencil);
     if pencil > 0.0 {
         ui.push(Step::Icon {
             icon: Icon::Pencil,
             x: r.x + w + 8.0,
-            y: y + (lh(19.0) - 16.0) / 2.0,
+            y: y + (name_h - 16.0) / 2.0,
             size: 16.0,
             color: ink_3,
         });
         ui.hit(Rect::new(r.x - 6.0, y, w + pencil + 12.0, lh(19.0)), BoxAction::Edit(slot.index).into());
     }
-    y += lh(19.0);
+    y += name_h;
     let hints = hints(ui, b, slot);
     let details = model::details(b, slot, ui.locale()).join(" · ");
     let room = r.bottom() - y;

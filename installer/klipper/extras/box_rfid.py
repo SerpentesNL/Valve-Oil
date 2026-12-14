@@ -53,7 +53,7 @@
 #
 # Each of QIDI's slot reads (a spool inserted, or READ_RFID) ends with the
 # SLOT_READ_EVENT Klipper event: the slot, a short hash of the UID of the tag
-# QIDI accepted for it, and the UID itself as hex, or None for both when QIDI
+# QIDI accepted for it, its UID as hex and the profile, or None when QIDI
 # accepted no tag or its two confirming reads came from different tags.
 # vo_spoolman uses it to give the slot the Spoolman spool that tag belongs to,
 # and passes the UID only to Spoolman, which links tags by it; logs and saved
@@ -868,12 +868,30 @@ class TagReader:
         oid = data[0]
         with self.mutex:
             self.polls += 1
-            self.uid = self.uid_hex = None
+            self.uid = self.uid_hex = self.profile_block = None
             try:
-                return self._read(oid)
+                answer = self._read(oid)
+                if answer["status"] == 1 and any(answer["data"]):
+                    self.profile_block = answer["data"]
+                return answer
             except Exception:
+                self.uid = self.uid_hex = None
                 logging.exception("vo_box_rfid: %s read failed; using QIDI's read", self.name)
                 return self.original.send(data, *args, **kwargs)
+
+    def spool_profile(self):
+        """Use the block accepted for this read, never the slot's previous settings."""
+        block = self.profile_block
+        if not block or not block[2] >> 4:
+            return None  # original numeric QIDI codes have no profile ID
+        database = self.owner.database
+        name = database.name_for(block_id(block))
+        if not name:
+            return None
+        entry = database.entries().get(name, {})
+        brand = self.last.get("brand") or entry.get("filament_vendor")
+        return {"vendor": brand, "material": entry.get("type"), "colors": block_colors(block),
+                "name": self.last.get("material") or name, "format": self.last.get("layout")}
 
     def _read(self, oid):
         status, ident = self._select()
@@ -1326,7 +1344,8 @@ class BoxRfid:
                 if accepted and uid is None:
                     logging.info("vo_box_rfid: slot %s's read wasn't confirmed by one tag", slot_label(slot))
                 try:
-                    self.printer.send_event(SLOT_READ_EVENT, slot, uid, uid_hex)
+                    profile = reader.spool_profile() if uid else None
+                    self.printer.send_event(SLOT_READ_EVENT, slot, uid, uid_hex, profile)
                 except Exception:
                     logging.exception("vo_box_rfid: slot %s's read handlers failed", slot_label(slot))
             return result
