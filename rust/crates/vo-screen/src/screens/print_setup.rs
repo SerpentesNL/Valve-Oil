@@ -5,9 +5,9 @@
 //! external spool's as slot 16 for every tool, which Valve Oil's print start prints from with the Box off until the
 //! print ends. The mesh and cooler are sent with Valve Oil's VO_PRINT_CHOICE. Use QIDI Box itself is the Box tab's.
 
-use super::files::{mask, FilesAction};
+use super::files::FilesAction;
 use super::frame::CONTENT;
-use super::{Action, Tab};
+use super::{scroll, Action, Tab};
 use crate::data::files::{
     choice_defaults, file_tools, match_slots, slicer_name, slots_for_tool, FileTool, PrintChoice,
 };
@@ -171,7 +171,7 @@ fn act(a: FilesAction) -> Action {
 pub fn max_scroll(ui: &mut Ui<Action>, s: &State, setup: &Setup) -> f32 {
     let i = info(s, setup);
     let (_, right) = CONTENT.split_left(LEFT_W, GAP);
-    (right_column(ui, s, setup, &i, right, 0.0, false) - right.h).max(0.0)
+    scroll::overflow(right_column(ui, s, setup, &i, right, 0.0, false), right.h)
 }
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
@@ -183,12 +183,12 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
     let mark = ui.mark();
     let scroll = setup.scroll.max(0.0);
     let height = right_column(ui, s, setup, &i, right, scroll, true);
-    let most = (height - right.h).max(0.0);
+    let most = scroll::overflow(height, right.h);
     if scroll > most {
         ui.rewind(mark);
         right_column(ui, s, setup, &i, right, most, true);
     }
-    mask(ui, right, right.x - GAP / 2.0, 800.0);
+    scroll::clip(ui, right, mark.1, right.x - GAP / 2.0);
 }
 
 /// What opens over the print setup: the bed mesh picker.

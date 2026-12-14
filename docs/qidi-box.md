@@ -446,7 +446,7 @@ From the console, `VO_RUNOUT_CONTINUE SLOT=<n>` does the same, with slots counte
 
 ### Choosing backups
 
-Between prints, select a loaded slot in **QIDI Box** in Valve Oil UI or on the VO screen and open **Backups**. Add one or more loaded slots, drag them into order and tap **Save**. Pick the same filament type. Generic PETG can continue with Elegoo PETG, even in a different color. The color changes wherever the print switches spools.
+Between prints, select a loaded slot in **QIDI Box** in Valve Oil UI or on the VO screen and open **Backups**. Add one or more loaded slots, drag them into order and tap **Save**. On the VO screen, swipe a row to scroll or drag its handle on the left to change the order. Pick the same filament type. Generic PETG can continue with Elegoo PETG, even in a different color. The color changes wherever the print switches spools.
 
 For example, set 1D first and 1B second for 1A. When 1A runs out, the printer loads 1D. If 1D runs out too, it loads 1B. It skips slots that are empty or no longer match. If no backup remains or a load fails, the print stays paused for you to choose what to do. If you pick a slot from the order, the order carries on after it. If you pick one that isn't in the order, the print pauses again when that slot runs out.
 

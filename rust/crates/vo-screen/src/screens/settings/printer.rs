@@ -11,7 +11,8 @@ use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
-use crate::screens::frame::CONTENT;
+use crate::screens::frame::{CONTENT, RAIL};
+use crate::screens::scroll;
 use crate::screens::Action;
 use crate::ui::frame::Ui;
 use crate::ui::picker::{self, Choice};
@@ -220,7 +221,7 @@ pub fn viewport() -> Rect {
 pub fn max_scroll(ui: &Ui<Action>, s: &State) -> f32 {
     let cards = card_heights(ui, s);
     let content = cards.iter().sum::<f32>() + GAP * (cards.len() - 1) as f32;
-    (content - viewport().h).max(0.0)
+    scroll::overflow(content, viewport().h)
 }
 
 /// Draw Settings → Printer scrolled by `scroll` and clipped to its viewport, so off-screen controls cannot be tapped.
@@ -228,8 +229,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, scroll: f32) {
     let scroll = scroll.clamp(0.0, max_scroll(ui, s));
     let hits = ui.hit_count();
     draw_rows(ui, s, viewport().y - scroll);
-    crate::screens::files::mask(ui, viewport(), crate::screens::frame::RAIL, 800.0);
-    ui.clip_hits(hits, viewport());
+    scroll::clip(ui, viewport(), hits, RAIL);
 }
 
 fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {

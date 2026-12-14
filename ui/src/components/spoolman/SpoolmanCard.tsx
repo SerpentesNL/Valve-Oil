@@ -42,10 +42,8 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined
+  // The selection opens while Spoolman can't be read, to say why and try again, as the VO screen's spool page does.
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!connected) setOpen(false)
-  }, [connected])
   // The selection dialog is built once first opened, so a card that never opens it doesn't read its settings.
   const [opened, setOpened] = useState(false)
   if (open && !opened) setOpened(true)
@@ -78,7 +76,6 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
       aside={
         <button
           className="btn btn-sm"
-          disabled={!connected}
           onClick={() => {
             setChoice(null)
             setOpen(true)
@@ -116,7 +113,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
           </div>
         </div>
       )}
-      {connected && opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
+      {opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
     </Card>
   )
 }

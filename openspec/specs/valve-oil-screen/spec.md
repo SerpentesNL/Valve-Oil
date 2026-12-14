@@ -210,7 +210,7 @@ The VO screen SHALL run with lower priority than the print-critical services, of
 - **THEN** the panel shows the result within 20 ms
 
 ### Requirement: The VO screen looks like VO UI
-The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner radii, and components, and the same layout for a thing both show. Each screen SHALL fit and stay readable and tappable on every supported printer's panel, including the smaller glass of the Plus 5 and Smart 5. Settings → Screen SHALL show Language as a full-width row below Brightness. Settings → Screen and Printer SHALL scroll every lower row into the 800×480 content viewport without leaving hidden controls tappable.
+The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner radii, and components, and the same layout for a thing both show. Each screen SHALL fit and stay readable and tappable on every supported printer's panel, including the smaller glass of the Plus 5 and Smart 5. Settings → Screen SHALL show Language as a full-width row below Brightness. Lists SHALL scroll by touch without a scrollbar. Only the visible part of a control SHALL respond to taps.
 
 #### Scenario: The same thing in both UIs
 - **WHEN** an operator looks at a Box slot, a heater, or the print card on the VO screen and in VO UI
@@ -220,9 +220,14 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 - **WHEN** the VO screen runs on a Smart 5
 - **THEN** every screen fits its panel, its text is readable, and its buttons are large enough to tap with a finger
 
+#### Scenario: Long Box lists
+- **WHEN** an operator swipes through spools, brands, filaments or backups
+- **THEN** the last choice is reachable without selecting a row or changing the backup order
+- **AND** dragging a backup by its handle still moves it in the order
+
 #### Scenario: Scrolling in Settings
 - **WHEN** an operator swipes through Screen, Printer, Time zone or Timelapse in Settings
-- **THEN** the rows scroll without a scrollbar, as in Files
+- **THEN** the operator can reach the last row, as in Files
 - **AND** while more Time zone or Timelapse rows lie below, the last shown row fades into the card
 
 #### Scenario: Language row and lower Screen settings

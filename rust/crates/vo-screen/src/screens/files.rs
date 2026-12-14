@@ -8,8 +8,8 @@
 //! The list scrolls with a finger. Only the files on the screen are drawn, have their metadata asked for, and keep a
 //! decoded picture.
 
-use super::frame::{BAR, CONTENT, RAIL};
-use super::Action;
+use super::frame::{CONTENT, RAIL};
+use super::{scroll, Action};
 use crate::data::files::{filament_summary, Entry, Outcome, PastPrint, Sort};
 use crate::data::format;
 use crate::data::state::State;
@@ -174,11 +174,11 @@ pub fn max_scroll(layout: Layout, n: usize) -> f32 {
     let content = match layout {
         Layout::Grid => {
             let rows = n.div_ceil(COLS) as f32;
-            (rows * (CARD_H + GAP) - GAP).max(0.0)
+            rows * (CARD_H + GAP) - GAP
         }
         Layout::List => n as f32 * ROW_H,
     };
-    (content - v.h).max(0.0)
+    scroll::overflow(content, v.h)
 }
 
 /// Where the `i`th thing sits, scrolled.
@@ -265,25 +265,6 @@ pub fn item_count(s: &State, view: &FilesView) -> usize {
     items(s, view).count()
 }
 
-fn clip(r: Rect, to: Rect) -> Option<Rect> {
-    let (x, y) = (r.x.max(to.x), r.y.max(to.y));
-    let (right, bottom) = (r.right().min(to.right()), r.bottom().min(to.bottom()));
-    (right > x && bottom > y).then(|| Rect::new(x, y, right - x, bottom - y))
-}
-
-/// Covers what scrolled past `v`'s top and bottom with the page, from `left` to `right`. The top bar, drawn after
-/// the screen, covers anything above it.
-pub fn mask(ui: &mut Ui<Action>, v: Rect, left: f32, right: f32) {
-    let page = ui.theme.page;
-    ui.push(Step::Box { r: Rect::new(left, BAR, right - left, v.y - BAR), radius: 0.0, fill: page, ring: None });
-    ui.push(Step::Box {
-        r: Rect::new(left, v.bottom(), right - left, 480.0 - v.bottom()),
-        radius: 0.0,
-        fill: page,
-        ring: None,
-    });
-}
-
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &FilesView) {
     let items = items(s, view);
     let n = items.clone().count();
@@ -317,6 +298,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &FilesView) {
             y += lh(16.0);
         }
     } else {
+        let hits = ui.hit_count();
         match view.layout {
             Layout::Grid => {
                 let range = visible_range(Layout::Grid, n, scroll);
@@ -324,9 +306,9 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &FilesView) {
                 let results = outcomes(&s.files.history, &shown);
                 for (i, (&item, o)) in shown.iter().zip(results).enumerate() {
                     let i = range.start + i;
-                    grid_card(ui, s, item, o, item_rect(Layout::Grid, i, scroll), v);
+                    grid_card(ui, s, item, o, item_rect(Layout::Grid, i, scroll));
                 }
-                mask(ui, v, RAIL, 800.0);
+                scroll::clip(ui, v, hits, RAIL);
             }
             Layout::List => {
                 let t = ui.theme;
@@ -341,7 +323,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &FilesView) {
                     let i = range.start + i;
                     list_row(ui, s, item, o, item_rect(Layout::List, i, scroll), i > 0, v);
                 }
-                mask(ui, v, RAIL, 800.0);
+                scroll::clip(ui, v, hits, RAIL);
                 ui.push(Step::Box {
                     r: v,
                     radius: 14.0,
@@ -550,7 +532,7 @@ fn folder_line(s: &State, e: &Entry) -> String {
 }
 
 /// The mockups' grid card.
-fn grid_card(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect, v: Rect) {
+fn grid_card(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect) {
     let t = ui.theme;
     let (surface, line, inset, ink, ink_3, accent_ink) = (t.surface, t.line, t.inset, t.ink, t.ink_3, t.accent_ink);
     let action = match item {
@@ -588,9 +570,7 @@ fn grid_card(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect, v:
             facts_line(ui, tx, facts_top, tw, color, &text);
         }
     }
-    if let Some(hit) = clip(r, v) {
-        ui.hit(hit, action);
-    }
+    ui.hit(r, action);
 }
 
 /// How far a 14 px corner of `card` cuts into a line across it at `y`.
@@ -644,9 +624,7 @@ fn list_row(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect, bor
     };
     widgets::text_fit(ui, tx, top, lh(16.0), &name, TextStyle::new(16.0, BOLD), ink, right - tx);
     facts_line(ui, tx, top + lh(16.0), right - tx, color, &text);
-    if let Some(hit) = clip(r, v) {
-        ui.hit(hit, action);
-    }
+    ui.hit(r, action);
 }
 
 #[cfg(test)]
