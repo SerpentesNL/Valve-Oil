@@ -11,10 +11,11 @@ export const panelLabel = (tabs: WidgetId[]) => new Intl.ListFormat(locale(), { 
 const viewLabel = (c: HomeEditorController) => t(`home.editor.${c.session.active}` as MessageKey)
 
 function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, className = '' }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; className?: string }) {
-  return <button type="button" className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''} ${className}`} onClick={onClick} aria-label={label ?? (compact && typeof children === 'string' ? children : undefined)}>{icon}{children && <span className="home-editor-button-text">{children}</span>}</button>
+  return <button type="button" className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''} ${className}`} onClick={onClick} title={label ?? (compact && typeof children === 'string' ? children : undefined)} aria-label={label ?? (compact && typeof children === 'string' ? children : undefined)}>{icon}{children && <span className="home-editor-button-text">{children}</span>}</button>
 }
 function Message({ controller: c }: { controller: HomeEditorController }) {
-  return c.message && <div role={['restored', 'cancelled'].includes(c.message) ? 'status' : 'alert'} className="home-editor-message">
+  if (c.message === 'restored' || c.message === 'cancelled') return <span role="status" className="home-editor-sr">{t(`home.editor.errors.${c.message}`)}</span>
+  return c.message && <div role="alert" className="home-editor-message">
     <span>{t(`home.editor.errors.${c.message}` as MessageKey)}</span>
     {c.message === 'refused' && <Button onClick={c.retry}>{t('common.retry')}</Button>}
     <Button label={t('common.dismiss')} icon={<X size={17} />} onClick={() => { c.message = null; c.notify() }} />
@@ -30,7 +31,7 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
         if (!editing && c.pendingCommand && !document.querySelector('.dashboard-grid .hold.holding')) event.preventDefault()
       }}>
       <div className="home-editor-heading">
-        {editing && <strong>{c.preview ? t('home.editor.preview') : t('home.editor.edit_title')}</strong>}
+        {editing && <strong className="home-editor-sr">{c.preview ? t('home.editor.preview') : t('home.editor.edit_title')}</strong>}
         <label className="home-view-picker"><span className="home-editor-sr">{t('home.editor.view')}</span>
           <select className="field" value={c.session.active} onChange={(e) => c.switchView(e.target.value as 'normal' | 'compact')}>
             <option value="normal">{t('home.editor.normal')}</option><option value="compact">{t('home.editor.compact')}</option>
@@ -38,10 +39,11 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
         </label>
         {editing && <span className="home-editor-size">{t(`home.editor.sizes.${c.options.size}` as MessageKey)}</span>}
       </div>
+      {editing && c.options.size === 'desktop' && <HomeEditorTools controller={c} />}
       <div className="home-editor-buttons">
         {editing ? <>
           <Button compact onClick={c.returnToPrint} icon={<Printer size={16} />}>{t('home.editor.print_controls')}</Button>
-          <Button onClick={c.cancel}>{t('common.cancel')}</Button>
+          <Button compact onClick={c.cancel} icon={<X size={16} />}>{t('common.cancel')}</Button>
           <Button primary onClick={c.save} icon={<Check size={16} />}>{t('common.save')}</Button>
         </> : c.session.suspended ? <>
           {c.canEdit && <Button primary onClick={c.resume}>{t('home.editor.resume')}</Button>}
@@ -49,21 +51,7 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
         </> : c.canEdit && <Button onClick={c.begin} icon={<Settings2 size={16} />}>{t('home.editor.edit')}</Button>}
       </div>
     </div>
-    {editing && <div className="home-editor-secondary">
-      {c.preview ? <>
-        <span>{t('home.editor.preview_notice')}</span>
-        <Button onClick={() => c.setPreview(false)} icon={<ArrowLeft size={16} />}>{t('home.editor.back_to_edit')}</Button>
-      </> : <>
-        <Button compact onClick={() => c.open('catalog')} icon={<Plus size={16} />}>{t('home.editor.add')}</Button>
-        <Button compact onClick={() => c.open('grid')} icon={<Grid2X2 size={16} />}>{t('home.editor.grid')}</Button>
-        {c.session.canUndo && <Button onClick={c.undo} label={t('home.editor.undo')} icon={<Undo2 size={17} />} />}
-        {c.session.canRedo && <Button onClick={c.redo} label={t('home.editor.redo')} icon={<Redo2 size={17} />} />}
-        <Button label={t('home.editor.panels')} onClick={() => c.open('panels')} icon={<MoreHorizontal size={17} />} />
-        <span role="status" aria-live="polite" className={c.selection.length ? 'home-editor-count' : 'home-editor-sr'}>{t('home.editor.selected', { count: c.selection.length })}</span>
-        {!!c.selection.length && <Button label={t('home.editor.clear')} onClick={c.clear} icon={<X size={16} />} />}
-        <Button compact onClick={() => c.setPreview(true)} icon={<Eye size={16} />}>{t('home.editor.preview')}</Button>
-      </>}
-    </div>}
+    {editing && c.options.size !== 'desktop' && <HomeEditorTools controller={c} />}
     {c.fitting && <div className="home-editor-message"><span role="status">{t('home.editor.fitting')}</span><Button onClick={() => { c.cancelFit(); c.notify() }}>{t('home.editor.cancel_fit')}</Button></div>}
     {c.session.suspended && <p className="home-editor-message" role="status">{t('home.editor.suspended')}{c.interruption && <span>{c.interruption}</span>}</p>}
     {!editing && (c.session.unreadable || c.session.invalid.includes(c.session.active)) && <p className="home-editor-message" role="status">{t('home.editor.invalid_storage')}</p>}
@@ -72,12 +60,29 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
   </div>
 }
 
+function HomeEditorTools({ controller: c }: { controller: HomeEditorController }) {
+  return <div className="home-editor-secondary">
+      {c.preview ? <>
+        <span>{t('home.editor.preview_notice')}</span>
+        <Button onClick={() => c.setPreview(false)} icon={<ArrowLeft size={16} />}>{t('home.editor.back_to_edit')}</Button>
+      </> : <>
+        <Button compact onClick={() => c.open('catalog')} icon={<Plus size={16} />}>{t('home.editor.add')}</Button>
+        <Button compact onClick={() => c.open('grid')} icon={<Grid2X2 size={16} />}>{t('home.editor.grid')}</Button>
+        <span className="home-editor-history">{c.session.canUndo && <Button onClick={c.undo} label={t('home.editor.undo')} icon={<Undo2 size={17} />} />}</span>
+        <span className="home-editor-history">{c.session.canRedo && <Button onClick={c.redo} label={t('home.editor.redo')} icon={<Redo2 size={17} />} />}</span>
+        <Button label={t('home.editor.panels')} onClick={() => c.open('panels')} icon={<CheckSquare size={17} />}><span className="home-editor-count">{c.selection.length}</span></Button>
+        <span role="status" aria-live="polite" className="home-editor-sr">{t('home.editor.selected', { count: c.selection.length })}</span>
+        <Button compact onClick={() => c.setPreview(true)} icon={<Eye size={16} />}>{t('home.editor.preview')}</Button>
+      </>}
+  </div>
+}
+
 export function HomeGridGuides({ controller: c }: { controller: HomeEditorController }) {
   const { grid, panels } = c.resolved
   const rows = Math.max(0, ...panels.map(({ rect }) => rect.y + rect.height)) + 3
-  return <div className="home-grid-guides" aria-hidden="true" style={{ gridRow: `1 / span ${rows}` }}>
+  return <><div className="home-grid-guides" aria-hidden="true" style={{ gridRow: `1 / span ${rows}` }}>
     {Array.from({ length: rows * grid.tracks }, (_, i) => <div key={i} />)}
-  </div>
+  </div>{c.destinations.map(({ id, rect }) => <div key={id} className="home-editor-destination" data-home-destination={id} aria-hidden="true" style={{ gridColumn: `${rect.x + 1} / span ${rect.width}`, gridRow: `${rect.y + 1} / span ${rect.height}` }} />)}</>
 }
 
 export function HomePanelDecoration({ controller: c, id }: { controller: HomeEditorController; id: string }) {
@@ -87,7 +92,11 @@ export function HomePanelDecoration({ controller: c, id }: { controller: HomeEdi
   const settings = widget === 'recent' || widget === 'console' ? widget : null
   const select = (event: React.MouseEvent) => c.select(id, event.shiftKey)
   const gestureProps = (resize: boolean) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { e.preventDefault(); c.startGesture(id, resize, e) },
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      // Touch pans the body. Direct manipulation starts only on its grip or corner.
+      if (e.pointerType === 'touch' && e.currentTarget.hasAttribute('data-home-selector')) return
+      e.preventDefault(); c.startGesture(id, resize, e)
+    },
     onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => c.moveGesture(e),
     onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => c.endGesture(e.pointerId),
     onPointerCancel: () => { c.cancelTransient(); c.notify() },
@@ -216,7 +225,7 @@ function WidgetSettingsForm({ controller: c, widget }: { controller: HomeEditorC
     <button type="button" className="btn" disabled={atDefault} onClick={reset}><RotateCcw size={16} />{t('home.editor.reset_settings')}</button>
     <Button primary onClick={() => widget === 'recent' ? c.applySettings(widget, { rows }) : c.applySettings(widget, { timestamps, lines })}>{t('common.done')}</Button>
   </>}>
-    <div className="home-editor-form">{widget === 'recent'
+    <div className="home-editor-form home-widget-settings">{widget === 'recent'
       ? <div>{t('home.editor.rows')}<Segmented label={t('home.editor.rows')} value={String(rows)} options={SETTINGS_OPTIONS.recent.rows.map(n => ({ value: String(n), label: n }))} onChange={v => setRows(Number(v) as WidgetSettings['recent']['rows'])} /></div>
       : <><div>{t('home.editor.lines')}<Segmented label={t('home.editor.lines')} value={String(lines)} options={SETTINGS_OPTIONS.console.lines.map(n => ({ value: String(n), label: n }))} onChange={v => setLines(Number(v) as WidgetSettings['console']['lines'])} /></div>
         <div className="home-editor-checkbox">{t('home.editor.timestamps')}<Toggle label={t('home.editor.timestamps')} checked={timestamps} onChange={setTimestamps} /></div></>}

@@ -76,6 +76,8 @@ export function useHomeEditor(options: HomeEditorOptions) {
     toolbar: controls,
     guides: !controller.preview && <HomeGridGuides controller={controller} />,
     panelRef: controller.panelRef,
+    panelStyle: controller.panelStyle,
+    panelOrder: controller.gestureOrder,
     decoratePanel: controller.preview ? undefined : (block) => <HomePanelDecoration controller={controller} id={block.id} />,
   } : undefined
   return {

@@ -69,6 +69,17 @@ describe('dashboard definition', () => {
     failure({ ...definition, template: { ...definition.template, sizes: { ...definition.template.sizes, phone: flow(1, [{ id: 'camera', x: 0, y: 0, width: 1, sizing: 'invalid' as 'intrinsic' }]) } } }, 'phone', 'invalid-placement')
     failure({ ...definition, template: { ...definition.template, sizes: { ...definition.template.sizes, phone: flow(1, [{ id: 'unknown', x: 0, y: 0, width: 1, sizing: 'intrinsic' }]) } } }, 'phone', 'unknown-id')
   })
+  it('lets an editor hold DOM order and move one live frame without duplicating widgets', () => {
+    const html = renderToStaticMarkup(createElement(DashboardGrid, {
+      layout: at('desktop'), blocks, registry: widgets,
+      editor: { toolbar: null, panelOrder: ['print', 'camera', 'console', 'header'],
+        panelStyle: (id) => id === 'camera' ? { transform: 'translate(13px, 26px)' } : undefined },
+    }))
+    expect([...html.matchAll(/data-dashboard-id="(.*?)"/g)].map((match) => match[1])).toEqual(['print', 'camera', 'console', 'header'])
+    expect(html).toContain('transform:translate(13px, 26px)')
+    expect((html.match(/<button>Camera<\/button>/g) ?? [])).toHaveLength(1)
+    expect((html.match(/value="draft"/g) ?? [])).toHaveLength(1)
+  })
   it('rejects repeated group members, nested groups and duplicate placement', () => {
     const group: Block = { id: 'tools', kind: 'group', widgets: ['camera', 'console'], active: 'camera' }
     failure({ ...definition, blocks: [...blocks, { ...group, widgets: ['camera', 'camera'] }] }, 'desktop', 'invalid-group')

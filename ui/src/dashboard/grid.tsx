@@ -108,7 +108,7 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
   return (
     <div ref={root} className="dashboard-grid" data-mode={layout.mode} data-size={layout.size} style={{ '--dashboard-gap': `${layout.gap}px`, '--dashboard-fill': `${fillHeight}px`, gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`, ...(layout.mode === 'flow' ? { height: flow.height } : {}) } as CSSProperties}>
       {editor?.guides}
-      {layout.blocks.map((placement) => {
+      {(editor?.panelOrder ? [...layout.blocks].sort((a, b) => editor.panelOrder!.indexOf(a.id) - editor.panelOrder!.indexOf(b.id)) : layout.blocks).map((placement) => {
         const pos = flowPositions.get(placement.id)
         const style: CSSProperties = {
           gridColumn: `${placement.x + 1} / span ${placement.width}`,
@@ -136,7 +136,7 @@ function DashboardPanel({ placement, byId, registry, editor, style }: {
     return () => editor?.panelRef?.(placement.id, null)
   }, [placement.id, editor?.panelRef])
   return (
-    <div ref={ref} data-dashboard-id={placement.id} data-sizing={placement.sizing} data-sticky={placement.sticky || undefined} data-stretch={placement.stretch || undefined} className="dashboard-block" style={style}>
+    <div ref={ref} data-dashboard-id={placement.id} data-sizing={placement.sizing} data-sticky={placement.sticky || undefined} data-stretch={placement.stretch || undefined} className="dashboard-block" style={{ ...style, ...editor?.panelStyle?.(placement.id) }}>
       <div className="dashboard-live" inert={editor ? true : undefined}>
         {placement.block.kind === 'group'
           ? <DashboardGroup block={placement.block} byId={byId} registry={registry} controlled={!!editor} />

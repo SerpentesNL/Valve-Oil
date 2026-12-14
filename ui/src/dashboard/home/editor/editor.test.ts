@@ -287,6 +287,50 @@ it('does not materialize or dirty the draft for a pointer press without a drag',
   c.endGesture(1)
   expect(materialize).not.toHaveBeenCalled(); expect(session.dirty).toBe(false); expect(c.view.sizes.phone).toBeUndefined()
 })
+it('moves the single live frame continuously while its separate destination snaps to cells', () => {
+  const c = setup({ size: 'desktop', width: 1600 }); c.begin(); const before = c.view, order = c.order
+  c.startGesture('camera', false, { pointerId: 1, clientX: 100, clientY: 100, currentTarget: frame(), button: 0 })
+  c.moveGesture({ pointerId: 1, clientX: 100, clientY: 113 })
+  expect(c.panelStyle('camera')?.transform).toBe('translate(0px, 13px)')
+  const destination = c.destinations.find((p) => p.id === 'camera')!.rect
+  c.moveGesture({ pointerId: 1, clientX: 100, clientY: 126 })
+  expect(c.panelStyle('camera')?.transform).toBe('translate(0px, 26px)')
+  expect(c.destinations.find((p) => p.id === 'camera')!.rect).toEqual(destination)
+  c.moveGesture({ pointerId: 1, clientX: 100, clientY: 193 })
+  expect(c.destinations.find((p) => p.id === 'camera')!.rect.y).toBe(destination.y + 1)
+  expect(c.gestureOrder).toEqual(order)
+  expect(c.session.view).toEqual(before); expect(c.panelStyle('print')).toBeUndefined()
+  c.endGesture(1)
+  expect(c.panelStyle('camera')).toBeUndefined(); expect(c.destinations).toEqual([])
+  expect(c.session.canUndo).toBe(true); c.undo(); expect(c.view).toEqual(before); expect(c.session.canUndo).toBe(false)
+})
+it('resizes continuously between row stops, with one atomic commit and cancellation', () => {
+  const c = setup(); c.begin(); const before = c.view
+  const height = c.resolved.panels.find((p) => p.id === 'camera')!.rect.height * 80 - 16
+  c.startGesture('camera', true, { pointerId: 1, clientX: 0, clientY: 0, currentTarget: frame(), button: 0 })
+  c.moveGesture({ pointerId: 1, clientX: 0, clientY: 53 })
+  expect(c.panelStyle('camera')?.height).toBe(height + 53)
+  expect(c.destinations.find((p) => p.id === 'camera')!.rect.height * 80 - 16).toBe(height + 80)
+  c.escape(); expect(c.view).toEqual(before); expect(c.session.canUndo).toBe(false); expect(c.panelStyle('camera')).toBeUndefined()
+})
+it('clamps a whole selection at the grid edges without changing member offsets', () => {
+  const c = setup({ size: 'desktop', width: 1600 }); c.begin(); c.select('camera'); c.select('print')
+  c.startGesture('camera', false, { pointerId: 1, clientX: 0, clientY: 0, currentTarget: frame(), button: 0 })
+  c.moveGesture({ pointerId: 1, clientX: -500, clientY: -500 })
+  expect(c.panelStyle('camera')?.transform).toBe('translate(0px, 0px)')
+  expect(c.panelStyle('print')?.transform).toBe('translate(0px, 0px)')
+  c.moveGesture({ pointerId: 1, clientX: 500, clientY: 53 })
+  expect(c.panelStyle('camera')?.transform).toBe('translate(0px, 53px)')
+  expect(c.panelStyle('print')?.transform).toBe('translate(0px, 53px)')
+  c.cancelTransient(); expect(c.destinations).toEqual([])
+})
+it('keeps gesture geometry and destinations transient through pause', () => {
+  const c = setup(); c.begin(); const before = c.view
+  c.startGesture('camera', false, { pointerId: 1, clientX: 0, clientY: 0, currentTarget: frame(), button: 0 })
+  c.moveGesture({ pointerId: 1, clientX: 0, clientY: 93 }); expect(c.destinations.length).toBe(1)
+  c.interrupt('paused'); expect(c.destinations).toEqual([]); expect(c.gestureOrder).toBeUndefined()
+  c.resume(); expect(c.view).toEqual(before); expect(c.session.canUndo).toBe(false)
+})
 it('materializes before keyboard geometry and restores intrinsic layout in one undo', () => {
   const session = new HomeSession(), materialize = vi.fn((bounds: Parameters<HomeSession['materialize']>[0]) => session.materialize(bounds))
   const c = setup({ session, onBeforeSpatialEdit: materialize }); c.begin(); addMeasuredFrames(c); c.select('recent')

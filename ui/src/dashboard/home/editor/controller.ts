@@ -1,5 +1,6 @@
+import type { CSSProperties } from 'react'
 import {
-  HomeSession, REQUIRED, rowHeight, minHeight, minSpan, MAX_PANEL_HEIGHT, type Grid, editHome, homeCatalog, resolveHome,
+  HomeSession, REQUIRED, rowHeight, minHeight, minSpan, MAX_PANEL_HEIGHT, MAX_ROWS, type Grid, editHome, homeCatalog, resolveHome,
   type HomeEdit, type HomeView, type SaveResult, type Size, type ViewName, type WidgetId, type WidgetSettings,
 } from '../model'
 import { phoneOffset, selectPanel, selectionActions } from './selection'
@@ -27,6 +28,7 @@ export type TabDrag = { widget: WidgetId; from: string }
 type Gesture = {
   pointerId: number; element: HTMLElement; x: number; y: number; id: string; resize: boolean
   base: HomeView; command: HomeEdit | null; moved: boolean; width: number; size: Size
+  order: string[]; ids: string[]; dx: number; dy: number; gridTop: number
 }
 
 /** Transient interaction state only. HomeSession remains the sole owner of saved data, draft and history. */
@@ -81,7 +83,25 @@ export class HomeEditorController {
   get actions() { return selectionActions(this.view, this.selection) }
   get catalog() { return homeCatalog(this.view, this.options.capabilities) }
   get arranging() { return this.gesture?.moved && this.proposal !== null }
+  get destinations() { return this.arranging ? this.resolved.panels.filter((panel) => this.gesture!.ids.includes(panel.id)) : [] }
+  panelStyle = (id: string): CSSProperties | undefined => {
+    const g = this.gesture
+    if (!g?.moved || !g.ids.includes(id)) return
+    const source = resolveHome(g.base, this.session.active, g.size, g.width)
+    const rect = source.panels.find((panel) => panel.id === id)!.rect
+    const unit = (g.width + source.grid.gap) / source.grid.tracks
+    const step = rowHeight(source.grid.gap) + source.grid.gap
+    return {
+      gridColumn: `${rect.x + 1} / span ${rect.width}`, gridRow: `${rect.y + 1} / span ${rect.height}`,
+      transform: g.resize ? undefined : `translate(${g.dx}px, ${g.dy}px)`,
+      width: g.resize ? rect.width * unit - source.grid.gap + g.dx : undefined,
+      height: g.resize ? rect.height * step - source.grid.gap + g.dy : undefined,
+      zIndex: 3,
+    }
+  }
   get gestureActive() { return this.gesture !== null || this.tabDrag !== null }
+  // Keep the captured DOM node in place until release, independently of the proposed reading order.
+  get gestureOrder() { return this.gesture?.order }
   get selectionWidgets() { return this.view.panels.filter((panel) => this.selection.includes(panel.id)).flatMap((panel) => panel.tabs) }
   panelName(id: string) { return this.view.panels.find((panel) => panel.id === id)?.tabs ?? [] }
 
@@ -321,7 +341,8 @@ export class HomeEditorController {
   startGesture = (id: string, resize: boolean, event: { pointerId: number; clientX: number; clientY: number; currentTarget: HTMLElement; button: number }) => {
     if (!this.editing || !this.canEdit || this.preview || event.button !== 0) return
     this.cancelTransient(); this.releaseCleanup?.()
-    this.gesture = { pointerId: event.pointerId, element: event.currentTarget, x: event.clientX, y: event.clientY, id, resize, base: this.session.view, command: null, moved: false, width: this.options.width, size: this.options.size }
+    this.gesture = { pointerId: event.pointerId, element: event.currentTarget, x: event.clientX, y: event.clientY, id, resize, base: this.session.view, command: null, moved: false, width: this.options.width, size: this.options.size,
+      order: this.order, ids: [], dx: 0, dy: 0, gridTop: this.root?.getBoundingClientRect().top ?? 0 }
     event.currentTarget.setPointerCapture(event.pointerId)
     this.notify()
   }
@@ -331,21 +352,31 @@ export class HomeEditorController {
     if (!this.canEdit || g.size !== this.options.size || g.width !== this.options.width) { this.cancelTransient(); this.notify(); return }
     if (Math.abs(event.clientX - g.x) + Math.abs(event.clientY - g.y) > 5 && !g.moved) {
       if (g.resize || !this.selection.includes(g.id)) this.selection = [g.id]
+      g.ids = [...this.selection]
       g.moved = true; this.prepareSpatial(); g.base = this.session.view
     }
     if (!g.moved) return
     const source = resolveHome(g.base, this.session.active, g.size, g.width)
     const unit = (g.width + source.grid.gap) / source.grid.tracks
-    const dx = g.size === 'phone' ? 0 : Math.round((event.clientX - g.x) / unit)
-    const dy = Math.round((event.clientY - g.y) / (rowHeight(source.grid.gap) + source.grid.gap))
-
+    const step = rowHeight(source.grid.gap) + source.grid.gap
     const panel = source.panels.find((p) => p.id === g.id)!
     const { rect } = panel
+    const selected = source.panels.filter((p) => g.ids.includes(p.id))
+    const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+    const rawX = g.size === 'phone' ? 0 : event.clientX - g.x
+    const rawY = event.clientY - g.y + g.gridTop - (this.root?.getBoundingClientRect().top ?? 0)
+    g.dx = g.resize
+      ? clamp(rawX, (minSpan(panel, source.grid, g.width) - rect.width) * unit, (source.grid.tracks - rect.x - rect.width) * unit)
+      : clamp(rawX, -Math.min(...selected.map((p) => p.rect.x)) * unit, (source.grid.tracks - Math.max(...selected.map((p) => p.rect.x + p.rect.width))) * unit)
+    g.dy = g.resize
+      ? clamp(rawY, (minHeight(panel, source.grid.gap) - rect.height) * step, (Math.min(MAX_PANEL_HEIGHT, MAX_ROWS - rect.y) - rect.height) * step)
+      : clamp(rawY, -Math.min(...selected.map((p) => p.rect.y)) * step, (MAX_ROWS - Math.max(...selected.map((p) => p.rect.y + p.rect.height))) * step)
+    const dx = Math.round(g.dx / unit), dy = Math.round(g.dy / step)
     const command: HomeEdit = g.resize
       ? { kind: 'resize', size: g.size, id: g.id, availableWidth: g.width,
           width: Math.min(source.grid.tracks - rect.x, Math.max(minSpan(panel, source.grid, g.width), rect.width + dx)),
           height: Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel, source.grid.gap), rect.height + dy)) }
-      : { kind: 'move', size: g.size, ids: [...this.selection], dx, dy, width: g.width }
+      : { kind: 'move', size: g.size, ids: g.ids, dx, dy, width: g.width }
     const result = editHome(g.base, this.session.active, command)
     this.proposal = result.ok ? result.view : null
     g.command = result.ok ? command : null

@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType, CSSProperties, ReactNode } from 'react'
 import type { Route } from '../lib/router'
 
 export type DashboardSize = 'desktop' | 'tablet' | 'phone'
@@ -48,6 +48,8 @@ export type DashboardEditor = {
   guides?: ReactNode
   decoratePanel?: (block: ResolvedBlock) => ReactNode
   panelRef?: (id: string, element: HTMLDivElement | null) => void
+  panelStyle?: (id: string) => CSSProperties | undefined
+  panelOrder?: readonly string[]
 }
 
 type PageBase<R extends Route> = {
