@@ -10,7 +10,7 @@ import { motionCamera } from './camera-choice'
 export function useTuneCamera() {
   const cams = useWebcams()
   const [saved] = useState(() => readLocal('vo-home-cams'))
-  return motionCamera(cams, saved)
+  return motionCamera(cams ?? [], saved)
 }
 
 /**

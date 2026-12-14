@@ -15,11 +15,14 @@ export type PreviewFile = {
   /** The file's modified time when it was loaded, so a re-uploaded file loads again. */
   modified: number
   size: number
-  phase: 'download' | 'parse' | 'ready' | 'error' | 'cancelled'
+  /** `large`: the G-code inside a 3MF is above the size the load was allowed, so it waits for a tap. */
+  phase: 'download' | 'parse' | 'ready' | 'error' | 'cancelled' | 'large'
   /** Bytes downloaded of a 3MF, which arrives whole before its G-code is read. */
   received: number
   /** Position reached in the file, in bytes of `size`. */
   parsed: number
+  /** The G-code's size, once known to be above the load's limit. */
+  gcodeSize?: number
   data: ParsedGcode | null
   error: string | null
   /** What went wrong, when the worker knows: preview.errors.<code>, with its values. */
@@ -58,8 +61,11 @@ function stop(path: string) {
   workers.delete(path)
 }
 
-/** Downloads and parses a file in a worker, replacing an earlier load of the same path. */
-export function loadGcode(path: string, size: number, modified: number) {
+/**
+ * Downloads and parses a file in a worker, replacing an earlier load of the same path. With `askAbove`, G-code larger
+ * than that many bytes, as a 3MF's can be well beyond its download, stops as `large` before it's parsed.
+ */
+export function loadGcode(path: string, size: number, modified: number, askAbove?: number) {
   stop(path)
   const entry: PreviewFile = { path, modified, size, phase: /\.3mf$/i.test(path) ? 'download' : 'parse', received: 0, parsed: 0, data: null, error: null }
   files.set((all) => {
@@ -79,6 +85,10 @@ export function loadGcode(path: string, size: number, modified: number) {
     const m = event.data
     // The worker reports the served size first; progress is measured against it.
     if (m.action === 'download') update(path, { received: m.received, size: m.total || size })
+    else if (m.action === 'large') {
+      stop(path)
+      update(path, { phase: 'large', gcodeSize: m.size })
+    }
     else if (m.action === 'progress') {
       const now = performance.now()
       if (now - shown < 100 && shown) return
@@ -100,7 +110,7 @@ export function loadGcode(path: string, size: number, modified: number) {
   }
   // The modified time in the URL lets the browser keep the file. A reload or another tab takes it from the browser's
   // cache rather than Moonraker, and a file uploaded again under the same name is a new URL.
-  const message: ParseGcodeWorkerRequestMessage = { action: 'parse', url: `${client.fileUrl('gcodes', path)}?v=${modified}`, fileSize: size }
+  const message: ParseGcodeWorkerRequestMessage = { action: 'parse', url: `${client.fileUrl('gcodes', path)}?v=${modified}`, fileSize: size, askAbove }
   worker.postMessage(message)
 }
 
@@ -117,13 +127,15 @@ export function usePreviewFile(path: string | null): PreviewFile | null {
 
 /**
  * Loads `path` when it isn't loaded yet or has changed since (`modified` from Moonraker's metadata), while `enabled`.
- * A failed or cancelled load stays so until loaded again by hand.
+ * A failed or cancelled load stays so until loaded again by hand. G-code above `askAbove` bytes waits for a tap, unless
+ * a later caller allows that size.
  */
-export function useAutoLoad(path: string | null, size: number | undefined, modified: number | undefined, enabled = true) {
+export function useAutoLoad(path: string | null, size: number | undefined, modified: number | undefined, enabled = true, askAbove?: number) {
   const file = usePreviewFile(path)
   useEffect(() => {
     if (!enabled || !path || size == null || modified == null) return
-    if (file && file.modified === modified) return
-    loadGcode(path, size, modified)
-  }, [enabled, path, size, modified, file])
+    const allowedNow = file?.phase === 'large' && (askAbove == null || (file.gcodeSize ?? Infinity) <= askAbove)
+    if (file && file.modified === modified && !allowedNow) return
+    loadGcode(path, size, modified, askAbove)
+  }, [enabled, path, size, modified, file, askAbove])
 }

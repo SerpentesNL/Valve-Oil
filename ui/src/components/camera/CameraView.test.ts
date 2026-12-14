@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Webcam } from './webcams'
 
 const visibility = vi.hoisted(() => ({ page: true, onScreen: true }))
-vi.mock('../visibility', () => ({ usePageVisible: () => visibility.page, useOnScreen: () => visibility.onScreen, stopImage: (el: { removeAttribute: (name: string) => void } | null) => el?.removeAttribute('src') }))
+vi.mock('../visibility', () => ({ usePageVisible: () => visibility.page, useOnScreen: () => visibility.onScreen, useWindowFocused: () => true, stopImage: (el: { removeAttribute: (name: string) => void } | null) => el?.removeAttribute('src') }))
 vi.mock('../../state/printer', () => ({ client: { httpBase: 'http://printer.test' } }))
 vi.mock('../../lib/browser', () => ({ readLocal: () => null, saveLocal: () => {} }))
 vi.mock('../../i18n', () => ({ t: (key: string) => key }))

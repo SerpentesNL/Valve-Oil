@@ -37,7 +37,7 @@ describe('shared Home and Tune cameras', () => {
     const second = webcamStore.subscribe(() => {})
     await tick()
     expect(client.call).toHaveBeenCalledTimes(1)
-    expect(webcamStore.get().map((c) => c.name)).toEqual(['front'])
+    expect(webcamStore.get()?.map((c) => c.name)).toEqual(['front'])
     expect(client.notices.size).toBe(1)
     expect(client.states.size).toBe(1)
     first()
@@ -53,7 +53,7 @@ describe('shared Home and Tune cameras', () => {
     client.notices.values().next().value?.([{ webcams: [cam('new')] }])
     requests[0]({ webcams: [cam('old')] })
     await tick()
-    expect(webcamStore.get().map((c) => c.name)).toEqual(['new'])
+    expect(webcamStore.get()?.map((c) => c.name)).toEqual(['new'])
     client.state = 'closed'
     client.states.values().next().value?.('closed')
     client.state = 'open'
@@ -61,6 +61,6 @@ describe('shared Home and Tune cameras', () => {
     off()
     requests[1]({ webcams: [cam('late')] })
     await tick()
-    expect(webcamStore.get().map((c) => c.name)).toEqual(['new'])
+    expect(webcamStore.get()?.map((c) => c.name)).toEqual(['new'])
   })
 })

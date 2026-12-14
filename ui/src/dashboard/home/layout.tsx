@@ -61,7 +61,8 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
   }, [onWidthChange])
   const automatic = layout.panels.some(panel => panel.heightMode === 'intrinsic')
   const editing = !!editor
-  const camera = cameras.length > 0 || jobActive
+  // Until the camera list is known, no camera card: Layers would download and parse the print's file for a camera to replace.
+  const camera = cameras != null && (cameras.length > 0 || jobActive)
   useLayoutEffect(() => {
     if (editing || !automatic || !root.current) return
     const frames = [...root.current.querySelectorAll<HTMLElement>('[data-dashboard-id]')]
@@ -111,7 +112,7 @@ type HomeCards = {
   boxPresent: boolean
   spoolman: boolean
   camera: boolean
-  cameras: Webcam[]
+  cameras: Webcam[] | null
   jobs: HistoryJob[] | null
   activeTabs?: Readonly<Record<string, WidgetId>>
   editor?: DashboardEditor

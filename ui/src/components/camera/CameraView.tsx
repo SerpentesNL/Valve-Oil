@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Camera, RotateCcw } from 'lucide-react'
-import { stopImage, useOnScreen, usePageVisible } from '../visibility'
+import { stopImage, useOnScreen, usePageVisible, useWindowFocused } from '../visibility'
+import { stillEveryMs, useSnapshots } from '../camera-stills'
 import { client } from '../../state/printer'
 import { readLocal, saveLocal } from '../../lib/browser'
 import { t } from '../../i18n'
@@ -85,15 +86,25 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     return clearRetry
   }, [cam.stream_url])
   // Paused, a retry waits; back, the stream starts again on a new connection, so the browser can't show a cached frame.
-  const wasLive = useRef(live)
+  // The new address is set in the same render that shows the image again, so the stream is asked for once.
+  const [wasLive, setWasLive] = useState(live)
+  if (live !== wasLive) {
+    setWasLive(live)
+    if (live && failures.current <= 3) {
+      setFailed(false)
+      setRetryKey((key) => key + 1)
+    }
+  }
   useEffect(() => {
-    if (live === wasLive.current) return
-    wasLive.current = live
-    if (!live) return clearRetry()
-    if (failures.current > 3) return
-    setFailed(false)
-    setRetryKey((key) => key + 1)
+    if (!live) clearRetry()
   }, [live])
+  // An adaptive camera shows stills at its FPS target, and at its target for an unfocused page while this one isn't
+  // focused, as Fluidd does, rather than its full-rate stream.
+  const adaptive = cam.service === 'mjpegstreamer-adaptive'
+  const focused = useWindowFocused()
+  const stills = useSnapshots(adaptive && live ? new URL(cam.snapshot_url, client.httpBase + '/').toString() : null, stillEveryMs(focused ? cam.target_fps : cam.target_fps_idle))
+  const still = live && !stills.failed ? stills.src : null
+  const unavailable = adaptive ? live && stills.failed : failed
   const readShape = (el: HTMLImageElement | null) => {
     if (!el?.naturalWidth || !el.naturalHeight) return false
     const shape = el.naturalWidth / el.naturalHeight
@@ -103,7 +114,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     return true
   }
   // Not every browser reports a stream's first frame as loaded, so its size is looked for until it arrives.
-  const showing = live && !failed
+  const showing = adaptive ? still != null : live && !failed
   useEffect(() => {
     if (!fit || shapeRead || !showing) return
     const t = setInterval(() => readShape(img.current) && clearInterval(t), 250)
@@ -111,7 +122,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   }, [fit, shapeRead, showing, cam.stream_url])
   const srcUrl = new URL(cam.stream_url, client.httpBase + '/')
   if (retryKey) srcUrl.searchParams.set('vo_retry', String(retryKey))
-  const src = srcUrl.toString()
+  const src = adaptive ? still ?? '' : srcUrl.toString()
   // An image created during an abandoned render would start a stream without ever running its cleanup.
   useLayoutEffect(() => {
     const el = img.current
@@ -124,7 +135,17 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const ratio = cameraRatio(cam, measured)
   return (
     <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, flex: `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } : undefined} onDoubleClick={fs.toggle}>
-      {failed ? null : live ? (
+      {adaptive ? (
+        still ? (
+          <img
+            ref={img}
+            alt={cam.name}
+            className="absolute inset-0 h-full w-full object-contain"
+            style={{ transform }}
+            onLoad={(e) => fit && !shapeRead && readShape(e.currentTarget)}
+          />
+        ) : null
+      ) : failed ? null : live ? (
         <img
           ref={img}
           alt={cam.name}
@@ -153,7 +174,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
           }}
         />
       ) : null}
-      {failed && (
+      {unavailable && (
         <div className="grid h-full place-content-center justify-items-center gap-2 text-[#9aa1ad]">
           <span className="flex items-center gap-2">
             <Camera size={16} /> {t('home.camera.unavailable')}
