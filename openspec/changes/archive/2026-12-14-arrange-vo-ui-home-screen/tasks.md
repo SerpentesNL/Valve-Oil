@@ -2,7 +2,7 @@
 
 ## 1. Agree on the route migration and Home layout
 
-- [ ] 1.1 Confirm the ten-route map and the single replacement with the maintainer. Make a dark-theme mockup in `ui/dev/`. Compare Normal with Home at phone, tablet and desktop widths. Get maintainer approval for Compact, then the editing controls, one decision at a time.
+- [x] 1.1 Confirm the ten-route map and the single replacement with the maintainer. Make a dark-theme mockup in `ui/dev/`. Compare Normal with Home at phone, tablet and desktop widths. Get maintainer approval for Compact, then the editing controls, one decision at a time.
 - [x] 1.2 Record usable minimum sizes in the approved mockup with long labels, a paused job and a recovery offer. Verify that navigation, warnings and emergency stop remain reachable at each width.
 
 ## 2. Shared page and grid contracts
