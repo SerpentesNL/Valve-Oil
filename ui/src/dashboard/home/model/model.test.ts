@@ -124,28 +124,13 @@ describe('templates and geometry', () => {
     expect(fitRows(145, camera)).toBe(3)
   })
 
-  it('converts saved coordinates without writing on load or dropping tabs and settings', () => {
-    const panels = [{ id: 'print', tabs: ['print'] }, { id: 'filament', tabs: ['filament'] }, { id: 'tools', tabs: ['console', 'recent'] }]
-    const settings = { recent: { rows: 10 }, console: { timestamps: true, lines: 50 } }
-    const sizes = {
-      desktop: { grid: { tracks: 8, gap: 8 }, rects: {
-        print: { x: 0, y: 0, width: 4, height: 8 }, filament: { x: 4, y: 0, width: 4, height: 8 }, tools: { x: 0, y: 12, width: 8, height: 10 },
-      } },
-      tablet: { grid: { tracks: 4, gap: 14 }, rects: {
-        print: { x: 0, y: 0, width: 2, height: 8 }, filament: { x: 2, y: 0, width: 2, height: 8 }, tools: { x: 0, y: 10, width: 4, height: 10 },
-      } },
-    }
-    const raw = JSON.stringify({ version: 1, active: 'compact', views: { normal: null, compact: { panels, settings, sizes } } })
+  it('rejects a saved grid other than the automatic one without writing on load', () => {
+    const view = builtIn('compact')
+    view.sizes.desktop = { grid: { tracks: 8, gap: 8 } as never, rects: templateRects('compact', 'desktop') }
+    const raw = JSON.stringify({ version: 1, active: 'compact', views: { normal: null, compact: view } })
     store.setItem(HOME_KEY, raw)
-    const { record, invalid } = loadHome()
-    expect(invalid).toEqual([])
+    expect(loadHome().invalid).toEqual(['compact'])
     expect(store.getItem(HOME_KEY)).toBe(raw)
-    const view = record.views.compact!
-    expect(view).toMatchObject({ panels, settings })
-    expect(view.sizes.desktop?.rects.tools).toEqual({ x: 0, y: 6, width: 12, height: 5 })
-    expect(view.sizes.tablet?.rects.filament).toEqual({ x: 3, y: 0, width: 3, height: 5 })
-    expect(saveHome(record, raw).status).toBe('saved')
-    expect(loadHome().record).toEqual(record)
   })
 
   it('fits bounded content by row rounding, shrinks, and rejects missing measurements all at once', () => {
@@ -399,7 +384,8 @@ describe('browser-local saves and drafts', () => {
     const live = resolveHome(restored.view, 'normal', size, 390, measured)
     const box = live.panels.find(p => p.id === 'filament')!
     expect(box.rect.height).toBe(11)
-    expect(live.panels.find(p => p.id === 'recent')!.rect.height).toBe(4)
+    // A resize fixes Recent files' rows. A row-count change only refits them.
+    expect(live.panels.find(p => p.id === 'recent')!.rect.height).toBe(kind === 'resize' ? 4 : fitRows(700, builtIn('normal').panels.find(p => p.id === 'recent')!))
     expect(restored.view.sizes.phone!.rects.filament.height).toBe(3)
     restored.begin()
     restored.materialize({ size, width: 390, grid, rects: Object.fromEntries(live.panels.map(p => [p.id, p.rect])) })
@@ -426,10 +412,10 @@ describe('browser-local saves and drafts', () => {
     expect(live(420).panels.find(p => p.id === 'camera')!.rect.height).toBe(6)
   })
 
-  it('restores automatic template rows in old layouts without losing manual heights', () => {
+  it('follows content for rows without a fixed height and keeps fixed ones', () => {
     const view = builtIn('normal')
     const rects = templateRects('normal', 'phone')
-    rects.console.height = 8
+    rects.console = { ...rects.console, height: 8, autoHeight: false }
     view.sizes.phone = { grid: { tracks: 1, gap: 16 }, rects }
     const raw = JSON.stringify({ ...emptyRecord(), views: { normal: view, compact: null } })
     store.setItem(HOME_KEY, raw)
@@ -450,6 +436,46 @@ describe('browser-local saves and drafts', () => {
     })
     expect(restored.panels.find(p => p.id === 'filament')!.rect.height).toBe(11)
     expect(restored.panels.find(p => p.id === 'console')!.rect.height).toBe(8)
+  })
+
+  it('keeps Console automatic after a display change, so folding it shrinks the panel', () => {
+    const session = new HomeSession()
+    session.begin()
+    const size = 'phone'
+    session.materialize({ size, width: 390, grid: { tracks: 1, gap: 16 }, rects: templateRects('normal', size) })
+    expect(session.edit({ kind: 'settings', widget: 'console', settings: { timestamps: true, lines: 150 }, fit: { size, width: 390, height: 500 } }).ok).toBe(true)
+    expect(session.view.sizes.phone!.rects.console.height).toBe(7)
+    expect(session.save().status).toBe('saved')
+    const live = resolveHome(new HomeSession().view, 'normal', size, 390, { console: { height: 52, folded: true } })
+    expect(live.panels.find(p => p.id === 'console')).toMatchObject({ heightMode: 'intrinsic', rect: { height: 1 } })
+  })
+
+  it('keeps a widget added with a measurement automatic', () => {
+    const session = new HomeSession()
+    session.begin()
+    const size = 'phone'
+    expect(session.edit({ kind: 'remove', widgets: ['recent'] }).ok).toBe(true)
+    expect(session.edit({ kind: 'add', widget: 'recent', measurements: { phone: 700 }, widths: { phone: 390 } }).ok).toBe(true)
+    expect(session.view.sizes.phone!.rects.recent.height).toBe(9)
+    const live = resolveHome(session.view, 'normal', size, 390, { recent: { height: 200, folded: false } })
+    expect(live.panels.find(p => p.id === 'recent')).toMatchObject({ heightMode: 'intrinsic', rect: { height: 3 } })
+  })
+
+  it('closes a hidden camera slot in a saved layout without overlapping it', () => {
+    const view = accepted(editHome(builtIn('normal'), 'normal', { kind: 'resize', size: 'phone', id: 'recent', width: 1, height: 9 }))
+    const saved = view.sizes.phone!.rects
+    expect(saved.camera.y).toBe(0)
+    const measured = Object.fromEntries(view.panels.filter(p => p.id !== 'camera').map(p => [p.id, { height: 300, folded: false }]))
+    const live = resolveHome(view, 'normal', 'phone', 390, measured)
+    const rect = (id: string) => live.panels.find(p => p.id === id)!.rect
+    expect(rect('filament').y).toBe(0)
+    expect(rect('spoolman').y).toBe(rect('filament').height)
+    const visible = live.panels.filter(p => p.id !== 'camera')
+    const bottom = Math.max(...visible.map(p => p.rect.y + p.rect.height))
+    expect(rect('camera').y).toBeGreaterThanOrEqual(bottom)
+    const withCamera = resolveHome(view, 'normal', 'phone', 390, { ...measured, camera: { height: 300, folded: false } })
+    expect(withCamera.panels[0].id).toBe('camera')
+    expect(withCamera.panels.find(p => p.id === 'filament')!.rect.y).toBe(saved.filament.y)
   })
 
   it('saves only the Console resize in the visible phone stack without Spoolman', () => {

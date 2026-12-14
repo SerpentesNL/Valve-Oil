@@ -1,6 +1,6 @@
 import { positionFlow } from '../../resolve'
 import { MIN_ROWS, MIN_WIDTH, defaultRows, templateRects } from './templates'
-import { MAX_PANEL_HEIGHT, MAX_ROWS, HOME_GRID, GRID_GAP, ROW_PITCH, type Grid, type HomeMeasurements, type HomeView, type Panel, type Rect, type ResolvedHome, type Size, type SizeLayout, type ViewName } from './types'
+import { MAX_PANEL_HEIGHT, MAX_ROWS, HOME_GRID, GRID_GAP, ROW_PITCH, type Grid, type HomeMeasurements, type HomeView, type Panel, type Rect, type ResolvedHome, type ResolvedPanel, type Size, type SizeLayout, type ViewName } from './types'
 
 export const DEFAULT_WIDTH: Record<Size, number> = { desktop: 1600, tablet: 900, phone: 320 }
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -98,9 +98,8 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
   const saved = view.sizes[size] || (size === 'tablet' && view.sizes.desktop) || (size === 'phone' && (view.sizes.tablet || view.sizes.desktop))
   const panels = view.panels.filter((panel) => current.rects[panel.id]).map((panel) => {
     const rect = { ...current.rects[panel.id] }
-    // Older layouts stored every template height alongside the operator's custom sizes.
-    const automatic = rect.autoHeight ?? (!saved || rect.height === defaultRows(panel.tabs))
-    return { ...panel, tabs: [...panel.tabs], rect, heightMode: automatic ? 'intrinsic' as const : 'cells' as const }
+    // Only a manual height change or an explicit fit fixes a panel's rows.
+    return { ...panel, tabs: [...panel.tabs], rect, heightMode: rect.autoHeight === false ? 'cells' as const : 'intrinsic' as const }
   }).sort(readingOrder)
   const stretch = (id: string) => name === 'normal' && size === 'desktop' && !measured?.[id]?.folded &&
     ['outputs', 'temperatures', 'console'].includes(id)
@@ -113,17 +112,20 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
       const { x, y, width, height } = rect
       const end = x + width
       const live = measured[id]
-      if (panel.heightMode === 'intrinsic' && live) {
+      const top = rect.y + Math.max(...after.slice(x, end)) - Math.max(...before.slice(x, end))
+      before.fill(y + height, x, end)
+      // A hidden camera or Spoolman gives its rows to the cards below it.
+      if (!live) { after.fill(top, x, end); continue }
+      if (panel.heightMode === 'intrinsic') {
         const rows = fitRows(live.height, panel) ?? height
         // A wider first frame fits the reserved camera slot. Don't pull cards up underneath it.
         const reserve = stretch(id) || (panel.tabs.length === 1 && panel.tabs[0] === 'camera')
         rect.height = reserve ? Math.max(height, rows) : rows
       }
-      rect.y += Math.max(...after.slice(x, end)) - Math.max(...before.slice(x, end))
-      before.fill(y + height, x, end)
+      rect.y = top
       after.fill(rect.y + rect.height, x, end)
     }
-    panels.sort(readingOrder)
+    place(panels, current.grid, measured, width)
   } else if (measured) {
     // Stack the visible cards in row units. A row already includes its trailing gap.
     const visible = panels.filter((panel) => measured[panel.id])
@@ -136,13 +138,16 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
       visible[i].rect.y = top
       visible[i].rect.height = stretch(id) ? Math.min(MAX_PANEL_HEIGHT, Math.max(height, bottom - top)) : height
     }
-    // A disconnected camera or Spoolman still owns a slot, never a visible card's slot.
-    const rects = Object.fromEntries(panels.map(({ id, rect }) => [id, rect]))
-    const placed = settle(panels, current.grid, rects, visible.map((panel) => panel.id), width)
-    if (placed) for (const panel of panels) panel.rect = placed[panel.id]
-    panels.sort(readingOrder)
+    place(panels, current.grid, measured, width)
   }
   return { grid: current.grid, panels }
+}
+// A disconnected camera or Spoolman still owns a slot, never a visible card's slot.
+function place(panels: ResolvedPanel[], grid: Grid, measured: HomeMeasurements, width: number) {
+  const rects = Object.fromEntries(panels.map(({ id, rect }) => [id, rect]))
+  const placed = settle(panels, grid, rects, panels.filter((panel) => measured[panel.id]).map((panel) => panel.id), width)
+  if (placed) for (const panel of panels) panel.rect = placed[panel.id]
+  panels.sort(readingOrder)
 }
 export function fitRows(height: number, panel: Panel): number | null {
   if (!Number.isFinite(height) || height <= 0) return null

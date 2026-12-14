@@ -88,7 +88,12 @@ export function editHome(source: HomeView, name: ViewName, edit: HomeEdit): Edit
       view.settings.console = { ...edit.settings }
     }
     if (edit.fit) {
-      return editHome(view, name, { kind: 'fit', size: edit.fit.size, heights: { [panel.id]: edit.fit.height }, width: edit.fit.width })
+      const { size, height, width } = edit.fit
+      const fixed = view.sizes[size]?.rects[panel.id]?.autoHeight === false
+      const fitted = editHome(view, name, { kind: 'fit', size, heights: { [panel.id]: height }, width })
+      // A display change refits the panel without fixing its rows. Only the operator's own fit or resize does.
+      if (fitted.ok && !fixed) delete fitted.view.sizes[size]!.rects[panel.id].autoHeight
+      return fitted
     }
     return { ok: true, view }
   }

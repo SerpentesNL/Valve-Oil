@@ -3,7 +3,7 @@
 ## 1. Agree on the route migration and Home layout
 
 - [ ] 1.1 Confirm the ten-route map and the single replacement with the maintainer. Make a dark-theme mockup in `ui/dev/`. Compare Normal with Home at phone, tablet and desktop widths. Get maintainer approval for Compact, then the editing controls, one decision at a time.
-- [ ] 1.2 Record usable minimum sizes in the approved mockup with long labels, a paused job and a recovery offer. Verify that navigation, warnings and emergency stop remain reachable at each width.
+- [x] 1.2 Record usable minimum sizes in the approved mockup with long labels, a paused job and a recovery offer. Verify that navigation, warnings and emergency stop remain reachable at each width.
 
 ## 2. Shared page and grid contracts
 
@@ -56,6 +56,7 @@
 - [x] 8.4 Remove the Print controls shortcut from Edit and Preview in both the app and the study. Check idle and printing states and verify that a pause still reveals the job and preserves the draft.
 - [x] 8.5 Use the reference container breakpoints and fixed cells for both views. Remove grid controls and editing commands, adapt existing saved placements and verify threshold crossings, gestures and reload.
 - [x] 8.6 Keep the live panel rectangles through Edit and Preview, even when the first camera frame arrives. Resize each panel in turn. Check undo, redo, save, reload and re-entry with and without optional widgets. Untouched cards still fold and grow after another card changes size or settings.
+- [x] 8.7 Keep a panel automatic after a display change or an add, so a folded Console shrinks to its heading. Give an unavailable widget's rows to the cards below it. Store only fixed heights and reject a stored grid other than the automatic one. Wrap Toolhead's readout at its minimum width.
 
 ## Workflow follow-up
 

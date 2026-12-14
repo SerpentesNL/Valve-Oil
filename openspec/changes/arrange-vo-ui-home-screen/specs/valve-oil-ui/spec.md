@@ -39,11 +39,6 @@ Home SHALL let operators move and resize panels, and fit a panel to its contents
 - **THEN** Home uses one track below 600px, six from 600px and twelve from 1100px, with equal track widths, 16px gaps and 64px edit rows
 - **AND** resizing alone does not save a layout
 
-#### Scenario: A saved layout used different grid dimensions
-
-- **WHEN** the operator opens a valid older layout
-- **THEN** Home maps its panels to the automatic grid without losing widgets, groups or display settings or writing on load
-
 #### Scenario: Resize only Console
 
 - **WHEN** an operator enters Edit with Console folded or expanded
@@ -56,6 +51,16 @@ Home SHALL let operators move and resize panels, and fit a panel to its contents
 - **WHEN** an operator folds QIDI Box, resizes Recent files or changes its row count, saves, reloads and expands QIDI Box
 - **THEN** QIDI Box grows to fit its contents and shrinks again when the contents get shorter
 - **AND** a manual height on another card and gaps left by the operator survive these changes
+
+#### Scenario: Change Console's display options, then fold it
+- **WHEN** an operator changes Console's timestamps or line count, saves and later folds Console
+- **THEN** Console's panel shrinks to its heading, because only a manual resize or an explicit fit fixes a panel's height
+- **AND** a widget added in Edit grows and shrinks with its contents in the same way
+
+#### Scenario: A placed widget becomes unavailable
+- **WHEN** a saved layout places the camera or Spoolman above other cards and that widget becomes unavailable
+- **THEN** the cards below it move up into its rows instead of leaving an empty gap
+- **AND** the widget returns to its saved place when it is available again
 
 #### Scenario: A camera frame arrives during editing
 - **WHEN** the first frame changes the camera aspect ratio after Edit opens
