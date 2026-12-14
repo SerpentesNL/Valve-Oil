@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Webcam } from '../camera/webcams'
 
 const data = vi.hoisted(() => ({ printing: false, view: 'camera', cameras: [] as Webcam[], names: '[]' }))
-vi.mock('../camera/webcams', () => ({ useWebcams: () => data.cameras }))
 vi.mock('../camera/CameraView', () => ({
   CameraView: ({ cam }: { cam: Webcam }) => createElement('div', { 'data-camera': cam.name }),
   cameraRatio: () => 16 / 9,
@@ -23,7 +22,7 @@ vi.mock('../../i18n', () => ({ t: (key: string) => key }))
 import { CameraDeck } from './CameraDeck'
 
 const cam = (name: string): Webcam => ({ name, enabled: true, service: 'mjpegstreamer', stream_url: `/${name}`, snapshot_url: '', flip_horizontal: false, flip_vertical: false, rotation: 0 })
-const render = () => renderToStaticMarkup(createElement(CameraDeck))
+const render = () => renderToStaticMarkup(createElement(CameraDeck, { cameras: data.cameras }))
 
 describe('Camera and Layers card', () => {
   it('renders nothing without a camera or a print, but shows Layers during a print', () => {

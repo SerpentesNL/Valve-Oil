@@ -140,25 +140,27 @@ export function TempActions() {
 
 // ---- macros ----
 /** Home's folding macros card, by category. */
-export function MacrosDeck({ className = '' }: { className?: string }) {
+export function MacrosDeck({ className = '', hideTitle = false }: { className?: string; hideTitle?: boolean }) {
   const { db, loaded } = useMacrosDb()
   const macros = useMacros(db)
   const groups = macroGroups(macros, db)
   const [open, setOpen] = useState<string | null>(null)
   const [unfolded, toggle] = useFold('vo-home-macros-open')
   const shown = groups.find((g) => g.id === open) ?? groups[0]
+  const expanded = hideTitle || unfolded
+  const Heading = hideTitle ? 'div' : 'h3'
   return (
-    <section className={`card ${unfolded ? 'grow' : 'folded'} ${className}`}>
-      <h3 className="card-title">
-        <FoldTitle open={unfolded} onToggle={toggle}>
+    <section className={`card ${expanded ? 'grow' : 'folded'} ${className}`}>
+      <Heading className="card-title">
+        {!hideTitle && <FoldTitle open={unfolded} onToggle={toggle}>
           <Zap size={14} /> {t('control.screen.tab_macros')}
-        </FoldTitle>
+        </FoldTitle>}
         <span className="aside">
           <MacrosActions />
         </span>
-      </h3>
+      </Heading>
       {/* The card is there from the start, so the cards around it don't move; its macros wait for Fluidd's settings. */}
-      {unfolded && loaded && (
+      {expanded && loaded && (
         <>
           {groups.length > 1 && (
             <div className="mb-2.5 overflow-x-auto">

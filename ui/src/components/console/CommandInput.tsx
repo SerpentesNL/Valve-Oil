@@ -130,6 +130,7 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
       <form className="flex items-end gap-1.5" onSubmit={(e) => (e.preventDefault(), send())}>
         <textarea
           ref={field}
+          data-home-console-command={compact ? '' : undefined}
           className={`field resize-none font-mono leading-[1.45] ${compact ? 'text-[12.5px]' : 'text-[13px]'}`}
           rows={Math.min(8, lines)}
           placeholder={t('console.input.placeholder')}

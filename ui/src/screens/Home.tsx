@@ -1,10 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { HoldButton, confirm } from '../components/ui'
-import { SpoolmanCard } from '../components/spoolman/LazySpoolmanCard'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { MiniConsole } from '../components/MiniConsole'
 import { fmtLength } from '../components/Panels'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
@@ -13,89 +11,49 @@ import { RunoutContinue } from '../components/printing/RunoutContinue'
 import { PauseReason } from '../components/printing/PauseReason'
 import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
-import { CameraDeck } from '../components/home-deck/CameraDeck'
-import { MacrosDeck } from '../components/home-deck/Deck'
-import { OutputsDeck } from '../components/home-deck/OutputsCard'
-import { BoxDeck } from '../components/home-deck/BoxDeck'
-import { ExternalSpoolDeck } from '../components/home-deck/ExternalSpoolDeck'
-import { ToolheadCard } from '../components/home-deck/ToolheadCard'
-import { TempsCard } from '../components/home-deck/TempsCard'
-import { RecentFiles } from '../components/home-deck/RecentFiles'
 import { attempt } from '../components/toast'
 import { client, runGcode, usePrinter } from '../state/printer'
-import { useBoxPresent } from '../state/box'
 import { jobProgress, remainingSeconds, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
-import { useMedia } from '../lib/browser'
+import { HomeLayout } from '../dashboard/home/layout'
+import { HomeSession } from '../dashboard/home/model'
+import { useHomeEditor } from '../dashboard/home/editor'
+import { useDashboardSize } from '../dashboard'
+import { setHomeInteraction } from '../lib/home-interaction'
+import { useBoxBusy } from '../state/box'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
 
 export { RecentFiles } from '../components/home-deck/RecentFiles'
 
-/**
- * Home, in four columns on a desktop. The camera spans the left two, in its own shape, with the Box (or, with no Box,
- * the external spool) and the fans and lights under it; then the toolhead over the temperatures; then the print,
- * recent files, and the macros and console, folded until opened. The last card in each column stretches, so the columns end together. A tablet has two columns
- * under the camera, each stacking its cards straight under one another, and a phone one.
- */
+const homeSession = new HomeSession()
 export function HomeScreen() {
-  // Only whether there is a job. The job's own numbers change every status, and they'd re-render all of Home.
+  const [width, setWidth] = useState(0)
+  const size = useDashboardSize()
+  const connection = usePrinter((s) => `${s.conn}/${s.klippy}`)
+  const printEvent = usePrinter((s) => `${s.status.print_stats?.filename ?? ''}/${s.status.print_stats?.state ?? 'standby'}/${!!s.status.vo_box_runout_continue}/${!!s.status.vo_start_spool_choice}`)
+  const printState = usePrinter((s) => s.status.print_stats?.state)
   const showJob = usePrinter((s) => !!s.status.print_stats?.filename && (s.status.print_stats?.state ?? 'standby') !== 'standby')
   const jobs = useHistory(500)
-  const boxPresent = useBoxPresent()
-  const twoColumns = useMedia('(min-width: 768px) and (not (min-width: 100rem))')
-  const jobCard = showJob ? <JobCard /> : <ReadyCard jobs={jobs} />
-  const recent = <RecentFiles jobs={jobs} className="min-h-[240px]" />
-  const macros = <MacrosDeck className="min-h-[260px]" />
-  const consoleCard = <MiniConsole className="min-h-[320px]" />
-  // The camera and the first cards under it keep their places in every layout, so changing layout doesn't restart them.
-  return (
-    <div className="deck deck-4">
-      <div className="half">
-        <CameraDeck />
-        <div className="half-cols">
-          <div className="col">
-            {boxPresent ? <BoxDeck /> : <ExternalSpoolDeck />}
-            <SpoolmanCard />
-            {twoColumns && (
-              <>
-                <ToolheadCard />
-                {jobCard}
-                {macros}
-              </>
-            )}
-          </div>
-          <div className="col">
-            <OutputsDeck />
-            {twoColumns && (
-              <>
-                <TempsCard />
-                {recent}
-                {consoleCard}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-      {!twoColumns && (
-        <>
-          <div className="col">
-            <ToolheadCard />
-            <TempsCard />
-          </div>
-          <div className="col">
-            {jobCard}
-            {recent}
-            {macros}
-            {consoleCard}
-          </div>
-        </>
-      )}
-    </div>
-  )
+  const offer = usePowerLossOffer(showJob ? null : jobs?.[0])
+  const busy = useBoxBusy()
+  const onWidthChange = useCallback((next: number) => setWidth((old) => old === next ? old : next), [])
+  const hook = useHomeEditor({
+    session: homeSession, size, width,
+    safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
+      attention: printState === 'paused' ? t('home.job.paused') : offer ? t('home.power_loss.title') : undefined },
+    onReturnToPrint: () => {}, onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
+  })
+  useLayoutEffect(() => {
+    setHomeInteraction(hook.editing, hook.requestLeave)
+    return () => setHomeInteraction(false, null)
+  }, [hook.editing, hook.requestLeave])
+  return <HomeLayout session={homeSession} jobs={jobs} revision={hook.revision} view={hook.view} resolved={hook.resolved}
+    activeView={hook.activeView} activeTabs={hook.activeTabs} editor={hook.editor} actions={hook.controls}
+    onWidthChange={onWidthChange} renderPrint={() => showJob ? <JobCard /> : <ReadyCard jobs={jobs} offer={offer} />} />
 }
 
 // ---- the current or last job ----
@@ -186,9 +144,11 @@ export function JobCard() {
         </div>
       </div>
       {job.message && job.state !== 'printing' && !resuming && <div className={`rounded-lg px-3 py-2 text-ink ${job.state === 'error' ? 'tone-bad' : 'tone-warn'}`}>{job.message}</div>}
-      {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
-      {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
-      {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} onCancel={confirmCancel} />}
+      {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
+        {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
+        {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
+        {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} onCancel={confirmCancel} />}
+      </div>}
       {!finished ? (
         <>
           {stages ? (
@@ -217,7 +177,7 @@ export function JobCard() {
               </div>
             </>
           )}
-          <div className="flex flex-wrap gap-2 [&>button]:flex-auto">
+          <div data-home-print-actions className="flex flex-wrap gap-2 [&>button]:flex-auto">
             {resuming ? (
               <button className="btn btn-primary btn-lg px-2!" disabled>
                 <Loader2 size={14} className="spin" /> {t('home.job.resuming_button')}
@@ -275,9 +235,8 @@ export function JobCard() {
 }
 
 // ---- between prints ----
-export function ReadyCard({ jobs }: { jobs: HistoryJob[] | null }) {
+export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
-  const offer = usePowerLossOffer(last)
   return (
     <section className="card grid grid-cols-1 content-start gap-3">
       <div>
@@ -339,7 +298,7 @@ function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
       () => discardPowerLoss(offer),
     )
   return (
-    <div className="mt-1 grid gap-2.5">
+    <div data-home-print-priority className="mt-1 grid gap-2.5">
       <div className="min-w-0">
         <div className="truncate font-semibold" title={offer.filename}>
           {displayName(offer.filename)}

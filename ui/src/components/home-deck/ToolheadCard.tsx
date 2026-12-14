@@ -24,24 +24,25 @@ const E_LENGTHS = [5, 10, 25, 50]
 
 const sign = (v: number, d: number) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 
-export function ToolheadCard({ className = '' }: { className?: string }) {
+export function ToolheadCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
   const homed = useHomedAxes()
   const printing = usePrinting()
   const ctx = printing ? 'printing' : 'idle'
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   const [free, setFree] = useMoveUnhomed(printing, missing.length === 0)
   const fold = usePhoneFold('toolhead')
+  const open = grouped || fold.open
   return (
-    <section className={`card th ${fold.open ? '' : 'folded'} ${className}`}>
+    <section className={`card th ${open ? '' : 'folded'} ${className}`}>
       <h3 className="card-title">
-        <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>
-        {fold.open && (
+        {!grouped && <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>}
+        {open && (
           <span className="aside flex items-center gap-1">
             <MoreMenu />
           </span>
         )}
       </h3>
-      {fold.open && (
+      {open && (
         <>
           <Readout homed={homed} printing={printing} />
           <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>

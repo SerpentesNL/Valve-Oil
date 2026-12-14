@@ -21,7 +21,7 @@ const pctOrOff = (v: number) => (v > 0 ? `${v}%` : t('common.off'))
 
 type Tab = 'fans' | 'lights'
 
-export function OutputsDeck() {
+export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
   const fans = useOutputs(FAN_TYPES)
   const pins = useOutputs(PIN_TYPES)
   const leds = useOutputs(LED_TYPES)
@@ -31,6 +31,7 @@ export function OutputsDeck() {
   const effectLight = useEffectLight(leds)
   const [stored, setTab] = useStored<Tab>('vo-home-outputs-tab', 'fans')
   const fold = usePhoneFold('outputs')
+  const open = grouped || fold.open
 
   const rank = (o: string) => (QIDI_FAN_ORDER.includes(nameOf(o)) ? QIDI_FAN_ORDER.indexOf(nameOf(o)) : 99)
   const settable = fans.filter((o) => ['fan', 'fan_generic'].includes(typeOf(o))).sort((a, b) => rank(a) - rank(b))
@@ -47,13 +48,13 @@ export function OutputsDeck() {
   }
 
   return (
-    <section className={`card oc-card ${fold.open ? '' : 'folded'}`}>
+    <section className={`card oc-card ${open ? '' : 'folded'}`}>
       <h3 className="card-title">
-        <PhoneFoldTitle fold={fold}>
+        {!grouped && <PhoneFoldTitle fold={fold}>
           <Fan size={14} /> {t('control.screen.tab_outputs')}
-        </PhoneFoldTitle>
+        </PhoneFoldTitle>}
         {/* Kept on the Light control tab too, hidden, so the title row keeps its height when the tab changes. */}
-        {fold.open && settable.length > 0 && (
+        {open && settable.length > 0 && (
           <button
             type="button"
             className={`btn btn-sm aside px-2! py-0.5! text-[11.5px] ${tab === 'fans' ? '' : 'invisible'}`}
@@ -64,7 +65,7 @@ export function OutputsDeck() {
           </button>
         )}
       </h3>
-      {fold.open && (
+      {open && (
         <>
           {(switches.length > 0 || leds.length > 0) && (
             <div className="oc-quick">

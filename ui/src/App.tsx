@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react'
 import { href, useRoute, useSubPath, type Route } from './lib/router'
+import { homeEditing } from './lib/home-interaction'
+import type { DashboardRoutes } from './dashboard/model'
 import { client, usePrinter } from './state/printer'
 import { useJobActive, useResuming, jobProgress } from './state/job'
 import { useBoxBusy, useBoxPresent } from './state/box'
@@ -34,8 +36,7 @@ import { NotificationsButton } from './components/Notifications'
 import { ProbeOffsetNoticeDialog } from './components/ProbeOffsetNotice'
 import { HealthButton } from './components/Panels'
 import { useUiSetting } from './components/settings/fluidd'
-import { HomeScreen } from './screens/Home'
-import { DONT_POWER_OFF, UpdatesScreen } from './screens/Updates'
+
 import { useUpdateRunning, valveOil } from './state/valve-oil'
 import { useUninstallShown } from './state/uninstall'
 import { UninstallScreen } from './components/updates/Uninstall'
@@ -50,7 +51,9 @@ import { launcher, togglePopOut } from './components/ssh-console/launcher'
 import { screenWindow, toggleScreenWindow } from './components/system/screen-window'
 import { LoadBoundary } from './lib/load-recovery'
 
-// Screens other than Home and Updates load when first opened, so the first page a tablet shows is small.
+// Every route loads its own screen when first opened.
+const HomeScreen = lazy(() => import('./screens/Home').then((m) => ({ default: m.HomeScreen })))
+const UpdatesScreen = lazy(() => import('./screens/Updates').then((m) => ({ default: m.UpdatesScreen })))
 const FilesScreen = lazy(() => import('./screens/Files').then((m) => ({ default: m.FilesScreen })))
 const ControlScreen = lazy(() => import('./screens/Control').then((m) => ({ default: m.ControlScreen })))
 const ConsoleScreen = lazy(() => import('./screens/Console').then((m) => ({ default: m.ConsoleScreen })))
@@ -80,17 +83,10 @@ const NAV_END: NavItem[] = [
   { route: 'updates', labelKey: 'app.nav.updates', icon: <RefreshCw size={I} /> },
 ]
 
-const SCREENS: Record<Route, () => ReactNode> = {
-  home: () => <HomeScreen />,
-  files: () => <FilesScreen />,
-  filaments: () => <FilamentsScreen />,
-  control: () => <ControlScreen />,
-  console: () => <ConsoleScreen />,
-  tune: () => <TuneScreen />,
-  history: () => <HistoryScreen />,
-  system: () => <SystemScreen />,
-  settings: () => <SettingsScreen />,
-  updates: () => <UpdatesScreen />,
+const SCREENS: DashboardRoutes = {
+  home: HomeScreen, files: FilesScreen, filaments: FilamentsScreen,
+  control: ControlScreen, console: ConsoleScreen, tune: TuneScreen,
+  history: HistoryScreen, system: SystemScreen, settings: SettingsScreen, updates: UpdatesScreen,
 }
 
 export function App() {
@@ -111,17 +107,15 @@ export function App() {
   const uninstalling = useUninstallShown()
   useApplyIdentity()
 
+  const Screen = SCREENS[shown]
   let body: ReactNode
   // Updates talks to Valve Oil's status service, not Moonraker, so it stays up while an update restarts Moonraker.
-  if (shown === 'updates') body = <UpdatesScreen />
-  else if (conn !== 'open' && !keepScreens) body = <NotReady title={conn === 'connecting' ? t('app.conn.connecting') : t('app.conn.unreachable')} detail={t('app.conn.trying', { url: client.wsUrl })} />
+  if (shown !== 'updates' && conn !== 'open' && !keepScreens) body = <NotReady title={conn === 'connecting' ? t('app.conn.connecting') : t('app.conn.unreachable')} detail={t('app.conn.trying', { url: client.wsUrl })} />
   // On a fresh page, wait for Klipper's first answer, so the screen doesn't draw empty and then rearrange itself.
-  else if (klippy === 'unknown' && !hadKlipper) body = <Loading className="py-16" size={24} />
+  else if (shown !== 'updates' && klippy === 'unknown' && !hadKlipper) body = <Loading className="py-16" size={24} />
   // Every other screen stays up while Klipper restarts or is stopped, as in Fluidd: it shows what Klipper last
   // reported, the camera keeps running, and the strip above says what Klipper is doing.
-  else body = <Suspense fallback={<Loading className="py-16" size={24} />}>{SCREENS[shown]()}</Suspense>
-
-  const cockpit = shown === 'home' && (conn === 'open' || keepScreens) && (klippy !== 'unknown' || hadKlipper)
+  else body = <Suspense fallback={<Loading className="py-16" size={24} />}><Screen /></Suspense>
   if (uninstalling) return <UninstallScreen />
   return (
     <div className="flex h-full">
@@ -148,7 +142,7 @@ export function App() {
         {klippy !== 'ready' && klippy !== 'unknown' && conn === 'open' && shown !== 'updates' && <KlippyStrip />}
         {conn !== 'open' && connLost && keepScreens && shown !== 'updates' && <ConnStrip />}
         <div className="min-h-0 flex-1 overflow-auto">
-          <div className={cockpit ? 'h-full p-3.5 pb-24 md:p-[18px] md:pb-[18px]' : `mx-auto grid grid-cols-1 content-start gap-3.5 p-3.5 pb-24 md:p-[18px] md:pb-[18px] ${shown === 'system' || shown === 'tune' ? '' : 'max-w-[1500px]'}`}>
+          <div className="h-full p-3.5 pb-24 md:p-[18px] md:pb-[18px]">
             {/* A screen that can't load, as after an update under this tab, doesn't take the rest of the page with it. */}
             <LoadBoundary key={shown}>{body}</LoadBoundary>
           </div>
@@ -179,7 +173,7 @@ function SshConsoleHost() {
   const loaded = useStore(launcher, (l) => l.loaded)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '`' || e.code === 'Backquote')) {
+      if (!homeEditing() && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '`' || e.code === 'Backquote')) {
         e.preventDefault()
         e.stopPropagation()
         togglePopOut()
@@ -321,7 +315,7 @@ function UpdateBanner() {
         <div className="min-w-0 flex-1 text-ink">
           <b>{install ? `${installTitle(install)}.` : t('app.update_banner.updating')}</b>{' '}
           {install && <span className="text-ink-2">{installStepText(install)}. </span>}
-          <span className="text-ink-2">{DONT_POWER_OFF}</span>
+          <span className="text-ink-2">{t('updates.dont_power_off')}</span>
         </div>
         <a href={href('updates')} className="flex-none font-semibold text-accent-ink">
           {t('app.details')}

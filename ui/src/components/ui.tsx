@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
@@ -91,6 +92,7 @@ export function HoldButton({ onHold, onTap, children, holdMs = 1200, className =
       onPointerUp={release}
       onPointerLeave={stop}
       onPointerCancel={stop}
+      onBlur={stop}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && (e.preventDefault(), start(false))}
       onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && release()}
@@ -317,6 +319,20 @@ export function Choices<T extends string | number>({ value, options, onChange, d
   )
 }
 
+export function draftField(target: string, setDraft: (draft: null) => void, commit: () => void) {
+  return {
+    'data-home-control-target': target,
+    onBlur(event: React.FocusEvent<HTMLInputElement>) {
+      if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-home-edit-entry]'))) commit()
+    },
+    onKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+      // Blur commits synchronously, so Escape must discard the draft first.
+      if (event.key === 'Escape') flushSync(() => setDraft(null))
+      if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+    },
+  }
+}
+
 /**
  * − value + with the value editable in place. onChange gets the new value, clamped; the screen sends it to the
  * printer. Format and parse handle units and decimals.
@@ -345,7 +361,7 @@ export function Stepper({
   const [draft, setDraft] = useState<string | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Number(v.toFixed(Math.max(digits, 4)))))
   // Quick clicks each count, and go to the printer as one change once they stop.
-  const { burst, shown } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits))
+  const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits))
   const commit = () => {
     if (draft == null) return
     const v = Number(draft)
@@ -357,7 +373,7 @@ export function Stepper({
   }
   const stepBy = (d: number) => burst.click(clamp(burst.base(value) + d))
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
       <button type="button" className="pm" disabled={disabled || shown <= min} onClick={() => stepBy(-step)} aria-label={label ? t('common.lower_named', { name: label }) : t('common.lower')}>
         −
       </button>
@@ -370,11 +386,7 @@ export function Stepper({
           value={draft ?? shown.toFixed(digits)}
           onFocus={(e) => (setDraft(shown.toFixed(digits)), e.target.select())}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            if (e.key === 'Escape') (setDraft(null), (e.target as HTMLInputElement).blur())
-          }}
+          {...draftField(shown.toFixed(digits), setDraft, commit)}
         />
         {unit && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{unit}</span>}
       </div>

@@ -8,7 +8,7 @@ import { useJobActive } from '../../state/job'
 import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
 import { CameraView, camMaxWidth, cameraRatio } from '../camera/CameraView'
-import { useWebcams, type Webcam } from '../camera/webcams'
+import type { Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
 
@@ -21,8 +21,7 @@ function saved(): string[] {
   }
 }
 
-export function CameraDeck() {
-  const cams = useWebcams()
+export function CameraDeck({ cameras: cams }: { cameras: Webcam[] }) {
   const printing = useJobActive()
   const [names, setNames] = useState<string[]>(saved)
   const [stored, pickView] = useStored<'camera' | 'layers'>('vo-home-view', 'camera')

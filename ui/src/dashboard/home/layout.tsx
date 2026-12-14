@@ -1,0 +1,125 @@
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { DashboardPage, useDashboardSize, type DashboardEditor, type PageDefinition, type Placement } from '..'
+import { CameraDeck } from '../../components/home-deck/CameraDeck'
+import { MacrosDeck } from '../../components/home-deck/Deck'
+import { OutputsDeck } from '../../components/home-deck/OutputsCard'
+import { BoxDeck } from '../../components/home-deck/BoxDeck'
+import { ExternalSpoolDeck } from '../../components/home-deck/ExternalSpoolDeck'
+import { ToolheadCard } from '../../components/home-deck/ToolheadCard'
+import { TempsCard } from '../../components/home-deck/TempsCard'
+import { RecentFiles } from '../../components/home-deck/RecentFiles'
+import { MiniConsole } from '../../components/MiniConsole'
+import { SpoolmanCard } from '../../components/spoolman/LazySpoolmanCard'
+import { webcamStore, type Webcam } from '../../components/camera/webcams'
+import { useBoxPresent } from '../../state/box'
+import type { HistoryJob } from '../../state/files'
+import { usePrinter } from '../../state/printer'
+import { useJobActive } from '../../state/job'
+import { t } from '../../i18n'
+import { HomeSession, WIDGET_IDS, type HomeView, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
+import './layout.css'
+
+const noSubscription = () => () => {}
+
+export type HomeLayoutProps = {
+  session: HomeSession
+  jobs: HistoryJob[] | null
+  revision?: number
+  view?: HomeView
+  resolved?: ResolvedHome
+  activeView?: ViewName
+  activeTabs?: Readonly<Record<string, WidgetId>>
+  editor?: DashboardEditor
+  actions?: ReactNode
+  onWidthChange?: (width: number) => void
+  renderPrint: () => ReactNode
+}
+
+export function HomeLayout({ session, jobs, revision, view, resolved, activeView, activeTabs, editor, actions, onWidthChange, renderPrint }: HomeLayoutProps) {
+  const size = useDashboardSize()
+  const root = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const boxPresent = useBoxPresent()
+  const jobActive = useJobActive()
+  const spoolman = usePrinter((s) => !!s.server?.components.includes('spoolman'))
+  const layout = resolved ?? session.resolve(size, width || undefined)
+  const cameraPlaced = layout.panels.some((panel) => panel.tabs.includes('camera'))
+  const cameras = useSyncExternalStore(cameraPlaced ? webcamStore.subscribe : noSubscription, webcamStore.get, webcamStore.get)
+  useLayoutEffect(() => {
+    const node = root.current
+    if (!node) return
+    const measure = () => {
+      const next = node.clientWidth
+      if (next > 0) {
+        setWidth(next)
+        onWidthChange?.(next)
+      }
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [onWidthChange])
+  const selectedView = view ?? session.view
+  const selectedName = activeView ?? session.active
+  const definition = homeDefinition(layout, selectedName, selectedView.settings, {
+    boxPresent, spoolman, camera: cameras.length > 0 || jobActive,
+    cameras, jobs, activeTabs, editor, actions, renderPrint,
+  })
+  return <div ref={root} className="home-layout" data-view={selectedName} data-tracks={layout.grid.tracks} data-revision={revision}>
+    <DashboardPage definition={definition} />
+  </div>
+}
+
+type HomeCards = {
+  boxPresent: boolean
+  spoolman: boolean
+  camera: boolean
+  cameras: Webcam[]
+  jobs: HistoryJob[] | null
+  activeTabs?: Readonly<Record<string, WidgetId>>
+  editor?: DashboardEditor
+  actions?: ReactNode
+  renderPrint: () => ReactNode
+}
+
+export function homeDefinition(resolved: ResolvedHome, view: ViewName, settings: WidgetSettings, cards: HomeCards): PageDefinition<'home'> {
+  const blocks: PageDefinition<'home'>['blocks'] = [
+    ...WIDGET_IDS.map((id) => ({ id, kind: 'widget' as const, widget: id })),
+    ...resolved.panels.filter((panel) => panel.tabs.length > 1).map((panel) => ({
+      id: panel.id, kind: 'group' as const, widgets: panel.tabs, active: cards.activeTabs?.[panel.id] && panel.tabs.includes(cards.activeTabs[panel.id]) ? cards.activeTabs[panel.id] : panel.tabs[0],
+    })),
+  ]
+  const placements: Placement[] = resolved.panels.map((panel) => ({
+    id: panel.id, x: panel.rect.x, y: panel.rect.y, width: panel.rect.width,
+    stretch: panel.stretch,
+    ...(panel.heightMode === 'cells' ? { height: panel.rect.height } : {}),
+    sizing: panel.heightMode,
+  }))
+  const grid = { mode: resolved.panels.some((panel) => panel.heightMode === 'cells') ? 'cells' as const : 'flow' as const,
+    columns: resolved.grid.tracks, gap: resolved.grid.gap, placements }
+  return {
+    route: 'home', allowedKinds: WIDGET_IDS, blocks,
+    registry: {
+      print: { kind: 'widget', render: cards.renderPrint, label: t('home.editor.widgets.print') },
+      filament: { kind: 'widget', render: () => cards.boxPresent ? <BoxDeck /> : <ExternalSpoolDeck />, label: t('home.editor.widgets.filament') },
+      camera: { kind: 'widget', available: cards.camera, render: () => <CameraDeck cameras={cards.cameras} />, label: t('home.editor.widgets.camera') },
+      spoolman: { kind: 'widget', available: cards.spoolman, render: ({ grouped }) => <SpoolmanCard grouped={grouped} />, label: t('home.editor.widgets.spoolman') },
+      outputs: { kind: 'widget', render: ({ grouped }) => <OutputsDeck grouped={grouped} />, label: t('home.editor.widgets.outputs') },
+      toolhead: { kind: 'widget', render: ({ grouped }) => <ToolheadCard grouped={grouped} />, label: t('home.editor.widgets.toolhead') },
+      temperatures: { kind: 'widget', render: ({ grouped }) => <TempsCard grouped={grouped} />, label: t('home.editor.widgets.temperatures') },
+      recent: { kind: 'widget', render: ({ grouped }) => <RecentFiles jobs={cards.jobs} limit={settings.recent.rows} hideTitle={grouped} />,
+        label: t('home.recent.title') },
+      macros: { kind: 'widget', render: ({ grouped }) => <MacrosDeck hideTitle={grouped} />, label: t('control.screen.tab_macros') },
+      console: { kind: 'widget', render: ({ grouped }) => <MiniConsole limit={settings.console.lines} timestamps={settings.console.timestamps} hideTitle={grouped} />,
+        label: t('app.mini_console.title') },
+    },
+    template: { id: view, sizes: { desktop: grid, tablet: grid, phone: grid } },
+    ...(cards.editor ? { editor: cards.editor } : {}),
+    ...(!cards.editor && cards.actions ? { actions: cards.actions } : {}),
+  }
+}
