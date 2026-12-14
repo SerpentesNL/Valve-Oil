@@ -1,0 +1,53 @@
+# Tasks
+
+## 1. Agree on the route migration and Home layout
+
+- [ ] 1.1 Confirm the ten-route map and the single replacement with the maintainer. Make a dark-theme mockup in `ui/dev/`. Compare Normal with Home at phone, tablet and desktop widths. Get maintainer approval for Compact, then the editing controls, one decision at a time.
+- [ ] 1.2 Record usable minimum sizes in the approved mockup with long labels, a paused job and a recovery offer. Verify that navigation, warnings and emergency stop remain reachable at each width.
+
+## 2. Shared page and grid contracts
+
+- [ ] 2.1 Define `PageDefinition`, `LayoutTemplate`, `Block`, `WidgetRegistry` and `ResolvedLayout` under `ui/src/dashboard/`. Cover every `Route` at compile time. Reject unknown or duplicate IDs, invalid groups and blocks outside the page's allowlist. Only Home may bind layout storage and editing.
+- [ ] 2.2 Implement `DashboardPage` and `DashboardGrid` with keyed regions, intrinsic, fill and cell sizing, width constraints and responsive reading order. Test one mounted instance across reflow, stable focus and correct scroll ownership for lists, forms and editors.
+- [ ] 2.3 Extract shared camera state, types and rendering from `screens/Home`. Migrate Home, Tune and test imports together. Verify visibility and stream cleanup without a second camera subscription.
+
+## 3. Migrate the ten routes together
+
+- [ ] 3.1 Define Home's regions and the two templates in section 4. Replace the fixed columns and preserve each card's actions and local preferences. Compare the first visit, Edit without changes, Cancel, reset and failed preference reads at every size.
+- [ ] 3.2 Move Files and Filaments to registered regions. Exercise root changes, encoded paths, preview, editor drafts and return, library search, import and edit, and navigation with and without a Box.
+- [ ] 3.3 Move Control, Console and Tune to registered regions. Check contextual actions, restrictions, Console flip with text in progress, tab links, calibration state and save notices.
+- [ ] 3.4 Move History, System and Settings to registered regions. Check optional tabs, service and log views, waiting states, wide and narrow section navigation and Back and Forward.
+- [ ] 3.5 Move Updates to the same grid. Check initial loading, progress and warnings during reconnect, direct links without a printer connection and entry from Settings.
+- [ ] 3.6 Switch `App.tsx` to the exhaustive page map. Preserve lazy loading, startup and readiness rules, global warnings, emergency stop, upload progress and uninstall takeover. Remove the old screen dispatch, direct Updates mount and layout branches in the same change. Do not release a partial migration.
+
+## 4. Home views and browser storage
+
+- [ ] 4.1 Register the ten Home widget IDs and define Normal and Compact as data for the shared grid. Test that both include each widget once, Print and Filament stay standalone and alternate printer states use the same positions.
+- [ ] 4.2 Implement validation and versioned browser storage with detectable write failures. Test missing, malformed, duplicate, overlapping, out-of-bounds and unsupported records, refused writes and conflicting tabs. Verify unrelated preferences survive.
+- [ ] 4.3 Add the localized view picker in Home. Use the same grid for built-in, edited and restored views. Verify reload, independent customization and reset with the fake printer. Document the two views and browser scope in `docs/valve-oil-ui.md` and add the operator change to `CHANGELOG.md`.
+
+## 5. Placement and edit mode
+
+- [ ] 5.1 Implement per-size grid placement, spacing and column changes. Test inherited and edited widths, minimum sizes, equal-size swaps, collision chains, rejected group moves and phone reorder with Vitest.
+- [ ] 5.2 Add the isolated draft, undo/redo, Save, Cancel and dirty navigation handling. Test atomic undo, redo invalidation, reset, retry after failed save and preservation of the other view.
+- [ ] 5.3 Add full-page editing with preview, localized controls, guides, pointer handles, keyboard and touch step controls. Verify range selection, select all, clear, group motion, focus order and cancelling a drag on rotation. Document editing and cancellation in the Home guide.
+- [ ] 5.4 Guard printer inputs, holds, shortcuts and file drops in Edit. With the fake printer, interrupt a drag with a pause and a disconnect. Verify no commands or uploads, no trailing click and immediate access to the operating view and draft recovery.
+
+## 6. Widgets, groups and sizing
+
+- [ ] 6.1 Add the catalog, confirmed single and bulk removal, and re-addition. Test protected selections, missing equipment, dormant widgets and deduplication across tabs. Verify removal preserves settings and printer data.
+- [ ] 6.2 Implement merge, tab reorder, transfer, detach and split with pointer and non-drag actions. Test order and settings across sizes and undo, including singleton and empty group cleanup. Verify keyboard tab navigation.
+- [ ] 6.3 Add conditional localized widget settings for Recent files and Console, including Advanced. Verify defaults, invalid values, Apply and Cancel against the rendered cards, loading placeholders and independent Files and Console behavior.
+- [ ] 6.4 Implement Fit to content for one or several panels, on add and after settings changes. Test row rounding, shrink and growth, tabs, overflow, late data, repeated fits and manual resize winning over pending measurement. Document widget, tab and fit actions in the Home guide.
+
+## 7. Integration checks
+
+- [ ] 7.1 Exercise both views and the editor against the fake printer at 320px, both sides of 768px and 100rem, and a wide desktop. Check long translations, focus return, touch targets, folds, camera proportions and no clipped controls or horizontal page scroll.
+- [ ] 7.2 Replay idle, print start, printing, pause, runout, spool choice, power-loss recovery, completion and the next job, including Klipper and Moonraker restarts. Verify current actions and confirmations, preserved drafts and no duplicate streams, subscriptions or file reads during rearrangement.
+- [ ] 7.3 Exercise every route in the [migration map](design.md#route-migration-and-acceptance-map) with the fake printer at phone, tablet and desktop widths. Assert the expected independent regions in one page and grid, including subpaths and reconnect states. Verify that none of the nine fixed pages reads or writes Home layout data, registers edit shortcuts or offers layout actions.
+- [ ] 7.4 Audit the route host, imports, styles, tests and documentation. Remove former screen wrappers, `twoColumns`, `.deck-4`, `.half-cols`, obsolete column rules and stale references. Reject whole-screen widgets, competing placement rules, fallback renderers, hidden copies and feature flags. Check lazy chunks and active subscriptions after navigation. Require all ten routes and the complete Home editor before acceptance.
+- [ ] 7.5 Run `npm test` and `npm run build` in `ui/`, then `openspec validate arrange-vo-ui-home-screen --strict --no-interactive` and `python3 scripts/check_changed.py` from the repository root. Resolve failures before review.
+
+## Workflow follow-up
+
+- After implementation and acceptance, sync the spec and archive this change on the same branch before marking the draft ready for review.
