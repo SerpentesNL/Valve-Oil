@@ -320,8 +320,11 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             ..frame::Bar::default()
         }
     });
-    if view.tab == Tab::Settings && view.settings.screen_rows_visible() {
-        settings::screen::draw(&mut ui, s, look, &view.settings);
+    if view.tab == Tab::Settings && view.settings.scrolling_rows_visible() {
+        match view.settings.pane {
+            settings::Pane::Printer => settings::printer::draw(&mut ui, s, view.settings.pane_scroll),
+            _ => settings::screen::draw(&mut ui, s, look, &view.settings),
+        }
     }
     // Scrolling rows stay below the frame; keypads, questions and settings titles stay above it. The Box filament
     // page's strips scroll sideways under the rail, so it goes under the frame too, with its tag card over it.

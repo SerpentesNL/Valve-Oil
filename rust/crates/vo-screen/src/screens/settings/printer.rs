@@ -1,6 +1,7 @@
 //! Settings → Printer: Valve Oil's printer settings VO UI shows in its Settings → Printer, saved on the printer with
 //! `SAVE_VARIABLE` as VO UI saves them, and a way to the timelapse's settings (VO UI's Settings → Timelapse). Motors off
-//! when idle is a row of choices, drawn as Screen's Sleep when idle. The load alert's tune opens a list, as VO UI's
+//! when idle, and the auxiliary fan's speed while the chamber heats, are rows of choices, drawn as Screen's Sleep when
+//! idle. The load alert's tune opens a list, as VO UI's
 //! `<select>`, with Play beside it, and its light is a switch. Continuing after a Box runout is a switch, with a Box.
 
 use super::{open_button, row, Act, Choose};
@@ -26,6 +27,22 @@ pub fn motors_off_minutes(p: &Printer) -> u32 {
     let v = p.variable("vo_motors_off_minutes");
     let n = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()));
     MOTORS_OFF_CHOICES.into_iter().find(|m| n == Some(*m as f64)).unwrap_or(MOTORS_OFF_DEFAULT)
+}
+
+/// `vo_chamber_heat_aux_fan`'s speeds in % (`CHAMBER_HEAT_AUX_FAN` in VO UI's `state/vo-settings.ts`); 0 is off.
+pub const CHAMBER_AUX_FAN_CHOICES: [u32; 5] = [0, 25, 50, 75, 100];
+const CHAMBER_AUX_FAN_DEFAULT: u32 = 50;
+
+/// The saved speed as VO UI reads it: one of the choices, or the default for anything else.
+pub fn chamber_aux_fan(p: &Printer) -> u32 {
+    let v = p.variable("vo_chamber_heat_aux_fan");
+    let n = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()));
+    CHAMBER_AUX_FAN_CHOICES.into_iter().find(|m| n == Some(*m as f64)).unwrap_or(CHAMBER_AUX_FAN_DEFAULT)
+}
+
+/// The chamber's auxiliary fan row shows with a chamber heater and an auxiliary fan (VO UI's `when`).
+fn chamber_aux_fan_row(p: &Printer) -> bool {
+    p.has("heater_generic chamber") && p.has("fan_generic auxiliary_cooling_fan")
 }
 
 /// `vo_load_alert_tune`'s choices (`LOAD_ALERT_TUNES` in VO UI's `state/vo-settings.ts`) with VO UI's names.
@@ -100,33 +117,135 @@ fn control_row(ui: &mut Ui<Action>, card: Rect, title: &'static str) -> Rect {
     }
 }
 
-pub fn draw(ui: &mut Ui<Action>, s: &State) {
-    let c = CONTENT;
-    let enabled = s.printer.klippy == Klippy::Ready && s.printer.has("vo_motors_off");
-    let chosen = motors_off_minutes(&s.printer);
-    let labels: Vec<String> = MOTORS_OFF_CHOICES
-        .iter()
-        .map(|m| match (s.language(), *m) {
-            (_, 0) => ui.tr("Never").to_string(),
-            (crate::data::i18n::Language::English, _) => format!("{m} m"),
-            (crate::data::i18n::Language::Russian, _) => format!("{m} мин"),
-        })
-        .collect();
-    let widths: Vec<f32> = labels.iter().map(|l| 32.0 + ui.measure(l, &TextStyle::new(16.0, CONTROL))).collect();
-    let controls_w = widths.iter().sum::<f32>() + 6.0 * (widths.len() - 1) as f32;
-    let card = Rect::new(c.x, c.y, c.w, control_row_height(ui, c.w, "Motors off when idle", controls_w));
+/// Each choice's value and label, and the width of its button.
+fn choice_widths(ui: &Ui<Action>, choices: &[(u32, String)]) -> (Vec<f32>, f32) {
+    let widths: Vec<f32> = choices.iter().map(|(_, l)| 32.0 + ui.measure(l, &TextStyle::new(16.0, CONTROL))).collect();
+    let total = widths.iter().sum::<f32>() + 6.0 * (widths.len() - 1) as f32;
+    (widths, total)
+}
+
+fn choice_row_height(ui: &Ui<Action>, title: &'static str, choices: &[(u32, String)]) -> f32 {
+    control_row_height(ui, viewport().w, title, choice_widths(ui, choices).1)
+}
+
+/// A card titled `title` with a button for each choice at its right, the chosen one on. Returns the card's bottom.
+fn choice_row(
+    ui: &mut Ui<Action>,
+    y: f32,
+    title: &'static str,
+    choices: &[(u32, String)],
+    chosen: u32,
+    act: fn(u32) -> Act,
+    enabled: bool,
+) -> f32 {
+    let c = viewport();
+    let (widths, controls_w) = choice_widths(ui, choices);
+    let card = Rect::new(c.x, y, c.w, control_row_height(ui, c.w, title, controls_w));
     widgets::card(ui, card);
-    let r = control_row(ui, card, "Motors off when idle");
+    let r = control_row(ui, card, title);
     let mut x = r.right() - controls_w;
-    for ((minutes, label), w) in MOTORS_OFF_CHOICES.iter().zip(&labels).zip(&widths) {
-        let kind = if *minutes == chosen { ButtonKind::On } else { ButtonKind::Plain };
+    for ((value, label), w) in choices.iter().zip(&widths) {
+        let kind = if *value == chosen { ButtonKind::On } else { ButtonKind::Plain };
         let b = Rect::new(x, r.center_y() - 22.0, *w, 44.0);
-        widgets::button(ui, b, kind, Label::new(label, 16.0), Action::Settings(Act::MotorsOff(*minutes)), enabled);
+        widgets::button(ui, b, kind, Label::new(label, 16.0), Action::Settings(act(*value)), enabled);
         x += w + 6.0;
     }
-    let mut y = card.bottom() + GAP;
+    card.bottom()
+}
 
+const MOTORS_OFF_TITLE: &str = "Motors off when idle";
+const CHAMBER_AUX_FAN_TITLE: &str = "Auxiliary fan while the chamber heats";
+const TUNE_TITLE: &str = "External spool load tune";
+
+fn motors_off_choices(ui: &Ui<Action>, s: &State) -> Vec<(u32, String)> {
+    MOTORS_OFF_CHOICES
+        .iter()
+        .map(|m| {
+            let label = match (s.language(), *m) {
+                (_, 0) => ui.tr("Never").to_string(),
+                (crate::data::i18n::Language::English, _) => format!("{m} m"),
+                (crate::data::i18n::Language::Russian, _) => format!("{m} мин"),
+            };
+            (*m, label)
+        })
+        .collect()
+}
+
+fn chamber_aux_fan_choices(ui: &Ui<Action>) -> Vec<(u32, String)> {
+    CHAMBER_AUX_FAN_CHOICES
+        .iter()
+        .map(|p| (*p, if *p == 0 { ui.tr("Off").to_string() } else { format!("{p}%") }))
+        .collect()
+}
+
+/// The load alert's tune: its name, and the widths of Play and of the tune's button.
+fn tune_widths(ui: &Ui<Action>, s: &State) -> (&'static str, f32, f32) {
+    let chosen = tune(&s.printer);
+    let name = TUNES.iter().find(|(id, _)| *id == chosen).map_or("", |(_, n)| *n);
+    let play_w = 32.0 + 16.0 + 8.0 + ui.measure(ui.tr("Play"), &TextStyle::new(16.0, CONTROL));
+    let tune_w = 56.0 + ui.measure(ui.tr(name), &TextStyle::new(16.0, CONTROL));
+    (name, play_w, tune_w)
+}
+
+fn tune_row_height(ui: &Ui<Action>, s: &State) -> f32 {
+    let (_, play_w, tune_w) = tune_widths(ui, s);
+    control_row_height(ui, viewport().w, TUNE_TITLE, play_w + 8.0 + tune_w)
+}
+
+/// The cards' heights, top to bottom, for the rows this printer shows.
+fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
+    let mut cards = vec![choice_row_height(ui, MOTORS_OFF_TITLE, &motors_off_choices(ui, s))];
+    if chamber_aux_fan_row(&s.printer) {
+        cards.push(choice_row_height(ui, CHAMBER_AUX_FAN_TITLE, &chamber_aux_fan_choices(ui)));
+    }
+    if runout_row(&s.printer) {
+        cards.push(super::row_height(ui, viewport().w, Some(ui.tr(RUNOUT_SUB)), ROW));
+    }
+    let (has_tune, has_light) = alert_rows(&s.printer);
+    if has_tune {
+        cards.push(tune_row_height(ui, s) + if has_light { ROW } else { 0.0 });
+    }
+    if s.timelapse.present {
+        cards.push(ROW);
+    }
+    cards
+}
+
+/// The part of Settings → Printer that scrolls.
+pub fn viewport() -> Rect {
+    CONTENT
+}
+
+/// How far Settings → Printer's rows overflow its viewport.
+pub fn max_scroll(ui: &Ui<Action>, s: &State) -> f32 {
+    let cards = card_heights(ui, s);
+    let content = cards.iter().sum::<f32>() + GAP * (cards.len() - 1) as f32;
+    (content - viewport().h).max(0.0)
+}
+
+/// Draw Settings → Printer scrolled by `scroll` and clipped to its viewport, so off-screen controls cannot be tapped.
+pub fn draw(ui: &mut Ui<Action>, s: &State, scroll: f32) {
+    let scroll = scroll.clamp(0.0, max_scroll(ui, s));
+    let hits = ui.hit_count();
+    draw_rows(ui, s, viewport().y - scroll);
+    crate::screens::files::mask(ui, viewport(), crate::screens::frame::RAIL, 800.0);
+    ui.clip_hits(hits, viewport());
+}
+
+fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
+    let c = viewport();
     let ready = s.printer.klippy == Klippy::Ready;
+    let minutes = motors_off_choices(ui, s);
+    let chosen = motors_off_minutes(&s.printer);
+    let enabled = ready && s.printer.has("vo_motors_off");
+    let mut y = choice_row(ui, top, MOTORS_OFF_TITLE, &minutes, chosen, Act::MotorsOff, enabled) + GAP;
+
+    if chamber_aux_fan_row(&s.printer) {
+        let speeds = chamber_aux_fan_choices(ui);
+        let chosen = chamber_aux_fan(&s.printer);
+        y = choice_row(ui, y, CHAMBER_AUX_FAN_TITLE, &speeds, chosen, Act::ChamberAuxFan, ready) + GAP;
+    }
+
     if runout_row(&s.printer) {
         let sub = ui.tr(RUNOUT_SUB).to_string();
         let card = Rect::new(c.x, y, c.w, super::row_height(ui, c.w, Some(&sub), ROW));
@@ -141,14 +260,12 @@ pub fn draw(ui: &mut Ui<Action>, s: &State) {
     let (has_tune, has_light) = alert_rows(&s.printer);
     if has_tune {
         let chosen = tune(&s.printer);
-        let name = TUNES.iter().find(|(id, _)| *id == chosen).map_or("", |(_, n)| *n);
+        let (name, play_w, _) = tune_widths(ui, s);
         let play_label = Label::new(ui.tr("Play"), 16.0).icon(Icon::Play, 16.0);
-        let play_w = 32.0 + 16.0 + 8.0 + ui.measure(ui.tr("Play"), &TextStyle::new(16.0, CONTROL));
-        let tune_w = 56.0 + ui.measure(ui.tr(name), &TextStyle::new(16.0, CONTROL));
-        let height = control_row_height(ui, c.w, "External spool load tune", play_w + 8.0 + tune_w);
+        let height = tune_row_height(ui, s);
         let card = Rect::new(c.x, y, c.w, height + if has_light { ROW } else { 0.0 });
         widgets::card(ui, card);
-        let r = control_row(ui, Rect::new(c.x, y, c.w, height), "External spool load tune");
+        let r = control_row(ui, Rect::new(c.x, y, c.w, height), TUNE_TITLE);
         let play = Rect::new(r.right() - play_w, r.center_y() - 22.0, play_w, 44.0);
         let can_play = ready && chosen != "off";
         widgets::button(ui, play, ButtonKind::Plain, play_label, Action::Settings(Act::PlayTune), can_play);
@@ -215,6 +332,67 @@ mod tests {
             p.merge(&json!({"save_variables": {"variables": {"vo_motors_off_minutes": saved}}}));
             assert_eq!(motors_off_minutes(&p), shown, "{saved}");
         }
+    }
+
+    fn frame(language: crate::data::i18n::Language, scroll: f32) -> crate::ui::frame::Frame<Action> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings-printer.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        s.system.prefs.language = language;
+        let look = crate::screens::Look::new(&s.identity);
+        let fonts = crate::gfx::text::Fonts::new();
+        let mut ui = Ui::new(&fonts, &look.theme, None).language(language);
+        draw(&mut ui, &s, scroll);
+        ui.finish()
+    }
+
+    #[test]
+    fn printer_scroll_keeps_every_control_reachable_and_clipped() {
+        use crate::data::i18n::Language;
+        for language in [Language::English, Language::Russian] {
+            let (top, bottom) = (frame(language, 0.0), frame(language, f32::MAX));
+            let mut expected: Vec<Action> =
+                MOTORS_OFF_CHOICES.iter().map(|m| Action::Settings(Act::MotorsOff(*m))).collect();
+            expected.extend(CHAMBER_AUX_FAN_CHOICES.iter().map(|p| Action::Settings(Act::ChamberAuxFan(*p))));
+            expected.extend([
+                Action::Settings(Act::RunoutAutoContinue(false)),
+                Action::Settings(Act::PlayTune),
+                Action::Settings(Act::Choose(Some(Choose::Tune))),
+                Action::Settings(Act::AlertLight(false)),
+                Action::Settings(Act::Timelapse),
+            ]);
+            for action in expected {
+                assert!(
+                    [top.hits.as_slice(), bottom.hits.as_slice()].into_iter().flatten().any(|(_, a)| *a == action),
+                    "{language:?}: {action:?} is unreachable"
+                );
+            }
+            for frame in [&top, &bottom] {
+                assert!(frame.hits.iter().all(|(r, _)| {
+                    r.x >= viewport().x
+                        && r.right() <= viewport().right()
+                        && r.y >= viewport().y
+                        && r.bottom() <= viewport().bottom()
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn reads_the_chamber_aux_fan_speed_as_vo_ui_does() {
+        let mut p = Printer::default();
+        p.set_objects(
+            &json!({"objects": ["save_variables", "heater_generic chamber", "fan_generic auxiliary_cooling_fan"]}),
+        );
+        assert_eq!(chamber_aux_fan(&p), 50, "unsaved");
+        assert!(chamber_aux_fan_row(&p));
+        for (saved, shown) in
+            [(json!(0), 0), (json!(100.0), 100), (json!("25"), 25), (json!(40), 50), (json!("fast"), 50)]
+        {
+            p.merge(&json!({"save_variables": {"variables": {"vo_chamber_heat_aux_fan": saved}}}));
+            assert_eq!(chamber_aux_fan(&p), shown, "{saved}");
+        }
+        p.set_objects(&json!({"objects": ["save_variables", "fan_generic auxiliary_cooling_fan"]}));
+        assert!(!chamber_aux_fan_row(&p), "no chamber heater");
     }
 
     #[test]

@@ -56,7 +56,7 @@ fn overflow(content: f32) -> f32 {
 pub fn draw(ui: &mut Ui<Action>, s: &State, look: &Look, local: &Local) {
     let note = note(ui, s);
     let extra = overflow(content_height(ui, note.as_deref()));
-    let scroll = local.screen_scroll.clamp(0.0, extra);
+    let scroll = local.pane_scroll.clamp(0.0, extra);
     let hits = ui.hit_count();
     draw_rows(ui, s, look, scroll, note.as_deref());
     crate::screens::files::mask(ui, viewport(), crate::screens::frame::RAIL, 800.0);
@@ -246,7 +246,7 @@ mod tests {
         let look = Look::new(&s.identity);
         let fonts = crate::gfx::text::Fonts::new();
         let mut ui = Ui::new(&fonts, &look.theme, None).language(language);
-        draw(&mut ui, &s, &look, &Local { screen_scroll: scroll, ..Local::default() });
+        draw(&mut ui, &s, &look, &Local { pane_scroll: scroll, ..Local::default() });
         ui.finish()
     }
 

@@ -191,6 +191,11 @@ pub fn motors_off_minutes(minutes: u32) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE=vo_motors_off_minutes VALUE={minutes}"))
 }
 
+/// Settings → Printer's auxiliary fan speed while the chamber heats (`voSettingCommand`), in %, 0 for off.
+pub fn chamber_heat_aux_fan(speed: u32) -> Call {
+    Call::gcode(format!("SAVE_VARIABLE VARIABLE=vo_chamber_heat_aux_fan VALUE={speed}"))
+}
+
 /// A switch in Settings → Printer (`voSettingCommand`): 1 or 0.
 pub fn vo_switch(name: &str, on: bool) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE={name} VALUE={}", u8::from(on)))
@@ -306,6 +311,10 @@ mod tests {
         );
         assert_eq!(motors_off_minutes(30), Call::gcode("SAVE_VARIABLE VARIABLE=vo_motors_off_minutes VALUE=30".into()));
         assert_eq!(motors_off_minutes(0), Call::gcode("SAVE_VARIABLE VARIABLE=vo_motors_off_minutes VALUE=0".into()));
+        assert_eq!(
+            chamber_heat_aux_fan(75),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_chamber_heat_aux_fan VALUE=75".into())
+        );
         assert_eq!(
             vo_switch("vo_load_alert_light", false),
             Call::gcode("SAVE_VARIABLE VARIABLE=vo_load_alert_light VALUE=0".into())

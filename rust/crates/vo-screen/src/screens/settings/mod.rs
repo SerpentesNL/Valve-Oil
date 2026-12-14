@@ -107,10 +107,10 @@ pub struct Local {
     pub page: usize,
     /// The screensaver page is open, over Screen.
     pub picker: bool,
-    /// How far Settings → Screen's rows are scrolled in pixels.
-    pub screen_scroll: f32,
-    /// Scroll position when a drag on Settings → Screen began.
-    pub screen_drag_from: Option<f32>,
+    /// How far Settings → Screen's or Printer's rows are scrolled in pixels.
+    pub pane_scroll: f32,
+    /// Scroll position when a drag on Settings → Screen or Printer began.
+    pub pane_drag_from: Option<f32>,
     /// Printer's Timelapse page is open.
     pub timelapse: Option<TimelapsePage>,
     /// A list of choices is open.
@@ -118,8 +118,9 @@ pub struct Local {
 }
 
 impl Local {
-    pub fn screen_rows_visible(&self) -> bool {
-        self.pane == Pane::Screen
+    /// Settings → Screen's or Printer's rows show, which scroll when they overflow.
+    pub fn scrolling_rows_visible(&self) -> bool {
+        matches!(self.pane, Pane::Screen | Pane::Printer)
             && self.edit.is_none()
             && self.time_zone.is_none()
             && self.timelapse.is_none()
@@ -190,8 +191,8 @@ impl Local {
             undo_os: true,
             page: 0,
             picker: v["picker"].as_bool().unwrap_or(false),
-            screen_scroll: v["screen"]["scroll"].as_f64().unwrap_or(0.0) as f32,
-            screen_drag_from: None,
+            pane_scroll: v["screen"]["scroll"].as_f64().unwrap_or(0.0) as f32,
+            pane_drag_from: None,
             timelapse,
             choose,
         }
@@ -210,6 +211,8 @@ pub enum Act {
     CaselightSleep(bool),
     /// Motors off when idle, in minutes; 0 for never.
     MotorsOff(u32),
+    /// The auxiliary fan's speed in % while print start waits for the chamber; 0 for off.
+    ChamberAuxFan(u32),
     /// Save the load alert's tune.
     Tune(String),
     /// Play the load alert's tune.
@@ -328,13 +331,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
     let pad = (spare / (2 * tabs.len()) as f32).min(16.0);
     segments::segments(ui, title.x, title.center_y() - 22.0, 38.0, pad, tabs);
     match local.pane {
-        Pane::Screen => {} // The scrolling rows are drawn before the frame; titles and dialogs stay above it.
+        // The scrolling rows are drawn before the frame; titles, lists and dialogs stay above it.
+        Pane::Screen => {}
         Pane::Updates => updates::draw(ui, s),
         Pane::Network => network::draw(ui, s, local),
-        Pane::Printer => {
-            printer::draw(ui, s);
-            printer::choices(ui, s, local.choose);
-        }
+        Pane::Printer => printer::choices(ui, s, local.choose),
         Pane::Calibration => super::calibration::draw(ui, s, &local.calibration, &local.motion),
         Pane::About => about::draw(ui, s),
     }

@@ -142,16 +142,22 @@ fn all_fixtures() -> Vec<String> {
 
 #[test]
 fn scrolling_screen_settings_keeps_navigation_unchanged() {
-    for name in ["settings-screen", "settings-screen-ru", "settings-screen-failed-ru"] {
+    for name in [
+        "settings-screen",
+        "settings-screen-ru",
+        "settings-screen-failed-ru",
+        "settings-printer",
+        "settings-printer-ru",
+    ] {
         let (state, mut view) = fixture::load(&fixture_path(name)).expect("fixture");
         let look = Look::new(&state.identity);
         let mut renderer = Renderer::new();
         let mut panel = MemoryPanel::new(800, 480);
-        view.settings.screen_scroll = 0.0;
+        view.settings.pane_scroll = 0.0;
         let frame = screens::build(&state, &look, &view, &renderer.fonts, None);
         renderer.draw(frame.items, look.theme.page, &mut panel);
         let header = panel.bgra[..800 * screens::frame::BAR as usize * 4].to_vec();
-        view.settings.screen_scroll = f32::MAX;
+        view.settings.pane_scroll = f32::MAX;
         let frame = screens::build(&state, &look, &view, &renderer.fonts, None);
         renderer.draw(frame.items, look.theme.page, &mut panel);
         assert!(header == panel.bgra[..header.len()], "{name}: scrolling painted over navigation");

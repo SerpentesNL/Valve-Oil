@@ -117,7 +117,7 @@ G29.0`
 
 Condition: `all Valve Oil starts`
 
-Source: `installer/klipper/macros/start_end.cfg:71-78`
+Source: `installer/klipper/macros/start_end.cfg:73-80`
 
 Direct visible macro calls in branch slice:
 
@@ -137,7 +137,7 @@ Forbidden patterns:
 
 Condition: `staggered_start_heating && BEDTEMP or CHAMBER is provided`
 
-Source: `installer/klipper/macros/start_end.cfg:88-89`
+Source: `installer/klipper/macros/start_end.cfg:90-91`
 
 Direct visible macro calls in branch slice:
 
@@ -155,7 +155,7 @@ Forbidden patterns:
 
 Condition: `staggered_start_heating && prior no-argument slicer invocation`
 
-Source: `installer/klipper/macros/start_end.cfg:91-91`
+Source: `installer/klipper/macros/start_end.cfg:93-93`
 
 Direct visible macro calls in branch slice:
 
@@ -173,7 +173,7 @@ Forbidden patterns:
 
 Condition: `staggered_start_heating is disabled`
 
-Source: `installer/klipper/macros/start_end.cfg:94-104`
+Source: `installer/klipper/macros/start_end.cfg:96-106`
 
 Direct visible macro calls in branch slice:
 
@@ -224,11 +224,11 @@ Forbidden patterns:
 
 Condition: `prior no-argument slicer targets with staggered heating enabled`
 
-Source: `installer/klipper/macros/start_end.cfg:34-66`
+Source: `installer/klipper/macros/start_end.cfg:34-68`
 
 Direct visible macro calls in branch slice:
 
-- none
+- `_VO_CHAMBER_AUX_FAN`
 
 Ordered invariants:
 
@@ -237,7 +237,9 @@ Ordered invariants:
 - `TEMPERATURE_WAIT SENSOR=heater_bed MINIMUM={([bed_target - 1, 0]|max)}`
 - `G4 P{dwell_ms}`
 - `SET_HEATER_TEMPERATURE HEATER=chamber TARGET={chamber_target}`
+- `_VO_CHAMBER_AUX_FAN WAIT={([chamber_target - 3, 0]|max)}`
 - `TEMPERATURE_WAIT SENSOR="heater_generic chamber" MINIMUM={([chamber_target - 3, 0]|max)}`
+- `_VO_CHAMBER_AUX_FAN`
 - `G4 P{dwell_ms}`
 - `M104 S{probe_target}`
 
@@ -251,11 +253,12 @@ Forbidden patterns:
 
 Condition: `chamber heater available; positive minimum selects exact threshold, otherwise target minus 3 degrees`
 
-Source: `installer/klipper/macros/heaters.cfg:26-49`
+Source: `installer/klipper/macros/heaters.cfg:26-51`
 
 Direct visible macro calls in branch slice:
 
 - `set_heater_temperature_scaled`
+- `_VO_CHAMBER_AUX_FAN`
 
 Ordered invariants:
 
@@ -264,7 +267,9 @@ Ordered invariants:
 - `{% set wait_target = ([minimum, target]|min) if minimum > 0 else ([target - 3, 0]|max) %}`
 - `{% if target > 0.0 %}`
 - `SET_HEATER_TEMPERATURE_SCALED HEATER=chamber TARGET={target}`
+- `_VO_CHAMBER_AUX_FAN WAIT={wait_target}`
 - `TEMPERATURE_WAIT SENSOR="heater_generic chamber" MINIMUM={wait_target}`
+- `_VO_CHAMBER_AUX_FAN`
 
 Forbidden patterns:
 

@@ -88,6 +88,16 @@ A Minimal of `0`, QIDI Studio, and older start G-code all keep the usual wait fo
 
 On the Q2, QIDI holds the chamber at 65 °C, below its heater's limit of 70 °C. A higher Target heats to 65 °C, print start then waits for 62 °C at most, and the [bed soak test](tools.md#bed-soak-test) heats to 65 °C as well.
 
+## Auxiliary fan while heating the chamber
+
+While print start waits for the chamber, the auxiliary fan runs at 50% to move the bed's heat around the chamber, then goes back to the speed it had. A fan already running faster, as a temperature preset can leave it, keeps its speed. Change the speed in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or the VO screen's [Settings → Printer](vo-screen.md#printer-settings), or with:
+
+```gcode
+SAVE_VARIABLE VARIABLE=vo_chamber_heat_aux_fan VALUE=100
+```
+
+`0` leaves the fan as it is. Max 4, Plus 5, and Q2, the printers with a chamber heater.
+
 ## Exhaust fan at print start and end
 
 With no chamber target, print start turns the exhaust fan on at full speed after the purge or nozzle cleaning. With this project's OrcaSlicer start G-code, it turns off again before the print begins. During the print it runs only when a filament in the print has **Activate air filtration** and **During print** on, at the highest of those filaments' **During print** speeds. After the print, it runs at the **On completion** speed only when the last filament has **Activate air filtration** and **On completion** both on. QIDI Studio sets the exhaust fan for the print itself, and its end G-code doesn't run the exhaust after the print.

@@ -7,6 +7,7 @@
     "extruder",
     "heater_bed",
     "heater_generic chamber",
+    "fan_generic auxiliary_cooling_fan",
     "save_variables",
     "vo_motors_off",
     "vo_load_alert",

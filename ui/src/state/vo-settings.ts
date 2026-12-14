@@ -43,6 +43,8 @@ export type VoSetting = VoSwitch | VoNumber | VoMeshProfile | VoChoice
 const has = (object: string) => (c: VoSettingContext) => c.objects.includes(object)
 /** vo_motors_off's choices, in minutes; 0 never turns the motors off. */
 export const MOTORS_OFF_MINUTES = ['0', '5', '10', '30', '60']
+/** vo_chamber_heat_aux_fan's speeds, in %; 0 leaves the auxiliary fan off while the chamber heats. */
+export const CHAMBER_HEAT_AUX_FAN = ['0', '25', '50', '75', '100']
 /** vo_load_alert's tunes, as its TUNES has them, then off. */
 export const LOAD_ALERT_TUNES = ['fanfare', 'chime', 'cuckoo', 'arcade', 'robot', 'waltz', 'off']
 /** vo_hotend_fan_pin's pins (PINS in vo_max4_fans), QIDI's first, in lower case as a choice reads them. */
@@ -54,6 +56,7 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_start_bed_mesh_profile', group: 'print', kind: 'mesh', default: '', doc: 'print-start.md#reuse-a-saved-bed-mesh' },
   { name: 'vo_staggered_start_heating', group: 'print', kind: 'switch', default: false, doc: 'print-start.md#staggered-heating' },
   { name: 'vo_staggered_start_heating_dwell_seconds', group: 'print', kind: 'number', default: 10, min: 0, max: 300, step: 5, digits: 0, unit: 's', needs: 'vo_staggered_start_heating', doc: 'print-start.md#staggered-heating' },
+  { name: 'vo_chamber_heat_aux_fan', group: 'print', kind: 'choice', numeric: true, default: '50', options: CHAMBER_HEAT_AUX_FAN, bare: true, when: (c) => c.objects.includes('heater_generic chamber') && c.objects.includes('fan_generic auxiliary_cooling_fan'), doc: 'print-start.md#auxiliary-fan-while-heating-the-chamber' },
   { name: 'vo_pause_timeout_hours', group: 'print', kind: 'number', default: 72, min: 1, max: 720, step: 1, digits: 0, unit: 'h', when: has('vo_pause_timeout'), doc: 'print-start.md#long-pauses' },
   { name: 'vo_bed_mesh_fade_end', group: 'print', kind: 'number', default: 10, min: 0, max: 100, step: 1, digits: 0, unit: 'mm', restart: true, when: has('vo_bed_mesh_fade'), doc: 'print-start.md#bed-mesh-fade' },
   { name: 'vo_polar_cooler_attached', group: 'print', kind: 'switch', default: false, when: has('output_pin polar_cooler'), doc: 'print-start.md#polar-cooler' },
