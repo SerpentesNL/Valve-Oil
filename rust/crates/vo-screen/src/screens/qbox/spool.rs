@@ -325,13 +325,8 @@ fn viewport(s: &State) -> Rect {
     Rect::new(CONTENT.x, top, CONTENT.w, CONTENT.bottom() - top)
 }
 
-fn list_height(n: usize) -> f32 {
-    NONE_H + n as f32 * (ROW_H + ROW_GAP)
-}
-
-/// How far the list scrolls.
-pub fn max_scroll(s: &State, p: &SpoolPage) -> f32 {
-    (list_height(shown(s, p).len()) - viewport(s).h).max(0.0)
+fn max_scroll(n: usize, v: Rect) -> f32 {
+    (NONE_H + n as f32 * (ROW_H + ROW_GAP) - v.h).max(0.0)
 }
 
 /// A finger went down at (x, y): remembers the scroll when it's on the list.
@@ -342,7 +337,8 @@ pub fn press(p: &mut SpoolPage, s: &State, x: f32, y: f32) {
 /// A drag scrolls the list it started on. True when it moved.
 pub fn drag(p: &mut SpoolPage, s: &State, from: (f32, f32), to: (f32, f32)) -> bool {
     let Some(base) = p.drag else { return false };
-    let value = (base + from.1 - to.1).clamp(0.0, max_scroll(s, p));
+    let n = sm::filtered(s.spool_list.spools(), &p.search, p.material.as_deref()).count();
+    let value = (base + from.1 - to.1).clamp(0.0, max_scroll(n, viewport(s)));
     let moved = value != p.list_y;
     p.list_y = value;
     moved
@@ -555,7 +551,8 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
         SpoolList::Loaded(_) => {}
     }
     let spools = shown(s, p);
-    let scroll = p.list_y.clamp(0.0, max_scroll(s, p));
+    let extra = max_scroll(spools.len(), v);
+    let scroll = p.list_y.clamp(0.0, extra);
     let current = p.current(s);
     let slots = sm::slot_spools(&s.printer).unwrap_or_default();
     let mut y = v.y - scroll;
@@ -591,7 +588,6 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
         let slot = slots.spools.iter().find(|(_, id)| **id == sp.id).map(|(slot, _)| *slot);
         row(ui, s, r, sp, here, slot);
     }
-    let extra = max_scroll(s, p);
     if extra > 0.0 {
         let height = v.h * v.h / (v.h + extra);
         let r = Rect::new(v.right() + 4.0, v.y + scroll / extra * (v.h - height), 3.0, height);

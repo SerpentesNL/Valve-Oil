@@ -261,10 +261,12 @@ class BoxRunoutContinue:
             return current[1]
         return orders.get(str(slot))
 
-    def active_order(self):
+    def active_order(self, orders=None):
         tool = self.tool()
         if tool is not None:
-            return self.order_for(tool, self.tool_slot(tool), self.orders())
+            if orders is None:
+                orders = self.orders()
+            return self.order_for(tool, self.tool_slot(tool), orders)
         return None
 
     def backup_editable(self, eventtime):
@@ -532,11 +534,12 @@ class BoxRunoutContinue:
         choices, suggested, wanted = (self.choices(source, eventtime)
                                       if source else ([], None, ""))
         editable = self.backup_editable(eventtime)
+        orders = self.orders()
         return {
-            "backup_orders": self.orders(),
+            "backup_orders": orders,
             "backup_candidates": self.backup_candidates(eventtime) if editable else {},
             "backup_editable": editable,
-            "ordered_runout": self.active_order() is not None,
+            "ordered_runout": self.active_order(orders) is not None,
             "runout": source is not None,
             "source": source or "",
             "tool": -1 if tool is None else tool,

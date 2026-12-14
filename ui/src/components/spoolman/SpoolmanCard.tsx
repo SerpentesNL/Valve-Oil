@@ -53,7 +53,9 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
 
-  useEffect(refreshAssignments, [perSlot])
+  // Registration settings share this status but don't change which spools the card needs.
+  const assignments = perSlot && `${perSlot.loadedSlot}:${[...perSlot.spools].join()}:${[...perSlot.needsSpool].join()}`
+  useEffect(refreshAssignments, [assignments])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null

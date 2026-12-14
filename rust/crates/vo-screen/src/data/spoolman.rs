@@ -324,15 +324,15 @@ pub fn sort(spools: &mut [Spool], order: &SortOrder) {
     });
 }
 
+pub fn filtered<'a>(spools: &'a [Spool], query: &'a str, material: Option<&'a str>) -> impl Iterator<Item = &'a Spool> {
+    spools.iter().filter(move |s| {
+        !s.archived && matches(s, query) && material.is_none_or(|m| s.material.as_deref().unwrap_or("") == m)
+    })
+}
+
 /// Unarchived spools matching the search and material, in the chosen order (`selectableSpools`).
 pub fn selectable(spools: &[Spool], query: &str, material: Option<&str>, order: &SortOrder) -> Vec<Spool> {
-    let mut out: Vec<Spool> = spools
-        .iter()
-        .filter(|s| {
-            !s.archived && matches(s, query) && material.is_none_or(|m| s.material.as_deref().unwrap_or("") == m)
-        })
-        .cloned()
-        .collect();
+    let mut out: Vec<Spool> = filtered(spools, query, material).cloned().collect();
     sort(&mut out, order);
     out
 }
