@@ -180,6 +180,8 @@
     "ends": "ends {{time}}"
   },
   "slot": {
+    "unload_to_read": "Unload filament to read the tag.",
+    "unload_to_read_slot": "Unload {{slot}} to read the tag.",
     "read_rfid": "Read RFID",
     "write_tag": "Write spool tag",
     "edit_filament": "Edit filament",

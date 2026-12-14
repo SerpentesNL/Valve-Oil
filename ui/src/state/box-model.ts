@@ -242,7 +242,7 @@ function stepText(s: QidiBoxStepText, failed: boolean): string {
 
 // ---- actions: the commands the Fluidd fork sends ----
 
-export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null }
+export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; rfidHint: string | null; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null }
 
 /**
  * With no Box connected, the external spool loads and unloads through QIDI's controller, as from the touchscreen:
@@ -276,6 +276,10 @@ export const externalIdle = (box: BoxState, slot: QidiBoxSlot) =>
 export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   const base = !box.busy && isBox && slot.present
+  // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
+  const loadedBox = box.loadedSlot != null && box.loadedSlot < QIDI_BOX_EXTERNAL_SLOT ? box.loadedSlot : null
+  const needsUnload = base && box.hasController && (loadedBox != null || box.hubSensor === 0)
+  const loaded = loadedBox ?? box.hubSlot
   const atHubLoaded = box.hubSensor === 0 && box.lastLoadSlot === slot.index
   // The external spool loads into an empty toolhead and unloads what the toolhead sensor detects.
   const external = !isBox && !box.busy && externalSpoolLoads(box)
@@ -298,7 +302,10 @@ export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
     load: (base && box.enabled && !atHubLoaded) || (external && box.toolheadFilament === false) || externalLoadWithBox,
     unload,
     eject,
-    rfid: base,
+    rfid: base && !needsUnload,
+    rfidHint: !needsUnload ? null : loaded != null && loaded < QIDI_BOX_EXTERNAL_SLOT
+      ? t('box.slot.unload_to_read_slot', { slot: qidiBoxSlotLabel(loaded) })
+      : t('box.slot.unload_to_read'),
     edit: (!box.busy || spare) && slot.present && box.canEditFilament,
     // A spool on an empty slot's rollers can be tagged before its filament is fed.
     writeTag: box.canWriteTag && isBox && !box.busy,

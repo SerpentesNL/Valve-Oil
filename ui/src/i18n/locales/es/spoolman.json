@@ -39,6 +39,10 @@
     "never": "Nunca"
   },
   "select": {
+    "auto_create": "Crear bobinas automáticamente a partir de etiquetas",
+    "starting_weight": "Peso inicial (g)",
+    "catalog": "Catálogo",
+    "grams_range": "Introduce un número entero de 0 a 100000. Usa 0 para el peso del catálogo.",
     "title": "Selección de bobina",
     "manage": "Gestionar bobinas",
     "select": "Seleccionar",

@@ -98,6 +98,15 @@ fn tag_homing_and_repeat_buttons_keep_full_labels() {
         ] {
             let (mut state, view) = fixture::load(&path(name)).expect("fixture");
             state.system.prefs.language = language;
+            if name.starts_with("box-slot-") {
+                let mut vars = state.printer.get("save_variables", "variables").clone();
+                vars["slot_sync"] = serde_json::json!("slot-1");
+                state.printer.merge(&serde_json::json!({
+                    "save_variables": {"variables": vars},
+                    "box_extras": {"b_endstop_state": 1},
+                    "filament_switch_sensor filament_switch_sensor": {"filament_detected": false}
+                }));
+            }
             let look = Look::new(&state.identity);
             let frame = screens::build(&state, &look, &view, &renderer.fonts, None);
             for label in labels {

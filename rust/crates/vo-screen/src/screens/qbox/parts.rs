@@ -1,6 +1,7 @@
 //! Pieces the Box pages share: VO UI's spool with the slot on its hub, small pills, and grids of choices that show
 //! every option, as VO UI's `PillRow`.
 
+use crate::data::box_model::{self as model, BoxModel};
 use crate::data::qbox::Slot;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
@@ -9,6 +10,13 @@ use crate::screens::Action;
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
+
+/// Keep the entire row available for the slot controls.
+pub fn rfid_hint(ui: &mut Ui<Action>, b: &BoxModel, row: Rect) {
+    let h = lh(13.0);
+    let hint = model::rfid_hint(b, ui.locale());
+    widgets::text(ui, row.x, row.y - 8.0 - h, h, &hint, TextStyle::new(13.0, CONTROL), ui.theme.ink_2);
+}
 
 /// VO UI's `Spool` for a slot, `size` across and centred at (cx, cy): the filament's color and windings, the loaded
 /// ring, the slot's label on the hub when `label`, and the dashed orange ring while its tag is read.

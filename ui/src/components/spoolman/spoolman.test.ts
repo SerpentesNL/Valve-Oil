@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { isLoopback, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
+import { isLoopback, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
+
+it('uses the printer registration settings and keeps catalog weight separate from an explicit starting weight', () => {
+  expect(registration({ spools: {} })).toBeNull()
+  expect(registration({ auto_create: false, starting_weight: 0 })).toEqual({ on: false, grams: 0 })
+  expect(registration({ auto_create: true, starting_weight: 750 })).toEqual({ on: true, grams: 750 })
+  expect(registrationCommand(false)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=0')
+  expect(registrationCommand(true)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1')
+  expect(registrationCommand(true, '750')).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=750')
+  for (const entry of ['', '0']) expect(registrationCommand(true, entry)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=0')
+  for (const entry of ['-1', '1.5', '100001', '5 SLOT=1']) expect(registrationCommand(true, entry)).toBeNull()
+})
 
 const vendor = { id: 1, registered: '2025-01-01T00:00:00Z', name: 'QIDI', empty_spool_weight: 180 }
 const filament = { id: 1, registered: '2025-01-01T00:00:00Z', density: 1.24, diameter: 1.75, name: 'PLA Basic', material: 'PLA', vendor, weight: 1000, color_hex: '1d1d1f' }

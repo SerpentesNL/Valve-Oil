@@ -24,7 +24,7 @@ function TagButtons({ box, slot, onWrite }: { box: BoxState; slot: QidiBoxSlot; 
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   return (
     <span className="inline-flex gap-0.5 -mt-1 -mr-1.5">
-      {isBox && (
+      {isBox && slot.present && !a.rfidHint && (
         <button className="iconbtn" disabled={!a.rfid} title={t('box.slot.read_rfid')} aria-label={t('box.slot.read_rfid')} onClick={() => send(boxCommands.rfid(box, slot.index))}>
           <Nfc size={16} />
         </button>
@@ -53,7 +53,8 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
     setCutting(false)
   }
   return (
-    <div className={row ? 'mt-3.5' : ''}>
+    <div className={a.rfidHint ? 'mt-1' : row ? 'mt-3.5' : ''}>
+      {a.rfidHint && <div role="status" className="mb-1.5 text-[12.5px] text-ink-2">{a.rfidHint}</div>}
       {row && (
         <div className="flex flex-wrap items-center gap-1.5">
           {shown.load && (

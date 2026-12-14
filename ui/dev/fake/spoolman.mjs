@@ -137,15 +137,20 @@ export function install(fake) {
     const m = /^slot(\d+)$/.exec(String(v.last_load_slot ?? 'slot16'))
     return m && Number(m[1]) <= EXTERNAL_SLOT ? Number(m[1]) : null
   }
+  let autoCreate = false
+  let startingWeight = 0
   const needsSpool = () =>
-    Object.keys(slots).length || Object.keys(links).length
+    autoCreate || Object.keys(slots).length || Object.keys(links).length
       ? Object.keys(slotTags)
           .filter((k) => slotTags[k] && !(slotTags[k] in links) && !(k in slots))
           .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))
       : []
   const moduleStatus = () => {
     const slot = loadedSlot()
-    return { loaded_slot: slot == null ? null : `slot${slot}`, spools: { ...slots }, needs_spool: needsSpool() }
+    return {
+      loaded_slot: slot == null ? null : `slot${slot}`, spools: { ...slots }, needs_spool: needsSpool(),
+      auto_create: autoCreate, starting_weight: startingWeight,
+    }
   }
   // A spool is in one slot at a time: giving it to a slot takes it off the others, whose labels are returned.
   function give(next, key, spool) {
@@ -189,7 +194,7 @@ export function install(fake) {
   fake.status((status) => {
     status.save_variables.variables.vo_spoolman_spools = { ...slots }
     status.save_variables.variables.vo_spoolman_tags = { links: { ...links }, slots: { ...slotTags } }
-    status.vo_spoolman = { loaded_slot: null, spools: { ...slots }, needs_spool: needsSpool() }
+    status.vo_spoolman = { loaded_slot: null, spools: { ...slots }, needs_spool: needsSpool(), auto_create: autoCreate, starting_weight: startingWeight }
     queueMicrotask(sync)
   })
 
@@ -201,6 +206,12 @@ export function install(fake) {
 
   fake.gcode(async (C, p) => {
     if (C === 'VO_SPOOLMAN_SLOT') {
+      if (p.AUTO_CREATE != null) {
+        autoCreate = p.AUTO_CREATE === '1'
+        startingWeight = autoCreate ? Number(p.WEIGHT ?? 0) : 0
+        sync()
+        return true
+      }
       if (p.RESET === '1') {
         const following = synced != null
         links = {}

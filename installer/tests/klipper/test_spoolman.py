@@ -103,10 +103,11 @@ class SpoolmanTests(unittest.TestCase):
         """vo_box_rfid's report of QIDI's read of a slot: the accepted tag and its UID, or None."""
         self.printer.handlers[spoolman.SLOT_READ_EVENT](slot, tag, uid)
 
-    def answer(self, spool):
+    def answer(self, spool, **params):
         """Moonraker's answer to the oldest lookup not yet answered: the spool Spoolman links the tag to, or 0."""
         find = self.printer.webhooks.finds.pop(0)
-        self.printer.commands["_VO_SPOOLMAN_TAG"](Gcmd(SLOT=find["slot"], TAG=find["tag"], SPOOL=spool))
+        self.printer.commands["_VO_SPOOLMAN_TAG"](Gcmd(SLOT=find["slot"], TAG=find["tag"], SPOOL=spool,
+                                                    READ=find["request"], **params))
 
     def tick(self):
         for timer in list(self.printer.reactor.timers):
@@ -183,7 +184,8 @@ class SpoolmanTests(unittest.TestCase):
         self.slot(SPOOL=30)
         self.slot(RESET=1)
         self.read(1, THIRD)
-        self.assertEqual(self.status(module), {"loaded_slot": "slot1", "spools": {}, "needs_spool": []})
+        self.assertEqual(self.status(module), {"loaded_slot": "slot1", "spools": {}, "needs_spool": [], "tag_reads": {},
+                                               "auto_create": False, "starting_weight": 0})
 
     def test_clearing_the_last_spool_clears_the_active_spool(self):
         """A spool cleared from the loaded slot, as the last spool anywhere, stayed Moonraker's active spool, so
@@ -211,7 +213,8 @@ class SpoolmanTests(unittest.TestCase):
         module = self.module()
         self.printer.webhooks.finds_tags = True
         self.read(0, FIRST, FIRST_UID)
-        self.assertEqual(self.printer.webhooks.finds, [{"slot": 0, "tag": FIRST, "uid": FIRST_UID}])
+        lookup, = self.printer.webhooks.finds
+        self.assertEqual((lookup["slot"], lookup["tag"], lookup["uid"], lookup["weight"]), (0, FIRST, FIRST_UID, None))
         self.answer(146)
         self.assertEqual(self.status(module)["spools"], {"slot0": 146})
         self.assertEqual(Printer.console, ["Spoolman: 1A is spool 146, from its tag in Spoolman."])
@@ -275,6 +278,53 @@ class SpoolmanTests(unittest.TestCase):
         self.read(1, None)
         self.answer(66)
         self.assertEqual(self.status(module)["spools"], {"slot2": 41, "slot3": 64})
+
+    def test_missing_weight_leaves_the_new_spool_for_manual_selection(self):
+        module = self.module()
+        self.printer.webhooks.finds_tags = True
+        self.slot(AUTO_CREATE=1)
+        self.assertTrue(self.status(module)["auto_create"])
+        self.assertEqual(self.status(module)["starting_weight"], 0)
+        self.read(1, FIRST, FIRST_UID)
+        self.read(1, FIRST, FIRST_UID)
+        self.answer(72)  # superseded by the second read
+        self.assertEqual(module.spools(), {})
+        self.answer(0)
+        self.assertEqual(self.status(module)["tag_reads"], {})
+        self.assertEqual(self.status(module)["needs_spool"], ["slot1"])
+        self.assertEqual(self.printer.webhooks.finds, [])
+        self.slot(SLOT=1, SPOOL=71)
+        self.assertEqual(self.printer.webhooks.finds[0]["link"], 71)
+        self.answer(71)
+        self.assertEqual(self.printer.webhooks.active, 71)
+        self.read(2, FIRST, FIRST_UID)
+        self.assertIsNone(self.printer.webhooks.finds[0]["weight"])
+        self.assertNotIn(FIRST_UID, str(self.status(module)) + str(self.printer.save_variables.allVariables))
+
+    def test_manual_choice_and_reset_supersede_registration(self):
+        module = self.module()
+        self.printer.webhooks.finds_tags = True
+        self.slot(AUTO_CREATE=1, WEIGHT=1000)
+        self.assertEqual(self.status(module)["starting_weight"], 1000)
+        self.read(1, FIRST, FIRST_UID)
+        self.assertEqual(self.printer.webhooks.finds[0]["weight"], 1000)
+        self.slot(SLOT=1, SPOOL=31)
+        self.answer(72)
+        self.assertEqual(module.spools(), {1: 31})
+        self.assertEqual(self.printer.webhooks.finds[0]["link"], 31)
+        self.slot(RESET=1)
+        self.answer(31)
+        self.assertEqual(module.spools(), {})
+        self.slot(AUTO_CREATE=0)
+        self.assertFalse(self.status(module)["auto_create"])
+        self.read(1, FIRST, FIRST_UID)
+        self.assertIsNone(self.printer.webhooks.finds[0]["weight"])
+        # Turning creation back on keeps the starting weight. WEIGHT=0 goes back to the catalog's.
+        self.assertEqual(self.status(module)["starting_weight"], 1000)
+        self.slot(AUTO_CREATE=1)
+        self.assertEqual((self.status(module)["auto_create"], self.status(module)["starting_weight"]), (True, 1000))
+        self.slot(AUTO_CREATE=1, WEIGHT=0)
+        self.assertEqual(self.status(module)["starting_weight"], 0)
 
     def test_moonraker_unavailable_retries_without_errors(self):
         self.module(vo_spoolman_spools={"slot1": 30})

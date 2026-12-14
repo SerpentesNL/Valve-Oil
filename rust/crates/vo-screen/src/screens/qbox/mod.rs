@@ -568,7 +568,7 @@ pub fn press(view: &mut View, s: &State, x: f32, y: f32) {
             let b = model::derive(s);
             e.press(s, &b, x, y);
         }
-        Page::Spool(p) => spool::press(p, x, y),
+        Page::Spool(p) => spool::press(p, s, x, y),
         _ => {}
     }
 }
@@ -655,7 +655,7 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
                 p.ask = Some((v["spool"].as_u64(), vec![check]));
             }
             if let Some(id) = v["weigh"].as_u64() {
-                p.weight = Some((id, v["entry"].as_str().unwrap_or("").to_string(), false));
+                p.weight = Some((spool::Weight::Remaining(id), v["entry"].as_str().unwrap_or("").to_string(), false));
             }
             view.page = Page::Spool(p);
         }

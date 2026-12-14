@@ -538,12 +538,13 @@ class BoxRfidTests(unittest.TestCase):
         module = self.module(first)
         self.read_slot()
         self.assertEqual(self.rfid.saved, [("slot7", QIDI_SPOOL["block4"])])
-        ((event, slot, tag, uid),) = self.printer.events
+        ((event, slot, tag, uid, profile),) = self.printer.events
+        self.assertIsNone(profile)
         self.assertEqual((event, slot, uid), (box_rfid.SLOT_READ_EVENT, 7, first.uid.hex().upper()))
         self.assertTrue(tag)
         self.assertNotIn(first.uid.hex(), tag)
         self.read_slot()
-        self.assertEqual(self.printer.events[-1], (box_rfid.SLOT_READ_EVENT, 7, tag, uid))
+        self.assertEqual(self.printer.events[-1], (box_rfid.SLOT_READ_EVENT, 7, tag, uid, None))
 
         second = Tag("classic", uid=bytes.fromhex("0badcafe"), **QIDI_SPOOL)
         self.reader.tag = second
@@ -555,10 +556,16 @@ class BoxRfidTests(unittest.TestCase):
         self.reader.tag = Tag("ntag", ANYCUBIC)  # a 7-byte UID, without the cascade tag the reader sees
         self.read_slot()
         self.assertEqual(self.printer.events[-1][3], "04A1B2C3D4E5F6")
+        self.assertEqual(self.printer.events[-1][4]["vendor"], "Anycubic")
+        block = box_rfid.qidi_block("QFA94", ["123ABC"])
+        self.reader.tag = Tag("classic", key=QIDI_SPOOL["key"], block4=block)
+        self.read_slot()
+        self.assertEqual(self.printer.events[-1][4], {"name": "Elegoo PLA", "vendor": "Elegoo", "material": "PLA",
+                                                     "colors": ["123ABC"], "format": "qidi"})
 
         self.reader.tag = None
         self.read_slot()
-        self.assertEqual(self.printer.events[-1], (box_rfid.SLOT_READ_EVENT, 7, None, None))
+        self.assertEqual(self.printer.events[-1], (box_rfid.SLOT_READ_EVENT, 7, None, None, None))
 
         reader, send, tags = module.readers["card_reader_4"], module.readers["card_reader_4"].send, [first, second]
 
@@ -568,7 +575,7 @@ class BoxRfidTests(unittest.TestCase):
         reader.send = alternate
         self.read_slot()
         self.assertEqual(self.rfid.saved[-1], ("slot7", QIDI_SPOOL["block4"]))
-        self.assertEqual(self.printer.events[-1], (box_rfid.SLOT_READ_EVENT, 7, None, None))
+        self.assertEqual(self.printer.events[-1], (box_rfid.SLOT_READ_EVENT, 7, None, None, None))
 
     def test_startup_tag_read_is_left_out_when_qidis_controller_never_becomes_ready(self):
         """Valve Oil holds INIT_RFID_READ until QIDI's Box controller is ready (issue 265; the wait itself is
