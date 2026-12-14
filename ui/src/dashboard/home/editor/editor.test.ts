@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 function setup(overrides: Partial<HomeEditorOptions> = {}) {
   const session = overrides.session ?? new HomeSession()
-  const options: HomeEditorOptions = { session, size: 'phone', width: 320, safety: { ready: true }, onReturnToPrint: vi.fn(), ...overrides }
+  const options: HomeEditorOptions = { session, size: 'phone', width: 320, safety: { ready: true }, ...overrides }
   const c = new HomeEditorController(options)
   return c
 }
@@ -347,15 +347,16 @@ it('rotation cancels pointer capture and unfinished displacement', () => {
 it.each(['pause', 'runout', 'recovery', 'disconnect', 'start'])('suspends on %s and reveals saved operation without losing the draft', (reason) => {
   const c = setup(); const saved = c.view; c.begin(); remove(c, ['recent']); const draft = c.view
   c.configure({ ...c.options, safety: { ready: reason !== 'disconnect', attention: reason, eventKey: reason } })
-  expect(c.session.suspended).toBe(true); expect(c.blocked).toBe(false); expect(c.view).toEqual(saved); expect(c.options.onReturnToPrint).toHaveBeenCalledOnce()
+  expect(c.session.suspended).toBe(true); expect(c.blocked).toBe(false); expect(c.view).toEqual(saved)
   c.configure({ ...c.options, safety: { ready: true, eventKey: 'ready' } }); expect(c.editing).toBe(false); c.resume(); expect(c.view).toEqual(draft)
 })
-it('steady print status does not interrupt or auto-resume editing', () => {
+it('a steady print keeps the layout editor open without a print shortcut', () => {
   const c = setup({ safety: { ready: true, eventKey: 'job-1' } }); c.begin(); c.configure({ ...c.options, safety: { ready: true, eventKey: 'job-1' } })
-  expect(c.editing).toBe(true); c.returnToPrint(); expect(c.session.suspended).toBe(true)
+  expect(c.editing).toBe(true)
+  expect(renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))).not.toContain('Print controls')
 })
 it('refreshes suspended controls when printer attention changes without an editor event', () => {
-  const c = setup(); c.begin(); c.returnToPrint()
+  const c = setup(); c.begin(); c.interrupt('start')
   let updates = 0
   const off = c.subscribe(() => { updates++ })
   c.configure({ ...c.options, safety: { ready: true, attention: 'paused' } })
@@ -417,7 +418,7 @@ it('renders view picker and edit controls without importing live widgets', () =>
   const c = setup(); const normal = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
   expect(normal).toContain('<select'); expect(normal).toContain('Normal'); expect(normal).toContain('Compact'); expect(normal).toContain('Edit Home')
   c.begin(); const edit = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
-  expect(edit).toContain('Print controls'); expect(edit).toContain('Save'); expect(edit).toContain('Preview')
+  expect(edit).not.toContain('Print controls'); expect(edit).toContain('Save'); expect(edit).toContain('Preview')
 })
 
 describe('settled visible-content measurement', () => {

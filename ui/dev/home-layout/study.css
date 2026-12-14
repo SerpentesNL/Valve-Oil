@@ -189,9 +189,7 @@ html, body, #root { height: 100%; }
 }
 @media not (min-width: 100rem) {
   .camera-frame { max-height: min(55vh, 480px); }
-  .study-editor-footer > .btn:first-of-type { order: 1; flex: 1 1 40%; }
-  .study-selection-shortcut { order: 0; flex: 1 1 45%; }
-  .study-editor-footer > .btn:not(:first-of-type) { order: 2; flex: 1 1 28%; }
+  .study-editor-footer > .btn { flex: 1 1 28%; }
 }
 @media (min-width: 100rem) {
   .is-editing .study-workspace { grid-template-columns: minmax(0, 1fr) 296px; }

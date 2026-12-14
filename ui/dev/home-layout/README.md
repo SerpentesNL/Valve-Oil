@@ -37,7 +37,7 @@ The current-state evidence is Home at commit `0a83a2d6408634543d592f9701fd2080b3
 | Finish | Save or Cancel | Save keeps the sample until reload; dirty Cancel asks | Save, Discard changes or Keep editing |
 | Attend | Select pause, recovery or offline in the harness | Editing is suspended, the saved layout and Print are revealed | After the printing sample returns, Resume editing or Discard draft |
 
-Keyboard selection uses native buttons. Space or Enter toggles a selector, Shift-click selects a range, Up/Down moves a selection and Shift+Up/Down changes one panel's extra height. The same operations have buttons. The phone and tablet footer opens Panel controls without scrolling to the end of Home. Print controls is always available in the editor footer. Emergency stop and navigation remain outside the scrollable Home region.
+Keyboard selection uses native buttons. Space or Enter toggles a selector, Shift-click selects a range, Up/Down moves a selection and Shift+Up/Down changes one panel's extra height. The same operations have buttons. The phone and tablet footer opens Panel controls without scrolling to the end of Home. Emergency stop and navigation remain outside the scrollable Home region.
 
 ## Placement
 

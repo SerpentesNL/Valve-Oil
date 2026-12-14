@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckSquare, Eye, Grid2X2, Maximize2, Minus, MoreHorizontal, Move, Plus, Printer, Redo2, RotateCcw, Settings, Settings2, Square, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckSquare, Eye, Grid2X2, Maximize2, Minus, MoreHorizontal, Move, Plus, Redo2, RotateCcw, Settings, Settings2, Square, Trash2, Undo2, X } from 'lucide-react'
 import { t, locale, type MessageKey } from '../../../i18n'
 import { Dialog, Field, MenuButton, Segmented, Toggle } from '../../../components/ui'
 import { builtIn, SETTINGS_OPTIONS, GAPS, REQUIRED, TRACKS, type Panel, type WidgetId, type WidgetSettings } from '../model'
@@ -46,7 +46,6 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
       {editing && c.options.size === 'desktop' && <HomeEditorTools controller={c} />}
       <div className="home-editor-buttons">
         {editing ? <>
-          <Button compact onClick={c.returnToPrint} icon={<Printer size={16} />}>{t('home.editor.print_controls')}</Button>
           <Button compact onClick={c.cancel} icon={<X size={16} />}>{t('common.cancel')}</Button>
           <Button primary onClick={c.save} icon={<Check size={16} />}>{t('common.save')}</Button>
         </> : c.session.suspended ? <>

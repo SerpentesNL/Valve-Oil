@@ -15,7 +15,6 @@ export type HomeEditorOptions = {
   width: number
   safety: HomeEditorSafety
   capabilities?: { spoolman?: boolean }
-  onReturnToPrint: () => void
   onGuardChange?: (blocked: boolean) => void
   /** Materialize the measured intrinsic grid in the session before a spatial edit, without an undo step. */
   onBeforeSpatialEdit?: (bounds: HomeEditorBounds) => void
@@ -161,7 +160,6 @@ export class HomeEditorController {
     this.leaveAction = null; this.retryAction = null; this.message = null
     this.session.suspend(); this.interruption = reason; this.notify()
     this.revealCancel?.()
-    this.options.onReturnToPrint()
     if (typeof requestAnimationFrame !== 'undefined') this.revealCancel = revealWhenSettled(() => {
       const frame = this.root?.querySelector<HTMLElement>('[data-dashboard-id="print"]')
       if (!frame) return null
@@ -172,7 +170,6 @@ export class HomeEditorController {
       return frame.querySelector<HTMLElement>('[data-home-print-priority], [data-home-print-actions]') ?? frame
     }, true)
   }
-  returnToPrint = () => this.interrupt('')
   setPreview = (preview: boolean) => {
     this.cancelTransient(); this.preview = preview; this.surface = null; this.notify()
   }

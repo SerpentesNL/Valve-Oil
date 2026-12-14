@@ -105,6 +105,10 @@ Home SHALL keep the job and applicable filament controls reachable outside tab g
 - **WHEN** an operator selects, drags or resizes a panel over a heater, jog control, macro, upload target or print action
 - **THEN** only the arrangement can change, and leaving edit mode restores the existing controls, restrictions and confirmations
 
+#### Scenario: Edit or preview the layout
+- **WHEN** an operator edits or previews Home while the printer is idle or printing
+- **THEN** the toolbar offers no shortcut to print controls
+
 #### Scenario: A print needs attention
 - **WHEN** a print starts or pauses, filament runs out, a spool choice is needed or power-loss recovery is offered during editing
 - **THEN** Home suspends editing without saving, shows the current job or recovery offer and gives access to the applicable actions without requiring a layout decision

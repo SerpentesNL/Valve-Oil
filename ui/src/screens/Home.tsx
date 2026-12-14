@@ -45,7 +45,7 @@ export function HomeScreen() {
     session: homeSession, size, width,
     safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
       attention: printState === 'paused' ? t('home.job.paused') : offer ? t('home.power_loss.title') : undefined },
-    onReturnToPrint: () => {}, onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
+    onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
   })
   useLayoutEffect(() => {
     setHomeInteraction(hook.editing, hook.requestLeave)

@@ -100,10 +100,6 @@ function App() {
     }, 100)
     return () => clearTimeout(timer)
   }, [state, size, heights, editing])
-  function printControls() {
-    attentionPending.current = true
-    setEditing(false); setPreview(false)
-  }
   function update(next: Draft) {
     if (!draft) return
     setHistory(old => [...old, draft]); setFuture([]); setDraft(next)
@@ -173,7 +169,7 @@ function App() {
           {state !== 'printing' && <div className={`study-global-alert ${state === 'offline' ? 'tone-bad' : 'tone-warn'}`} role="status"><TriangleAlert size={18} /><span>{state === 'paused' ? 'Print paused. Editing is suspended.' : state === 'recovery' ? 'Print interrupted by power loss.' : 'Connection lost. Last known values.'}</span><button className="btn" onClick={() => document.getElementById('panel-print')?.scrollIntoView({ block: 'start' })}>Print controls</button></div>}
           {draft && !editing && <div className="study-draft"><span>Layout draft kept in memory</span>{state === 'printing' && <Button onClick={begin}>Resume editing</Button>}<Button onClick={() => finish(false)}>Discard draft</Button></div>}
           <main id="study-home" className={`study-home ${editActive ? 'is-editing' : ''}`}>
-            <div className="study-page-head"><h1>{editing ? preview ? 'Preview Home' : 'Edit Home' : 'Home'}</h1>{editing ? <><span>{label(view)} / {size}{effectiveSize !== size ? ' · two lanes' : ''}</span><Button onClick={printControls}>Print controls</Button></> : <><div className="seg" aria-label="Home view">{(['normal', 'compact'] as View[]).map(value => <button className={view === value ? 'on' : ''} aria-pressed={view === value} onClick={() => draft ? leave(value) : setView(value)} key={value}>{label(value)}</button>)}</div>{state === 'printing' && <button className="btn" ref={editRef} onClick={begin}><Pencil size={16} />Edit</button>}</>}</div>
+            <div className="study-page-head"><h1>{editing ? preview ? 'Preview Home' : 'Edit Home' : 'Home'}</h1>{editing ? <span>{label(view)} / {size}{effectiveSize !== size ? ' · two lanes' : ''}</span> : <><div className="seg" aria-label="Home view">{(['normal', 'compact'] as View[]).map(value => <button className={view === value ? 'on' : ''} aria-pressed={view === value} onClick={() => draft ? leave(value) : setView(value)} key={value}>{label(value)}</button>)}</div>{state === 'printing' && <button className="btn" ref={editRef} onClick={begin}><Pencil size={16} />Edit</button>}</>}</div>
             {editActive && <div className="study-edit-tools"><Button onClick={() => setModal('catalog')}><Plus size={16} />Add widget</Button><Button onClick={() => { setGapDraft(current.gap); setModal('grid') }}><Grid2X2 size={16} />Grid</Button>{history.length > 0 && <Button title="Undo layout change" onClick={() => { if (!draft) return; setFuture(old => [...old, draft]); setDraft(history[history.length - 1]); setHistory(old => old.slice(0, -1)) }}><Undo2 size={16} /></Button>}{future.length > 0 && <Button title="Redo layout change" onClick={() => { if (!draft) return; setHistory(old => [...old, draft]); setDraft(future[future.length - 1]); setFuture(old => old.slice(0, -1)) }}><Redo2 size={16} /></Button>}<Button onClick={() => setModal('reset')}><RotateCcw size={16} />Reset</Button></div>}
             {preview && <p className="study-hint">Printer controls are inactive in this preview.</p>}
             <div className="study-workspace">
@@ -197,7 +193,7 @@ function App() {
             </div>
           </main>
         </div>
-        {editing && <footer className="study-editor-footer">{editActive && <div className="study-selection-shortcut"><Button onClick={() => setModal('selection')}>{selected.length} selected · Panel controls</Button></div>}<Button onClick={printControls}>Print controls</Button><Button onClick={() => leave()}>Cancel</Button><Button onClick={() => setPreview(!preview)}><Eye size={16} />{preview ? 'Back to editor' : 'Preview'}</Button><Button primary onClick={() => finish(true)}><Check size={16} />Save</Button></footer>}
+        {editing && <footer className="study-editor-footer">{editActive && <div className="study-selection-shortcut"><Button onClick={() => setModal('selection')}>{selected.length} selected · Panel controls</Button></div>}<Button onClick={() => leave()}>Cancel</Button><Button onClick={() => setPreview(!preview)}><Eye size={16} />{preview ? 'Back to editor' : 'Preview'}</Button><Button primary onClick={() => finish(true)}><Check size={16} />Save</Button></footer>}
         <nav className="study-bottom" aria-label="Mobile navigation">{[['Home', House], ['Files', Folder], ['Control', Move3d], ['More', Menu]].map(([text, Component]) => { const NavIcon = Component as typeof House; return <button key={text as string} className={text === 'Home' ? 'on' : ''} onClick={() => text === 'More' ? setModal('more') : text === 'Home' ? leave() : setMessage(`${text} is outside this Home layout study.`)}><NavIcon size={21} /><span>{text as string}</span></button> })}</nav>
       </div>
     </div>
