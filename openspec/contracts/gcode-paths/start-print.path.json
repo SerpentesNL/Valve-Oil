@@ -203,7 +203,9 @@
         "G4 P{dwell_ms}",
         "_VO_START_STAGE STAGE=heat_chamber",
         "SET_HEATER_TEMPERATURE HEATER=chamber TARGET={chamber_target}",
+        "_VO_CHAMBER_AUX_FAN WAIT={([chamber_target - 3, 0]|max)}",
         "TEMPERATURE_WAIT SENSOR=\"heater_generic chamber\" MINIMUM={([chamber_target - 3, 0]|max)}",
+        "_VO_CHAMBER_AUX_FAN",
         "G4 P{dwell_ms}",
         "M104 S{probe_target}"
       ],
@@ -228,7 +230,9 @@
         "{% set wait_target = ([minimum, target]|min) if minimum > 0 else ([target - 3, 0]|max) %}",
         "{% if target > 0.0 %}",
         "SET_HEATER_TEMPERATURE_SCALED HEATER=chamber TARGET={target}",
-        "TEMPERATURE_WAIT SENSOR=\"heater_generic chamber\" MINIMUM={wait_target}"
+        "_VO_CHAMBER_AUX_FAN WAIT={wait_target}",
+        "TEMPERATURE_WAIT SENSOR=\"heater_generic chamber\" MINIMUM={wait_target}",
+        "_VO_CHAMBER_AUX_FAN"
       ],
       "must_not_include": [
         "TARGET={wait_target}",

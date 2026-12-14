@@ -712,29 +712,37 @@ impl App {
         }
     }
 
-    /// A finger went down: where a drag of Settings → Screen starts from.
+    /// A finger went down: where a drag of Settings → Screen or Printer starts from.
     pub(super) fn screen_press(&mut self) {
         let local = &mut self.view.settings;
-        local.screen_drag_from = (self.view.tab == Tab::Settings && local.screen_rows_visible() && local.ask.is_none())
-            .then_some(local.screen_scroll);
+        let scrolls = local.scrolling_rows_visible() && local.ask.is_none() && local.choose.is_none();
+        local.pane_drag_from = (self.view.tab == Tab::Settings && scrolls).then_some(local.pane_scroll);
     }
 
-    /// Dragging Settings → Screen scrolls only its overflowing rows.
+    /// Dragging Settings → Screen or Printer scrolls only its overflowing rows.
     pub(super) fn screen_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
         let local = &mut self.view.settings;
+        let printer = local.pane == settings::Pane::Printer;
+        let viewport = if printer { settings::printer::viewport() } else { settings::screen::viewport() };
         if self.view.tab != Tab::Settings
-            || !local.screen_rows_visible()
+            || !local.scrolling_rows_visible()
             || local.ask.is_some()
-            || !settings::screen::viewport().contains(from.0, from.1)
+            || local.choose.is_some()
+            || !viewport.contains(from.0, from.1)
         {
             return;
         }
-        let Some(base) = local.screen_drag_from else { return };
+        let Some(base) = local.pane_drag_from else { return };
         let ui =
             crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());
-        let scroll = (base + from.1 - to.1).clamp(0.0, settings::screen::max_scroll(&ui, &self.state));
-        if scroll != local.screen_scroll {
-            local.screen_scroll = scroll;
+        let max = if printer {
+            settings::printer::max_scroll(&ui, &self.state)
+        } else {
+            settings::screen::max_scroll(&ui, &self.state)
+        };
+        let scroll = (base + from.1 - to.1).clamp(0.0, max);
+        if scroll != local.pane_scroll {
+            local.pane_scroll = scroll;
             self.dirty = true;
         }
     }
@@ -803,8 +811,8 @@ impl App {
             Act::Pane(p) => {
                 local.pane = p;
                 local.picker = false;
-                local.screen_scroll = 0.0;
-                local.screen_drag_from = None;
+                local.pane_scroll = 0.0;
+                local.pane_drag_from = None;
                 local.ask = None;
                 local.page = 0;
                 local.time_zone = None;
@@ -864,6 +872,11 @@ impl App {
                 self.send(commands::caselight_sleep(enabled));
             }
             Act::MotorsOff(m) => self.send(commands::motors_off_minutes(m)),
+            Act::ChamberAuxFan(speed) => {
+                if self.state.printer.klippy == Klippy::Ready {
+                    self.send(commands::chamber_heat_aux_fan(speed));
+                }
+            }
             Act::Choose(c) => local.choose = c,
             Act::Tune(tune) => {
                 local.choose = None;
@@ -1735,15 +1748,33 @@ mod tests {
         let mut app = app("tests/fixtures/settings-screen.json");
         app.screen_press();
         app.screen_drag((400.0, 300.0), (400.0, 0.0));
-        assert!(app.view.settings.screen_scroll > 0.0);
+        assert!(app.view.settings.pane_scroll > 0.0);
         app.screen_press();
         app.screen_drag((400.0, 300.0), (400.0, 480.0));
-        assert_eq!(app.view.settings.screen_scroll, 0.0);
+        assert_eq!(app.view.settings.pane_scroll, 0.0);
         app.settings_act(Act::EditName);
         app.screen_press();
         app.screen_drag((400.0, 300.0), (400.0, 0.0));
-        assert_eq!(app.view.settings.screen_scroll, 0.0, "the name keyboard does not scroll hidden settings");
-        assert_eq!(app.view.settings.screen_drag_from, None);
+        assert_eq!(app.view.settings.pane_scroll, 0.0, "the name keyboard does not scroll hidden settings");
+        assert_eq!(app.view.settings.pane_drag_from, None);
+    }
+
+    #[test]
+    fn dragging_settings_printer_reaches_its_lower_rows_and_saves_the_chamber_fan() {
+        let mut app = app("tests/fixtures/settings-printer.json");
+        app.screen_press();
+        app.screen_drag((400.0, 300.0), (400.0, 0.0));
+        assert!(app.view.settings.pane_scroll > 0.0);
+        app.settings_act(Act::Choose(Some(settings::Choose::Tune)));
+        app.screen_press();
+        assert_eq!(app.view.settings.pane_drag_from, None, "the tune list does not scroll the rows under it");
+        app.settings_act(Act::Choose(None));
+        app.state.printer.klippy = Klippy::Shutdown;
+        app.settings_act(Act::ChamberAuxFan(75));
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 0, "nothing while Klipper isn't ready");
+        app.state.printer.klippy = Klippy::Ready;
+        app.settings_act(Act::ChamberAuxFan(75));
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 1);
     }
 
     #[test]
