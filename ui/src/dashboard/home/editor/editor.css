@@ -1,19 +1,15 @@
 /* Editing decorates the existing Home grid. It never replaces the shell or mounts preview widgets. */
-.home-editor-controls { min-width: 0; width: 100%; color: var(--ink); font-size: 13px; }
-.home-editor-controls.is-editing { position: sticky; top: 0; z-index: 15; background: var(--surface); padding: 8px; border-bottom: 1px solid var(--line); }
+.home-editor-controls { container-type: inline-size; min-width: 0; width: 100%; color: var(--ink); font-size: 13px; }
+.home-editor-controls.is-editing { position: sticky; top: 0; z-index: 15; background: var(--surface); padding-block: 8px; border-bottom: 1px solid var(--line); }
 .home-editor-primary, .home-editor-heading, .home-editor-buttons, .home-editor-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .home-editor-primary { justify-content: space-between; }
-.home-editor-heading { flex: 1 1 auto; }
-.home-editor-heading strong { font-size: 15px; }
 .home-view-picker { min-width: 0; max-width: 100%; }
 .home-view-picker select { min-height: 44px; max-width: 100%; }
 .home-editor-size, .home-editor-muted { color: var(--ink-2); }
-.home-editor-secondary { flex-wrap: nowrap; overflow-x: auto; padding-top: 4px; }
-.home-editor-secondary > * { flex: none; }
-.home-editor-primary > .home-editor-secondary { flex: 1; padding-top: 0; }
-.home-editor-primary:has(> .home-editor-secondary) > .home-editor-heading { flex: none; }
-.home-editor-history { display: block; width: 44px; height: 44px; }
-.home-editor-count { font-variant-numeric: tabular-nums; min-width: 2ch; }
+.home-editor-controls > .home-editor-secondary { margin-top: 8px; }
+.home-editor-primary > .home-editor-secondary { flex: 1; }
+.home-editor-secondary.is-preview > span { flex: 1 1 240px; }
+.home-editor-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
 .home-editor-controls .btn, .home-editor-surfaces .btn { min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .home-editor-controls .btn svg, .home-editor-surfaces .btn svg { flex: none; }
 .home-editor-message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
@@ -85,23 +81,27 @@
 .dashboard-block.home-fit-measuring > .dashboard-live { flex: none; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
 .dashboard-block.home-fit-measuring > .dashboard-live > :first-child { flex: none; height: auto !important; min-height: 0 !important; max-height: none !important; }
 .home-fit-measuring .dashboard-group, .home-fit-measuring .dashboard-group-body { flex: none; height: auto; min-height: 0; }
-@media (max-width: 1100px) {
+@container (max-width: 680px) {
   .home-editor-compact .home-editor-button-text { display: none; }
+  .home-editor-secondary:not(.is-preview) { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); }
+  .home-editor-secondary:not(.is-preview) .btn { padding-inline: 4px; gap: 4px; }
+  .home-editor-secondary .home-editor-count { min-width: 0; }
+  .home-editor-buttons .btn { padding-inline: 8px; }
+  .home-editor-buttons .btn-primary svg { display: none; }
+}
+@container (max-width: 460px) {
+  .is-editing .home-editor-heading { position: relative; flex: 1; }
+  .is-editing .home-view-picker { width: 100%; }
+  .is-editing .home-view-picker select { padding: 18px 8px 4px; }
+  .home-editor-size { position: absolute; inset: 4px auto auto 12px; font-size: 11px; line-height: 14px; pointer-events: none; }
+  .home-editor-secondary.is-preview .btn { width: 100%; }
+}
+@container (max-width: 320px) {
+  .home-editor-primary, .home-editor-buttons, .home-editor-secondary { gap: 4px; }
+  .is-editing .home-editor-buttons .btn-primary { padding-inline: 4px; }
+  .is-editing .home-view-picker select { padding-inline: 4px 0; }
+  .home-editor-size { inset-inline-start: 8px; }
 }
 @media (max-width: 767px) {
-  .home-editor-controls.is-editing { padding: 4px 0; }
-  .home-editor-controls.is-editing .home-editor-primary { flex-wrap: nowrap; gap: 4px; }
-  .home-editor-controls.is-editing .home-editor-primary > .home-editor-buttons { flex-wrap: nowrap; gap: 4px; }
-  .home-editor-primary > .home-editor-buttons { flex: none; }
-  .home-editor-primary > .home-editor-buttons > .btn { flex: none; padding-inline: 8px; white-space: nowrap; }
-  .home-editor-primary .btn-primary svg { display: none; }
-  .home-editor-heading { flex-basis: auto; }
-  .home-editor-heading { gap: 6px; }
-  .home-editor-controls.is-editing .home-view-picker select { padding-inline: 8px; }
-  .home-editor-controls.is-editing .home-editor-primary { align-items: flex-start; }
-  .home-editor-controls.is-editing .home-editor-heading { flex-direction: column; align-items: flex-start; gap: 0; }
-  .home-editor-size { font-size: 12px; line-height: 16px; }
-  .home-editor-secondary { gap: 4px; }
-  .home-editor-secondary .btn { padding-inline: 10px; }
   .home-editor-surfaces .dialog { width: 100%; }
 }

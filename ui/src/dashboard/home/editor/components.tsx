@@ -10,8 +10,12 @@ export const widgetLabel = (id: WidgetId) => t(`home.editor.widgets.${id}` as Me
 export const panelLabel = (tabs: WidgetId[]) => new Intl.ListFormat(locale(), { style: 'short', type: 'conjunction' }).format(tabs.map(widgetLabel))
 const viewLabel = (c: HomeEditorController) => t(`home.editor.${c.session.active}` as MessageKey)
 
-function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, className = '' }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; className?: string }) {
-  return <button type="button" className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''} ${className}`} onClick={onClick} title={label ?? (compact && typeof children === 'string' ? children : undefined)} aria-label={label ?? (compact && typeof children === 'string' ? children : undefined)}>{icon}{children && <span className="home-editor-button-text">{children}</span>}</button>
+function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, disabled = false, className = '' }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; disabled?: boolean; className?: string }) {
+  const name = label ?? (compact && typeof children === 'string' ? children : undefined)
+  return <button type="button" disabled={disabled} className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''} ${className}`}
+    onClick={onClick} title={name} aria-label={name}>
+    {icon}{children && <span className="home-editor-button-text">{children}</span>}
+  </button>
 }
 function Message({ controller: c }: { controller: HomeEditorController }) {
   if (c.message === 'restored' || c.message === 'cancelled') return <span role="status" className="home-editor-sr">{t(`home.editor.errors.${c.message}`)}</span>
@@ -61,15 +65,15 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
 }
 
 function HomeEditorTools({ controller: c }: { controller: HomeEditorController }) {
-  return <div className="home-editor-secondary">
+  return <div className={`home-editor-secondary ${c.preview ? 'is-preview' : ''}`}>
       {c.preview ? <>
         <span>{t('home.editor.preview_notice')}</span>
         <Button onClick={() => c.setPreview(false)} icon={<ArrowLeft size={16} />}>{t('home.editor.back_to_edit')}</Button>
       </> : <>
         <Button compact onClick={() => c.open('catalog')} icon={<Plus size={16} />}>{t('home.editor.add')}</Button>
         <Button compact onClick={() => c.open('grid')} icon={<Grid2X2 size={16} />}>{t('home.editor.grid')}</Button>
-        <span className="home-editor-history">{c.session.canUndo && <Button onClick={c.undo} label={t('home.editor.undo')} icon={<Undo2 size={17} />} />}</span>
-        <span className="home-editor-history">{c.session.canRedo && <Button onClick={c.redo} label={t('home.editor.redo')} icon={<Redo2 size={17} />} />}</span>
+        <Button disabled={!c.session.canUndo} onClick={c.undo} label={t('home.editor.undo')} icon={<Undo2 size={17} />} />
+        <Button disabled={!c.session.canRedo} onClick={c.redo} label={t('home.editor.redo')} icon={<Redo2 size={17} />} />
         <Button label={t('home.editor.panels')} onClick={() => c.open('panels')} icon={<CheckSquare size={17} />}><span className="home-editor-count">{c.selection.length}</span></Button>
         <span role="status" aria-live="polite" className="home-editor-sr">{t('home.editor.selected', { count: c.selection.length })}</span>
         <Button compact onClick={() => c.setPreview(true)} icon={<Eye size={16} />}>{t('home.editor.preview')}</Button>
