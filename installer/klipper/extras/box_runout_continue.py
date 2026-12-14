@@ -241,7 +241,7 @@ class BoxRunoutContinue:
         return getattr(self.save_vars, "allVariables", None) or {}
 
     def auto_enabled(self):
-        return self.active_order() is not None or _truthy(
+        return self.active_order(self.orders()) is not None or _truthy(
             self.variables().get(AUTO_CONTINUE, 0))
 
     def orders(self):
@@ -261,11 +261,11 @@ class BoxRunoutContinue:
             return current[1]
         return orders.get(str(slot))
 
-    def active_order(self, orders=None):
+    def active_order(self, orders):
+        if not orders and not self.remaining:
+            return None
         tool = self.tool()
         if tool is not None:
-            if orders is None:
-                orders = self.orders()
             return self.order_for(tool, self.tool_slot(tool), orders)
         return None
 
@@ -609,7 +609,7 @@ class BoxRunoutContinue:
             self._auto_stopped(gcmd, "%s has no filament set, so no slot holds"
                                " the same filament type." % (ran_label,))
             return
-        order = self.active_order()
+        order = self.active_order(self.orders())
         if order is not None:
             available = self.available_types(eventtime)
             for number in order:
