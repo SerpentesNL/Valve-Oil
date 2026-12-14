@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { DashboardEditor } from '../../model'
 import { HomeEditorController, type HomeEditorOptions } from './controller'
-import { HomeGridGuides, HomeEditorControls, HomePanelDecoration, HomeTabDetachTarget } from './components'
+import { HomeGridGuides, HomeEditorControls, HomeLayoutMenu, HomePanelDecoration, HomeTabDetachTarget } from './components'
 import './editor.css'
 
 const inputTarget = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]')
@@ -84,7 +84,8 @@ export function useHomeEditor(options: HomeEditorOptions) {
     controller, revision, view: controller.view, resolved: controller.resolved,
     activeView: controller.session.active, editing, preview: controller.preview,
     suspended: controller.session.suspended, blocked: controller.blocked,
-    controls, editor, activeTabs: controller.activeTabs, setActiveTab: controller.setActiveTab,
+    controls: editing || controller.inPage ? controls : null, menu: <HomeLayoutMenu controller={controller} />,
+    editor, activeTabs: controller.activeTabs, setActiveTab: controller.setActiveTab,
     begin: controller.begin, interrupt: controller.interrupt, requestLeave: controller.requestLeave,
   }
 }

@@ -1,6 +1,6 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckSquare, Eye, Maximize2, Minus, MoreHorizontal, Move, Plus, Redo2, RotateCcw, Settings, Settings2, Square, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckSquare, Eye, LayoutDashboard, Maximize2, Minus, MoreHorizontal, Move, Plus, Redo2, RotateCcw, Settings, Settings2, Square, Trash2, Undo2, X } from 'lucide-react'
 import { t, locale, type MessageKey } from '../../../i18n'
 import { Dialog, Field, MenuButton, Segmented, Toggle } from '../../../components/ui'
 import { builtIn, SETTINGS_OPTIONS, REQUIRED, type Panel, type WidgetId, type WidgetSettings } from '../model'
@@ -17,8 +17,10 @@ function Button({ children, onClick, icon, primary = false, danger = false, labe
     {icon}{children && <span className="home-editor-button-text">{children}</span>}
   </button>
 }
-function Message({ controller: c }: { controller: HomeEditorController }) {
+function Message({ controller: c, quiet = false }: { controller: HomeEditorController; quiet?: boolean }) {
   if (c.message === 'restored' || c.message === 'cancelled') return <span role="status" className="home-editor-sr">{t(`home.editor.errors.${c.message}`)}</span>
+  // The top bar only announces. A message that needs a button shows on the page.
+  if (quiet) return null
   return c.message && <div role="alert" className="home-editor-message">
     <span>{t(`home.editor.errors.${c.message}` as MessageKey)}</span>
     {c.message === 'refused' && <Button onClick={c.retry}>{t('common.retry')}</Button>}
@@ -26,39 +28,57 @@ function Message({ controller: c }: { controller: HomeEditorController }) {
   </div>
 }
 
+/** The top bar's Home view menu: the view choice, and Edit Home when editing can start now. */
+export function layoutMenuItems(c: HomeEditorController) {
+  const view = (name: 'normal' | 'compact') => ({
+    label: t(`home.editor.${name}`), icon: name === c.session.active ? <Check size={16} /> : <span className="home-layout-menu-spacer" />,
+    onSelect: () => c.switchView(name),
+  })
+  return [view('normal'), view('compact'), c.canEdit && !c.session.suspended && { label: t('home.editor.edit'), icon: <Settings2 size={16} />, onSelect: c.begin }]
+}
+export function HomeLayoutMenuButton({ controller: c }: { controller: HomeEditorController }) {
+  // A typed value stays uncommitted when focus moves here, so Edit Home can refuse to start over it.
+  return <span className="contents" data-home-edit-entry data-home-layout-menu>
+    <MenuButton label={t('home.editor.view')} button={<LayoutDashboard size={17} />} items={layoutMenuItems(c)} />
+    <Message controller={c} quiet />
+  </span>
+}
+/** Shown in the top bar while Home is open and not being edited, so the controls take no row on the page. */
+export function HomeLayoutMenu({ controller: c }: { controller: HomeEditorController }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => setSlot(document.getElementById('vo-topbar-home')), [])
+  return slot && !c.editing ? createPortal(<HomeLayoutMenuButton controller={c} />, slot) : null
+}
+
 export function HomeEditorControls({ controller: c }: { controller: HomeEditorController }) {
   const editing = c.editing
   return <div className={`home-editor-controls ${editing ? 'is-editing' : ''}`} data-home-editor-controls>
-    <div className="home-editor-primary" data-home-edit-entry={!editing ? '' : undefined}
-      onPointerDownCapture={(event) => {
-        // A held printer action must lose focus so its hold is cancelled.
-        if (!editing && c.pendingCommand && !document.querySelector('.dashboard-grid .hold.holding')) event.preventDefault()
-      }}>
-      <div className="home-editor-heading">
-        {editing && <strong className="home-editor-sr">{c.preview ? t('home.editor.preview') : t('home.editor.edit_title')}</strong>}
+    {(editing || c.session.suspended) && <div className="home-editor-primary">
+      {editing && <div className="home-editor-heading">
+        <strong className="home-editor-sr">{c.preview ? t('home.editor.preview') : t('home.editor.edit_title')}</strong>
         <label className="home-view-picker"><span className="home-editor-sr">{t('home.editor.view')}</span>
           <select className="field" value={c.session.active} onChange={(e) => c.switchView(e.target.value as 'normal' | 'compact')}>
             <option value="normal">{t('home.editor.normal')}</option><option value="compact">{t('home.editor.compact')}</option>
           </select>
         </label>
-        {editing && <span className="home-editor-size">{t(`home.editor.sizes.${c.options.size}` as MessageKey)}</span>}
-      </div>
+        <span className="home-editor-size">{t(`home.editor.sizes.${c.options.size}` as MessageKey)}</span>
+      </div>}
       {editing && c.options.size === 'desktop' && <HomeEditorTools controller={c} />}
       <div className="home-editor-buttons">
         {editing ? <>
           <Button compact onClick={c.cancel} icon={<X size={16} />}>{t('common.cancel')}</Button>
           <Button primary onClick={c.save} icon={<Check size={16} />}>{t('common.save')}</Button>
-        </> : c.session.suspended ? <>
+        </> : <>
           {c.canEdit && <Button primary onClick={c.resume}>{t('home.editor.resume')}</Button>}
           <Button onClick={() => c.requestLeave(c.discardSuspended)}>{t('home.editor.discard_draft')}</Button>
-        </> : c.canEdit && <Button onClick={c.begin} icon={<Settings2 size={16} />}>{t('home.editor.edit')}</Button>}
+        </>}
       </div>
-    </div>
+    </div>}
     {editing && c.options.size !== 'desktop' && <HomeEditorTools controller={c} />}
     {c.fitting && <div className="home-editor-message"><span role="status">{t('home.editor.fitting')}</span><Button onClick={() => { c.cancelFit(); c.notify() }}>{t('home.editor.cancel_fit')}</Button></div>}
     {c.session.suspended && <p className="home-editor-message" role="status">{t('home.editor.suspended')}{c.interruption && <span>{c.interruption}</span>}</p>}
-    {!editing && (c.session.unreadable || c.session.invalid.includes(c.session.active)) && <p className="home-editor-message" role="status">{t('home.editor.invalid_storage')}</p>}
-    <Message controller={c} />
+    {!editing && c.storageInvalid && <p className="home-editor-message" role="status">{t('home.editor.invalid_storage')}</p>}
+    {(editing || c.inPage) && <Message controller={c} />}
     <EditorSurfaces controller={c} />
   </div>
 }

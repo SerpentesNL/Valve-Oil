@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { HomeSession, HOME_KEY, builtIn, type WidgetId } from '../model'
 import { HomeEditorController, type HomeEditorOptions } from './controller'
 import { selectPanel, selectionActions } from './selection'
-import { HomeEditorControls, HomePanelDecoration, HomePanelInspector } from './components'
+import { HomeEditorControls, HomeLayoutMenuButton, HomePanelDecoration, HomePanelInspector, layoutMenuItems } from './components'
 import { draftField } from '../../../components/ui'
 import { STEP_BURST_MS, stepBurst } from '../../../components/control/step-burst'
 import { waitForContent, type ContentMeasure } from './dom'
@@ -445,9 +445,31 @@ it('keeps settings local when several cards are selected and preserves a tap bef
   expect(actions).not.toContain('Console settings')
   expect(actions).not.toContain('Keyboard controls')
 })
-it('renders view picker and edit controls without importing live widgets', () => {
-  const c = setup(); const normal = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
-  expect(normal).toContain('<select'); expect(normal).toContain('Normal'); expect(normal).toContain('Compact'); expect(normal).toContain('Edit Home')
+it('keeps the view choice and Edit Home in the top bar menu outside Edit', () => {
+  const c = setup()
+  expect(c.inPage).toBe(false)
+  const page = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
+  expect(page).not.toContain('<select'); expect(page).not.toContain('Edit Home')
+  expect(renderToStaticMarkup(createElement(HomeLayoutMenuButton, { controller: c }))).toContain('aria-label="Home view"')
+  const labels = () => layoutMenuItems(c).filter(Boolean).map((item) => item && item.label)
+  expect(labels()).toEqual(['Normal', 'Compact', 'Edit Home'])
+  c.configure({ ...c.options, safety: { ready: true, attention: 'paused' } })
+  expect(labels()).toEqual(['Normal', 'Compact'])
+})
+it('shows a page row only for an interrupted draft or a message to act on', () => {
+  const c = setup(); c.begin(); c.interrupt('paused')
+  expect(c.inPage).toBe(true)
+  const page = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
+  expect(page).toContain('Discard'); expect(page).not.toContain('<select')
+  c.discardSuspended()
+  expect(c.inPage).toBe(false)
+  c.message = 'cancelled'
+  expect(c.inPage).toBe(false)
+  c.message = 'blocked'
+  expect(c.inPage).toBe(true)
+})
+it('renders edit controls without importing live widgets', () => {
+  const c = setup()
   c.begin(); const edit = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
   expect(edit).not.toContain('Print controls'); expect(edit).toContain('Save'); expect(edit).toContain('Preview')
   expect(edit).not.toContain('Grid')

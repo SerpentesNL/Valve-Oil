@@ -464,6 +464,8 @@ function TopBar() {
       <ConsoleButton />
       <HealthButton />
       <NotificationsButton />
+      {/* Home puts its view menu here while it is open (HomeLayoutMenu). */}
+      <span id="vo-topbar-home" className="contents" />
       <button className="iconbtn" onClick={toggleTheme} aria-label={t('app.topbar.switch_theme')} title={t('app.topbar.switch_theme')}>
         {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
       </button>

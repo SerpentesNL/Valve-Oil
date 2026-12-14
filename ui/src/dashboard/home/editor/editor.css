@@ -106,3 +106,4 @@
 @media (max-width: 767px) {
   .home-editor-surfaces .dialog { width: 100%; }
 }
+.home-layout-menu-spacer { display: inline-block; width: 16px; height: 16px; flex: none; }

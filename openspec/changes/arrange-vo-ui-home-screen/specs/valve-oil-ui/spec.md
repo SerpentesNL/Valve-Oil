@@ -22,6 +22,11 @@ Valve Oil UI SHALL offer layout editing only on Home. Normal SHALL start with th
 - **WHEN** an operator opens Home for the first time and then chooses Compact
 - **THEN** Home starts with the familiar arrangement for that screen size, then puts the job and temperatures first and offers Macros and Console as tabs
 
+#### Scenario: Choose a view or start editing
+- **WHEN** an operator opens Home outside Edit
+- **THEN** the top bar offers a Home view menu with Normal, Compact and, when editing can start, Edit Home
+- **AND** Home's cards start directly below the top bar, with no row of layout controls above them
+
 #### Scenario: Leave the first edit without making a change
 - **WHEN** an operator enters and exits Edit on a fresh or reset Normal view
 - **THEN** the cards keep their order, folds and proportions at that screen size without restarting a visible camera

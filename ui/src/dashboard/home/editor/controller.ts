@@ -77,6 +77,12 @@ export class HomeEditorController {
         .some((input) => !!input.value.trim())
   }
   get view() { return this.proposal ?? this.session.view }
+  get storageInvalid() { return this.session.unreadable || this.session.invalid.includes(this.session.active) }
+  /** Outside Edit, Home's controls live in the top bar. The page shows a row only for something to act on or read. */
+  get inPage() {
+    return this.session.suspended || this.fitting || this.storageInvalid || this.surface !== null ||
+      (this.message !== null && this.message !== 'restored' && this.message !== 'cancelled')
+  }
   private measurements?: HomeMeasurements
   setMeasurements = (next: HomeMeasurements) => {
     // Late content must not move the handles while the operator is arranging cards.
@@ -507,7 +513,7 @@ export class HomeEditorController {
   private restoreFocus() {
     queueMicrotask(() => {
       if (this.opener?.isConnected) this.opener.focus()
-      else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('[data-home-editor-controls] select, [data-home-editor-controls] button')?.focus()
+      else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('[data-home-layout-menu] button, [data-home-editor-controls] select, [data-home-editor-controls] button')?.focus()
     })
   }
   dispose = () => {
