@@ -439,6 +439,16 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             fluidd_preimage = state.system_ledger["restore_preimages"][FLUIDD_BOX_OPERATION]
             cache_policy = copy.deepcopy({**state.system_ledger, "policy": {"system_optimizations": "disabled", "ai_detection": "unset"}})
             cache_policy["outcomes"][FLUIDD_BOX_OPERATION]["postflight"]["sha256"] = __import__("hashlib").sha256(fluidd_previous).hexdigest()
+            # A skipped update left the first scan build on disk without a recorded hash.
+            spoolman_current = spoolman.read_bytes()
+            previous = moonraker_spoolman.patch_spoolman(spoolman_before.decode(), previous_scan=True).encode()
+            self.assertNotEqual(previous, spoolman_current)
+            self.assertEqual(hashlib.sha256(previous).hexdigest(),
+                             "b50fc19d292ea7345e90a08521a6c7cdd6128f44f618dba9c67df91a9646f302")
+            spoolman.write_bytes(previous)
+            cache_policy["outcomes"][moonraker_spoolman.OPERATION] = {
+                "status": "unsupported", "postflight": {"path": moonraker_spoolman.FILE},
+            }
             # An earlier package version patched only the firmware-version notices; updates finish the patch whatever the
             # OS optimization answer, and keep QIDI's executable for restoration.
             qidiclient_preimage = state.system_ledger["restore_preimages"][qidiclient_firmware_popup.OPERATION]
@@ -451,6 +461,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 urlopen=moonraker_urlopen(),
             )
             self.assertEqual(reconciled["restore_preimages"][cache_id], prior_preimage)
+            self.assertEqual(spoolman.read_bytes(), spoolman_current)
             self.assertEqual(qidiclient.read_bytes(), qidiclient_patched)
             self.assertEqual(reconciled["restore_preimages"][qidiclient_firmware_popup.OPERATION], qidiclient_preimage)
             # A later failure in a run that switches the touchscreen app between its forms rolls it back to the form it
