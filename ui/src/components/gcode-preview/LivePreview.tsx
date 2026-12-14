@@ -33,7 +33,7 @@ export function LivePreview({ className = 'aspect-square' }: { className?: strin
   const missing = active && (found === null || meta === null)
   const [asked, setAsked] = useState(false)
   const big = (meta?.size ?? 0) > AUTO_LOAD_BYTES
-  useAutoLoad(path, meta?.size, meta?.modified, !big || asked)
+  useAutoLoad(path, meta?.size, meta?.modified, !big || asked, asked ? undefined : AUTO_LOAD_BYTES)
   const file = usePreviewFile(path)
   const [stored] = usePreviewSettings()
   // Small, so only what's printed: no travel moves or retraction marks.
