@@ -852,6 +852,13 @@ fn registration_follows_the_printer_and_edits_starting_not_remaining_weight() {
     assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=750"]);
     s.printer.merge(&json!({"vo_spoolman": {"starting_weight": 750}}));
     assert!(texts(&s, &v).join(" ").contains("750 g"));
+    // A weight of 0 goes back to the catalog's; the switch alone keeps the saved weight.
+    spool_act(&mut v, &mut s, StartingWeight);
+    spool_act(&mut v, &mut s, WeighKey(Key::Digit(0)));
+    assert_eq!(
+        scripts(&spool_act(&mut v, &mut s, WeighKey(Key::Set))),
+        vec!["VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=0"]
+    );
     assert_eq!(scripts(&spool_act(&mut v, &mut s, AutoCreate(false))), vec!["VO_SPOOLMAN_SLOT AUTO_CREATE=0"]);
     spool_act(&mut v, &mut s, StartingWeight);
     s.printer.merge(&json!({"vo_spoolman": {"auto_create": false}}));

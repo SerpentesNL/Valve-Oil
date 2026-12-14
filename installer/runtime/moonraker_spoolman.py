@@ -371,7 +371,7 @@ class MoonrakerSpoolmanError(InstallerError):
     pass
 
 
-def patch_spoolman(text: str, *, previous_scan: bool = False) -> str:
+def patch_spoolman(text: str) -> str:
     newline = "\r\n" if "\r\n" in text else "\n"
     blocks = [(newline.join(stock) + newline, newline.join(patched) + newline) for stock, patched in BLOCKS]
 
@@ -382,17 +382,11 @@ def patch_spoolman(text: str, *, previous_scan: bool = False) -> str:
         return text.count(stock) == 1 and text.count(patched) == 0
 
     recognized = "class SpoolManager:" in text and 'ACTIVE_SPOOL_KEY = "spoolman.spool_id"' in text
-    # Reproduce the first scan build for the ledger's byte-for-byte ownership check.
+    # Normalize a current install to the previous version for the same exact checks.
     scans = newline.join(SCAN_PATCHED) + newline
-    earlier = scans.replace(
-        newline.join(('                if type(grams) not in (int, float) or not 0 < grams <= 100000:',
-                      '                    return 0, ""')),
-        newline.join(('                if not grams:', '                    return 0, " NEED_WEIGHT=1"')), 1,
-    )
     remote = newline.join(SCAN_REMOTE) + newline
-    installed = earlier if earlier in text else scans
-    if installed in text and remote in text:
-        text = text.replace(installed, newline.join(FIND_PATCHED) + newline, 1)
+    if scans in text and remote in text:
+        text = text.replace(scans, newline.join(FIND_PATCHED) + newline, 1)
         text = text.replace(remote, newline.join(REMOTE_PATCHED) + newline, 1)
     for boundary in (len(BLOCKS), len(PREVIOUS_BLOCKS), len(EARLIER_BLOCKS), 0):
         if recognized and all((is_patched if i < boundary else is_stock)(*block)
@@ -400,7 +394,7 @@ def patch_spoolman(text: str, *, previous_scan: bool = False) -> str:
             result = text
             for stock, patched in blocks[boundary:]:
                 result = result.replace(stock, patched, 1)
-            result = result.replace(newline.join(FIND_PATCHED) + newline, earlier if previous_scan else scans, 1)
+            result = result.replace(newline.join(FIND_PATCHED) + newline, scans, 1)
             result = result.replace(newline.join(REMOTE_PATCHED) + newline, remote, 1)
             compile(result, "spoolman.py", "exec")
             return result

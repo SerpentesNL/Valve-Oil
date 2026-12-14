@@ -5,9 +5,10 @@ it('uses the printer registration settings and keeps catalog weight separate fro
   expect(registration({ spools: {} })).toBeNull()
   expect(registration({ auto_create: false, starting_weight: 0 })).toEqual({ on: false, grams: 0 })
   expect(registration({ auto_create: true, starting_weight: 750 })).toEqual({ on: true, grams: 750 })
-  expect(registrationCommand(false, '750')).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=0')
+  expect(registrationCommand(false)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=0')
+  expect(registrationCommand(true)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1')
   expect(registrationCommand(true, '750')).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=750')
-  for (const entry of ['', '0']) expect(registrationCommand(true, entry)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1')
+  for (const entry of ['', '0']) expect(registrationCommand(true, entry)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=0')
   for (const entry of ['-1', '1.5', '100001', '5 SLOT=1']) expect(registrationCommand(true, entry)).toBeNull()
 })
 

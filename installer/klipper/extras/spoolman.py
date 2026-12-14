@@ -266,10 +266,18 @@ class Spoolman:
                      "; %s" % (message,) if message else "")
         self.sync()
 
+    def _registration(self):
+        """(whether new spools are created, the starting weight in grams or 0 for
+        the catalog's), the weight kept while creation is off."""
+        saved = self._variables().get(AUTO_VARIABLE)
+        saved = saved if isinstance(saved, dict) else {}
+        weight = saved.get("weight")
+        return saved.get("on") is True, weight if type(weight) is int and 0 <= weight <= 100000 else 0
+
     def _auto_weight(self):
         # None disables registration. Zero uses only the catalog weight.
-        weight = self._variables().get(AUTO_VARIABLE)
-        return weight if type(weight) is int and 0 <= weight <= 100000 else None
+        on, weight = self._registration()
+        return weight if on else None
 
     def _find_tag(self, slot, message=None, weight=None, link=None, report=False):
         tag, uid, profile = self.reads[slot]
@@ -360,10 +368,10 @@ class Spoolman:
     def get_status(self, eventtime):
         slot = self.loaded_slot()
         spools = self.spools()
-        weight = self._auto_weight()
+        on, weight = self._registration()
         return {
-            "auto_create": weight is not None,
-            "starting_weight": weight or 0,
+            "auto_create": on,
+            "starting_weight": weight,
             "loaded_slot": None if slot is None else "slot%d" % slot,
             "spools": dict(("slot%d" % slot, spool)
                            for slot, spool in spools.items()),
@@ -388,16 +396,17 @@ class Spoolman:
                               % ("No spool is active. " if cleared else ""))
             return
         auto = gcmd.get_int("AUTO_CREATE", None, minval=0, maxval=1)
-        weight = gcmd.get_int("WEIGHT", None, minval=1, maxval=100000)
+        weight = gcmd.get_int("WEIGHT", None, minval=0, maxval=100000)
         if auto is not None:
-            self._save_variable(AUTO_VARIABLE, (weight or 0) if auto else -1)
+            saved = self._registration()[1] if weight is None else weight
+            self._save_variable(AUTO_VARIABLE, {"on": auto == 1, "weight": saved})
             self.requests.clear()
             self.finding.clear()
             self.reads.clear()
             gcmd.respond_info("Spoolman: automatic registration %s." % ("on" if auto else "off",))
             return
         if weight is not None:
-            raise gcmd.error("Spoolman: use AUTO_CREATE=1 to set the starting weight.")
+            raise gcmd.error("Spoolman: set the starting weight with AUTO_CREATE=1 WEIGHT=<grams>.")
         spool = gcmd.get_int("SPOOL", None, minval=0)
         if spool is None:
             gcmd.respond_info(self._listing(spools))

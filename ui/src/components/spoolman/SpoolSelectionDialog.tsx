@@ -25,7 +25,7 @@ function Registration() {
 function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
   const [entry, setEntry] = useState(grams ? String(grams) : '')
   const [busy, setBusy] = useState(false)
-  const command = registrationCommand(on, entry)
+  const command = registrationCommand(true, entry)
   const save = async (script: string | null) => {
     if (!script || busy) return
     setBusy(true)
@@ -46,7 +46,7 @@ function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
             <input className="field w-32!" inputMode="numeric" maxLength={6} placeholder={t('spoolman.select.catalog')} value={entry}
               aria-invalid={command == null} disabled={busy} onChange={(e) => setEntry(e.target.value)} onFocus={(e) => e.target.select()} />
           </label>
-          <button className="btn btn-ghost" type="submit" disabled={busy || !command || command === registrationCommand(on, String(grams))}>{t('common.apply')}</button>
+          <button className="btn btn-ghost" type="submit" disabled={busy || !command || command === registrationCommand(true, String(grams))}>{t('common.apply')}</button>
           {!command && <span role="alert" className="basis-full text-ink-2">{t('spoolman.select.grams_range')}</span>}
         </form>
       )}

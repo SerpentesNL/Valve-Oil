@@ -64,11 +64,8 @@ def status(printer, name, eventtime):
 
 
 def box_busy(printer, eventtime):
-    """Whether automatic rolls and spare slot moves must wait."""
-    # A manual RFID turn borrows a stepper across reactor pauses.
-    rfid = printer.lookup_object("vo_box_rfid", None)
-    if rfid is not None and rfid.job.get("running") and rfid.job.get("turn"):
-        return True
+    """Whether QIDI's Box code or the operator may be using the Box: a
+    paused print, a QIDI Box task running or paused, or a tool change."""
     if status(printer, "print_stats", eventtime).get("state") == "paused":
         return True
     task = status(printer, "multi_color_controller", eventtime).get("task")

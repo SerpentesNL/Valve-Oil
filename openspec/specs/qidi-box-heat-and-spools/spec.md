@@ -187,7 +187,7 @@ On USB Boxes running the Valve Oil Box firmware, a spool assigned to a slot SHAL
 #### Scenario: Choosing how to register new spools
 - **WHEN** Spoolman is configured
 - **THEN** Valve Oil UI and the VO screen let the operator turn automatic creation on or off and set an optional starting weight in grams for all slots
-- **AND** creation starts off, and both interfaces show the printer's saved choice after a reconnect or restart
+- **AND** creation starts off, turning it off keeps the starting weight, and both interfaces show the printer's saved choice after a reconnect or restart
 
 #### Scenario: A missing weight
 - **WHEN** neither the operator nor the matching filament in Spoolman supplies a starting weight
@@ -578,7 +578,7 @@ Valve Oil UI and the VO screen SHALL offer a manual tag read only for a Box slot
 
 #### Scenario: No filament at the inlet
 - **WHEN** the operator selects a slot with no filament at its inlet
-- **THEN** neither interface offers a read, turns the spool to find a tag or lets the operator assign a nearby tag to the slot
+- **THEN** neither interface offers a read
 
 #### Scenario: Another slot is loaded
 - **WHEN** 1A is loaded and the operator selects 1B with filament at its inlet or edits its filament between prints

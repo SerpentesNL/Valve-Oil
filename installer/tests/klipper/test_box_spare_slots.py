@@ -591,8 +591,6 @@ class GrabTests(unittest.TestCase):
         cases = {
             "QIDI task": lambda p, on: p.task.update(flow_id=13 if on else None),
             "paused QIDI task": lambda p, on: p.task.update(is_paused=on),
-            "manual RFID turn": lambda p, on: p.objects.update(
-                vo_box_rfid=types.SimpleNamespace(job={"running": on, "turn": -800})),
             "tool change": lambda p, on: p.box_extras.status.update(is_tool_change=int(on)),
             "Box button": lambda p, on: p.box_extras.status.update(box_button_state=int(on)),
         }

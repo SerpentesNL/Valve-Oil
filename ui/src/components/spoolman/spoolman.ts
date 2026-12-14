@@ -284,11 +284,11 @@ export function registration(status: Record<string, unknown> | undefined) {
   return { on, grams }
 }
 
-export function registrationCommand(on: boolean, entry = '') {
-  if (!on) return 'VO_SPOOLMAN_SLOT AUTO_CREATE=0'
-  const grams = entry === '' ? 0 : wholeGrams(entry, 100000)
-  if (grams == null) return null
-  return `VO_SPOOLMAN_SLOT AUTO_CREATE=1${grams ? ` WEIGHT=${grams}` : ''}`
+/** Without an entry the switch keeps the saved starting weight. An entry of 0 uses the catalog's. */
+export function registrationCommand(on: boolean, entry?: string) {
+  if (entry === undefined) return `VO_SPOOLMAN_SLOT AUTO_CREATE=${on ? 1 : 0}`
+  const grams = entry.trim() === '' ? 0 : wholeGrams(entry, 100000)
+  return grams == null ? null : `VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=${grams}`
 }
 
 // ---- per-slot spools from vo_spoolman ----

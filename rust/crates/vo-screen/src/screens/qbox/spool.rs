@@ -190,12 +190,13 @@ fn registration(s: &State) -> Option<(bool, u64)> {
     Some((st["auto_create"].as_bool()?, st["starting_weight"].as_u64().filter(|g| *g <= 100_000)?))
 }
 
-fn configure(on: bool, grams: u32) -> Effect {
-    let mut script = format!("VO_SPOOLMAN_SLOT AUTO_CREATE={}", u8::from(on));
-    if on && grams > 0 {
-        script.push_str(&format!(" WEIGHT={grams}"));
-    }
-    super::gcode(script)
+/// VO UI's `registrationCommand`: the switch alone keeps the saved starting weight, and a weight of 0 uses the
+/// catalog's.
+fn configure(on: bool, weight: Option<u32>) -> Effect {
+    super::gcode(match weight {
+        Some(grams) => format!("VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT={grams}"),
+        None => format!("VO_SPOOLMAN_SLOT AUTO_CREATE={}", u8::from(on)),
+    })
 }
 
 /// Carries out a spool page action. The page closes after a choice, as VO UI's dialog does.
@@ -264,7 +265,7 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
         }
         SpoolAct::AutoCreate(on) => {
             if registration(s).is_some_and(|(current, _)| current != on) {
-                return vec![configure(on, 0)];
+                return vec![configure(on, None)];
             }
         }
         SpoolAct::StartingWeight => {
@@ -288,7 +289,7 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
                     if let Some(g) = entry.parse::<u32>().ok().filter(|g| *g <= max) {
                         let effect = match *kind {
                             Weight::Remaining(id) => Effect::SpoolWeight(id, g),
-                            Weight::Starting if matches!(registration(s), Some((true, _))) => configure(true, g),
+                            Weight::Starting if matches!(registration(s), Some((true, _))) => configure(true, Some(g)),
                             Weight::Starting => return Vec::new(),
                         };
                         p.weight = None;
@@ -740,7 +741,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         let max = kind.max(s);
         let (title, range) = match (*kind, s.language()) {
             (Weight::Starting, _) => {
-                (ui.tr("Starting weight").to_string(), ui.tr("0 for catalog weight, up to 100000 g").to_string())
+                (ui.tr("Starting weight").to_string(), ui.tr("0 (catalog) to 100000 g").to_string())
             }
             (Weight::Remaining(id), Language::English) => {
                 (format!("Filament left on spool #{id}"), format!("0 to {max} g"))

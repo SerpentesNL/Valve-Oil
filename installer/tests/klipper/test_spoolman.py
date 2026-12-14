@@ -319,6 +319,12 @@ class SpoolmanTests(unittest.TestCase):
         self.assertFalse(self.status(module)["auto_create"])
         self.read(1, FIRST, FIRST_UID)
         self.assertIsNone(self.printer.webhooks.finds[0]["weight"])
+        # Turning creation back on keeps the starting weight. WEIGHT=0 goes back to the catalog's.
+        self.assertEqual(self.status(module)["starting_weight"], 1000)
+        self.slot(AUTO_CREATE=1)
+        self.assertEqual((self.status(module)["auto_create"], self.status(module)["starting_weight"]), (True, 1000))
+        self.slot(AUTO_CREATE=1, WEIGHT=0)
+        self.assertEqual(self.status(module)["starting_weight"], 0)
 
     def test_moonraker_unavailable_retries_without_errors(self):
         self.module(vo_spoolman_spools={"slot1": 30})

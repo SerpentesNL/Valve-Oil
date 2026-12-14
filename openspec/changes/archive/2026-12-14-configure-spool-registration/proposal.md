@@ -6,6 +6,7 @@
 
 - Offer controller reads when the external spool is loaded and the hub is clear.
 - Let operators turn on creation and set a starting weight in either spool picker. Leave unweighed tags for manual choice.
+- Offer a manual read only for a slot with filament at its inlet.
 - Recognize released Moonraker patches, not an intermediate relay that never shipped.
 
 ## Capabilities
@@ -16,4 +17,4 @@
 
 ## Impact
 
-Klipper, Moonraker, Valve Oil UI and the VO screen share the setting. The controller still handles fed slots. Unfed scans still require confirmation because a reader covers two slots.
+Klipper, Moonraker, Valve Oil UI and the VO screen share the setting. The controller still handles fed slots.
