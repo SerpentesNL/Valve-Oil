@@ -1076,12 +1076,62 @@ fn ordered_backups_use_real_touch_drag_cancel_and_save_on_each_panel() {
 }
 
 #[test]
-fn backup_control_requires_the_live_contract_source_key_even_when_empty() {
+fn backup_control_requires_the_live_contract_source_key_and_something_to_edit() {
     let (mut s, mut v) = load("box.json");
     backup_contract(&mut s, &[], &[]);
-    assert!(targets(&s, &v).contains(&BoxAction::Backups(1).into()), "empty candidates still prove support");
+    assert!(!targets(&s, &v).contains(&BoxAction::Backups(1).into()), "no order and no spool to add hides Backups");
+    act(&mut v, &mut s, BoxAction::Backups(1));
+    assert_eq!(v.qbox.page, Page::Slots);
+    backup_contract(&mut s, &[2], &[]);
+    assert!(targets(&s, &v).contains(&BoxAction::Backups(1).into()), "a saved order can still be removed");
+    backup_contract(&mut s, &[], &[2]);
+    assert!(targets(&s, &v).contains(&BoxAction::Backups(1).into()));
     s.printer.merge(&json!({"vo_box_runout_continue": {"backup_editable": true, "backup_orders": {"1": []}, "backup_candidates": {}}}));
     assert!(!targets(&s, &v).contains(&BoxAction::Backups(1).into()), "missing source key offers no control");
     act(&mut v, &mut s, BoxAction::Backups(1));
     assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn a_saved_backup_order_shows_in_the_slot_details_like_valve_oil_ui() {
+    use crate::data::i18n::Language;
+    let (mut s, _) = load("box.json");
+    backup_contract(&mut s, &[3, 1], &[3, 1]);
+    s.printer.merge(&json!({"vo_box_runout_continue": {"backup_editable": false, "backup_orders": {"0": [3, 1]}}}));
+    let b = model::derive(&s);
+    let slot = b.slot(0).expect("slot 1A").clone();
+    assert!(slot.present, "the fixture's 1A holds a spool");
+    let english = model::details(&b, &slot, Language::English);
+    assert_eq!(english.last().map(String::as_str), Some("Backups · 1D → 1B"), "shown during a print too");
+    let russian = model::details(&b, &slot, Language::Russian);
+    assert_eq!(russian.last().map(String::as_str), Some("Резерв · 1D → 1B"));
+    s.printer.merge(&json!({"vo_box_runout_continue": {"backup_orders": {"0": [3, 16]}}}));
+    let b = model::derive(&s);
+    assert_ne!(model::details(&b, &slot, Language::English).last().map(String::as_str), Some("Backups · 1D → 1B"));
+}
+
+#[test]
+fn backups_hide_clear_and_a_lone_handle() {
+    let (mut s, mut v) = load("box.json");
+    backup_contract(&mut s, &[2], &[2, 3]);
+    act(&mut v, &mut s, BoxAction::Backups(1));
+    let fonts = Fonts::new();
+    let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+    let frame = build(&s, &look, &v, &fonts, None);
+    let icons = |frame: &crate::ui::frame::Frame<Action>| {
+        let handle = |step: &crate::ui::step::Step| {
+            matches!(step, crate::ui::step::Step::Icon { icon: crate::gfx::icons::Icon::Move, x, .. }
+                if *x > crate::screens::frame::CONTENT.x)
+        };
+        frame.items.iter().filter(|item| handle(&item.step)).count()
+    };
+    assert!(!frame.hits.iter().any(|(_, action)| format!("{action:?}").contains("Clear")));
+    assert_eq!(icons(&frame), 0, "one backup has nothing to reorder");
+    press(&mut v, &s, 130.0, 168.0);
+    let ui = crate::ui::frame::Ui::new(&fonts, &look.theme, None);
+    drag(&mut v, &ui, &s, (130.0, 168.0), (130.0, 292.0));
+    let Page::Backup(editor) = &v.qbox.page else { panic!("backup editor did not open") };
+    assert_eq!(editor.order, vec![2]);
+    act(&mut v, &mut s, BoxAction::BackupAdd(3));
+    assert_eq!(icons(&build(&s, &look, &v, &fonts, None)), 2);
 }

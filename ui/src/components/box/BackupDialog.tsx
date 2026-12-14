@@ -8,24 +8,28 @@ import { runGcode } from '../../state/printer'
 import { backupCommand, moveBackup } from '../../state/runout'
 import { slotText } from './BoxTools'
 
-type Props = { box: BoxState; slot: QidiBoxSlot; order: number[]; candidates: number[] }
+type Props = { box: BoxState; slot: QidiBoxSlot; order: number[]; candidates: number[] | null }
 
-export function BackupButton(props: Props) {
+/** Stays open if the printer's choices change, as the VO screen does. */
+export function BackupButton({ offered, ...props }: Props & { offered: boolean }) {
   const [open, setOpen] = useState(false)
   return <>
-    <button className="btn btn-sm mt-2" onClick={() => setOpen(true)}>{t('box.backups.title')}</button>
+    {offered && <button className="btn btn-sm mt-2" onClick={() => setOpen(true)}>{t('box.backups.title')}</button>}
     {open && <BackupDialog {...props} onClose={() => setOpen(false)} />}
   </>
 }
 
-function BackupDialog({ box, slot, order, candidates, onClose }: Props & { onClose: () => void }) {
+function BackupDialog({ box, slot, order: live, candidates: liveCandidates, onClose }: Props & { onClose: () => void }) {
+  // Edit what the dialog opened with. If the printer's order or choices change, Save waits for a reopen.
+  const [{ order, candidates }] = useState(() => ({ order: live, candidates: liveCandidates ?? [] }))
+  const current = liveCandidates !== null && live.join() === order.join() && liveCandidates.join() === candidates.join()
   const [draft, setDraft] = useState(order)
   const [saving, setSaving] = useState(false)
   const [drag, setDrag] = useState<number | null>(null)
   const before = useRef(draft)
   const list = useRef<HTMLOListElement>(null)
   const choices = candidates.filter((n) => !draft.includes(n))
-  const valid = draft.every((n) => candidates.includes(n)) && draft.join() !== order.join()
+  const valid = current && draft.every((n) => candidates.includes(n)) && draft.join() !== order.join()
   const save = async () => {
     if (!valid || saving) return
     setSaving(true)
@@ -51,6 +55,7 @@ function BackupDialog({ box, slot, order, candidates, onClose }: Props & { onClo
         <button className="btn btn-primary" disabled={!valid || saving} onClick={save}>{t('common.save')}</button>
       </>}>
       <fieldset disabled={saving} className="min-w-0 border-0 p-0 m-0">
+        {!current && <p className="mb-2 text-sm text-ink-2">{t('box.backups.stale')}</p>}
         <ol ref={list} className="grid list-none gap-1 p-0 m-0"
           onPointerMove={(e) => {
             if (drag === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return

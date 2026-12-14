@@ -50,7 +50,9 @@ export function backupSource(r: Record<string, unknown> | undefined, source: num
   }
   const candidates = slots(r?.backup_candidates)
   const order = slots(r?.backup_orders) ?? []
-  return { order, candidates: r?.backup_editable === true ? candidates : null }
+  const editable = r?.backup_editable === true ? candidates : null
+  // Backups shows only when there's an order to change or a spool to add.
+  return { order, candidates: editable, offered: !!editable && (order.length > 0 || editable.length > 0) }
 }
 
 export function moveBackup(order: number[], slot: number, to: number) {

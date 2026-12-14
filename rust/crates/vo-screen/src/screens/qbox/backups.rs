@@ -76,11 +76,6 @@ impl Editor {
         self.order != self.original.order && self.order.iter().all(|i| self.original.candidates.contains(i))
     }
 
-    pub fn clear(&mut self) {
-        self.order.clear();
-        self.top = 0.0;
-    }
-
     fn content_height(&self) -> f32 {
         let added = self.order.len();
         let candidates = self.original.candidates.iter().filter(|slot| !self.order.contains(slot)).count();
@@ -101,8 +96,8 @@ impl Editor {
             self.drag = None;
             return;
         }
-        self.drag = self
-            .order
+        let handles = if self.order.len() > 1 { self.order.as_slice() } else { &[] };
+        self.drag = handles
             .iter()
             .enumerate()
             .find_map(|(index, slot)| {
@@ -154,7 +149,8 @@ pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
         let y = editor.row_y(index);
         if y + ROW > LIST.y && y < LIST.bottom() {
             let available = editor.original.candidates.contains(slot);
-            row(ui, Rect::new(LIST.x, y, LIST.w, ROW), index + 1, b.slot(*slot).filter(|_| available), *slot);
+            let handle = editor.order.len() > 1;
+            row(ui, Rect::new(LIST.x, y, LIST.w, ROW), index + 1, b.slot(*slot).filter(|_| available), *slot, handle);
         }
     }
     let candidates: Vec<usize> =
@@ -189,19 +185,10 @@ pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
         slot_line(ui, slot, SOURCE.x + 104.0, SOURCE.y + 8.0, SOURCE.w - 120.0, false);
     }
 
-    let clear = Rect::new(FOOT.x, FOOT.y, 140.0, FOOT.h);
-    widgets::button(
-        ui,
-        clear,
-        ButtonKind::Plain,
-        Label::new(ui.tr("Clear"), 16.0),
-        BoxAction::BackupClear.into(),
-        !editor.order.is_empty(),
-    );
-    let save = Rect::new(FOOT.right() - clear.w, FOOT.y, clear.w, FOOT.h);
+    let save = Rect::new(FOOT.right() - 140.0, FOOT.y, 140.0, FOOT.h);
     if !current || editor.order.len() > 1 {
         let hint = ui.tr(if current { "Drag to reorder" } else { "Reopen to refresh" });
-        widgets::centered_label(ui, FOOT.inset_xy(clear.w, 0.0), &Label::new(hint, 14.0), REGULAR, 0.0, t.ink_2);
+        widgets::centered_label(ui, FOOT.inset_xy(save.w, 0.0), &Label::new(hint, 14.0), REGULAR, 0.0, t.ink_2);
     }
     widgets::button(
         ui,
@@ -213,17 +200,13 @@ pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
     );
 }
 
-fn row(ui: &mut Ui<Action>, r: Rect, number: usize, slot: Option<&Slot>, action_slot: usize) {
+/// A backup in the order. One backup alone has nothing to reorder, so it has no handle.
+fn row(ui: &mut Ui<Action>, r: Rect, number: usize, slot: Option<&Slot>, action_slot: usize, handle: bool) {
     let t = ui.theme;
     widgets::card(ui, r);
-    let handle = Rect::new(r.x, r.y, 56.0, r.h);
-    ui.push(Step::Icon {
-        icon: Icon::Move,
-        x: handle.center_x() - 10.0,
-        y: handle.center_y() - 10.0,
-        size: 20.0,
-        color: t.ink_3,
-    });
+    if handle {
+        ui.push(Step::Icon { icon: Icon::Move, x: r.x + 18.0, y: r.center_y() - 10.0, size: 20.0, color: t.ink_3 });
+    }
 
     widgets::text(
         ui,
@@ -286,7 +269,10 @@ fn slot_line(ui: &mut Ui<Action>, slot: &Slot, x: f32, y: f32, width: f32, dim: 
     );
 }
 
-/// The editor is shown only from a page that has a live editable contract source.
+/// The editor is shown only from a page that has a live editable contract source, and only when the slot has a
+/// saved order or a spool to add.
 pub fn open(p: &Printer, slot: usize) -> Option<Editor> {
-    source(p, slot).map(|state| Editor::open(slot, state))
+    source(p, slot)
+        .filter(|state| !state.order.is_empty() || !state.candidates.is_empty())
+        .map(|state| Editor::open(slot, state))
 }

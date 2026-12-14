@@ -305,7 +305,7 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
     } else if is_box && !slot.present && b.can_write_tag {
         out.push(("Write tag", Icon::WriteTag, BoxAction::OpenTagWrite(slot.index), a.write_tag));
     }
-    if backups::source(&s.printer, slot.index).is_some() {
+    if backups::open(&s.printer, slot.index).is_some() {
         out.push(("Backups", Icon::List, BoxAction::Backups(slot.index), true));
     }
     out

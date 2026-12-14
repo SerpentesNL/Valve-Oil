@@ -101,8 +101,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const [editOpen, setEditOpen] = useState(false)
   const [tagOpen, setTagOpen] = useState(false)
   const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' ? s.status.vo_box_runout_continue : undefined)
-  const { order, candidates } = backupSource(status, slot.index)
-  const source = `${slot.index}:${order.join()}:${candidates?.join()}`
+  const { order, candidates, offered } = backupSource(status, slot.index)
   const backups = order.length ? `${t('box.backups.title')} · ${order.map(qidiBoxSlotLabel).join(' → ')}` : null
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   // The external spool while its filament isn't at the toolhead: an empty spool and its saved filament dimmed.
@@ -147,9 +146,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         </div>
       )}
       <SlotActions box={box} slot={slot} />
-      {isBox && candidates && (
-        <BackupButton key={source} box={box} slot={slot} order={order} candidates={candidates} />
-      )}
+      {isBox && <BackupButton key={slot.index} box={box} slot={slot} order={order} candidates={candidates} offered={offered} />}
       {editOpen && <FilamentDialog box={box} slot={slot} onClose={() => setEditOpen(false)} />}
       {tagOpen && (
         <Suspense fallback={null}>

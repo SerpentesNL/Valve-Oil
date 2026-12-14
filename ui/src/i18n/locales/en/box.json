@@ -3,7 +3,8 @@
     "title": "Backups",
     "move": "Drag or use the arrow keys",
     "none": "No matching spools",
-    "unavailable": "Unavailable"
+    "unavailable": "Unavailable",
+    "stale": "Reopen to refresh"
   },
   "external_spool": "External spool",
   "external_short": "Ext",

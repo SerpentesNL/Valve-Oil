@@ -35,6 +35,8 @@ pub struct BoxModel {
     pub enabled: bool,
     pub auto_reload: bool,
     pub reload_groups: HashMap<usize, ReloadGroup>,
+    /// Each source slot's saved backups in order (`vo_box_runout_continue`'s `backup_orders`).
+    pub backup_orders: HashMap<usize, Vec<usize>>,
     pub last_load_slot: Option<usize>,
     pub hub_sensor: Option<f64>,
     pub hub_slot: Option<usize>,
@@ -506,6 +508,7 @@ pub fn derive(s: &State) -> BoxModel {
         enabled: qbox::box_enabled(p),
         auto_reload,
         reload_groups: if auto_reload { reload_groups(&base.slots) } else { HashMap::new() },
+        backup_orders: backup_orders(p),
         last_load_slot: slot_number(p.variable("last_load_slot")),
         hub_sensor: hub,
         hub_slot,
@@ -717,8 +720,33 @@ pub fn overline(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language
     parts.join(" · ")
 }
 
-/// `reloadText`.
+/// The saved backup orders (`backupSource`), read whether or not they can be edited now. A list with a slot that
+/// isn't a Box slot of another source is dropped.
+fn backup_orders(p: &Printer) -> HashMap<usize, Vec<usize>> {
+    let Some(Value::Object(orders)) = p.status.get("vo_box_runout_continue").and_then(|r| r.get("backup_orders"))
+    else {
+        return HashMap::new();
+    };
+    orders
+        .iter()
+        .filter_map(|(source, list)| {
+            let source = source.parse::<usize>().ok()?;
+            let order = list
+                .as_array()?
+                .iter()
+                .map(|n| n.as_u64().map(|n| n as usize).filter(|n| *n != source && *n < EXTERNAL_SLOT))
+                .collect::<Option<Vec<_>>>()?;
+            (!order.is_empty()).then_some((source, order))
+        })
+        .collect()
+}
+
+/// `reloadText`, or the slot's saved backups when it has some.
 pub fn reload_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> String {
+    if let Some(order) = b.backup_orders.get(&slot.index) {
+        let slots: Vec<String> = order.iter().map(|n| slot_label(*n)).collect();
+        return format!("{} · {}", crate::data::i18n::text(language, "Backups"), slots.join(" → "));
+    }
     if !b.auto_reload {
         return crate::data::i18n::text(language, "Automatic reload is off").into();
     }

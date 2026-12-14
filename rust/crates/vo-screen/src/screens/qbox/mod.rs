@@ -99,7 +99,6 @@ pub enum BoxAction {
     Backups(usize),
     BackupAdd(usize),
     BackupRemove(usize),
-    BackupClear,
     BackupSave,
     /// Box N's heater page.
     Heater(usize),
@@ -489,11 +488,6 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         BoxAction::BackupRemove(slot) => {
             if let Page::Backup(editor) = &mut v.page {
                 editor.remove(slot);
-            }
-        }
-        BoxAction::BackupClear => {
-            if let Page::Backup(editor) = &mut v.page {
-                editor.clear();
             }
         }
         BoxAction::BackupSave => {

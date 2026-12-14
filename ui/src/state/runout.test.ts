@@ -41,7 +41,14 @@ it('keeps the saved order separate from the draft and removes editing while paus
   const next = moveBackup([...order, 5], 5, 0)
   expect(backupCommand(0, next)).toBe('VO_BOX_BACKUPS SLOT=0 ORDER=5,3,1')
   expect(backupCommand(0, [])).toBe('VO_BOX_BACKUPS SLOT=0 ORDER=clear')
-  expect(backupSource({ ...r, backup_editable: false }, 0)).toEqual({ order: [3, 1], candidates: null })
+  expect(backupSource({ ...r, backup_editable: false }, 0)).toEqual({ order: [3, 1], candidates: null, offered: false })
   expect(backupSource(undefined, 0).candidates).toBeNull()
   expect(backupSource(r, 1).candidates).toBeNull()
+})
+
+it('offers Backups only with an order to change or a spool to add', () => {
+  const r = (order: number[], candidates: number[]) => ({ backup_editable: true, backup_candidates: { 0: candidates }, backup_orders: { 0: order } })
+  expect(backupSource(r([], []), 0).offered).toBe(false)
+  expect(backupSource(r([2], []), 0).offered).toBe(true)
+  expect(backupSource(r([], [2]), 0).offered).toBe(true)
 })

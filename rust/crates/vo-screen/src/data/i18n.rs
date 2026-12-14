@@ -309,7 +309,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Source" => "Источник",
         "Drag to reorder" => "Перетащите для изменения порядка",
         "Add backup" => "Добавить резерв",
-        "Clear" => "Очистить",
         "External spool" => "Внешняя катушка",
         "Use QIDI Box" => "Использовать QIDI Box",
         "Load" => "Загрузить",
