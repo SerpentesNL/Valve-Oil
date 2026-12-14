@@ -51,19 +51,24 @@
 # replaced: vo_box_runout_auto_continue 1 is "type", QIDI's auto_reload_detect
 # 1 "type_color", else "pause"; Klipper's first start saves it.
 #
-# QIDI's Box code does the work and Valve Oil picks the slot. With QIDI's
-# auto_reload_detect on, which this keeps on, box_extras starts watching when
-# the hub sensor clears mid-print, waits for 650 mm of extrusion (550 mm on
-# the Plus 5 and Smart 5) and sends AUTO_RELOAD_FUNC. QIDI pauses, purges the
-# tail at the chute until the toolhead sensor clears, and asks the slot's
-# switch_next_slot for the next slot. Valve Oil replaces that method on each
-# slot, so the pick follows the backup order and the setting, and maps every
-# tool on the empty slot to the pick, since QIDI's resume loads the tool's
-# slot. With nothing to pick QIDI ends with auto_reloading_failed, still
-# paused, and the operator picks. (Harness, 2026-12-14, Max 4 01.01.07.02.)
+# A Box slot runout is the toolhead sensor's. The print uses the filament
+# left in the tube and pauses when the toolhead sensor clears. QIDI's USB Box
+# code instead starts watching when the hub sensor clears mid-print, with
+# auto_reload_detect on, and after another 650 mm of extrusion (550 mm on the
+# Plus 5 and Smart 5) sends AUTO_RELOAD_FUNC SLOT=<slot>, whose handler
+# pauses and purges the rest at the chute (harness, 2026-12-14, all four
+# printers). Valve Oil takes that command and does nothing, so the print
+# carries on until the toolhead runs out. With the toolhead sensor off nothing
+# pauses, as the operator chose.
 #
-# When the toolhead sensor sees the runout first, VO_FILAMENT_SENSOR_RUNOUT
-# pauses with box_filament_exhausted and the same pick continues the print by
+# auto_reload_detect stays on, which Klipper's start saves with a USB Box,
+# because with it QIDI's tool change purges a slot that ran out before the
+# toolhead did, which nothing can pull back to the Box. QIDI's code then
+# stops on its loaded_stepper bug and vo_box_flow_recovery pauses the print
+# and moves the slot's tools with move_tools().
+#
+# When the toolhead sensor runs out, VO_FILAMENT_SENSOR_RUNOUT pauses with
+# box_filament_exhausted and the backup order or the setting continues the print by
 # itself once Klipper's G-code lock is free, so the pause alert stays quiet
 # when it loads. It never picks the external spool, needs the filament that
 # ran out to have a type, and tries once per runout. After QIDI's own reload
@@ -222,19 +227,22 @@ class BoxRunoutContinue:
             self.gcode.register_command(
                 "RESUME_PRINT", self.cmd_RESUME_PRINT,
                 desc=self.gcode.gcode_help.get("RESUME_PRINT"))
-        for name, stepper in self.printer.lookup_objects("box_stepper"):
-            number = _slot_number(name.split()[-1])
-            original = getattr(stepper, "switch_next_slot", None)
-            if number is not None and callable(original):
-                stepper.switch_next_slot = self._qidi_picker(number)
-        if self.printer.lookup_object("multi_color_controller", None) \
-                is not None:
+        if self.gcode.register_command("AUTO_RELOAD_FUNC", None) is not None:
+            self.gcode.register_command(
+                "AUTO_RELOAD_FUNC", self.cmd_AUTO_RELOAD_FUNC,
+                desc=self.gcode.gcode_help.get("AUTO_RELOAD_FUNC"))
+        if self.printer.lookup_object("box_extras", None) is not None:
             self.reactor.register_callback(self._adopt_setting)
+
+    def cmd_AUTO_RELOAD_FUNC(self, gcmd):
+        # QIDI's distance-based runout. The toolhead sensor takes it instead.
+        logging.info("vo_box_runout_continue: ignored QIDI's %s; the toolhead"
+                     " sensor takes the runout", gcmd.get_commandline())
 
     def _adopt_setting(self, eventtime):
         """Save the runout setting the first time, from the settings it
-        replaced, and keep QIDI's auto reload on, as its Box code does the
-        purge and the load."""
+        replaced, and keep QIDI's auto reload on, so its tool change purges a
+        slot that ran out."""
         variables = self.variables()
         script = []
         if _text(variables.get(MODE)) not in MODES:
@@ -248,32 +256,6 @@ class BoxRunoutContinue:
             except Exception:
                 logging.exception("vo_box_runout_continue: saving the runout"
                                   " setting failed")
-
-    def _qidi_picker(self, number):
-        def switch_next_slot(*args, **kwargs):
-            try:
-                return self._pick_for_qidi(number)
-            except Exception:
-                logging.exception("vo_box_runout_continue: picking the slot"
-                                  " after %s failed", slot_label(number))
-                return -1
-        return switch_next_slot
-
-    def _pick_for_qidi(self, ran):
-        """QIDI's switch_next_slot: the slot to continue from, or -1 to stay
-        paused. QIDI's runout reload then resumes, which loads the tool's
-        slot."""
-        number, reason = self.move_tools(ran)
-        label = slot_label(ran)
-        if number is None:
-            self.error = ("%s ran out, so the print is paused. %s"
-                          % (label, reason)).strip()
-            logging.info("vo_box_runout_continue: %s", self.error)
-            self.gcode.respond_info(self.error)
-            return -1
-        self.gcode.respond_info("%s ran out. Continuing from %s."
-                                % (label, slot_label(number)))
-        return number
 
     def move_tools(self, ran):
         """Map every tool on Box slot `ran`, which ran out, to the slot the

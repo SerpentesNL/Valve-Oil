@@ -460,9 +460,9 @@ The printer keeps the order for that slot across prints. It comes before [When a
 - **Same type** carries on from another loaded slot of the same filament type, in any color. Fill the Box with spools of one type in whatever colors you have, and the print uses them one after another.
 - **Same type and color** carries on only from a loaded slot of the same filament type and color.
 
-Same type means PLA for PLA, whatever the filament's name or brand. PLA-CF, PLA+, and support filaments aren't PLA here, though you can still pick them from the list yourself. A slot holding the same filament and color comes first, then the slots in order. It never picks the external spool, and every tool on the slot that ran out moves to the slot it picks. Set it from the console with `SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'`, or `"pause"` or `"type_color"`.
+Same type means PLA for PLA, whatever the filament's name or brand. PLA-CF, PLA+, and support filaments aren't PLA here, though you can still pick them from the list yourself. A slot holding the same filament and color comes first, then the slots in order. It never picks the external spool. Set it from the console with `SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'`, or `"pause"` or `"type_color"`.
 
-On the USB Box, once the end of the filament passes the hub, the printer pauses at the waste chute and pushes the rest of it out through the nozzle, then loads the slot it picked and carries on, with no pause alert. With nothing to pick, it still pushes the rest out and stays paused, with the pause alert, for you to pick a slot. When the toolhead sensor sees the end first, the print pauses and carries on from the picked slot the same way.
+When the Box sees the end of a spool, the print carries on with the filament still in the tube. Once the toolhead sensor no longer sees filament, the print pauses, loads the slot it picked at the waste chute, and carries on, with no pause alert. With the toolhead filament sensor turned off, nothing pauses and the print carries on without filament. If the print changes tool before the toolhead runs out, see [A slot that runs out during a tool change](#a-slot-that-runs-out-during-a-tool-change).
 
 The print pauses and calls you, with the list of slots, when:
 

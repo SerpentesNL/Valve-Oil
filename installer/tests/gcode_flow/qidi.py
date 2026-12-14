@@ -503,7 +503,8 @@ class BoxStepper:
         box_extras.so on all four printers). box_extras starts watching the loaded slot when the hub sensor clears
         mid-print with auto_reload_detect 1 and the toolhead sensor detecting filament, and sends it after another
         650 mm of extrusion (550 mm on the Plus 5 and Smart 5); the inlet emptying only saves slot<n> 0. The watch
-        isn't modelled: a test sends the command.
+        isn't modelled: a test sends the command. Valve Oil's vo_box_runout_continue replaces the command and does
+        nothing, so the toolhead sensor takes the runout.
 
         It returns at once unless the toolhead sensor detects filament, the slot's inlet is clear, the print is
         printing, and last_load_slot is the slot. Then PAUSE; MOVE_TO_TRASH and M109 to the target read before it;
@@ -547,10 +548,10 @@ class BoxStepper:
         reactor.register_callback(lambda eventtime: vendor.gcode.run_script("RESUME"))
 
     def switch_next_slot(self):
-        """QIDI's pick after this slot ran out (harness, 2026-12-14, Max 4 01.01.07.02), which Valve Oil's
-        vo_box_runout_continue replaces on each slot: from the next slot on, wrapping round, the first whose inlet
-        has filament and whose filament_slot and color_slot match this slot's, vendor ignored. It maps every
-        value_t on this slot to it and returns its number. With no filament_slot here, QDE_004_018 and -1; with no
+        """QIDI's pick after this slot ran out, from AUTO_RELOAD_FUNC (harness, 2026-12-14, Max 4 01.01.07.02).
+        From the next slot on, wrapping round, it takes the first whose inlet has filament and whose filament_slot
+        and color_slot match this slot's, vendor ignored, maps every value_t on this slot to it, and returns its
+        number. With no filament_slot here, QDE_004_018 and -1; with no
         match, QDE_004_022 and -1."""
         vendor = self.vendor
         variables = vendor.variables()

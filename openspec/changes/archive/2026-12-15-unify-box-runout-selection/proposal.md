@@ -5,9 +5,8 @@ A Max 4 paused with `QDE_004_022` after 1A ran out (field log in PR #722). The o
 ## What Changes
 
 - One setting, `vo_box_runout`, decides a Box slot runout without a backup order: Pause, Same type, or Same type and color. It replaces `vo_box_runout_auto_continue` and the Box dialog's automatic reload switch, and an update keeps what the operator had.
-- Valve Oil keeps QIDI's automatic reload on and answers its pick, so the USB Box still purges the tail at the chute and then continues from the slot the backup order or the setting picks, or stays paused.
-- When the toolhead sensor sees the runout first, the same pick continues the print.
-- When a slot runs out just before a tool change, QIDI's purge still runs and the print still pauses on its Box code's bug, and the slot's tools now move to the same pick.
+- Valve Oil ignores the USB Box's distance-based runout, so the print uses the filament left in the tube and pauses when the toolhead sensor runs out, then continues from the backup order or the setting. With the toolhead sensor off, nothing pauses.
+- Valve Oil keeps QIDI's automatic reload on, so a tool change after a slot runs out still purges the rest at the chute and pauses on QIDI's Box code's bug, and the slot's tools now move to the same pick.
 - Valve Oil UI and the VO screen offer the one setting and show what each slot continues from.
 
 ## Capabilities
