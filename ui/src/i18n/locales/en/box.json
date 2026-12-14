@@ -1,4 +1,11 @@
 {
+  "backups": {
+    "title": "Backups",
+    "move": "Drag or use the arrow keys",
+    "none": "No matching spools",
+    "unavailable": "Unavailable",
+    "stale": "Reopen to refresh"
+  },
   "external_spool": "External spool",
   "external_short": "Ext",
   "box_n": "Box {{n}}",

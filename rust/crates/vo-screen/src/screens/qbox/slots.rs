@@ -3,7 +3,7 @@
 //! spool's card on a printer with QIDI's controller.
 
 use super::parts::{idle_spool, pill, pill_width, slot_spool};
-use super::{selected, unit, BoxAction, BoxView};
+use super::{backups, selected, unit, BoxAction, BoxView};
 use crate::data::box_model::{self as model, gnum, heat_left, humidity_level, BoxModel, Humidity, SlotStatus};
 use crate::data::format;
 use crate::data::qbox::{Slot, EXTERNAL_SLOT};
@@ -280,7 +280,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
 
 /// The buttons a slot shows, in VO UI's order, each with whether it's enabled: only those that fit where its
 /// filament is ([`model::shown_buttons`]).
-fn slot_buttons(b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction, bool)> {
+fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction, bool)> {
     let a = model::slot_actions(b, slot);
     let shown = model::shown_buttons(b, slot);
     let is_box = slot.index != EXTERNAL_SLOT;
@@ -304,6 +304,9 @@ fn slot_buttons(b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon, BoxAction
         out.push(("Filament", Icon::Pencil, BoxAction::Edit(slot.index), a.edit));
     } else if is_box && !slot.present && b.can_write_tag {
         out.push(("Write tag", Icon::WriteTag, BoxAction::OpenTagWrite(slot.index), a.write_tag));
+    }
+    if backups::open(&s.printer, slot.index).is_some() {
+        out.push(("Backups", Icon::List, BoxAction::Backups(slot.index), true));
     }
     out
 }
@@ -393,7 +396,7 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         }
         v
     } else {
-        slot_buttons(b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
+        slot_buttons(s, b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
     };
     let actions: Vec<_> = list
         .into_iter()
@@ -607,7 +610,7 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
             ("Stop", Icon::Square, BoxAction::StopFlow.into(), b.ready),
         ]
     } else {
-        slot_buttons(b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
+        slot_buttons(s, b, slot).into_iter().map(|(l, i, a, on)| (l, i, a.into(), on)).collect()
     };
     let actions: Vec<_> = list
         .into_iter()

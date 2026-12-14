@@ -6,7 +6,10 @@ import { Spool } from '../Spool'
 import { SLOT_SPOOL } from './BoxUnits'
 import { send } from '../control/common'
 import { WriteTagIcon } from '../WriteTagIcon'
-import { boxCommands, externalIdle, externalSpoolLoads, reloadText, shownButtons, slotActions, slotOverline, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
+import { boxCommands, externalIdle, externalSpoolLoads, qidiBoxSlotLabel, reloadText, shownButtons, slotActions, slotOverline, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
+import { usePrinter } from '../../state/printer'
+import { backupSource } from '../../state/runout'
+import { BackupButton } from './BackupDialog'
 import { FilamentDialog } from './FilamentDialog'
 import { t } from '../../i18n'
 
@@ -97,6 +100,9 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
 export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const [editOpen, setEditOpen] = useState(false)
   const [tagOpen, setTagOpen] = useState(false)
+  const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' ? s.status.vo_box_runout_continue : undefined)
+  const { order, candidates, offered } = backupSource(status, slot.index)
+  const backups = order.length ? `${t('box.backups.title')} · ${order.map(qidiBoxSlotLabel).join(' → ')}` : null
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   // The external spool while its filament isn't at the toolhead: an empty spool and its saved filament dimmed.
   const idle = externalIdle(box, slot)
@@ -108,7 +114,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
     ...(slot.present && slot.boxMaxTemp != null && slot.boxMaxTemp > 0 ? [{ key: 'heat', icon: <Flame size={12} />, text: t('box.slot.heat_up_to', { temp: slot.boxMaxTemp }) }] : []),
     ...(slot.reading ? [{ key: 'rfid', icon: <Nfc size={12} />, text: t('box.slot.reading'), cls: 'text-accent-ink' }] : []),
     ...(box.fromTag[slot.index] && !slot.reading ? [{ key: 'tag', icon: <Tag size={12} />, text: t('box.slot.from_tag'), cls: 'text-accent-ink' }] : []),
-    ...(slot.present && isBox ? [{ key: 'reload', icon: <RefreshCw size={12} />, text: reloadText(box, slot) }] : []),
+    ...(slot.present && isBox ? [{ key: 'reload', icon: <RefreshCw size={12} />, text: backups ?? reloadText(box, slot) }] : []),
   ]
   return (
     <section>
@@ -140,6 +146,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         </div>
       )}
       <SlotActions box={box} slot={slot} />
+      {isBox && <BackupButton key={slot.index} box={box} slot={slot} order={order} candidates={candidates} offered={offered} />}
       {editOpen && <FilamentDialog box={box} slot={slot} onClose={() => setEditOpen(false)} />}
       {tagOpen && (
         <Suspense fallback={null}>
