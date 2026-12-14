@@ -9,6 +9,7 @@
 - Valve Oil UI and the VO screen show **Read tag** only when the slot has filament at its inlet. If the Box needs the hub clear, they tell you which slot to unload first.
 - USB QIDI Box readers now appear in [Spoolman](docs/spoolman.md#spools-with-tags) when they read a spool tag. In Valve Oil UI or on the VO screen, you can turn on automatic spool creation and set a starting weight. Without a starting or catalog weight, choose the spool yourself.
 - In Valve Oil UI and on the VO screen, select a QIDI Box slot and open [Backups](docs/qidi-box.md#choosing-backups) to choose which spools to use next and in what order.
+- The USB QIDI Box now follows [Backups](docs/qidi-box.md#choosing-backups) even when it detects the end of a spool before the toolhead does. Previously it could pause with “No replaceable slot found” even with a backup of the same type ready.
 - On the VO screen, swipe through **QIDI Box** lists and **Settings** without a scrollbar, just like **Files**. In **Time zone** and **Timelapse**, the last row fades out while there are more below.
 - Valve Oil UI now shows spool changes through the printer, even when only the printer can reach [Spoolman](docs/spoolman.md). The card recovers after a failed read without a page reload.
 - The VO screen's last-print card now has room for the full **Print again** label. Its duplicate **Files** button is gone; Files is still in the side navigation. **Print again** is now hidden while a print can't start, and for QIDI's power-loss copy of an interrupted print, as in Valve Oil UI.

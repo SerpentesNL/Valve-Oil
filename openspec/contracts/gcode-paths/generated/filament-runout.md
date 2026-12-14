@@ -47,7 +47,7 @@ Ordered invariants:
 - `PAUSE`
 - `M118 Filament run out`
 - `{% if box_enabled %}`
-- `{% if can_auto_reload == 1 and not printer.vo_box_runout_continue.ordered_runout|default(false) %}`
+- `{% if printer.vo_box_runout_continue.qidi_reload %}`
 - `AUTO_RELOAD_FILAMENT`
 - `SET_PRINT_SUB_STATUS SUB_STATUS=box_filament_exhausted`
 - `SET_PRINT_SUB_STATUS SUB_STATUS=ext_filament_exhausted`

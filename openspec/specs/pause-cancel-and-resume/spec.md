@@ -401,7 +401,7 @@ Between prints, Valve Oil UI and the VO screen SHALL let the operator save, clea
 - **THEN** the saved order stays unchanged and the printer does not start a load
 
 ### Requirement: Follow a Box backup order during a print
-During a print, the order SHALL override both automatic settings for its source and for each backup the print moves on to. When the operator picks a spool after an ordered runout, the order SHALL carry on after the picked slot, and a pick that isn't in the order SHALL pause the print when it runs out. Each print SHALL start from the saved orders.
+The order SHALL override both automatic settings for the source and each backup, whether the Box or the toolhead detects the runout first. When the operator picks a spool after an ordered runout, the order SHALL carry on after the picked slot, and a pick that isn't in the order SHALL pause the print when it runs out. Each print SHALL start from the saved orders.
 
 #### Scenario: Order across runouts
 - **WHEN** the operator saves 1D followed by 1B for 1A, all PETG, and 1A runs out while 1C holds an identical spool
@@ -416,3 +416,8 @@ During a print, the order SHALL override both automatic settings for its source 
 #### Scenario: Changed or empty slots
 - **WHEN** a listed slot no longer has filament of the same type at runout
 - **THEN** the printer skips it before loading and pauses if none remain, without trying an unlisted slot or retrying a failed load
+
+#### Scenario: The USB Box detects the end of the spool first
+- **WHEN** 1A runs out with 1D listed as its backup and both hold PETG under different profiles
+- **THEN** the printer uses the filament still on its way to the toolhead and makes one attempt to load 1D when the toolhead runs out
+- **AND** the print stays paused unless the Box reports 1D loaded and the toolhead detects filament

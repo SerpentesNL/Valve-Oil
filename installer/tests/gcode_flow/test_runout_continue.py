@@ -104,7 +104,7 @@ class RunoutContinueTests(checks.FlowTestCase):
         printer, _ = self.runout("max4")
         status = printer.status("vo_box_runout_continue")
         self.assertEqual(status, {"backup_orders": {}, "backup_candidates": {}, "backup_editable": False,
-                                  "ordered_runout": False,
+                                  "ordered_runout": False, "qidi_reload": False,
                                   "runout": True, "source": "box", "tool": 0, "runout_slot": 0, "family": "",
                                   "choices": [1, 2, 16], "suggested": -1, "continuing": -1, "error": ""})
 
