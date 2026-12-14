@@ -3,7 +3,7 @@
 // Valve Oil UI's own cases follow the fork's: the zip builder below (the fork's 3MF case builds its archive inline),
 // and the 'object outlines' and '3MF archives' blocks at the end.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import parseGcode from '../parseGcode'
+import parseGcode, { LargeGcode } from '../parseGcode'
 import { extract3mfGcode, is3mfUrl } from '../gcode-3mf'
 import { ExtrusionRole, MoveFlags } from '../../components/gcode-preview/types'
 import { deflateRawSync } from 'node:zlib'
@@ -99,6 +99,28 @@ describe('parseGcode', () => {
 
     expect(moves.length).toBe(4)
     expect(progress[progress.length - 1]).toBe(archive.byteLength)
+  })
+
+  // Valve Oil UI: a 3MF's G-code can be many times its download, and it's the G-code's size that parsing holds.
+  it('stops before parsing a 3MF whose G-code is above the limit', async () => {
+    const gcode = encode(Array.from({ length: 2000 }, (_, i) => `G1 X${i % 100} Y${i % 50} E${i}`))
+    const archive = zip([{ name: 'Metadata/plate_1.gcode', data: gcode, deflate: true }])
+    const progress: number[] = []
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      body: new ReadableStream<Uint8Array>(),
+      arrayBuffer: async () => archive
+    }))
+
+    expect(archive.byteLength).toBeLessThan(gcode.length / 2)
+    const url = '/server/files/gcodes/test.gcode.3mf'
+    const error = await parseGcode(url, archive.byteLength, position => progress.push(position), undefined, archive.byteLength).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(LargeGcode)
+    expect((error as LargeGcode).size).toBe(gcode.length)
+    expect(progress).toEqual([])
+    expect((await parseGcode(url, archive.byteLength, () => {}, undefined, gcode.length)).moves.length).toBe(2000)
   })
 
   it('parses moves into a columnar store', async () => {

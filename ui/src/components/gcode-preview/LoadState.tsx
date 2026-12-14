@@ -32,6 +32,15 @@ export function LoadState({ file, size, modified, compact }: { file: PreviewFile
       </div>
     )
   }
+  if (file.phase === 'large')
+    return (
+      <div className="grid max-w-[340px] justify-items-center gap-3 text-center">
+        <div className="text-ink-2">{t('preview.load.gcode_size', { size: fmtBytes(file.gcodeSize ?? 0) })}</div>
+        <button className="btn btn-sm btn-primary" onClick={load}>
+          {t('preview.load.load')}
+        </button>
+      </div>
+    )
   if (file.phase === 'error' || file.phase === 'cancelled') {
     // The worker can't show text in the UI's language, so it reports what went wrong by code where it knows it.
     const reason = file.errorCode ? t(`preview.errors.${file.errorCode}` as MessageKey, file.errorVars) : (file.error ?? '')

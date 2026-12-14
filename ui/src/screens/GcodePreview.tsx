@@ -25,8 +25,9 @@ export function GcodePreview({ path }: { path: string }) {
   // A file big enough to strain this device's memory waits for a tap, as Home's live preview does above 25 MB.
   const [askedFor, setAskedFor] = useState<string | null>(null)
   const asked = askedFor === path
-  const big = (meta?.size ?? 0) > askAboveBytes()
-  useAutoLoad(path, meta?.size, meta?.modified, !big || asked)
+  const limit = askAboveBytes()
+  const big = (meta?.size ?? 0) > limit
+  useAutoLoad(path, meta?.size, meta?.modified, !big || asked, asked ? undefined : limit)
   const [settings, set] = usePreviewSettings()
   const data = file?.phase === 'ready' ? file.data : null
 

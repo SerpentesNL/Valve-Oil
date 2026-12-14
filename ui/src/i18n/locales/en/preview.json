@@ -60,7 +60,8 @@
     "failed_detail": "Failed to preview G-code file",
     "cancelled": "Preview cancelled.",
     "try_again": "Try again",
-    "load": "Load preview"
+    "load": "Load preview",
+    "gcode_size": "The G-code in this file is {{size}}."
   },
   "screen": {
     "back": "Back to files",

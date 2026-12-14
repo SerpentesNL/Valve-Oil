@@ -41,6 +41,40 @@ export function stopImage(el: HTMLImageElement | null) {
   el?.removeAttribute('src')
 }
 
+/** A ref for an `<img>` showing a stream, which ends the stream when the image leaves the page. */
+export const stopOnRemove = (el: HTMLImageElement | null) => () => stopImage(el)
+
+/**
+ * Counts the times `live` has turned on, for a stream's address, so a stream that comes back starts on a new
+ * connection rather than the browser showing a frame it kept. It changes in the same render as `live`, so the image
+ * asks for its stream once.
+ */
+export function useReconnectKey(live: boolean) {
+  const [seen, setSeen] = useState({ live, key: 0 })
+  if (seen.live === live) return seen.key
+  const next = { live, key: live ? seen.key + 1 : seen.key }
+  setSeen(next)
+  return next.key
+}
+
+function subscribeFocus(fn: () => void) {
+  window.addEventListener('focus', fn)
+  window.addEventListener('blur', fn)
+  return () => {
+    window.removeEventListener('focus', fn)
+    window.removeEventListener('blur', fn)
+  }
+}
+
+/** Whether the page has the keyboard's focus, as a camera's "FPS target when not in focus" means it. */
+export function useWindowFocused() {
+  return useSyncExternalStore(
+    subscribeFocus,
+    () => document.hasFocus(),
+    () => true,
+  )
+}
+
 /** The browser tab is hidden or minimized. */
 export const pageHidden = () => typeof document !== 'undefined' && document.hidden
 

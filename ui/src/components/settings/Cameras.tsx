@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Camera, Pencil, Plus, Trash2, VideoOff } from 'lucide-react'
 import { CancelButton, Choices, confirm, Dialog, Empty, Spinner } from '../ui'
 import { attempt } from '../toast'
 import { client, useConnected } from '../../state/printer'
 import { Row, SettingsCard, TextField, ToggleRow } from './common'
-import { startSnapshots } from './snapshots'
+import { stillEveryMs, useSnapshots } from '../camera-stills'
+import { stopOnRemove, useOnScreen, usePageVisible, useReconnectKey } from '../visibility'
+import { withCacheBust } from './snapshots'
 import { t } from '../../i18n'
 
 // Moonraker's webcams (server.webcams.*), the same list Fluidd and the slicers use, with Fluidd's camera form.
@@ -149,36 +151,6 @@ export function CameraSettings() {
 
 /** How often a camera's tile in the list shows a new still. */
 export const TILE_REFRESH_MS = 10_000
-/** Long enough that the preview shows one still: a day. */
-const ONE_STILL_MS = 86_400_000
-
-function usePageShown() {
-  const [shown, setShown] = useState(() => !document.hidden)
-  useEffect(() => {
-    const on = () => setShown(!document.hidden)
-    document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
-  }, [])
-  return shown
-}
-
-/** Stills from a snapshot address (startSnapshots), none while the tab is hidden. A still that doesn't load says so
- * until one does. */
-export function useSnapshots(url: string | null, everyMs: number): { src: string | null; failed: boolean } {
-  const shown = usePageShown()
-  const [frame, setFrame] = useState<{ url: string | null; src: string | null; failed: boolean }>({ url, src: null, failed: false })
-  useEffect(() => {
-    if (!url || !shown) return
-    return startSnapshots(
-      url,
-      everyMs,
-      (src) => setFrame({ url, src, failed: false }),
-      () => setFrame((f) => ({ url, src: f.url === url ? f.src : null, failed: true })),
-    )
-  }, [url, everyMs, shown])
-  return frame.url === url ? { src: frame.src, failed: frame.failed } : { src: null, failed: false }
-}
-
 /** A small still from the camera's snapshot address, refreshed now and then while the tab is shown. */
 function Snapshot({ cam }: { cam: Webcam }) {
   const off = !cam.enabled || !cam.snapshot_url || cam.service === 'iframe'
@@ -312,9 +284,15 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
   const adaptive = cam.service === 'mjpegstreamer-adaptive'
   const url = camUrl(adaptive ? cam.snapshot_url : cam.stream_url)
   useEffect(() => setFailed(false), [url, cam.service])
+  // An MJPEG stream runs only while it can be seen, as Home's does, and ends when the form closes.
+  const box = useRef<HTMLDivElement>(null)
+  const pageVisible = usePageVisible()
+  const onScreen = useOnScreen(box)
+  const live = pageVisible && onScreen
+  const session = useReconnectKey(live)
   // Snapshots at the FPS target, each asked for once the last has arrived (as Fluidd's adaptive stream does). Without a
   // target, which the form refuses, one still.
-  const frames = useSnapshots(adaptive ? url : null, cam.target_fps > 0 ? Math.max(1000 / Math.min(cam.target_fps, 30), 33) : ONE_STILL_MS)
+  const frames = useSnapshots(adaptive && live ? url : null, stillEveryMs(cam.target_fps))
 
   const ratio = ASPECT.test(cam.aspect_ratio ?? '') ? cam.aspect_ratio!.replace(':', ' / ') : '16 / 9'
   const style = { transform: camTransform(cam) }
@@ -322,12 +300,12 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
   if (adaptive ? frames.failed : failed) body = <Unavailable text={t('settings.cameras.no_answer')} />
   else if (adaptive) body = frames.src ? <img src={frames.src} alt="" className="absolute inset-0 h-full w-full object-contain" style={style} /> : null
   else if (['mjpegstreamer', 'uv4l-mjpeg'].includes(cam.service))
-    body = <img src={url} alt="" className="absolute inset-0 h-full w-full object-contain" style={style} onError={() => setFailed(true)} />
+    body = live ? <img ref={stopOnRemove} src={session ? withCacheBust(url, session) : url} alt="" className="absolute inset-0 h-full w-full object-contain" style={style} onError={() => setFailed(true)} /> : null
   else if (cam.service === 'ipstream') body = <video src={url} autoPlay muted playsInline className="absolute inset-0 h-full w-full object-contain" style={style} onError={() => setFailed(true)} />
   else if (cam.service === 'iframe') body = <iframe src={url} title={t('settings.cameras.preview_title')} className="absolute inset-0 h-full w-full border-0" style={style} />
   else body = <Unavailable text={t('settings.cameras.cant_preview')} />
   return (
-    <div className="relative w-full overflow-hidden rounded-[10px] bg-[#14161b]" style={{ aspectRatio: ratio }}>
+    <div ref={box} className="relative w-full overflow-hidden rounded-[10px] bg-[#14161b]" style={{ aspectRatio: ratio }}>
       {body}
     </div>
   )
