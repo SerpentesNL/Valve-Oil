@@ -26,7 +26,7 @@ Resize the actual browser viewport. The study does not scale a desktop canvas in
 
 The operator watches a print, chooses which information comes first and adjusts Home without operating the printer accidentally. The developer uses this study to inspect that reading order, discover the editing controls and check the room each card needs.
 
-The current-state evidence is Home at commit `0a83a2d6408634543d592f9701fd2080b3efef1a`, specifically `Home.tsx`, `home-deck/deck.css`, the card implementations and the shell in `App.tsx`. The proposed arrangement follows `openspec/changes/arrange-vo-ui-home-screen/design.md`. This is a design study, not a user-research result or upstream maintainer approval.
+The current-state evidence is Home at commit `0a83a2d6408634543d592f9701fd2080b3efef1a`, specifically `Home.tsx`, `home-deck/deck.css`, the card implementations and the shell in `App.tsx`. The proposed arrangement follows `openspec/changes/archive/2026-12-14-arrange-vo-ui-home-screen/design.md`. This is a design study, not a user-research result or upstream maintainer approval.
 
 | Stage | Operator action | Visible response | Recovery |
 | --- | --- | --- | --- |
