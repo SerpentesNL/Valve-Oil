@@ -586,8 +586,9 @@ pub fn edit_free(b: &BoxModel, slot: &Slot) -> bool {
 pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
     let is_box = slot.index != EXTERNAL_SLOT;
     let base = !b.busy && is_box && slot.present;
-    // READ_RFID refuses a loaded path even when reading another slot (QDE_004_011).
-    let rfid_needs_unload = base && b.has_controller && (b.base.loaded.is_some() || b.hub_sensor == Some(0.0));
+    // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
+    let rfid_needs_unload =
+        base && b.has_controller && (b.base.loaded.is_some_and(|i| i < EXTERNAL_SLOT) || b.hub_sensor == Some(0.0));
     let at_hub_loaded = b.hub_sensor == Some(0.0) && b.last_load_slot == Some(slot.index);
     let external = !is_box && !b.busy && external_spool_loads(b);
     let external_with_box =
@@ -624,7 +625,7 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
 
 pub fn rfid_hint(b: &BoxModel, language: crate::data::i18n::Language) -> String {
     use crate::data::i18n::Language::{English, Russian};
-    let loaded = b.base.loaded.or(b.hub_slot).filter(|&i| i < EXTERNAL_SLOT).map(slot_label);
+    let loaded = b.base.loaded.filter(|&i| i < EXTERNAL_SLOT).or(b.hub_slot).map(slot_label);
     match (language, loaded) {
         (English, Some(slot)) => format!("Unload {slot} to read the tag."),
         (English, None) => "Unload filament to read the tag.".into(),

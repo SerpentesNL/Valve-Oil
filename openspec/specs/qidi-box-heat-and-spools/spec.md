@@ -184,9 +184,14 @@ On USB Boxes running the Valve Oil Box firmware, a spool assigned to a slot SHAL
 - **THEN** Spoolman gains one tagged spool and any missing vendor and filament, and both interfaces show the assignment for that slot
 - **AND** a later read reuses the spool and its remaining weight, even in a different slot
 
+#### Scenario: Choosing how to register new spools
+- **WHEN** Spoolman is configured
+- **THEN** Valve Oil UI and the VO screen let the operator turn automatic creation on or off and set an optional starting weight in grams for all slots
+- **AND** creation starts off, and both interfaces show the printer's saved choice after a reconnect or restart
+
 #### Scenario: A missing weight
-- **WHEN** automatic creation needs the new spool's weight
-- **THEN** the console asks for grams for that read without asking for the decoded fields, and a response for a replaced read changes nothing
+- **WHEN** neither the operator nor the matching filament in Spoolman supplies a starting weight
+- **THEN** Valve Oil creates no vendor, filament or spool and leaves the unlinked tag as New spool for manual selection without prompting for grams
 
 #### Scenario: Preserving ownership
 - **WHEN** creation is off, a tag belongs to a filament or archived spool, the tag already has a local assignment, or the lookup is inconclusive
@@ -575,6 +580,10 @@ Valve Oil UI and the VO screen SHALL offer to scan an unfed spool on a supported
 - **WHEN** 1A is loaded and the operator confirms a scan of an unfed spool in 1B from the slot view or filament editor
 - **THEN** only 1B turns for one bounded scan, without feeding filament or writing a tag
 - **AND** if 1B has filament in its inlet instead, both views explain that the controller read needs 1A unloaded and send neither command
+
+#### Scenario: The external spool is loaded
+- **WHEN** the external spool is loaded between prints and a Box slot has filament at its inlet
+- **THEN** both interfaces offer a controller read with the hub clear and withhold it if the hub detects filament
 
 #### Scenario: The path clears
 - **WHEN** the operator unloads the filament and the Box is idle with filament at the selected inlet

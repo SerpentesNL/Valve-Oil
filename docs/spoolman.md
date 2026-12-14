@@ -59,11 +59,13 @@ With Spoolman 0.27 or later, the first confirmed read sends the tag's serial num
 
 ### Adding new spools from tags
 
-If your spools are already in Spoolman, link their tags before turning this on. An unlinked tag looks like a new spool, even when another spool has the same color and material. A tag linked only on this printer before you turned on creation isn't linked in Spoolman yet. Link it there too so another printer doesn't add the same spool again. Register a new tag on one printer at a time. Spoolman creates the spool and links its tag in separate steps.
+If you linked a tag only on the printer before turning on automatic creation, it isn't linked in Spoolman yet. Link it there too, or another printer may add the same spool as a new one. Register a new tag on one printer at a time. Spoolman creates the spool and links its tag in separate steps.
 
-- Run `VO_SPOOLMAN_SLOT AUTO_CREATE=1` once in the console. On the next read, Valve Oil looks up the tag first. For a new tag with a known filament, it reuses a matching filament or adds the missing brand and filament, then adds a spool and links its tag. Only the loaded slot's spool becomes active.
-- If the filament has no weight in Spoolman, the console gives you a command for that read. Replace `<grams>` with the weight of the filament, without the empty spool. If you always start with full 1 kg spools, use `VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=1000` instead to set the starting weight for new spools. Reading a linked spool again keeps its remaining weight.
-- `VO_SPOOLMAN_SLOT AUTO_CREATE=0` turns automatic registration off. The printer remembers this choice across restarts. It still reports reads and looks up linked spools.
+1. Open a slot's spool picker in Valve Oil UI or on the VO screen. Turn on **Auto-create spools from tags**. The printer saves this choice for all slots.
+2. Leave **Starting weight** at **Catalog** to use the matching filament's weight in Spoolman. To use a fixed weight instead, enter the filament weight in grams without the empty spool. Enter `0` to go back to the catalog.
+3. Read the tag. Valve Oil looks up the spool first. For a new tag with a known filament and weight, it adds any missing brand and filament, creates a spool and links the tag. Without a weight, the slot stays at **New spool**. Choose an existing spool or set a starting weight and read the tag again.
+
+In the console, `VO_SPOOLMAN_SLOT AUTO_CREATE=1` uses the catalog and `VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=1000` sets a starting weight of 1000 g. `VO_SPOOLMAN_SLOT AUTO_CREATE=0` turns creation off. The printer still reports reads and looks up linked spools. Reading a linked spool again keeps its remaining weight. Only the loaded slot's spool becomes active.
 
 A serial number alone isn't enough to create a spool. For example, an older QIDI tag with numeric codes has no filament profile. With registration on, choose an existing spool after the read to link a free tag to it in Spoolman. Valve Oil won't move a tag from another spool or filament. New filaments use the profile's material, the tag's colors, 1.75 mm diameter and an estimated density. Check the density in Spoolman for blends.
 

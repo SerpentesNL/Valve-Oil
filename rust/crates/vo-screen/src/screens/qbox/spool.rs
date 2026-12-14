@@ -24,6 +24,7 @@ use crate::ui::keyboard::{self, Keys};
 use crate::ui::keypad::{self, KeypadLook};
 use crate::ui::picker::{self, Choice};
 use crate::ui::step::{Ring, Step};
+use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, REGULAR, SEMIBOLD};
 
 /// The spool page's state, part of the Box tab's view.
@@ -39,12 +40,26 @@ pub struct SpoolPage {
     pub picker: Option<Picker>,
     /// A choice waiting on VO UI's questions: the spool (None for none) and the questions still to answer.
     pub ask: Option<(Option<u64>, Vec<Check>)>,
-    /// The keypad for the filament left on a spool: its ID, the entry, and whether the entry is the value it opened
-    /// with (replaced by the first digit).
-    pub weight: Option<(u64, String, bool)>,
+    /// Weight to edit, entry and whether the next digit replaces it.
+    pub weight: Option<(Weight, String, bool)>,
     pub list_y: f32,
     /// How far the list was scrolled when the finger went down on it.
     pub drag: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+    Remaining(u64),
+    Starting,
+}
+
+impl Weight {
+    fn max(self, s: &State) -> u32 {
+        match self {
+            Self::Remaining(id) => spool_in_list(s, id).and_then(|sp| sp.initial_weight).unwrap_or(0.0).round() as u32,
+            Self::Starting => 100_000,
+        }
+    }
 }
 
 /// A list of choices over the page.
@@ -75,6 +90,8 @@ pub enum SpoolAct {
     Answer(bool),
     /// Open the keypad for the filament left on this spool.
     Weigh(u64),
+    AutoCreate(bool),
+    StartingWeight,
     WeighKey(keypad::Key),
 }
 
@@ -164,6 +181,23 @@ fn choose(p: &SpoolPage, spool: Option<u64>) -> Effect {
     }
 }
 
+/// Only printers that report both fields support registration. Zero uses the catalog.
+fn registration(s: &State) -> Option<(bool, u64)> {
+    if !s.spoolman || !s.connected || s.printer.klippy != crate::data::printer::Klippy::Ready {
+        return None;
+    }
+    let st = s.printer.status.get(sm::OBJECT)?;
+    Some((st["auto_create"].as_bool()?, st["starting_weight"].as_u64().filter(|g| *g <= 100_000)?))
+}
+
+fn configure(on: bool, grams: u32) -> Effect {
+    let mut script = format!("VO_SPOOLMAN_SLOT AUTO_CREATE={}", u8::from(on));
+    if on && grams > 0 {
+        script.push_str(&format!(" WEIGHT={grams}"));
+    }
+    super::gcode(script)
+}
+
 /// Carries out a spool page action. The page closes after a choice, as VO UI's dialog does.
 pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
     let Page::Spool(p) = page else { return Vec::new() };
@@ -228,28 +262,43 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
             }
             p.ask = Some((spool, left));
         }
+        SpoolAct::AutoCreate(on) => {
+            if registration(s).is_some_and(|(current, _)| current != on) {
+                return vec![configure(on, 0)];
+            }
+        }
+        SpoolAct::StartingWeight => {
+            if let Some((true, grams)) = registration(s) {
+                p.weight = Some((Weight::Starting, grams.to_string(), true));
+            }
+        }
         SpoolAct::Weigh(id) => {
             if let Some(sp) = spool_in_list(s, id).filter(|sp| sp.weighable()) {
                 let now = sp.remaining_weight.unwrap_or(0.0).max(0.0).round() as u64;
-                p.weight = Some((id, now.to_string(), true));
+                p.weight = Some((Weight::Remaining(id), now.to_string(), true));
             }
         }
         SpoolAct::WeighKey(key) => {
-            let Some((id, entry, selected)) = &mut p.weight else { return Vec::new() };
-            let max = spool_in_list(s, *id).and_then(|sp| sp.initial_weight).unwrap_or(0.0);
+            let Some((kind, entry, selected)) = &mut p.weight else { return Vec::new() };
+            let max = kind.max(s);
             match key {
                 keypad::Key::Cancel => p.weight = None,
                 keypad::Key::Card | keypad::Key::Off => {}
                 keypad::Key::Set => {
-                    if let Some(g) = entry.parse::<u32>().ok().filter(|g| f64::from(*g) <= max.round()) {
-                        let effect = Effect::SpoolWeight(*id, g);
+                    if let Some(g) = entry.parse::<u32>().ok().filter(|g| *g <= max) {
+                        let effect = match *kind {
+                            Weight::Remaining(id) => Effect::SpoolWeight(id, g),
+                            Weight::Starting if matches!(registration(s), Some((true, _))) => configure(true, g),
+                            Weight::Starting => return Vec::new(),
+                        };
                         p.weight = None;
                         return vec![effect];
                     }
                 }
                 keypad::Key::Digit(_) | keypad::Key::Delete => {
                     let from = if *selected && matches!(key, keypad::Key::Digit(_)) { "" } else { entry.as_str() };
-                    *entry = keypad::press_to(from, key, WEIGHT_DIGITS);
+                    let digits = if *kind == Weight::Starting { 6 } else { WEIGHT_DIGITS };
+                    *entry = keypad::press_to(from, key, digits);
                     *selected = false;
                 }
             }
@@ -269,8 +318,9 @@ const CHIP_GAP: f32 = 8.0;
 const CHIP_STYLE: TextStyle = TextStyle::new(15.0, CONTROL);
 
 /// Where the list scrolls.
-pub fn viewport() -> Rect {
-    let top = CONTENT.y + TOP_H + GAP;
+fn viewport(s: &State) -> Rect {
+    let rows = if registration(s).is_some() { 2.0 } else { 1.0 };
+    let top = CONTENT.y + rows * (TOP_H + GAP);
     Rect::new(CONTENT.x, top, CONTENT.w, CONTENT.bottom() - top)
 }
 
@@ -280,12 +330,12 @@ fn list_height(n: usize) -> f32 {
 
 /// How far the list scrolls.
 pub fn max_scroll(s: &State, p: &SpoolPage) -> f32 {
-    (list_height(shown(s, p).len()) - viewport().h).max(0.0)
+    (list_height(shown(s, p).len()) - viewport(s).h).max(0.0)
 }
 
 /// A finger went down at (x, y): remembers the scroll when it's on the list.
-pub fn press(p: &mut SpoolPage, x: f32, y: f32) {
-    p.drag = (!p.covered() && viewport().contains(x, y)).then_some(p.list_y);
+pub fn press(p: &mut SpoolPage, s: &State, x: f32, y: f32) {
+    p.drag = (!p.covered() && viewport(s).contains(x, y)).then_some(p.list_y);
 }
 
 /// A drag scrolls the list it started on. True when it moved.
@@ -345,12 +395,50 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         search_page(ui, keys);
         return;
     }
-    let v = viewport();
+    let v = viewport(s);
     let hits = ui.hit_count();
     list(ui, s, p, v);
     crate::screens::files::mask(ui, v, RAIL, 800.0);
     ui.clip_hits(hits, v);
     top_row(ui, s, p);
+    if let Some((on, grams)) = registration(s) {
+        let row = Rect::new(CONTENT.x, CONTENT.y + TOP_H + GAP, CONTENT.w, TOP_H);
+        let tx = row.center_x() - GAP - toggle::WIDTH;
+        let y = row.center_y() - lh(16.0) / 2.0;
+        let label = ui.tr("Auto-create spools from tags");
+        widgets::text_fit(
+            ui,
+            row.x,
+            y,
+            lh(16.0),
+            label,
+            TextStyle::new(16.0, SEMIBOLD),
+            ui.theme.ink,
+            tx - GAP - row.x,
+        );
+        toggle::toggle(
+            ui,
+            tx,
+            row.center_y() - toggle::HEIGHT / 2.0,
+            on,
+            toggle::target(tx, row.center_y() - toggle::HEIGHT / 2.0),
+            SpoolAct::AutoCreate(!on).into(),
+            true,
+        );
+        if on {
+            let value = if grams == 0 { ui.tr("Catalog").to_string() } else { format!("{grams} g") };
+            let button = Rect::new(row.center_x() + GAP, row.y, row.w / 2.0 - GAP, row.h);
+            let text = format!("{} · {value}", ui.tr("Starting weight"));
+            widgets::button(
+                ui,
+                button,
+                ButtonKind::Plain,
+                Label::new(&text, 15.0),
+                SpoolAct::StartingWeight.into(),
+                true,
+            );
+        }
+    }
 }
 
 /// The material chips (or one button for them when they don't fit), the sort, and a search's text with its clear.
@@ -648,24 +736,28 @@ pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
             );
         }
     }
-    if let Some((id, entry, selected)) = &p.weight {
-        let max = spool_in_list(s, *id).and_then(|sp| sp.initial_weight).unwrap_or(0.0).round();
-        let title = match s.language() {
-            Language::English => format!("Filament left on spool #{id}"),
-            Language::Russian => format!("Остаток филамента на катушке #{id}"),
+    if let Some((kind, entry, selected)) = &p.weight {
+        let max = kind.max(s);
+        let (title, range) = match (*kind, s.language()) {
+            (Weight::Starting, _) => {
+                (ui.tr("Starting weight").to_string(), ui.tr("0 for catalog weight, up to 100000 g").to_string())
+            }
+            (Weight::Remaining(id), Language::English) => {
+                (format!("Filament left on spool #{id}"), format!("0 to {max} g"))
+            }
+            (Weight::Remaining(id), Language::Russian) => {
+                (format!("Остаток филамента на катушке #{id}"), format!("От 0 до {max} g"))
+            }
         };
-        let range = match s.language() {
-            Language::English => format!("0 to {max} g"),
-            Language::Russian => format!("От 0 до {max} g"),
-        };
-        let value = entry.parse::<f64>().ok();
+        let value = entry.parse::<u32>().ok();
         let look = KeypadLook {
             title: &title,
             range: &range,
             entry,
             selected: *selected,
             error: value.is_some_and(|v| v > max),
-            can_set: value.is_some_and(|v| v <= max),
+            can_set: value.is_some_and(|v| v <= max)
+                && (*kind != Weight::Starting || matches!(registration(s), Some((true, _)))),
             off: false,
         };
         keypad::keypad(ui, screen, &look, |k| SpoolAct::WeighKey(k).into());

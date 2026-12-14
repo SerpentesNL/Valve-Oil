@@ -4,16 +4,55 @@
 // it, when Spoolman knows its initial weight.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, Search } from 'lucide-react'
-import { CancelButton, Choices, Dialog, Empty, confirm } from '../ui'
+import { CancelButton, Choices, Dialog, Empty, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
 import { fmtAgo } from '../../lib/format'
-import { printer } from '../../state/printer'
+import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { getSpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
 import { SpoolIcon } from './SpoolIcon'
-import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, fmtWeight, materials, selectableSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
+import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, fmtWeight, materials, registration, registrationCommand, selectableSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
 import { t } from '../../i18n'
+
+function Registration() {
+  const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' && s.server?.components.includes('spoolman') ? s.status.vo_spoolman : undefined)
+  const current = registration(status)
+  if (!current) return null
+  return <RegistrationRow key={`${current.on}-${current.grams}`} {...current} />
+}
+
+function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
+  const [entry, setEntry] = useState(grams ? String(grams) : '')
+  const [busy, setBusy] = useState(false)
+  const command = registrationCommand(on, entry)
+  const save = async (script: string | null) => {
+    if (!script || busy) return
+    setBusy(true)
+    await attempt(() => runGcode(script))
+    setBusy(false)
+  }
+  const label = t('spoolman.select.auto_create')
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+      <label className="flex items-center gap-3 font-semibold">
+        {label}
+        <Toggle label={label} checked={on} disabled={busy} onChange={(v) => save(registrationCommand(v))} />
+      </label>
+      {on && (
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save(command) }}>
+          <label className="flex flex-wrap items-center gap-2">
+            {t('spoolman.select.starting_weight')}
+            <input className="field w-32!" inputMode="numeric" maxLength={6} placeholder={t('spoolman.select.catalog')} value={entry}
+              aria-invalid={command == null} disabled={busy} onChange={(e) => setEntry(e.target.value)} onFocus={(e) => e.target.select()} />
+          </label>
+          <button className="btn btn-ghost" type="submit" disabled={busy || !command || command === registrationCommand(on, String(grams))}>{t('common.apply')}</button>
+          {!command && <span role="alert" className="basis-full text-ink-2">{t('spoolman.select.grams_range')}</span>}
+        </form>
+      )}
+    </div>
+  )
+}
 
 export type SlotChoice = { slot: number; spool: number | null; loaded: boolean }
 
@@ -99,6 +138,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
         </>
       }
     >
+      {open && <Registration />}
       {target && <p className="mt-0 mb-3 text-ink-2">{target}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-[180px] flex-1">

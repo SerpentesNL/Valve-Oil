@@ -1909,39 +1909,6 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         for relative in intact:
             self.assertEqual((access / relative).read_bytes(), (Path(gifs["backup_dir"]) / relative).read_bytes())
 
-    def test_update_recognizes_only_the_exact_spool_relay_from_the_saved_original(self):
-        paths, manifest, env, root = self._host_context()
-        op = moonraker_spoolman.OPERATION
-        target = root / moonraker_spoolman.FILE.lstrip("/")
-        stock = (FIXTURES_ROOT / "moonraker_spoolman.py").read_text(encoding="utf-8")
-        original = stock.replace("\n", "\r\n").encode()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(original)
-        ledger = {"policy": {"system_optimizations": "disabled"}, "restore_preimages": {}, "actions": []}
-
-        def update(previous):
-            assert manifest.system_optimizations is not None
-            with mock.patch.object(system_optimizations, "_selected_operation_ids", return_value=(op,)):
-                return apply_system_optimizations(
-                    paths=paths, spec=manifest.system_optimizations, ledger=previous,
-                    reporter=PlainReporter(io.StringIO()), input_stream=io.StringIO(), environ=env,
-                    source="test", block_qidi_updates=True, run=fake_host_run(root), urlopen=moonraker_urlopen())
-
-        ledger = update(ledger)
-        current = target.read_bytes()
-        self.assertIn(b"tag/scan", current)
-        relay = moonraker_spoolman.patch_spoolman(original.decode(), relay_only=True).encode()
-        self.assertNotIn(b"tag/scan", relay)
-        ledger["outcomes"][op] = {"status": "unsupported", "postflight": {"path": moonraker_spoolman.FILE}}
-        edited = relay + b"# local change\r\n"
-        target.write_bytes(edited)
-        update(copy.deepcopy(ledger))
-        self.assertEqual(target.read_bytes(), edited)
-        target.write_bytes(relay)
-        ledger = update(ledger)
-        self.assertEqual(target.read_bytes(), current)
-        self.assertEqual(ledger["restore_preimages"][op]["sha256"], hashlib.sha256(original).hexdigest())
-
     def test_an_update_from_an_earlier_release_s_patches_rolls_back_to_them(self):
         # Issue #390: releases before 26.11.22.3 wrote the same patches under tltg names. An update whose host changes
         # failed could neither roll them back nor, at every later run, replay the rollback it left pending.

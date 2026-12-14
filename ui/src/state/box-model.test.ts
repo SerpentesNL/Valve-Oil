@@ -282,6 +282,18 @@ describe('slotActions', () => {
     expect(slotActions(b, slotByIndex(b, SLOT_2A)!).rfidHint).toBe('Unload 2B to read the tag.')
   })
 
+  it('allows a fed Box read with the external spool loaded unless the hub detects filament', () => {
+    const external = (hub: number) => box({
+      variables: { slot_sync: 'slot16', last_load_slot: 'slot16' },
+      status: { ...inlets(1), box_extras: { b_endstop_state: hub }, 'filament_switch_sensor filament_switch_sensor': { filament_detected: true } },
+    })
+    const clear = external(1)
+    const occupied = external(0)
+    expect(clear.loadedSlot).toBe(QIDI_BOX_EXTERNAL_SLOT)
+    expect(slotActions(clear, slotByIndex(clear, 1)!)).toMatchObject({ rfid: true, rfidHint: null, scan: false })
+    expect(slotActions(occupied, slotByIndex(occupied, 1)!)).toMatchObject({ rfid: false, scan: false })
+  })
+
   it('names the loaded slot, not the selected one, until the path clears', () => {
     const status = inlets(0, 1)
     const loaded = box({ variables: { slot_sync: 'slot0' }, status })

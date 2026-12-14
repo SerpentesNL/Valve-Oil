@@ -276,6 +276,21 @@ export const CHECK_TEXT: Record<SpoolCheck | 'no_spool', MessageKey> = {
   mismatched_filament: 'spoolman.check.mismatched_filament',
 }
 
+/** Older Klipper modules don't support registering new spools. Zero uses the catalog weight. */
+export function registration(status: Record<string, unknown> | undefined) {
+  const on = status?.auto_create
+  const grams = status?.starting_weight
+  if (typeof on !== 'boolean' || typeof grams !== 'number' || !Number.isInteger(grams) || grams < 0 || grams > 100000) return null
+  return { on, grams }
+}
+
+export function registrationCommand(on: boolean, entry = '') {
+  if (!on) return 'VO_SPOOLMAN_SLOT AUTO_CREATE=0'
+  const grams = entry === '' ? 0 : wholeGrams(entry, 100000)
+  if (grams == null) return null
+  return `VO_SPOOLMAN_SLOT AUTO_CREATE=1${grams ? ` WEIGHT=${grams}` : ''}`
+}
+
 // ---- per-slot spools from vo_spoolman ----
 
 /** `needsSpool`: slots whose spool tag belongs to no spool yet, so they have none. */

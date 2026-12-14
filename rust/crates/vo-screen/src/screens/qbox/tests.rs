@@ -59,6 +59,24 @@ fn slot_buttons_send_what_vo_ui_sends() {
 }
 
 #[test]
+fn the_external_spool_only_blocks_a_box_read_with_filament_in_the_hub() {
+    let (mut s, mut v) = load("box.json");
+    set_vars(&mut s, &[("slot_sync", json!("slot16")), ("last_load_slot", json!("slot16"))]);
+    v.qbox.selected = Some(1);
+    for hub in [1, 0] {
+        s.printer.merge(&json!({"box_extras": {"b_endstop_state": hub},
+            "filament_switch_sensor filament_switch_sensor": {"filament_detected": true}}));
+        assert_eq!(targets(&s, &v).contains(&BoxAction::ReadTag(1).into()), hub == 1);
+        let effects = act(&mut v, &mut s, BoxAction::ReadTag(1));
+        if hub == 1 {
+            assert_eq!(scripts(&effects), vec!["READ_RFID SLOT=1"]);
+        } else {
+            assert!(effects.is_empty());
+        }
+    }
+}
+
+#[test]
 fn a_loaded_path_explains_the_missing_read_in_both_views() {
     let (mut s, mut v) = load("box.json");
     s.system.prefs.language = crate::data::i18n::Language::Russian;
@@ -878,6 +896,31 @@ fn the_spool_button_opens_the_slots_spool_page_and_reads_spoolman() {
 }
 
 #[test]
+fn registration_follows_the_printer_and_edits_starting_not_remaining_weight() {
+    use crate::ui::keypad::Key;
+    use spool::SpoolAct::*;
+    let (mut s, mut v) = load("spoolman-pick.json");
+    assert!(!targets(&s, &v).contains(&AutoCreate(true).into()));
+    s.printer.merge(&json!({"vo_spoolman": {"auto_create": false, "starting_weight": 0}}));
+    assert!(targets(&s, &v).contains(&AutoCreate(true).into()));
+    assert_eq!(scripts(&spool_act(&mut v, &mut s, AutoCreate(true))), vec!["VO_SPOOLMAN_SLOT AUTO_CREATE=1"]);
+    s.printer.merge(&json!({"vo_spoolman": {"auto_create": true}}));
+    assert!(targets(&s, &v).contains(&StartingWeight.into()));
+    spool_act(&mut v, &mut s, StartingWeight);
+    for digit in [7, 5, 0] {
+        spool_act(&mut v, &mut s, WeighKey(Key::Digit(digit)));
+    }
+    let effects = spool_act(&mut v, &mut s, WeighKey(Key::Set));
+    assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=750"]);
+    s.printer.merge(&json!({"vo_spoolman": {"starting_weight": 750}}));
+    assert!(texts(&s, &v).join(" ").contains("750 g"));
+    assert_eq!(scripts(&spool_act(&mut v, &mut s, AutoCreate(false))), vec!["VO_SPOOLMAN_SLOT AUTO_CREATE=0"]);
+    spool_act(&mut v, &mut s, StartingWeight);
+    s.printer.merge(&json!({"vo_spoolman": {"auto_create": false}}));
+    assert!(spool_act(&mut v, &mut s, WeighKey(Key::Set)).is_empty());
+}
+
+#[test]
 fn one_tap_gives_the_slot_that_spool_with_vo_uis_command() {
     let (mut s, mut v) = load("spoolman-pick.json");
     scroll_down(&mut v);
@@ -948,12 +991,12 @@ fn the_pencil_sets_the_filament_left_within_the_spools_weight() {
     assert!(offered.contains(&spool::SpoolAct::Weigh(3).into()), "on 1B's own spool");
     assert!(!offered.contains(&spool::SpoolAct::Weigh(7).into()), "only on the slot's spool");
     spool_act(&mut v, &mut s, spool::SpoolAct::Weigh(3));
-    assert_eq!(spool_page(&v).weight, Some((3, "412".into(), true)));
+    assert_eq!(spool_page(&v).weight, Some((spool::Weight::Remaining(3), "412".into(), true)));
     // The first digit replaces what it opened with.
     for k in [3, 8, 0] {
         spool_act(&mut v, &mut s, spool::SpoolAct::WeighKey(crate::ui::keypad::Key::Digit(k)));
     }
-    assert_eq!(spool_page(&v).weight, Some((3, "380".into(), false)));
+    assert_eq!(spool_page(&v).weight, Some((spool::Weight::Remaining(3), "380".into(), false)));
     let effects = spool_act(&mut v, &mut s, spool::SpoolAct::WeighKey(crate::ui::keypad::Key::Set));
     assert_eq!(effects, vec![Effect::SpoolWeight(3, 380)]);
     assert!(spool_page(&v).weight.is_none());

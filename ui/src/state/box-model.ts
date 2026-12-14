@@ -286,9 +286,10 @@ export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   const base = !box.busy && isBox && slot.present
   const scan = isBox && !slot.present && box.scanSlots.includes(slot.index)
-  // READ_RFID refuses a loaded path even when reading another slot (QDE_004_011).
-  const needsUnload = base && box.hasController && (box.loadedSlot != null || box.hubSensor === 0)
-  const loaded = box.loadedSlot ?? box.hubSlot
+  // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
+  const loadedBox = box.loadedSlot != null && box.loadedSlot < QIDI_BOX_EXTERNAL_SLOT ? box.loadedSlot : null
+  const needsUnload = base && box.hasController && (loadedBox != null || box.hubSensor === 0)
+  const loaded = loadedBox ?? box.hubSlot
   const atHubLoaded = box.hubSensor === 0 && box.lastLoadSlot === slot.index
   // The external spool loads into an empty toolhead and unloads what the toolhead sensor detects.
   const external = !isBox && !box.busy && externalSpoolLoads(box)

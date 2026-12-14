@@ -183,19 +183,6 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
             with self.subTest(params=params):
                 self.assertEqual(self.find(Response(body=[]), **params), ([], []))
 
-    def test_upgrade_from_spool_events_without_the_status_flag(self):
-        patched = moonraker_spoolman.patch_spoolman(STOCK)
-        relay = STOCK
-        for stock, change in moonraker_spoolman.RELAY_BLOCKS:
-            relay = relay.replace("\n".join(stock) + "\n", "\n".join(change) + "\n", 1)
-        self.assertIn('self.server.send_event("vo_spoolman:spool_changed", event)', relay)
-        self.assertNotIn('"vo_spool_changes"', relay)
-        for newline in ("\n", "\r\n"):
-            upgraded = moonraker_spoolman.patch_spoolman(relay.replace("\n", newline))
-            self.assertEqual(upgraded, patched.replace("\n", newline))
-        with self.assertRaises(moonraker_spoolman.MoonrakerSpoolmanError):
-            moonraker_spoolman.patch_spoolman(relay.replace("self.server.send_event", "self.custom_event"))
-
     def test_earlier_releases_patch_gains_the_lookup_and_others_are_left_alone(self):
         patched = moonraker_spoolman.patch_spoolman(STOCK)
         self.assertEqual(moonraker_spoolman.patch_spoolman(patched), patched)
@@ -286,14 +273,19 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first, second)
         self.assertNotEqual(first, third)
 
-    async def test_catalog_match_and_weight_reply_do_not_repeat_the_scan(self):
+    async def test_only_a_known_weight_allows_creation(self):
         vendor = {"id": 3, "name": "ELEGOO"}
         filament = {"id": 5, "name": "PLA", "material": "PLA", "vendor": vendor, "diameter": 1.75, "color_hex": "12ab34"}
-        self.responses = [[vendor], [filament]]
-        self.assertIn("NEED_WEIGHT=1", await self.ask(weight=0))
-        self.responses = [[], [], [vendor], [filament], [], [], self.spool, self.spool, {"uid": UID}, self.linked]
-        self.assertIn("SPOOL=71", await self.ask(report=False))
-        self.assertEqual([p for m, p, _ in self.calls if m == "POST"], ["tag/scan", "spool", "spool/71/tag"])
+        for catalog in [[], [dict(filament, weight=None)], [filament]]:
+            self.responses = [[vendor], catalog]
+            self.assertIn("SPOOL=0", await self.ask(weight=0))
+            self.assertEqual(self.pending, {})
+            self.assertEqual([p for m, p, _ in self.calls if m == "POST"], ["tag/scan"])
+            self.calls.clear()
+        filament["weight"] = 850
+        self.responses = [[vendor], [filament], [], [], self.spool, self.spool, {"uid": UID}, self.linked]
+        self.assertIn("SPOOL=71", await self.ask(weight=0))
+        self.assertIn(("POST", "spool", {"filament_id": 5, "initial_weight": 850}), self.calls)
 
     async def test_no_inventory_changes_without_a_current_unlinked_label_and_permission(self):
         await self.ask(weight=None)

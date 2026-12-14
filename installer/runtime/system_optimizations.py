@@ -287,7 +287,6 @@ GUARDED_FILE_PATCHES = {
         label="Moonraker spoolman.py",
         file=lambda spec: moonraker_spoolman.FILE,
         patch=moonraker_spoolman.patch_spoolman,
-        patch_variants=({}, {"relay_only": True}),
         restart_service=moonraker_spoolman.RESTART_SERVICE,
         missing_message=None,
         skip_unrecognized=True,

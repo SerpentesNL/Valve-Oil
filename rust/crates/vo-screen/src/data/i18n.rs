@@ -481,6 +481,10 @@ pub fn text(language: Language, source: &str) -> &str {
         }
         "Measure the print’s area" => "Измерить область печати",
         "New spool" => "Новая катушка",
+        "Auto-create spools from tags" => "Создавать катушки по меткам",
+        "Starting weight" => "Начальный вес",
+        "Catalog" => "По каталогу",
+        "0 for catalog weight, up to 100000 g" => "0 — вес из каталога, до 100000 г",
         "Next layer" => "Следующий слой",
         "No QIDI Box is connected." => "QIDI Box не подключён.",
         "No auto-reload backup" => "Без резерва автозагрузки",

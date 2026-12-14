@@ -85,7 +85,7 @@ class Spoolman:
         # console message, when to stop holding it back], the last two None
         # once that time has passed.
         self.finding = {}
-        # Only the current read can supply grams or link a manual choice. Never save a UID.
+        # Only the current read can link a manual choice. Never save a UID.
         self.reads = {}
         self.requests = {}
         self.gcode.register_command(
@@ -267,7 +267,7 @@ class Spoolman:
         self.sync()
 
     def _auto_weight(self):
-        # None disables registration. Zero asks for grams when the catalog has none.
+        # None disables registration. Zero uses only the catalog weight.
         weight = self._variables().get(AUTO_VARIABLE)
         return weight if type(weight) is int and 0 <= weight <= 100000 else None
 
@@ -350,13 +350,9 @@ class Spoolman:
             return  # superseded, even if the same tag was read again
         del self.finding[slot]
         message = self._apply_spoolman_tag(slot, tag, spool) if spool else None
-        if not spool and gcmd.get_int("NEED_WEIGHT", 0):
-            message = ("Spoolman: enter the filament weight in grams for %s with "
-                       "VO_SPOOLMAN_SLOT SLOT=%d READ=%s WEIGHT=<grams>." % (slot_label(slot), slot, request))
-        else:
-            self.requests.pop(slot, None)
-            if gcmd.get_int("CHECK", 0):
-                message = "Spoolman: check the spool and tag for %s in Spoolman before trying again." % slot_label(slot)
+        self.requests.pop(slot, None)
+        if gcmd.get_int("CHECK", 0):
+            message = "Spoolman: check the spool and tag for %s in Spoolman before trying again." % slot_label(slot)
         if message or finding[1]:
             gcmd.respond_info(message or finding[1])
         self.sync()
@@ -364,7 +360,10 @@ class Spoolman:
     def get_status(self, eventtime):
         slot = self.loaded_slot()
         spools = self.spools()
+        weight = self._auto_weight()
         return {
+            "auto_create": weight is not None,
+            "starting_weight": weight or 0,
             "loaded_slot": None if slot is None else "slot%d" % slot,
             "spools": dict(("slot%d" % slot, spool)
                            for slot, spool in spools.items()),
@@ -398,13 +397,7 @@ class Spoolman:
             gcmd.respond_info("Spoolman: automatic registration %s." % ("on" if auto else "off",))
             return
         if weight is not None:
-            slot = gcmd.get_int("SLOT", minval=0, maxval=EXTERNAL_SLOT - 1)
-            if (self._auto_weight() is None or slot in spools or slot in self.finding
-                    or self.requests.get(slot) != gcmd.get("READ", "").lower()):
-                raise gcmd.error("Spoolman: read the tag again before giving its weight.")
-            if not self._find_tag(slot, weight=weight):
-                raise gcmd.error("Spoolman: Moonraker is not connected.")
-            return
+            raise gcmd.error("Spoolman: use AUTO_CREATE=1 to set the starting weight.")
         spool = gcmd.get_int("SPOOL", None, minval=0)
         if spool is None:
             gcmd.respond_info(self._listing(spools))
