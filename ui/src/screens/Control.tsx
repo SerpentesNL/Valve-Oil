@@ -1,35 +1,66 @@
 import type { ReactNode } from 'react'
-import { PageHeader, Segmented } from '../components/ui'
+import { Segmented } from '../components/ui'
 import { href, useSubPath } from '../lib/router'
-import { MoveTab, ToolsMenu } from '../components/control/Move'
-import { TempsActions, TempsTab } from '../components/control/Thermals'
-import { OutputsTab } from '../components/control/Outputs'
+import { BoxToolsCard } from '../components/box/BoxTools'
+import { useBox } from '../state/box'
+import { usePrinter } from '../state/printer'
+import { ToolheadCard, ExtruderCard, ZOffsetCard, SpeedFlowCard, ToolsMenu } from '../components/control/Move'
+import { TemperatureChartCard, HeatersCard, TemperatureFansCard, SensorsCard, TempsActions } from '../components/control/Thermals'
+import { FansCard, PinsCard, LedsCard, PIN_TYPES, LED_TYPES, useOutputs } from '../components/control/Outputs'
 import { MacrosActions, MacrosTab } from '../components/control/Macros'
-import { LimitsTab } from '../components/control/Limits'
+import { LimitsCard, RunoutCard, RetractCard } from '../components/control/Limits'
+import { DashboardPage, type PageDefinition, type GridDefinition } from '../dashboard'
 import { t, type MessageKey } from '../i18n'
 
 type Tab = 'move' | 'temps' | 'outputs' | 'macros' | 'limits'
-
-const TABS: { value: Tab; labelKey: MessageKey; body: () => ReactNode; actions?: () => ReactNode }[] = [
-  { value: 'move', labelKey: 'control.screen.tab_move', body: () => <MoveTab />, actions: () => <ToolsMenu /> },
-  { value: 'temps', labelKey: 'control.screen.tab_temps', body: () => <TempsTab />, actions: () => <TempsActions /> },
-  { value: 'outputs', labelKey: 'control.screen.tab_outputs', body: () => <OutputsTab /> },
-  { value: 'macros', labelKey: 'control.screen.tab_macros', body: () => <MacrosTab />, actions: () => <MacrosActions /> },
-  { value: 'limits', labelKey: 'control.screen.tab_limits', body: () => <LimitsTab /> },
+const TABS: { value: Tab; labelKey: MessageKey; actions?: () => ReactNode }[] = [
+  { value: 'move', labelKey: 'control.screen.tab_move', actions: () => <ToolsMenu /> },
+  { value: 'temps', labelKey: 'control.screen.tab_temps', actions: () => <TempsActions /> },
+  { value: 'outputs', labelKey: 'control.screen.tab_outputs' },
+  { value: 'macros', labelKey: 'control.screen.tab_macros', actions: () => <MacrosActions /> },
+  { value: 'limits', labelKey: 'control.screen.tab_limits' },
 ]
 
-/** Everything Fluidd's dashboard controls outside the Box, the console, the bed mesh, and history, as tabs. */
+const REGIONS: Record<Tab, [string, () => ReactNode][]> = {
+  move: [['toolhead', () => <ToolheadCard />], ['box-tools', () => <BoxToolsCard />], ['extruder', () => <ExtruderCard />], ['z-offset', () => <ZOffsetCard />], ['speed-flow', () => <SpeedFlowCard />]],
+  temps: [['chart', () => <TemperatureChartCard />], ['heaters', () => <HeatersCard />], ['temperature-fans', () => <TemperatureFansCard />], ['sensors', () => <SensorsCard />]],
+  outputs: [['fans', () => <FansCard />], ['pins', () => <PinsCard />], ['leds', () => <LedsCard />]],
+  macros: [['macros', () => <MacrosTab />]],
+  limits: [['limits', () => <LimitsCard />], ['runout', () => <RunoutCard />], ['retract', () => <RetractCard />]],
+}
+
+// The chart spans both lanes; the other cards flow independently in their lanes.
+export function controlLayout(tab: Tab, columns: number): GridDefinition {
+  const regions = REGIONS[tab]
+  return { mode: 'flow', columns, gap: 14, placements: regions.map(([id], index) => ({
+    id, x: columns === 1 || tab === 'macros' || (tab === 'temps' && index === 0) ? 0 : tab === 'temps' ? (index === 1 ? 0 : 1) : index === 0 ? 0 : 1,
+    y: index, width: columns === 2 && (tab === 'macros' || (tab === 'temps' && index === 0)) ? 2 : 1, sizing: 'intrinsic',
+  })) }
+}
+
 export function ControlScreen() {
   const [sub] = useSubPath()
-  const tab = TABS.find((x) => x.value === sub) ?? TABS[0]
-  return (
-    // min-w-0 keeps the wide tab bar from stretching the page on a phone; it scrolls instead.
-    <div className="grid min-w-0 grid-cols-1 gap-3.5">
-      <PageHeader title={t('control.screen.title')}>
-        <Segmented label={t('control.screen.title')} value={tab.value} options={TABS.map((x) => ({ value: x.value, label: t(x.labelKey), href: href('control', x.value) }))} />
-        {tab.actions && <div className="flex flex-wrap gap-1.5">{tab.actions()}</div>}
-      </PageHeader>
-      {tab.body()}
-    </div>
-  )
+  const tab = TABS.find((item) => item.value === sub) ?? TABS[0]
+  const box = useBox()
+  const commands = usePrinter((state) => state.commands)
+  const hasTools = box.managesTools && box.toolButtons.some(({ tool }) => commands.includes(`T${tool}`))
+  const temperatureFans = usePrinter((state) => state.objects.some((object) => object.startsWith('temperature_fan ') && !object.slice(16).startsWith('_')))
+  const pins = useOutputs(PIN_TYPES).length > 0
+  const leds = useOutputs(LED_TYPES).length > 0
+  const retract = usePrinter((state) => !!state.settings.firmware_retraction && !!state.status.firmware_retraction)
+  const optional: Record<string, boolean> = { 'box-tools': hasTools, 'temperature-fans': temperatureFans, pins, leds, retract }
+  const regions = REGIONS[tab.value]
+  const definition: PageDefinition<'control'> = {
+    route: 'control',
+    title: t('control.screen.title'),
+    actions: <>
+      <Segmented label={t('control.screen.title')} value={tab.value} options={TABS.map((item) => ({ value: item.value, label: t(item.labelKey), href: href('control', item.value) }))} />
+      {tab.actions && <div className="flex flex-wrap gap-1.5">{tab.actions()}</div>}
+    </>,
+    allowedKinds: regions.map(([id]) => id),
+    blocks: regions.map(([id]) => ({ id, kind: 'region', widget: id })),
+    registry: Object.fromEntries(regions.map(([id, render]) => [id, { kind: 'region', render, available: optional[id] ?? true }])) as PageDefinition<'control'>['registry'],
+    template: { id: tab.value, sizes: { desktop: controlLayout(tab.value, 2), tablet: controlLayout(tab.value, 2), phone: controlLayout(tab.value, 1) } },
+  }
+  return <DashboardPage definition={definition} />
 }

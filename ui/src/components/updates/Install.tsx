@@ -20,6 +20,14 @@ const originShort = (o: VoProgressOrigin) => t(`updates.install.origin_short.${o
 // A finished install that didn't succeed stays on the Updates screen this long, until it's closed.
 const SHOW_STOPPED_MS = 24 * 60 * 60 * 1000
 const DISMISSED_KEY = 'vo-install-dismissed'
+export const dismissedInstall = () => readLocal(DISMISSED_KEY)
+export function visibleInstall(progress: VoStatusProgress | null, dismissed = dismissedInstall(), now = Date.now()) {
+  if (!progress) return false
+  if (progress.state === 'running') return true
+  const finished = parseTime(progress.finished_at)
+  return (progress.state === 'failed' || progress.state === 'interrupted') &&
+    (Number.isNaN(finished) || now - finished < SHOW_STOPPED_MS) && dismissed !== progress.started_at
+}
 
 const parseTime = (iso: string | null) => (iso ? Date.parse(iso) : NaN)
 
@@ -60,26 +68,23 @@ function useNow(running: boolean) {
  * The install running now, step by step, as the touchscreen shows it, whether it was started over SSH, from a USB drive,
  * or by automatic updates. An install that stopped stays here for a day, with its log, until it's closed.
  */
-export function InstallStepsCard({ progress }: { progress: VoStatusProgress | null }) {
-  const [dismissed, setDismissed] = useState(() => readLocal(DISMISSED_KEY))
+export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusProgress | null; onDismiss?: (started: string | null) => void }) {
   const [viewing, setViewing] = useState(false)
   const running = progress?.state === 'running'
   const now = useNow(running)
   if (!progress) return null
   const started = parseTime(progress.started_at)
   const finished = parseTime(progress.finished_at)
-  const stopped = progress.state === 'failed' || progress.state === 'interrupted'
-  if (!running && !(stopped && (Number.isNaN(finished) || now - finished < SHOW_STOPPED_MS) && dismissed !== progress.started_at)) return null
 
   const close = () => {
-    setDismissed(progress.started_at)
+    onDismiss?.(progress.started_at)
     if (progress.started_at) saveLocal(DISMISSED_KEY, progress.started_at)
   }
   const elapsed = !Number.isNaN(started) ? (running ? now : Number.isNaN(finished) ? now : finished) - started : null
   const current = progress.index
 
   return (
-    <Card className="lg:col-span-2">
+    <Card>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
           <div className="section-label">{progress.origin ? origin(progress.origin) : t('updates.install.installer')}</div>

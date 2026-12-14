@@ -272,16 +272,6 @@ export function NumberInput({
   )
 }
 
-/** A Control tab's two columns: the first card on the left, the rest stacked on the right; one column on a narrow screen. */
-export function Columns({ left, children }: { left: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
-      {left}
-      <div className="grid min-w-0 grid-cols-1 gap-3.5">{children}</div>
-    </div>
-  )
-}
-
 /**
  * A Klipper object's name in sentence case: "temperature_sensor Chamber_Thermal_Protection_Sensor" reads "Chamber
  * thermal protection sensor", and all-caps words such as MCU stay as they are.
