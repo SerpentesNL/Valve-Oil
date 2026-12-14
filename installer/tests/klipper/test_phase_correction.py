@@ -21,6 +21,7 @@ from pathlib import Path
 
 from installer.tests.helpers import REPO_ROOT, temp_path
 from installer.tests.klipper_fakes import CommandError, Reactor, load_extra
+from installer.tests.printer_geometry import REAR_LIMITS
 
 phase_correction = load_extra("phase_correction")
 
@@ -488,6 +489,19 @@ def stroke(setup, run, motor="stepper_x", speed=39., direction=1, tables=None, a
             "toolhead_speed": speed * norm, "accel": accel * norm, "cruise": [ramp, ramp + length / speed - ramp],
             "settle": [.1, .1, .05], "tables": tables, "progress": {"done": run - 1, "total": 4},
             "messages": ["run %d" % run]}
+
+
+def profile_options(printer_id):
+    """The [vo_phase_correction] options in a printer's printer_profile.cfg."""
+    options, section = {}, None
+    for line in (REPO_ROOT / "installer/klipper/printers" / printer_id / "printer_profile.cfg").read_text(
+            encoding="utf-8").splitlines():
+        if line.startswith("["):
+            section = line.strip()
+        elif section == "[vo_phase_correction]" and ":" in line and not line.startswith("#"):
+            name, value = line.split(":", 1)
+            options[name.strip()] = value.strip()
+    return options
 
 
 def script(*steps):
@@ -1401,14 +1415,7 @@ class ClosedLoopTest(unittest.TestCase):
         # The closed-loop drivers' first harmonic changes with each driver boot and drifts as the printer warms, so the
         # Max 4's printer_profile.cfg leaves it out. Its calibration then runs once, as a Trinamic printer's does, and
         # its setup.json has the same keys.
-        options, section = {}, None
-        for line in (REPO_ROOT / "installer/klipper/printers/max4/printer_profile.cfg").read_text(
-                encoding="utf-8").splitlines():
-            if line.startswith("["):
-                section = line.strip()
-            elif section == "[vo_phase_correction]" and ":" in line and not line.startswith("#"):
-                name, value = line.split(":", 1)
-                options[name.strip()] = value.strip()
+        options = profile_options("max4")
         self.assertEqual(options["harmonics"], "2, 4")
         printer = Printer(closed_loop=True, options={"harmonics": options["harmonics"]})
         printer.plan = script(lambda s: stroke(s, 1), done)
@@ -1438,6 +1445,30 @@ class ClosedLoopTest(unittest.TestCase):
         printer.run("CALIBRATE")
         self.assertEqual([m.end[:2] for m in printer.toolhead.moves[:3]],
                          [(100., 330.), (100., 310.), (162., 162.)])
+
+    def test_q2_calibration_from_the_chute_comes_straight_forward(self) -> None:
+        # Behind Y270 the Q2's toolhead fits only in line with its chute, wiper, and rear scrape, so a calibration
+        # started at the chute leaves it straight forward, keeping X, before it moves to the centre, and nothing moves
+        # along X back there.
+        options = profile_options("q2")
+        x0, y0, x1, y1 = map(float, options["calibration_area"].split(","))
+        printer = Printer(options={k: options[k] for k in ("calibration_center", "calibration_area")})
+        printer.toolhead.position = [85., 287.5, 10., 0.]
+        printer.plan = script(lambda s: stroke(s, 1), lambda s: stroke(s, 2, motor="stepper_y"), done)
+        printer.run("CALIBRATE")
+        self.assertEqual(printer.setup["center"], [135., 135.])
+        self.assertEqual([m.end[:2] for m in printer.toolhead.moves[:3]],
+                         [(85., 287.5), (85., 260.), (135., 135.)])
+        before = (85., 287.5)
+        for move in printer.toolhead.moves:
+            for rear_y, x_low, x_high in REAR_LIMITS["q2"]:
+                if max(before[1], move.end[1]) > rear_y:
+                    self.assertEqual(before[0], move.end[0], move)
+                    self.assertTrue(x_low <= move.end[0] <= x_high, move)
+            before = move.end[:2]
+        for move in printer.toolhead.moves[2:]:
+            x, y = move.end[:2]
+            self.assertTrue(x0 <= x <= x1 and y0 <= y <= y1, move.end)
 
 
 if __name__ == "__main__":
