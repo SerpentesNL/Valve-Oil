@@ -8,7 +8,7 @@ Keep selection and registration separate. Leave spool ownership, confirmation an
 
 ## Decisions
 
-Use the existing settings rows in one dialog. Back from the weight keypad returns to that dialog. Show only real spools in the list. Use the existing list request to retry a failure and clear a search locally when it hides the results.
+Use the existing settings rows in one dialog. Back from the weight keypad returns to that dialog. Show only real spools in the list. Use the existing list request to retry a failure and clear a search locally when it hides the results. Count only unarchived spools when deciding whether the list is empty. Offer to clear a slot only when it has a spool or a new tag waits for one. Valve Oil UI drops its Select button, so one click chooses there as one tap does on the screen. Without tracking saves the slot's new tag in `vo_spoolman_untracked`, so the slot stops asking for a spool until it reads another tag. Keeping the tag lets a spool given later link to it.
 
 ## Risks / Trade-offs
 

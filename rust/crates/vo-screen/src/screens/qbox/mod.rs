@@ -267,7 +267,7 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
 /// The button a Box page puts in the top bar: the spool page's search, while its list shows.
 pub fn bar_action(s: &State, v: &BoxView) -> Option<Action> {
     match &v.page {
-        Page::Spool(p) if s.spoolman && p.keys.is_none() && !s.spool_list.spools().is_empty() => {
+        Page::Spool(p) if s.spoolman && p.keys.is_none() && spool::available(s) > 0 => {
             Some(BoxAction::Spool(spool::SpoolAct::Search).into())
         }
         _ => None,

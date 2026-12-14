@@ -127,6 +127,8 @@ export function install(fake) {
   // vo_spoolman_tags: the spool each tag belongs to, and the tag last read in each slot ('' for none).
   let links = enabled ? { a1: 1, b1: 2 } : {}
   let slotTags = enabled ? { slot0: 'a1', slot1: 'b1' } : {}
+  // vo_spoolman_untracked: the new tag each slot was set to go without a spool for (Without tracking).
+  let untracked = {}
   let synced = null
   const st = () => fake.state.status
   const vars = () => st().save_variables?.variables ?? {}
@@ -142,7 +144,7 @@ export function install(fake) {
   const needsSpool = () =>
     autoCreate || Object.keys(slots).length || Object.keys(links).length
       ? Object.keys(slotTags)
-          .filter((k) => slotTags[k] && !(slotTags[k] in links) && !(k in slots))
+          .filter((k) => slotTags[k] && !(slotTags[k] in links) && !(k in slots) && untracked[k] !== slotTags[k])
           .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))
       : []
   const moduleStatus = () => {
@@ -216,6 +218,7 @@ export function install(fake) {
         const following = synced != null
         links = {}
         slotTags = {}
+        untracked = {}
         save({})
         pushConsole(`// Spoolman: cleared every slot's spool and every tag's spool. ${following ? 'No spool is active. ' : ''}The active spool no longer follows the loaded slot.`)
         return true
@@ -239,6 +242,8 @@ export function install(fake) {
       if (slot == null) throw rpcError('Spoolman: no slot is recorded as loaded; name one with SLOT=')
       const next = { ...slots }
       const key = `slot${slot}`
+      const waiting = needsSpool().includes(key)
+      delete untracked[key]
       let moved = []
       if (spool) {
         moved = give(next, key, spool)
@@ -246,9 +251,16 @@ export function install(fake) {
           for (const tag of Object.keys(links)) if (links[tag] === spool) delete links[tag]
           links[slotTags[key]] = spool
         }
-      } else delete next[key]
+      } else if (waiting) untracked[key] = slotTags[key]
+      else delete next[key]
       save(next)
-      pushConsole(spool ? `// Spoolman: ${label(slot)} is spool ${spool}${moved.length ? `; taken off ${moved.join(', ')}` : ''}.` : `// Spoolman: ${label(slot)} has no spool.`)
+      pushConsole(
+        spool
+          ? `// Spoolman: ${label(slot)} is spool ${spool}${moved.length ? `; taken off ${moved.join(', ')}` : ''}.`
+          : waiting
+            ? `// Spoolman: ${label(slot)} goes without a spool. It asks for one again when it reads another tag.`
+            : `// Spoolman: ${label(slot)} has no spool.`,
+      )
       return true
     }
     if (C === 'VO_SPOOLMAN_TAG') {

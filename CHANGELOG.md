@@ -1,7 +1,7 @@
 # Changelog
 
 ## 26.12.06.1
-- On the VO screen, open **RFID settings** separately from the spool list. You can refresh an empty list, retry a failed request or clear filters when nothing matches.
+- Valve Oil UI's spool selection now works like the VO screen's. Click a spool to assign it, or click **Unassign spool** to clear the slot. Both say why Spoolman can't be read and offer **Try again**, offer **Refresh list** when Spoolman has no spools, and offer **Clear filters** when nothing matches. For a slot listed as **New spool**, **Without tracking** now stops it asking for a spool until it reads another tag. Before, the slot stayed **New spool**. On the VO screen, open **RFID settings** separately from the spool list.
 - While print start waits for the chamber to heat, the auxiliary fan now runs at 50% to move the bed's heat around the chamber, then goes back to the speed it had. Choose Off, 25, 50, 75, or 100% in Settings → Printer in Valve Oil UI or on the VO screen, which now scrolls there too. A fan already running faster keeps its speed. Max 4, Plus 5, and Q2. See [Auxiliary fan while heating the chamber](docs/print-start.md#auxiliary-fan-while-heating-the-chamber) and [issue #710](https://github.com/thelegendtubaguy/valve-oil/issues/710).
 - Valve Oil UI and the VO screen show **Read tag** only when the slot has filament at its inlet. If the Box needs the hub clear, they tell you which slot to unload first.
 - USB QIDI Box readers now appear in [Spoolman](docs/spoolman.md#spools-with-tags) when they read a spool tag. In Valve Oil UI or on the VO screen, you can turn on automatic spool creation and set a starting weight. Without a starting or catalog weight, choose the spool yourself.

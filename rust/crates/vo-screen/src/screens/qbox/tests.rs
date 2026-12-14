@@ -910,6 +910,38 @@ fn empty_inventory_search_and_failure_offer_different_actions() {
 }
 
 #[test]
+fn archived_spools_count_as_none_and_a_slot_with_nothing_to_clear_offers_no_clear() {
+    use crate::data::state::SpoolList;
+    use spool::SpoolAct::*;
+    let (mut s, v) = load("spoolman-pick.json");
+    // Spoolman archived every spool while the page was open.
+    let archived =
+        s.spool_list.spools().iter().cloned().map(|sp| crate::data::spoolman::Spool { archived: true, ..sp });
+    s.spool_list = SpoolList::Loaded(archived.collect());
+    let actions = targets(&s, &v);
+    assert!(actions.contains(&Refresh.into()));
+    for a in [ResetFilters, Search, Pick(spool::Picker::Sort)] {
+        assert!(!actions.contains(&a.into()));
+    }
+    assert!(texts(&s, &v).iter().any(|t| t == "No available spools in Spoolman"));
+    // 1D has no spool and no tag waiting for one.
+    let (mut s, mut v) = load("spoolman-pick.json");
+    act(&mut v, &mut s, BoxAction::OpenSpool(3));
+    assert!(!targets(&s, &v).contains(&Choose(None).into()));
+    s.printer.merge(&json!({"vo_spoolman":{"needs_spool":["slot3"]}}));
+    assert!(targets(&s, &v).contains(&Choose(None).into()));
+    assert!(texts(&s, &v).iter().any(|t| t == "Without tracking"));
+}
+
+#[test]
+fn a_failed_request_says_why() {
+    let (s, v) = load("spoolman-pick-unavailable.json");
+    let shown = texts(&s, &v);
+    assert!(shown.iter().any(|t| t == "Spoolman server not available."));
+    assert!(shown.iter().any(|t| t == "Spoolman server is not connected"));
+}
+
+#[test]
 fn scrolling_spools_stops_at_the_fixed_actions_and_the_registration_picker_blocks_the_list() {
     use spool::SpoolAct::*;
     let (mut s, mut v) = load("spoolman-pick.json");

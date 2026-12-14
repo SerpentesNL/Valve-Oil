@@ -159,6 +159,11 @@ pub fn title(slot: usize, language: Language) -> String {
     }
 }
 
+/// How many spools the operator can choose from, before the search and material filter.
+pub fn available(s: &State) -> usize {
+    sm::filtered(s.spool_list.spools(), "", None).count()
+}
+
 /// The spools shown, filtered and sorted.
 pub fn shown(s: &State, p: &SpoolPage) -> Vec<Spool> {
     sm::selectable(s.spool_list.spools(), &p.search, p.material.as_deref(), &s.spool_sort)
@@ -338,17 +343,18 @@ fn can_refresh(s: &State) -> bool {
         && s.spoolman
         && match &s.spool_list {
             SpoolList::Failed(_) => true,
-            SpoolList::Loaded(list) => list.is_empty(),
+            SpoolList::Loaded(_) => available(s) == 0,
             _ => false,
         }
 }
 
-/// The slot can already have a spool even if the inventory no longer lists it.
+/// The slot can already have a spool even if the inventory no longer lists it. A slot with neither a spool nor a new
+/// tag waiting for one has nothing to clear. VO UI's `clearAction` is the same.
 fn no_spool_action(s: &State, p: &SpoolPage) -> Option<&'static str> {
-    let SpoolList::Loaded(list) = &s.spool_list else { return None };
+    let SpoolList::Loaded(_) = &s.spool_list else { return None };
     if p.current(s).is_some() {
         Some("Unassign spool")
-    } else if !list.is_empty() || sm::slot_spools(&s.printer).is_some_and(|ss| ss.needs_spool.contains(&p.slot)) {
+    } else if !p.active_only && sm::slot_spools(&s.printer).is_some_and(|ss| ss.needs_spool.contains(&p.slot)) {
         Some("Without tracking")
     } else {
         None
@@ -356,7 +362,7 @@ fn no_spool_action(s: &State, p: &SpoolPage) -> Option<&'static str> {
 }
 
 fn filters(s: &State, p: &SpoolPage) -> bool {
-    let n = s.spool_list.spools().len();
+    let n = available(s);
     n > 1 || (n == 1 && (!p.search.is_empty() || p.material.is_some()))
 }
 
@@ -624,34 +630,48 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     }
 }
 
-/// Loading, an empty inventory, a search with no matches and a failed request have different next steps.
+/// Loading, an empty inventory, a search with no matches and a failed request have different next steps. VO UI's
+/// Spool selection shows the same states with the same words.
 fn empty(ui: &mut Ui<Action>, s: &State, v: Rect) {
+    let inventory = matches!(&s.spool_list, SpoolList::Loaded(_)) && available(s) == 0;
     let (message, action) = match &s.spool_list {
         SpoolList::Closed | SpoolList::Loading => ("Loading…", None),
         SpoolList::Failed(_) => {
             ("Spoolman server not available.", can_refresh(s).then_some(("Try again", SpoolAct::Refresh)))
         }
-        SpoolList::Loaded(rows) if rows.is_empty() => {
+        SpoolList::Loaded(_) if inventory => {
             ("No available spools in Spoolman", can_refresh(s).then_some(("Refresh list", SpoolAct::Refresh)))
         }
         SpoolList::Loaded(_) => ("No spools found", Some(("Clear filters", SpoolAct::ResetFilters))),
     };
+    // Spoolman's or Moonraker's reason tells a wrong address from a server that's down.
+    let detail_style = TextStyle::new(14.0, REGULAR);
+    let detail = match &s.spool_list {
+        SpoolList::Failed(e) if !e.trim().is_empty() => widgets::wrap(ui, e.trim(), &detail_style, v.w - 80.0, 3),
+        _ => Vec::new(),
+    };
     let line = lh(20.0);
     let gap = 16.0;
-    let inventory = matches!(&s.spool_list, SpoolList::Loaded(rows) if rows.is_empty());
     let above = if inventory { 56.0 + gap } else { 0.0 };
     let inline_settings = v.bottom() == CONTENT.bottom()
         && registration(s).is_some()
         && !matches!(s.spool_list, SpoolList::Closed | SpoolList::Loading);
     let below = if action.is_some() || inline_settings { ACTION_H + gap } else { 0.0 };
-    let y = v.center_y() - (above + line + below) / 2.0;
+    let details = if detail.is_empty() { 0.0 } else { 6.0 + detail.len() as f32 * lh(14.0) };
+    let y = v.center_y() - (above + line + details + below) / 2.0;
     if inventory {
         ring_spool(ui, v.center_x(), y + 28.0, 56.0, None);
     }
     let title = Rect::new(v.x, y + above, v.w, line);
     widgets::centered_label(ui, title, &Label::new(ui.tr(message), 20.0), SEMIBOLD, 0.0, ui.theme.ink);
+    for (i, text) in detail.iter().enumerate() {
+        let w = ui.measure(text, &detail_style);
+        let y = title.bottom() + 6.0 + i as f32 * lh(14.0);
+        widgets::text(ui, v.center_x() - w / 2.0, y, lh(14.0), text, detail_style, ui.theme.ink_2);
+    }
     let shift = if inline_settings && action.is_some() { (ACTION_W + GAP) / 2.0 } else { 0.0 };
-    let button = |dx| Rect::new(v.center_x() - ACTION_W / 2.0 + dx, title.bottom() + gap, ACTION_W, ACTION_H);
+    let top = title.bottom() + details;
+    let button = |dx| Rect::new(v.center_x() - ACTION_W / 2.0 + dx, top + gap, ACTION_W, ACTION_H);
     if inline_settings {
         registration_button(ui, button(-shift));
     }

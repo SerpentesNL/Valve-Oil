@@ -13,9 +13,11 @@ type SpoolmanState = {
   version: string | null
   url: string | null
   catalogReady: boolean
+  /** The last read failed, or Moonraker said it can't reach Spoolman. */
+  failed: boolean
 }
 
-const empty: SpoolmanState = { connected: false, error: null, spools: [], activeSpool: null, version: null, url: null, catalogReady: false }
+const empty: SpoolmanState = { connected: false, error: null, spools: [], activeSpool: null, version: null, url: null, catalogReady: false, failed: false }
 const store = createStore(empty)
 export const getSpoolman = store.get
 export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
@@ -84,7 +86,10 @@ class Inventory {
     } catch {}
     if (session !== this) return
     // Nothing is read until Moonraker says Spoolman is back.
-    if (status?.spoolman_connected === false) return void (session = undefined)
+    if (status?.spoolman_connected === false) {
+      session = undefined
+      return void patch({ failed: true })
+    }
     this.live = status?.vo_spool_changes === true
     if (!document.hidden) void this.links()
     void this.refresh()
@@ -170,9 +175,9 @@ class Inventory {
       if (session !== this) return
       // Only the last event per ID matters, including a deletion during a detail read.
       for (const [id, spool] of changes) apply(rows, id, spool)
-      patch({ spools: [...rows.values()], connected: true, error: null, catalogReady: full && pickers > 0 })
+      patch({ spools: [...rows.values()], connected: true, error: null, catalogReady: full && pickers > 0, failed: false })
     } catch (e) {
-      if (session === this) patch({ connected: false, error: e instanceof InvalidSpoolmanResponse ? null : errorText(e), catalogReady: false })
+      if (session === this) patch({ connected: false, error: e instanceof InvalidSpoolmanResponse ? null : errorText(e), catalogReady: false, failed: true })
     } finally {
       this.changes = undefined
       if (session === this) this.schedule()
@@ -194,7 +199,8 @@ class Inventory {
 function connect(online: boolean) {
   clearTimeout(session?.timer)
   session = undefined
-  store.set(empty)
+  // Moonraker is there but says it can't reach Spoolman.
+  store.set(!online && client.state === 'open' ? { ...empty, failed: true } : empty)
   if (!online || client.state !== 'open') return
   session = new Inventory()
   void session.start()
@@ -203,6 +209,14 @@ function connect(online: boolean) {
 export function refreshAssignments() {
   const { connected } = store.get()
   if (connected && assignedIds().size) void session?.refresh()
+}
+
+/** Spool selection's Try again and Refresh list: reads Spoolman again, asking Moonraker first when it couldn't reach it. */
+export function retrySpoolman() {
+  if (client.state !== 'open') return
+  patch({ failed: false, error: null })
+  if (session) void session.refresh()
+  else connect(true)
 }
 
 export function watchCatalog() {
