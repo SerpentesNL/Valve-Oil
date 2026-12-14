@@ -15,7 +15,9 @@
 # saved in vo_spoolman_tags. A spool given to a slot becomes its tag's spool.
 # A tag read into a slot gives the slot its spool; a tag with no spool yet
 # clears the slot's spool, so the spool that was there isn't charged for the
-# new one, and the slot is listed as needing a spool. A read that finds no
+# new one, and the slot is listed as needing a spool. SPOOL=0 for such a slot
+# (Without tracking in both UIs) leaves it without one, saved in
+# vo_spoolman_untracked, until the slot reads another tag. A read that finds no
 # tag changes no spool, as untagged spools are told apart only by hand.
 # A spool is in one slot at a time: giving it to a slot takes it off another.
 #
@@ -39,6 +41,7 @@ import os
 AUTO_VARIABLE = "vo_spoolman_auto_create"
 SPOOLS_VARIABLE = "vo_spoolman_spools"
 TAGS_VARIABLE = "vo_spoolman_tags"
+UNTRACKED_VARIABLE = "vo_spoolman_untracked"
 EXTERNAL_SLOT = 16
 SET_ACTIVE_METHOD = "spoolman_set_active_spool"
 SLOT_READ_EVENT = "vo_box_rfid:slot_read"
@@ -132,6 +135,23 @@ class Spoolman:
                     slots[slot] = tag
         return links, slots
 
+    def untracked(self):
+        """The new tag each slot was set to go without a spool for, by
+        number. A slot reading another tag asks for a spool again."""
+        saved = self._variables().get(UNTRACKED_VARIABLE)
+        untracked = {}
+        if isinstance(saved, dict):
+            for key, tag in saved.items():
+                slot = _slot_number(key)
+                if slot is not None and isinstance(tag, str) and tag:
+                    untracked[slot] = tag
+        return untracked
+
+    def _save_untracked(self, untracked):
+        if untracked != self.untracked():
+            self._save_variable(UNTRACKED_VARIABLE, dict(
+                ("slot%d" % slot, tag) for slot, tag in sorted(untracked.items())))
+
     def _save_variable(self, name, value):
         save_vars = self.printer.lookup_object("save_variables")
         gcmd = self.gcode.create_gcode_command(
@@ -165,14 +185,16 @@ class Spoolman:
     def needs_spool(self, spools=None, tags=None):
         """Slots holding a tag that belongs to no spool, with no spool given
         and Spoolman's answer no longer awaited, while any slot has a spool
-        or any tag belongs to one, or registration is on."""
+        or any tag belongs to one, or registration is on. A slot set to go
+        without a spool for its tag isn't listed."""
         spools = self.spools() if spools is None else spools
         links, slots = self.tags() if tags is None else tags
         if not spools and not links and self._auto_weight() is None:
             return []
+        untracked = self.untracked()
         return sorted(slot for slot, tag in slots.items()
                       if tag and tag not in links and slot not in spools
-                      and not self._holding(slot))
+                      and untracked.get(slot) != tag and not self._holding(slot))
 
     def _holding(self, slot):
         """Whether SLOT's read is still held back for Spoolman's answer."""
@@ -388,6 +410,7 @@ class Spoolman:
             self.reads.clear()
             self.requests.clear()
             self._save({}, ({}, {}))
+            self._save_untracked({})
             self.sync()
             cleared = following and self.synced is UNSET
             gcmd.respond_info("Spoolman: cleared every slot's spool and "
@@ -418,8 +441,11 @@ class Spoolman:
                 raise gcmd.error("Spoolman: no slot is recorded as loaded; "
                                  "name one with SLOT=")
         links, slots = self.tags()
+        untracked = self.untracked()
+        waiting = slot in self.needs_spool(spools, (links, slots))
         self.finding.pop(slot, None)
         self.requests.pop(slot, None)
+        untracked.pop(slot, None)
         if spool:
             moved = self._give(spools, slot, spool)
             tag = slots.get(slot)
@@ -430,10 +456,17 @@ class Spoolman:
             message = "Spoolman: %s is spool %d%s." % (
                 slot_label(slot), spool,
                 "; taken off %s" % (", ".join(slot_label(s) for s in moved),) if moved else "")
+        elif waiting:
+            # Without tracking: the slot stops asking for a spool until it
+            # reads another tag.
+            untracked[slot] = slots[slot]
+            message = ("Spoolman: %s goes without a spool. It asks for one again when it reads another tag."
+                       % (slot_label(slot),))
         else:
             spools.pop(slot, None)
             message = "Spoolman: %s has no spool." % (slot_label(slot),)
         self._save(spools, (links, slots))
+        self._save_untracked(untracked)
         self.sync()
         if spool and self._auto_weight() is not None and slot in self.reads:
             self._find_tag(slot, link=spool)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLoopback, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
+import { assignmentKey, isLoopback, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
 
 it('uses the printer registration settings and keeps catalog weight separate from an explicit starting weight', () => {
   expect(registration({ spools: {} })).toBeNull()
@@ -110,6 +110,21 @@ describe('slotSpools', () => {
     expect([...s.needsSpool]).toEqual([3])
     expect(slotSpools({ loaded_slot: null, spools: {} })).toEqual({ loadedSlot: null, spools: new Map(), needsSpool: new Set() })
     expect(slotSpools(undefined)).toBeNull()
+  })
+})
+
+describe('assignmentKey', () => {
+  const status = { loaded_slot: 'slot1', spools: { slot0: 1, slot1: 2 }, needs_spool: ['slot3'], auto_create: false, starting_weight: 0 }
+  const key = (over: Record<string, unknown> = {}) => assignmentKey(slotSpools({ ...status, ...over }))
+
+  it('ignores registration settings', () => {
+    expect(key({ auto_create: true, starting_weight: 750 })).toBe(key())
+  })
+
+  it("changes with the loaded slot, a slot's spool or the slots needing a spool", () => {
+    for (const over of [{ loaded_slot: 'slot0' }, { loaded_slot: null }, { spools: { slot0: 1, slot1: 3 } }, { spools: { slot0: 1 } }, { needs_spool: [] }, { needs_spool: ['slot3', 'slot4'] }])
+      expect(key(over)).not.toBe(key())
+    expect(assignmentKey(null)).toBeNull()
   })
 })
 

@@ -10,7 +10,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::CONTENT;
-use crate::screens::Action;
+use crate::screens::{scroll, Action};
 use crate::ui::frame::Ui;
 use crate::ui::segments::{self, Segment};
 use crate::ui::step::Step;
@@ -153,22 +153,17 @@ pub fn title(ui: &mut Ui<Action>, r: Rect, tz: &TimeZone) {
     }
 }
 
-/// The places' card, where dragging scrolls it.
-pub fn list_rect() -> Rect {
-    Rect::new(CONTENT.x + REGIONS_W + GAP, CONTENT.y, CONTENT.w - REGIONS_W - GAP, CONTENT.h)
-}
-
-/// The places' rows that fit.
-pub fn rows_shown() -> usize {
-    (list_rect().h / ROW).floor() as usize
-}
+pub(crate) const LIST: scroll::Rows = scroll::Rows {
+    area: Rect::new(CONTENT.x + REGIONS_W + GAP, CONTENT.y, CONTENT.w - REGIONS_W - GAP, CONTENT.h),
+    height: ROW,
+};
 
 /// The first row shown when the page opens on `region`: a few above the printer's zone when it's there, else the top.
 pub fn top_for(s: &State, region: &str) -> usize {
     let Some(info) = &s.system.time_zone.info else { return 0 };
     let places = time_zone::places(&info.zones, region);
     let at = places.iter().position(|p| *p == info.zone).unwrap_or(0);
-    at.saturating_sub(ABOVE_CHOSEN).min(places.len().saturating_sub(rows_shown()))
+    at.saturating_sub(ABOVE_CHOSEN).min(LIST.last_top(places.len()))
 }
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimeZonePage) {
@@ -192,11 +187,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimeZonePage) {
         widgets::button(ui, r, kind, Label::new(region, 16.0), act, tz.setting.is_none());
     }
 
-    let r = list_rect();
+    let r = LIST.area;
     widgets::card(ui, r);
     let places = time_zone::places(&info.zones, &page.region);
-    let shown = rows_shown();
-    let top = page.top.min(places.len().saturating_sub(shown));
+    let shown = LIST.shown();
+    let top = page.top.min(LIST.last_top(places.len()));
     for (i, name) in places.iter().skip(top).take(shown).enumerate() {
         let row = Rect::new(r.x, r.y + i as f32 * ROW, r.w, ROW);
         if i > 0 {

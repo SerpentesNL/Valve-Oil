@@ -8,7 +8,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::{CONTENT, RAIL};
-use crate::screens::Action;
+use crate::screens::{scroll, Action};
 use crate::ui::frame::Ui;
 use crate::ui::step::{Ring, Step};
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, REGULAR};
@@ -84,7 +84,7 @@ impl Editor {
     }
 
     fn max_top(&self) -> f32 {
-        (self.content_height() - LIST.h).max(0.0)
+        scroll::overflow(self.content_height(), LIST.h)
     }
 
     fn row_y(&self, index: usize) -> f32 {
@@ -120,10 +120,8 @@ impl Editor {
                 true
             }
             Some(Drag::Scroll(base)) => {
-                let top = (base + from.1 - to.1).clamp(0.0, self.max_top());
-                let changed = top != self.top;
-                self.top = top;
-                changed
+                let max = self.max_top();
+                scroll::pixels(&mut self.top, base, from.1, to.1, max)
             }
             None => false,
         }
@@ -171,14 +169,7 @@ pub fn draw(ui: &mut Ui<Action>, b: &BoxModel, editor: &Editor, current: bool) {
             index += 1;
         }
     }
-    ui.clip_hits(hits, LIST);
-    if editor.max_top() > 0.0 {
-        let h = LIST.h * LIST.h / editor.content_height();
-        let y = LIST.y + editor.top / editor.max_top() * (LIST.h - h);
-        ui.push(Step::Box { r: Rect::new(LIST.right() - 4.0, y, 3.0, h), radius: 1.5, fill: t.ink_3, ring: None });
-    }
-
-    crate::screens::files::mask(ui, LIST, RAIL, 800.0);
+    scroll::clip(ui, LIST, hits, RAIL);
     widgets::card(ui, SOURCE);
     widgets::section_label(ui, SOURCE.x + 14.0, SOURCE.center_y() - lh(11.0) / 2.0, ui.tr("Source"));
     if let Some(slot) = b.slot(editor.source) {

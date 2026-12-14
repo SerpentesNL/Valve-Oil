@@ -19,7 +19,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::{CONTENT, RAIL};
-use crate::screens::Action;
+use crate::screens::{scroll, Action};
 use crate::ui::frame::Ui;
 use crate::ui::step::{Ring, Step as Draw};
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, SEMIBOLD};
@@ -297,16 +297,12 @@ impl Edit {
         if self.tag.is_some() || viewport(s, b, self, what).is_none() {
             return false;
         }
-        let moved = if what == Scroll::List { from.1 - to.1 } else { from.0 - to.0 };
-        let value = (base + moved).clamp(0.0, max_scroll(ui, s, b, self, what));
-        let at = match what {
-            Scroll::SameAs => &mut self.same_as_x,
-            Scroll::InUse => &mut self.in_use_x,
-            Scroll::List => &mut self.list_y,
-        };
-        let changed = *at != value;
-        *at = value;
-        changed
+        let max = max_scroll(ui, s, b, self, what);
+        match what {
+            Scroll::SameAs => scroll::pixels(&mut self.same_as_x, base, from.0, to.0, max),
+            Scroll::InUse => scroll::pixels(&mut self.in_use_x, base, from.0, to.0, max),
+            Scroll::List => scroll::pixels(&mut self.list_y, base, from.1, to.1, max),
+        }
     }
 }
 
@@ -360,9 +356,8 @@ fn list_viewport() -> Rect {
     Rect::new(CONTENT.x, top, CONTENT.w, CONTENT.bottom() + LIST_PAD - top)
 }
 
-/// How tall the list's chips are, with the room at either end.
-fn list_height(n: usize, h: f32) -> f32 {
-    parts::grid_height(n, LIST_COLS, h) + 2.0 * LIST_PAD
+fn list_limit(n: usize, h: f32) -> f32 {
+    scroll::overflow(parts::grid_height(n, LIST_COLS, h) + 2.0 * LIST_PAD, list_viewport().h)
 }
 
 /// What `what` scrolls in on the page shown, if it shows.
@@ -377,23 +372,22 @@ fn viewport(s: &State, b: &BoxModel, e: &Edit, what: Scroll) -> Option<Rect> {
 
 /// How far `what` can scroll.
 fn max_scroll(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit, what: Scroll) -> f32 {
-    let content = match what {
+    match what {
         Scroll::SameAs => {
             let n = same_as(s, b, e).len() as f32;
-            24.0 + n * CARD_W + (n - 1.0).max(0.0) * STRIP_GAP - STRIP_W
+            scroll::overflow(24.0 + n * CARD_W + (n - 1.0).max(0.0) * STRIP_GAP, STRIP_W)
         }
         Scroll::InUse => {
             let colors = in_use(s, b);
             let widths: f32 =
                 colors.iter().map(|(c, labels)| in_use_width(ui, labels, e.picked.color == Some(*c))).sum();
-            24.0 + widths + (colors.len() as f32 - 1.0).max(0.0) * STRIP_GAP - STRIP_W
+            scroll::overflow(24.0 + widths + (colors.len() as f32 - 1.0).max(0.0) * STRIP_GAP, STRIP_W)
         }
         Scroll::List => {
             let (options, _, h) = list(ui, s, b, e);
-            list_height(options.len(), h) - list_viewport().h
+            list_limit(options.len(), h)
         }
-    };
-    content.max(0.0)
+    }
 }
 
 // ---- drawing --------------------------------------------------------------------------------------------------------
@@ -699,8 +693,7 @@ fn list(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit) -> (Vec<(String, Str
 fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bool) {
     let (options, label, h) = list(ui, s, b, e);
     let v = list_viewport();
-    let extra = (list_height(options.len(), h) - v.h).max(0.0);
-    let scroll = e.list_y.clamp(0.0, extra);
+    let scroll = e.list_y.clamp(0.0, list_limit(options.len(), h));
     let brand = e.step == Some(Step::Brand);
     let value = match database(s, b) {
         Some(db) => e.current(db).map(|f| if brand { f.vendor.clone() } else { f.id.clone() }),
@@ -722,15 +715,8 @@ fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bo
     };
     let grid = Rect::new(v.x, v.y + LIST_PAD - scroll, v.w, 0.0);
     parts::chip_grid(ui, grid, LIST_COLS, h, 16.0, &options, value.as_deref(), make, enabled);
-    // The page over what scrolled out, then the label over that.
-    crate::screens::files::mask(ui, v, RAIL, 800.0);
+    scroll::clip(ui, v, hits, RAIL);
     widgets::section_label(ui, CONTENT.x, CONTENT.y, &label);
-    if extra > 0.0 {
-        let height = v.h * v.h / (v.h + extra);
-        let r = Rect::new(v.right() + 4.0, v.y + scroll / extra * (v.h - height), 3.0, height).inset_xy(0.0, LIST_PAD);
-        ui.push(Draw::Box { r, radius: 1.5, fill: ui.theme.ink_3, ring: None });
-    }
-    ui.clip_hits(hits, v);
 }
 
 /// How wide an In use swatch is: its slots' labels, with the check in front when it's the picked color.

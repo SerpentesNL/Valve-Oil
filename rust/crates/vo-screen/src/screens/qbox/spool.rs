@@ -1,5 +1,5 @@
 //! A slot's Spoolman spool (mockups `spoolman-pick*` and `spoolman-weight`, approved 2026-12-12): Spoolman's unarchived
-//! spools with VO UI's material filter, sort, and search, No spool first, and the slot's own spool marked. One tap gives
+//! spools with VO UI's material filter, sort, and search, the slot's own spool marked, and separate actions below the list. One tap gives
 //! the slot that spool, after VO UI's questions, with VO UI's command. The slot's spool has a pencil that sets the
 //! filament left on it in Spoolman with the keypad. VO UI's Spool selection (`components/spoolman/SpoolSelectionDialog.tsx`)
 //! does the same.
@@ -18,7 +18,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::{CONTENT, RAIL};
-use crate::screens::Action;
+use crate::screens::{scroll, settings, Action};
 use crate::ui::frame::Ui;
 use crate::ui::keyboard::{self, Keys};
 use crate::ui::keypad::{self, KeypadLook};
@@ -67,6 +67,7 @@ impl Weight {
 pub enum Picker {
     Material,
     Sort,
+    Registration,
 }
 
 /// What a touch on the spool page asks for.
@@ -84,6 +85,8 @@ pub enum SpoolAct {
     Key(keyboard::Key),
     SearchDone,
     SearchClear,
+    ResetFilters,
+    Refresh,
     /// Give the slot this spool, or none.
     Choose(Option<u64>),
     /// Answer the question shown.
@@ -137,10 +140,12 @@ impl SpoolPage {
 
     /// Back closes what's open over the list first.
     pub fn back(&mut self) {
+        if self.weight.take().is_some() {
+            return;
+        }
         self.keys = None;
         self.picker = None;
         self.ask = None;
-        self.weight = None;
     }
 }
 
@@ -152,6 +157,11 @@ pub fn title(slot: usize, language: Language) -> String {
         (false, Language::English) => format!("Box {} · {} spool", slot / 4 + 1, slot_label(slot)),
         (false, Language::Russian) => format!("Box {} · катушка {}", slot / 4 + 1, slot_label(slot)),
     }
+}
+
+/// How many spools the operator can choose from, before the search and material filter.
+pub fn available(s: &State) -> usize {
+    sm::filtered(s.spool_list.spools(), "", None).count()
 }
 
 /// The spools shown, filtered and sorted.
@@ -232,7 +242,16 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
                 p.list_y = 0.0;
             }
         }
-        SpoolAct::SearchClear => {
+        SpoolAct::Refresh => {
+            if can_refresh(s) && !p.covered() {
+                p.list_y = 0.0;
+                return vec![Effect::SpoolPage];
+            }
+        }
+        SpoolAct::SearchClear | SpoolAct::ResetFilters => {
+            if a == SpoolAct::ResetFilters {
+                p.material = None;
+            }
             p.search.clear();
             p.list_y = 0.0;
         }
@@ -313,39 +332,69 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
 const GAP: f32 = 12.0;
 const TOP_H: f32 = 44.0;
 const ROW_H: f32 = 64.0;
-const NONE_H: f32 = 52.0;
+const ACTION_H: f32 = 48.0;
+const ACTION_W: f32 = 208.0;
 const ROW_GAP: f32 = 6.0;
 const CHIP_GAP: f32 = 8.0;
 const CHIP_STYLE: TextStyle = TextStyle::new(15.0, CONTROL);
 
-/// Where the list scrolls.
-fn viewport(s: &State) -> Rect {
-    let rows = if registration(s).is_some() { 2.0 } else { 1.0 };
-    let top = CONTENT.y + rows * (TOP_H + GAP);
-    Rect::new(CONTENT.x, top, CONTENT.w, CONTENT.bottom() - top)
+fn can_refresh(s: &State) -> bool {
+    s.connected
+        && s.spoolman
+        && match &s.spool_list {
+            SpoolList::Failed(_) => true,
+            SpoolList::Loaded(_) => available(s) == 0,
+            _ => false,
+        }
 }
 
-fn list_height(n: usize) -> f32 {
-    NONE_H + n as f32 * (ROW_H + ROW_GAP)
+/// The slot can already have a spool even if the inventory no longer lists it. A slot with neither a spool nor a new
+/// tag waiting for one has nothing to clear. VO UI's `clearAction` is the same.
+fn no_spool_action(s: &State, p: &SpoolPage) -> Option<&'static str> {
+    let SpoolList::Loaded(_) = &s.spool_list else { return None };
+    if p.current(s).is_some() {
+        Some("Unassign spool")
+    } else if !p.active_only && sm::slot_spools(&s.printer).is_some_and(|ss| ss.needs_spool.contains(&p.slot)) {
+        Some("Without tracking")
+    } else {
+        None
+    }
 }
 
-/// How far the list scrolls.
-pub fn max_scroll(s: &State, p: &SpoolPage) -> f32 {
-    (list_height(shown(s, p).len()) - viewport(s).h).max(0.0)
+fn filters(s: &State, p: &SpoolPage) -> bool {
+    let n = available(s);
+    n > 1 || (n == 1 && (!p.search.is_empty() || p.material.is_some()))
+}
+
+/// The list, drag area and clipped row targets all stop before the fixed actions.
+fn viewport(s: &State, p: &SpoolPage) -> Rect {
+    let mut v = CONTENT;
+    if filters(s, p) {
+        v = v.split_top(TOP_H, GAP).1;
+    }
+    if no_spool_action(s, p).is_some() {
+        // Four complete rows fit between the filters and the action bar.
+        v = v.split_bottom(ACTION_H + GAP, 10.0).0;
+    }
+    v
+}
+
+fn max_scroll(n: usize, v: Rect) -> f32 {
+    scroll::overflow(n as f32 * (ROW_H + ROW_GAP) - ROW_GAP, v.h)
 }
 
 /// A finger went down at (x, y): remembers the scroll when it's on the list.
 pub fn press(p: &mut SpoolPage, s: &State, x: f32, y: f32) {
-    p.drag = (!p.covered() && viewport(s).contains(x, y)).then_some(p.list_y);
+    let v = viewport(s, p);
+    p.drag = (!p.covered() && v.contains(x, y)).then(|| p.list_y.min(max_scroll(shown(s, p).len(), v)));
 }
 
 /// A drag scrolls the list it started on. True when it moved.
 pub fn drag(p: &mut SpoolPage, s: &State, from: (f32, f32), to: (f32, f32)) -> bool {
     let Some(base) = p.drag else { return false };
-    let value = (base + from.1 - to.1).clamp(0.0, max_scroll(s, p));
-    let moved = value != p.list_y;
-    p.list_y = value;
-    moved
+    let n = sm::filtered(s.spool_list.spools(), &p.search, p.material.as_deref()).count();
+    let max = max_scroll(n, viewport(s, p));
+    scroll::pixels(&mut p.list_y, base, from.1, to.1, max)
 }
 
 /// The material choice's label.
@@ -396,49 +445,105 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         search_page(ui, keys);
         return;
     }
-    let v = viewport(s);
+    let v = viewport(s, p);
     let hits = ui.hit_count();
     list(ui, s, p, v);
-    crate::screens::files::mask(ui, v, RAIL, 800.0);
-    ui.clip_hits(hits, v);
-    top_row(ui, s, p);
-    if let Some((on, grams)) = registration(s) {
-        let row = Rect::new(CONTENT.x, CONTENT.y + TOP_H + GAP, CONTENT.w, TOP_H);
-        let tx = row.center_x() - GAP - toggle::WIDTH;
-        let y = row.center_y() - lh(16.0) / 2.0;
-        let label = ui.tr("Auto-create spools from tags");
-        widgets::text_fit(
+    scroll::clip(ui, v, hits, RAIL);
+    if filters(s, p) {
+        top_row(ui, s, p);
+    }
+    if let Some(action) = no_spool_action(s, p) {
+        let (_, bar) = CONTENT.split_bottom(ACTION_H, 0.0);
+        ui.push(Step::Box {
+            r: Rect::new(bar.x, bar.y - GAP, bar.w, 1.0),
+            radius: 0.0,
+            fill: ui.theme.line,
+            ring: None,
+        });
+        if registration(s).is_some() {
+            registration_button(ui, bar.split_left(ACTION_W, 0.0).0);
+        }
+        widgets::button(
             ui,
-            row.x,
-            y,
-            lh(16.0),
-            label,
-            TextStyle::new(16.0, SEMIBOLD),
-            ui.theme.ink,
-            tx - GAP - row.x,
-        );
-        toggle::toggle(
-            ui,
-            tx,
-            row.center_y() - toggle::HEIGHT / 2.0,
-            on,
-            toggle::target(tx, row.center_y() - toggle::HEIGHT / 2.0),
-            SpoolAct::AutoCreate(!on).into(),
+            bar.split_right(ACTION_W, 0.0).1,
+            ButtonKind::Plain,
+            Label::new(ui.tr(action), 16.0),
+            SpoolAct::Choose(None).into(),
             true,
         );
-        if on {
-            let value = if grams == 0 { ui.tr("Catalog").to_string() } else { format!("{grams} g") };
-            let button = Rect::new(row.center_x() + GAP, row.y, row.w / 2.0 - GAP, row.h);
-            let text = format!("{} · {value}", ui.tr("Starting weight"));
-            widgets::button(
-                ui,
-                button,
-                ButtonKind::Plain,
-                Label::new(&text, 15.0),
-                SpoolAct::StartingWeight.into(),
-                true,
-            );
-        }
+    }
+}
+
+fn registration_button(ui: &mut Ui<Action>, r: Rect) {
+    widgets::button(
+        ui,
+        r,
+        ButtonKind::Plain,
+        Label::new(ui.tr("RFID settings"), 16.0).icon(Icon::SlidersHorizontal, 19.0),
+        SpoolAct::Pick(Picker::Registration).into(),
+        true,
+    );
+}
+
+fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
+    let config = registration(s);
+    let row_h = 68.0;
+    let rows = if matches!(config, Some((true, _))) { 3.0 } else { 2.0 };
+    // The switch stays under the finger when the weight row appears.
+    let card = screen.center(480.0, row_h * 3.0).split_top(row_h * rows, 0.0).0;
+    let (header, body) = card.split_top(row_h, 0.0);
+    widgets::dim(ui, screen);
+    ui.hit(screen, SpoolAct::ClosePicker.into());
+    widgets::card(ui, card);
+    let inner = header.inset_xy(16.0, 12.0);
+    widgets::text(
+        ui,
+        inner.x,
+        inner.center_y() - lh(20.0) / 2.0,
+        lh(20.0),
+        ui.tr("RFID · All slots"),
+        TextStyle::new(20.0, BOLD),
+        ui.theme.ink,
+    );
+    widgets::button(
+        ui,
+        inner.split_right(44.0, 0.0).1,
+        ButtonKind::Plain,
+        Label::new("", 16.0).icon(Icon::X, 20.0),
+        SpoolAct::ClosePicker.into(),
+        true,
+    );
+    let Some((on, grams)) = config else {
+        widgets::centered_label(
+            ui,
+            body,
+            &Label::new(ui.tr("RFID settings unavailable"), 16.0),
+            SEMIBOLD,
+            0.0,
+            ui.theme.ink_2,
+        );
+        return;
+    };
+    let (auto, weight) = body.split_top(row_h, 0.0);
+    let r = settings::row(ui, auto, "Auto-create spools from tags", None, false);
+    toggle::toggle(
+        ui,
+        r.right() - toggle::WIDTH,
+        r.center_y() - toggle::HEIGHT / 2.0,
+        on,
+        auto,
+        SpoolAct::AutoCreate(!on).into(),
+        true,
+    );
+    if on {
+        let value = match (grams, s.language()) {
+            (0, _) => ui.tr("Catalog").to_string(),
+            (_, Language::Russian) => format!("{grams} г"),
+            (_, Language::English) => format!("{grams} g"),
+        };
+        let r = settings::row(ui, weight, "Starting weight", None, false);
+        ui.hit(weight, SpoolAct::StartingWeight.into());
+        settings::open_button(ui, r.right(), r.center_y(), &value, SpoolAct::StartingWeight.into(), true);
     }
 }
 
@@ -525,62 +630,67 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     }
 }
 
-/// No spool, then the spools, or why there are none.
-fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
-    let t = ui.theme;
-    let message = |ui: &mut Ui<Action>, text: &str, error: Option<&str>| {
-        let style = TextStyle::new(16.0, SEMIBOLD);
-        let w = ui.measure(text, &style).min(v.w);
-        let y = v.y + 40.0;
-        widgets::text_fit(ui, v.center_x() - w / 2.0, y, lh(16.0), text, style, t.ink_3, v.w);
-        if let Some(e) = error.filter(|e| !e.is_empty()) {
-            let st = TextStyle::new(13.0, REGULAR);
-            for (i, line) in widgets::wrap(ui, e, &st, v.w - 80.0, 3).iter().enumerate() {
-                let lw = ui.measure(line, &st);
-                widgets::text(
-                    ui,
-                    v.center_x() - lw / 2.0,
-                    y + lh(16.0) + 6.0 + i as f32 * lh(13.0),
-                    lh(13.0),
-                    line,
-                    st,
-                    t.ink_3,
-                );
-            }
+/// Loading, an empty inventory, a search with no matches and a failed request have different next steps. VO UI's
+/// Spool selection shows the same states with the same words.
+fn empty(ui: &mut Ui<Action>, s: &State, v: Rect) {
+    let inventory = matches!(&s.spool_list, SpoolList::Loaded(_)) && available(s) == 0;
+    let (message, action) = match &s.spool_list {
+        SpoolList::Closed | SpoolList::Loading => ("Loading…", None),
+        SpoolList::Failed(_) => {
+            ("Spoolman server not available.", can_refresh(s).then_some(("Try again", SpoolAct::Refresh)))
         }
+        SpoolList::Loaded(_) if inventory => {
+            ("No available spools in Spoolman", can_refresh(s).then_some(("Refresh list", SpoolAct::Refresh)))
+        }
+        SpoolList::Loaded(_) => ("No spools found", Some(("Clear filters", SpoolAct::ResetFilters))),
     };
-    match &s.spool_list {
-        SpoolList::Closed | SpoolList::Loading => return message(ui, ui.tr("Loading…"), None),
-        SpoolList::Failed(e) => return message(ui, ui.tr("Spoolman server not available."), Some(e)),
-        SpoolList::Loaded(_) => {}
+    // Spoolman's or Moonraker's reason tells a wrong address from a server that's down.
+    let detail_style = TextStyle::new(14.0, REGULAR);
+    let detail = match &s.spool_list {
+        SpoolList::Failed(e) if !e.trim().is_empty() => widgets::wrap(ui, e.trim(), &detail_style, v.w - 80.0, 3),
+        _ => Vec::new(),
+    };
+    let line = lh(20.0);
+    let gap = 16.0;
+    let above = if inventory { 56.0 + gap } else { 0.0 };
+    let inline_settings = v.bottom() == CONTENT.bottom()
+        && registration(s).is_some()
+        && !matches!(s.spool_list, SpoolList::Closed | SpoolList::Loading);
+    let below = if action.is_some() || inline_settings { ACTION_H + gap } else { 0.0 };
+    let details = if detail.is_empty() { 0.0 } else { 6.0 + detail.len() as f32 * lh(14.0) };
+    let y = v.center_y() - (above + line + details + below) / 2.0;
+    if inventory {
+        ring_spool(ui, v.center_x(), y + 28.0, 56.0, None);
     }
+    let title = Rect::new(v.x, y + above, v.w, line);
+    widgets::centered_label(ui, title, &Label::new(ui.tr(message), 20.0), SEMIBOLD, 0.0, ui.theme.ink);
+    for (i, text) in detail.iter().enumerate() {
+        let w = ui.measure(text, &detail_style);
+        let y = title.bottom() + 6.0 + i as f32 * lh(14.0);
+        widgets::text(ui, v.center_x() - w / 2.0, y, lh(14.0), text, detail_style, ui.theme.ink_2);
+    }
+    let shift = if inline_settings && action.is_some() { (ACTION_W + GAP) / 2.0 } else { 0.0 };
+    let top = title.bottom() + details;
+    let button = |dx| Rect::new(v.center_x() - ACTION_W / 2.0 + dx, top + gap, ACTION_W, ACTION_H);
+    if inline_settings {
+        registration_button(ui, button(-shift));
+    }
+    if let Some((name, action)) = action {
+        let icon = if action == SpoolAct::Refresh { Icon::RefreshCw } else { Icon::X };
+        let b = button(shift);
+        widgets::button(ui, b, ButtonKind::Plain, Label::new(ui.tr(name), 16.0).icon(icon, 18.0), action.into(), true);
+    }
+}
+
+fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
     let spools = shown(s, p);
-    let scroll = p.list_y.clamp(0.0, max_scroll(s, p));
+    if spools.is_empty() {
+        return empty(ui, s, v);
+    }
+    let scroll = p.list_y.clamp(0.0, max_scroll(spools.len(), v));
     let current = p.current(s);
     let slots = sm::slot_spools(&s.printer).unwrap_or_default();
     let mut y = v.y - scroll;
-    // No spool.
-    let none = Rect::new(v.x, y, v.w, NONE_H);
-    widgets::rounded(ui, none, 12.0, t.inset);
-    ring_spool(ui, none.x + 12.0 + 15.0, none.center_y(), 30.0, None);
-    let style = TextStyle::new(16.0, SEMIBOLD);
-    widgets::text(
-        ui,
-        none.x + 12.0 + 30.0 + 12.0,
-        none.center_y() - lh(16.0) / 2.0,
-        lh(16.0),
-        ui.tr("No spool"),
-        style,
-        t.ink_2,
-    );
-    ui.hit(none, SpoolAct::Choose(None).into());
-    y += NONE_H + ROW_GAP;
-    if spools.is_empty() {
-        let st = TextStyle::new(16.0, SEMIBOLD);
-        let text = ui.tr("No spools found");
-        let w = ui.measure(text, &st);
-        widgets::text(ui, v.center_x() - w / 2.0, y + 30.0, lh(16.0), text, st, t.ink_3);
-    }
     for sp in &spools {
         let r = Rect::new(v.x, y, v.w, ROW_H);
         y += ROW_H + ROW_GAP;
@@ -590,12 +700,6 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
         let here = Some(sp.id) == current;
         let slot = slots.spools.iter().find(|(_, id)| **id == sp.id).map(|(slot, _)| *slot);
         row(ui, s, r, sp, here, slot);
-    }
-    let extra = max_scroll(s, p);
-    if extra > 0.0 {
-        let height = v.h * v.h / (v.h + extra);
-        let r = Rect::new(v.right() + 4.0, v.y + scroll / extra * (v.h - height), 3.0, height);
-        ui.push(Step::Box { r, radius: 1.5, fill: t.ink_3, ring: None });
     }
 }
 
@@ -688,8 +792,9 @@ fn search_page(ui: &mut Ui<Action>, keys: &Keys) {
 /// What's drawn over the frame: a picker, a question, or the keypad.
 pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
-    if let Some(which) = p.picker {
+    if let Some(which) = p.picker.filter(|_| p.weight.is_none()) {
         match which {
+            Picker::Registration => registration_picker(ui, s, screen),
             Picker::Material => {
                 let mats = sm::materials(s.spool_list.spools());
                 let labels: Vec<(Option<String>, String)> = std::iter::once(None)

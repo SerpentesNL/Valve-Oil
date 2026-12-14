@@ -81,6 +81,7 @@ const PLACES: [string, string][] = [
 /** The page: regions on the left, the chosen region's places with each one's time on the right, scrolling. Tapping a
  * place sets it. */
 export function TimeZonePage({ region = 'America', places = PLACES }: { region?: string; places?: [string, string][] }) {
+  const visible = places.slice(0, 7)
   return (
     <Frame tab="settings" title={<Back>Time zone</Back>}>
       <div className="grid h-full grid-cols-[250px_1fr] gap-3">
@@ -89,19 +90,18 @@ export function TimeZonePage({ region = 'America', places = PLACES }: { region?:
             <button key={r} className={`btn h-[64px] text-[16px]! ${r === region ? chosen : ''}`}>{r}</button>
           ))}
         </div>
-        <div className="card relative flex flex-col overflow-hidden p-0!">
-          {places.map(([place, time], i) => {
+        <div className="card flex flex-col overflow-hidden p-0!">
+          {visible.map(([place, time], i) => {
+            const fade = i === visible.length - 1 && visible.length < places.length
             const on = `${region}/${place.replace(' ', '_')}` === ZONE
             return (
-              <div key={place} className={`flex h-[52px] flex-none items-center gap-3 px-4 ${i ? 'border-t border-line' : ''} ${on ? 'bg-accent-tint' : ''}`}>
+              <div key={place} className={`flex h-[52px] flex-none items-center gap-3 px-4 ${fade ? 'mask-b-from-25% mask-b-to-125%' : ''} ${i ? 'border-t border-line' : ''} ${on ? 'bg-accent-tint' : ''}`}>
                 <span className={`min-w-0 flex-1 truncate text-[16px] ${on ? 'font-bold text-accent-ink' : 'font-semibold'}`}>{place}</span>
                 <span className={`num text-[15px] ${on ? 'text-accent-ink' : 'text-ink-2'}`}>{time}</span>
                 <span className="w-[20px]">{on && <Check size={20} className="text-accent-ink" />}</span>
               </div>
             )
           })}
-          {/* Where the list is scrolled to. */}
-          <div className="absolute top-[70px] right-[3px] h-[60px] w-[4px] rounded-full bg-line-strong" />
         </div>
       </div>
     </Frame>

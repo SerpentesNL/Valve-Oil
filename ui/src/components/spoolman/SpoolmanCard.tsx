@@ -8,7 +8,7 @@ import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
 import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
-import { fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
+import { assignmentKey, fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
 import { t } from '../../i18n'
 import { usePhoneFold } from '../home-deck/fold'
 
@@ -42,10 +42,8 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
   const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined
+  // The selection opens while Spoolman can't be read, to say why and try again, as the VO screen's spool page does.
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!connected) setOpen(false)
-  }, [connected])
   // The selection dialog is built once first opened, so a card that never opens it doesn't read its settings.
   const [opened, setOpened] = useState(false)
   if (open && !opened) setOpened(true)
@@ -53,7 +51,8 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
 
-  useEffect(refreshAssignments, [perSlot])
+  const assignments = assignmentKey(perSlot)
+  useEffect(refreshAssignments, [assignments])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null
@@ -77,7 +76,6 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
       aside={
         <button
           className="btn btn-sm"
-          disabled={!connected}
           onClick={() => {
             setChoice(null)
             setOpen(true)
@@ -116,7 +114,7 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
           </div>
         </div>
       )}
-      {connected && opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
+      {opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
     </Card>
   )
 }

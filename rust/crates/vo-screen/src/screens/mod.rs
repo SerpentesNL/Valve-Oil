@@ -18,6 +18,7 @@ pub mod printing;
 pub mod probe_notice;
 pub mod qbox;
 pub mod saver;
+pub(crate) mod scroll;
 pub mod settings;
 pub mod standby;
 
