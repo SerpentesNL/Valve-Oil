@@ -326,6 +326,12 @@ export function slotSpools(status: Record<string, unknown> | undefined): SlotSpo
   return { loadedSlot: slotNumber(status.loaded_slot), spools: new Map([...spools].sort((a, b) => a[0] - b[0])), needsSpool }
 }
 
+/** Changes when the loaded slot, a slot's spool or the slots needing a spool change. Registration settings share
+ * vo_spoolman's status but don't change which spools a slot list needs. */
+export function assignmentKey(slots: SlotSpools | null): string | null {
+  return slots && `${slots.loadedSlot}:${[...slots.spools].join()}:${[...slots.needsSpool].join()}`
+}
+
 // ---- formatting, as Fluidd's getReadableWeightString and getReadableLengthString ----
 
 export function fmtWeight(g: number | undefined, digits = 2) {
