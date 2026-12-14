@@ -3,10 +3,10 @@
 .home-layout .dashboard-block .grow { display: flex; flex-direction: column; }
 .home-layout .dashboard-block .grow > .grow-body { min-height: 0; overflow: auto; }
 @media (min-width: 100rem) {
-  .home-layout[data-view='normal'][data-tracks='12'] .dashboard-grid {
+  .home-layout[data-view='normal'][data-tracks='12'] .dashboard-grid[data-mode='flow'] {
     grid-template-columns: repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, 1.05fr)) repeat(3, minmax(0, 1fr)) !important;
   }
-  .home-layout[data-view='normal'][data-tracks='8'] .dashboard-grid {
+  .home-layout[data-view='normal'][data-tracks='8'] .dashboard-grid[data-mode='flow'] {
     grid-template-columns: repeat(4, minmax(0, 1fr)) repeat(2, minmax(0, 1.05fr)) repeat(2, minmax(0, 1fr)) !important;
   }
 }

@@ -1,5 +1,5 @@
-import { DEFAULT_GRID, MIN_ROWS, MIN_WIDTH, WIDGET_ROWS, templateRects } from './templates'
-import { MAX_PANEL_HEIGHT, MAX_ROWS, ROW, type Grid, type HomeView, type Panel, type Rect, type ResolvedHome, type Size, type SizeLayout, type ViewName } from './types'
+import { DEFAULT_GRID, MIN_ROWS, MIN_WIDTH, WIDGET_ROWS, panelRows, templateRects } from './templates'
+import { MAX_PANEL_HEIGHT, MAX_ROWS, rowHeight, type Grid, type HomeView, type Panel, type Rect, type ResolvedHome, type Size, type SizeLayout, type ViewName } from './types'
 
 export const DEFAULT_WIDTH: Record<Size, number> = { desktop: 1600, tablet: 900, phone: 320 }
 export const TRACKS: Record<Size, number[]> = { desktop: [12, 8], tablet: [6, 4], phone: [1] }
@@ -13,12 +13,12 @@ export function minSpan(panel: Panel, grid: Grid, availableWidth: number): numbe
   const minimum = Math.max(...panel.tabs.map((id) => MIN_WIDTH[id])) + (panel.tabs.length > 1 ? 36 : 0)
   return Math.max(1, Math.ceil((minimum + grid.gap) / (cell + grid.gap)))
 }
-export function minHeight(panel: Panel): number {
-  return Math.max(...panel.tabs.map((id) => MIN_ROWS[id])) + (panel.tabs.length > 1 ? 2 : 0)
+export function minHeight(panel: Panel, gap: Grid['gap']): number {
+  return panelRows(Math.max(...panel.tabs.map((id) => MIN_ROWS[id])) + (panel.tabs.length > 1 ? 2 : 0), gap)
 }
 export function validRect(rect: Rect, panel: Panel, grid: Grid, availableWidth: number): boolean {
   return [rect.x, rect.y, rect.width, rect.height].every(Number.isSafeInteger) && rect.x >= 0 && rect.y >= 0 &&
-    rect.width >= minSpan(panel, grid, availableWidth) && rect.height >= minHeight(panel) &&
+    rect.width >= minSpan(panel, grid, availableWidth) && rect.height >= minHeight(panel, grid.gap) &&
     rect.height <= MAX_PANEL_HEIGHT && rect.x + rect.width <= grid.tracks && rect.y + rect.height <= MAX_ROWS
 }
 function free(rect: Rect, placed: Rect[]) { return placed.every((other) => !overlaps(rect, other)) }
@@ -41,7 +41,7 @@ export function settle(panels: Panel[], grid: Grid, rects: Record<string, Rect>,
 export function firstFree(panel: Panel, grid: Grid, placed: Record<string, Rect>, width: number, height?: number): Rect | null {
   const span = minSpan(panel, grid, width)
   if (span > grid.tracks) return null
-  const h = height ?? Math.max(...panel.tabs.map((id) => WIDGET_ROWS[id])) + (panel.tabs.length > 1 ? 2 : 0)
+  const h = height ?? panelRows(Math.max(...panel.tabs.map((id) => WIDGET_ROWS[id])) + (panel.tabs.length > 1 ? 2 : 0), grid.gap)
   for (let y = 0; y + h <= MAX_ROWS; y++) {
     for (let x = 0; x + span <= grid.tracks; x++) {
       const rect = { x, y, width: span, height: h }
@@ -61,7 +61,10 @@ export function scaleLayout(panels: Panel[], source: SizeLayout, tracks: number,
     const right = Math.round((old.x + old.width) * tracks / source.grid.tracks)
     const span = Math.max(right - x, minSpan(panel, grid, availableWidth))
     if (span > tracks) return null
-    rects[panel.id] = { ...old, x: Math.min(x, tracks - span), width: span }
+    const previous = source.grid.gap
+    const ratio = (rowHeight(previous) + previous) / (rowHeight(gap) + gap)
+    const height = Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel, gap), Math.round(old.height * ratio)))
+    rects[panel.id] = { height, y: Math.round(old.y * ratio), x: Math.min(x, tracks - span), width: span }
   }
   const placed = settle(panels, grid, rects, [], availableWidth)
   return placed ? { grid, rects: placed } : null
@@ -90,7 +93,7 @@ export function layout(view: HomeView, name: ViewName, size: Size, width = DEFAU
     const next = firstFree(panel, grid, rects, width)
     if (next) rects[panel.id] = next
   }
-  return { grid, rects }
+  return scaleLayout(view.panels, { grid, rects }, grid.tracks, grid.gap, width) ?? { grid, rects }
 }
 
 export function resolveHome(view: HomeView, name: ViewName, size: Size, width = DEFAULT_WIDTH[size]): ResolvedHome {
@@ -106,5 +109,5 @@ export function resolveHome(view: HomeView, name: ViewName, size: Size, width = 
 }
 export function fitRows(height: number, gap: Grid['gap'], panel: Panel): number | null {
   if (!Number.isFinite(height) || height <= 0) return null
-  return Math.max(minHeight(panel), Math.min(MAX_PANEL_HEIGHT, Math.ceil((height + gap) / (ROW + gap))))
+  return Math.max(minHeight(panel, gap), Math.min(MAX_PANEL_HEIGHT, Math.ceil((height + gap) / (rowHeight(gap) + gap))))
 }

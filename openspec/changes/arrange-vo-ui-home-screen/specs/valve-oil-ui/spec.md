@@ -48,7 +48,7 @@ Home SHALL let operators change grid spacing and column count where space permit
 - **AND** a long list stays scrollable at the height limit, and later readings do not undo a manual resize
 
 ### Requirement: Home widgets can be added, grouped and configured
-Home SHALL let operators add missing widgets, remove optional ones individually or together, combine eligible panels into tabs and separate them again. A widget SHALL offer only its applicable display settings, including advanced options where available.
+Home SHALL let operators add missing widgets, remove optional ones individually or together, combine eligible panels into tabs and separate them again. A widget SHALL offer only its applicable display settings, with a reset that affects only that widget.
 
 #### Scenario: Remove and restore widgets
 - **WHEN** an operator removes several optional panels and adds a missing widget back
@@ -64,7 +64,7 @@ Home SHALL let operators add missing widgets, remove optional ones individually 
 - **THEN** the new limit follows Recent files, the other widget keeps its settings and all files remain accessible in Files
 
 #### Scenario: Settings depend on the widget
-- **WHEN** an operator selects Console in a group and opens Advanced
+- **WHEN** an operator selects Console in a group and opens its settings
 - **THEN** the operator can limit the messages shown on Home without changing the full Console
 - **AND** a widget without display choices offers no empty settings form
 
@@ -78,6 +78,13 @@ Home SHALL keep edits in a draft until Save. Cancel SHALL restore the last saved
 #### Scenario: Abandon a change
 - **WHEN** an operator changes grid settings, removes a widget and cancels editing
 - **THEN** the previous grid, widgets, groups and display choices return together
+
+#### Scenario: Arrange a card without changing another card's settings
+
+- **WHEN** an operator enters Edit, drags a card or resizes it from its bottom-right corner
+- **THEN** the panels and dashed empty cells share the same grid, the proposed bounds snap to it and only the inert content behind the controls is blurred
+- **AND** opening a widget's settings affects only that widget, even with multiple panels selected
+- **AND** only the toolbar offers selection-wide actions and view reset
 
 #### Scenario: Browser storage fails
 - **WHEN** the browser refuses a save

@@ -5,6 +5,7 @@ export const WIDGET_ROWS: Record<WidgetId, number> = {
   print: 9, temperatures: 9, camera: 8, filament: 10, toolhead: 13,
   outputs: 8, spoolman: 7, recent: 9, macros: 8, console: 10,
 }
+export const panelRows = (rows: number, gap: Grid['gap']) => gap === 16 ? Math.ceil(rows / 2) : rows
 export const MIN_ROWS: Record<WidgetId, number> = {
   print: 6, temperatures: 5, camera: 4, filament: 6, toolhead: 6,
   outputs: 4, spoolman: 4, recent: 4, macros: 4, console: 4,
@@ -15,7 +16,7 @@ export const MIN_WIDTH: Record<WidgetId, number> = {
 }
 export const CATALOG = Object.freeze({ ...WIDGET_ROWS })
 export const DEFAULT_GRID: Record<ViewName, Record<Size, Grid>> = {
-  normal: { desktop: { tracks: 12, gap: 14 }, tablet: { tracks: 6, gap: 14 }, phone: { tracks: 1, gap: 14 } },
+  normal: { desktop: { tracks: 12, gap: 16 }, tablet: { tracks: 6, gap: 16 }, phone: { tracks: 1, gap: 16 } },
   compact: { desktop: { tracks: 12, gap: 8 }, tablet: { tracks: 6, gap: 8 }, phone: { tracks: 1, gap: 8 } },
 }
 const normal = ['camera', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'print', 'recent', 'macros', 'console'] as const
@@ -31,7 +32,7 @@ export function templateRects(name: ViewName, size: Size): Record<string, Rect> 
   const rects: Record<string, Rect> = {}
   const put = (id: string, x: number, y: number, width: number, height?: number) => {
     const tabs = id === 'tools' ? ['macros', 'console'] as const : [id as WidgetId]
-    rects[id] = { x, y, width, height: height ?? Math.min(MAX_PANEL_HEIGHT, Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 2 : 0)) }
+    rects[id] = { x, y, width, height: height ?? panelRows(Math.min(MAX_PANEL_HEIGHT, Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 2 : 0)), DEFAULT_GRID[name][size].gap) }
     return rects[id].y + rects[id].height
   }
   if (size === 'phone') {

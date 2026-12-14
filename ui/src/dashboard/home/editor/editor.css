@@ -1,7 +1,7 @@
 /* Editing decorates the existing Home grid. It never replaces the shell or mounts preview widgets. */
 .home-editor-controls { min-width: 0; width: 100%; color: var(--ink); font-size: 13px; }
 .home-editor-controls.is-editing { position: sticky; top: 0; z-index: 15; background: var(--surface); padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
-.home-editor-primary, .home-editor-heading, .home-editor-buttons, .home-editor-secondary, .home-editor-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.home-editor-primary, .home-editor-heading, .home-editor-buttons, .home-editor-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .home-editor-primary { justify-content: space-between; }
 .home-editor-heading { flex: 1 1 220px; }
 .home-editor-heading strong { font-size: 15px; }
@@ -9,30 +9,40 @@
 .home-view-picker select { min-height: 44px; max-width: 100%; }
 .home-editor-size, .home-editor-muted { color: var(--ink-2); }
 .home-editor-secondary { padding-top: 10px; }
-.home-editor-selection { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.home-editor-selection > [role='status'] { margin-right: auto; }
 .home-editor-controls .btn, .home-editor-surfaces .btn { min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .home-editor-controls .btn svg, .home-editor-surfaces .btn svg { flex: none; }
 .home-editor-message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .home-editor-message > span:first-child { flex: 1 1 180px; }
 .home-editor-message[role='alert'] { color: var(--red); }
-.home-editor-grid { background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: calc(100% / var(--home-editor-tracks)) 100%, 100% var(--home-editor-step); }
-.home-editor-grid .dashboard-block.home-editor-frame { display: flex; flex-direction: column; border-radius: 14px; outline: 1px solid var(--line-strong); overflow: visible; }
-.home-editor-grid .dashboard-block[data-home-selected='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
-.home-editor-frame > .dashboard-live { flex: 1; min-height: 0; min-width: 0; }
-.home-editor-grid[data-mode='cells'] .dashboard-live { overflow: auto; }
-.home-panel-controls { order: -1; flex: none; min-width: 0; background: var(--surface); border-radius: 14px 14px 0 0; border-bottom: 1px solid var(--line); }
-.home-panel-rail { display: flex; align-items: start; min-width: 0; padding: 2px; }
-.home-panel-selector { display: flex; flex: 1; align-items: center; gap: 8px; padding: 10px 4px; min-height: 44px; min-width: 0; text-align: left; font-weight: 650; color: var(--ink); cursor: pointer; }
-.home-panel-selector svg { flex: none; margin-top: 1px; }
-.home-panel-selector span { overflow-wrap: anywhere; }
-.home-panel-selector[aria-pressed='true'] { color: var(--accent-ink); }
-.home-editor-handle { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; color: var(--ink-2); border-radius: 8px; touch-action: none; cursor: grab; }
-.home-editor-handle:hover, .home-panel-selector:hover { background: var(--hover); }
-.home-editor-handle:active { cursor: grabbing; }
-.home-editor-resize { position: absolute; bottom: 0; right: 0; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px 0 14px 0; z-index: 2; cursor: nwse-resize; }
-.home-editor-tabs { display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; padding: 4px; }
-.home-editor-tabs > button { min-width: 44px; min-height: 44px; flex: 1 1 100px; padding: 8px; border-radius: 8px; color: var(--ink-2); font-weight: 650; overflow-wrap: anywhere; cursor: pointer; }
+.home-grid-guides { display: grid; grid-column: 1 / -1; grid-template-columns: inherit; grid-auto-rows: inherit; gap: inherit; pointer-events: none; }
+.home-grid-guides > div { border: 1px dashed color-mix(in srgb, var(--ink) 15%, transparent); border-radius: 12px; }
+.home-editor-grid .dashboard-block.home-editor-frame { border-radius: 14px; overflow: visible; background: var(--surface); }
+.home-editor-frame > .dashboard-live { height: 100%; overflow: hidden; border-radius: inherit; }
+.home-panel-controls { position: absolute; inset: 0; border-radius: inherit; outline: 2px dashed color-mix(in srgb, var(--ink) 25%, transparent); outline-offset: -2px; backdrop-filter: blur(2px); background: color-mix(in srgb, var(--surface) 30%, transparent); }
+.home-panel-controls:has([aria-expanded='true']) { z-index: 4; }
+.home-panel-controls:hover, .home-panel-controls:has(:focus-visible) { outline-color: var(--accent); }
+[data-home-selected='true'] > .home-panel-controls { outline: 2px solid var(--accent); background: var(--accent-tint); }
+.home-editor-frame > .home-panel-controls[data-arranging] { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.home-panel-selector { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; border-radius: inherit; }
+.home-panel-rail { position: relative; display: flex; align-items: flex-start; gap: 4px; padding: 8px; pointer-events: none; }
+.home-panel-rail > * { pointer-events: auto; }
+.home-panel-rail .iconbtn, .home-panel-grip { background: var(--surface); color: var(--ink); border-radius: 18px; }
+.home-panel-rail .iconbtn { width: 34px; height: 34px; flex: none; }
+.home-panel-rail .menu { width: min(230px, 75vw); }
+.home-panel-rail .menu button { white-space: normal; font-size: 13px; }
+.home-panel-grip { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 8px; min-width: 0; margin-right: auto; font-size: 13px; font-weight: 650; text-align: left; overflow-wrap: anywhere; cursor: grab; touch-action: none; }
+.home-panel-grip svg { flex: none; }
+[data-home-selected='true'] .home-panel-grip { color: var(--accent-ink); }
+.home-panel-selector:active, .home-panel-grip:active { cursor: grabbing; }
+.home-editor-resize { position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; cursor: se-resize; touch-action: none; }
+.home-editor-resize::after { content: ''; position: absolute; bottom: 2px; right: 2px; width: 18px; height: 18px; border: solid var(--accent); border-width: 0 3px 3px 0; border-bottom-right-radius: 12px; opacity: .7; }
+.home-editor-resize:hover::after, .home-editor-resize:active::after { opacity: 1; }
+@media (pointer: coarse) {
+  .home-panel-rail .iconbtn, .home-panel-grip, .home-panel-rail .menu button { min-width: 44px; min-height: 44px; }
+  .home-editor-resize { width: 44px; height: 44px; }
+}
+.home-editor-tabs { display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; flex: 1; }
+.home-editor-tabs > button { min-width: 44px; min-height: 44px; flex: 1 1 100px; padding: 8px; border-radius: 8px; color: var(--ink); background: var(--surface); font-weight: 650; overflow-wrap: anywhere; cursor: pointer; }
 .home-editor-tabs > [aria-selected='true'] { background: var(--accent-tint); color: var(--accent-ink); }
 .home-editor-tabs > button:hover { background: var(--hover); }
 .home-editor-form, .home-editor-inspector, .home-editor-tab-operations { display: grid; gap: 16px; min-width: 0; }
@@ -47,13 +57,14 @@
 .home-editor-dimension > output { text-align: center; font-variant-numeric: tabular-nums; }
 .home-editor-step-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .home-editor-checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
-.home-editor-checkbox input { width: 20px; height: 20px; accent-color: var(--accent); }
+.home-editor-form > div { display: grid; gap: 8px; }
+.home-editor-form .home-editor-checkbox { display: flex; justify-content: space-between; }
 .home-editor-catalog { display: grid; gap: 12px; }
 .home-editor-catalog > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .home-editor-catalog > div > span { min-width: 0; overflow-wrap: anywhere; }
 .home-editor-names { margin: 0 0 16px; padding-left: 20px; }
 .home-editor-surfaces .dialog { max-height: calc(100dvh - 32px); overflow: auto; }
-.home-editor-surfaces .dialog-backdrop { padding: 16px; }
+.home-editor-surfaces .dialog-backdrop { padding: 16px; backdrop-filter: blur(5px); }
 .home-editor-surfaces .dialog > :first-child { align-items: start; }
 .home-editor-surfaces .iconbtn { min-width: 44px; min-height: 44px; }
 .home-editor-detach { position: sticky; bottom: 12px; z-index: 16; display: flex; align-items: center; gap: 8px; padding: 16px; background: var(--surface); border: 2px dashed var(--accent); border-radius: 12px; }
@@ -74,8 +85,5 @@
   .home-editor-secondary { gap: 6px; }
   .home-editor-secondary .btn { flex: 1 1 auto; }
   .home-editor-compact .home-editor-button-text { display: none; }
-  .home-editor-secondary .home-editor-reset, .home-editor-selection-extra { display: none; }
-  .home-editor-selection { gap: 6px; }
-  .home-editor-selection > [role='status'] { flex: 1 1 70px; }
   .home-editor-surfaces .dialog { width: 100%; }
 }

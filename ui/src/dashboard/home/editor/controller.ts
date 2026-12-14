@@ -1,5 +1,5 @@
 import {
-  HomeSession, REQUIRED, ROW, editHome, homeCatalog, resolveHome,
+  HomeSession, REQUIRED, rowHeight, minHeight, minSpan, MAX_PANEL_HEIGHT, type Grid, editHome, homeCatalog, resolveHome,
   type HomeEdit, type HomeView, type SaveResult, type Size, type ViewName, type WidgetId, type WidgetSettings,
 } from '../model'
 import { phoneOffset, selectPanel, selectionActions } from './selection'
@@ -80,6 +80,7 @@ export class HomeEditorController {
   get order() { return this.resolved.panels.map((panel) => panel.id) }
   get actions() { return selectionActions(this.view, this.selection) }
   get catalog() { return homeCatalog(this.view, this.options.capabilities) }
+  get arranging() { return this.gesture?.moved && this.proposal !== null }
   get gestureActive() { return this.gesture !== null || this.tabDrag !== null }
   get selectionWidgets() { return this.view.panels.filter((panel) => this.selection.includes(panel.id)).flatMap((panel) => panel.tabs) }
   panelName(id: string) { return this.view.panels.find((panel) => panel.id === id)?.tabs ?? [] }
@@ -110,8 +111,6 @@ export class HomeEditorController {
     })
     if (this.root) {
       this.root.classList.toggle('home-editor-grid', this.editing && !this.preview)
-      this.root.style.setProperty('--home-editor-tracks', String(this.resolved.grid.tracks))
-      this.root.style.setProperty('--home-editor-step', `${ROW + this.resolved.grid.gap}px`)
     }
   }
   begin = () => {
@@ -217,7 +216,7 @@ export class HomeEditorController {
     if (!this.actions.resize || !panel) return false
     return this.edit({ kind: 'resize', size: this.options.size, id: panel.id, width: panel.rect.width + dw, height: panel.rect.height + dh, availableWidth: this.options.width })
   }
-  grid = (tracks: number, gap: 8 | 14) => this.edit({ kind: 'grid', size: this.options.size, tracks, gap, width: this.options.width })
+  grid = (tracks: number, gap: Grid['gap']) => this.edit({ kind: 'grid', size: this.options.size, tracks, gap, width: this.options.width })
   undo = () => { this.cancelTransient(); this.session.undo(); this.selection = []; this.message = null; this.notify() }
   redo = () => { this.cancelTransient(); this.session.redo(); this.selection = []; this.message = null; this.notify() }
   reset = () => { if (this.edit({ kind: 'reset' }, true)) this.close() }
@@ -322,7 +321,6 @@ export class HomeEditorController {
   startGesture = (id: string, resize: boolean, event: { pointerId: number; clientX: number; clientY: number; currentTarget: HTMLElement; button: number }) => {
     if (!this.editing || !this.canEdit || this.preview || event.button !== 0) return
     this.cancelTransient(); this.releaseCleanup?.()
-    if (!this.selection.includes(id) || resize) this.selection = [id]
     this.gesture = { pointerId: event.pointerId, element: event.currentTarget, x: event.clientX, y: event.clientY, id, resize, base: this.session.view, command: null, moved: false, width: this.options.width, size: this.options.size }
     event.currentTarget.setPointerCapture(event.pointerId)
     this.notify()
@@ -332,17 +330,21 @@ export class HomeEditorController {
     if (!g || g.pointerId !== event.pointerId) return
     if (!this.canEdit || g.size !== this.options.size || g.width !== this.options.width) { this.cancelTransient(); this.notify(); return }
     if (Math.abs(event.clientX - g.x) + Math.abs(event.clientY - g.y) > 5 && !g.moved) {
+      if (g.resize || !this.selection.includes(g.id)) this.selection = [g.id]
       g.moved = true; this.prepareSpatial(); g.base = this.session.view
     }
     if (!g.moved) return
     const source = resolveHome(g.base, this.session.active, g.size, g.width)
     const unit = (g.width + source.grid.gap) / source.grid.tracks
     const dx = g.size === 'phone' ? 0 : Math.round((event.clientX - g.x) / unit)
-    const dy = Math.round((event.clientY - g.y) / (ROW + source.grid.gap))
+    const dy = Math.round((event.clientY - g.y) / (rowHeight(source.grid.gap) + source.grid.gap))
 
-    const rect = source.panels.find((p) => p.id === g.id)!.rect
+    const panel = source.panels.find((p) => p.id === g.id)!
+    const { rect } = panel
     const command: HomeEdit = g.resize
-      ? { kind: 'resize', size: g.size, id: g.id, width: rect.width + dx, height: rect.height + dy, availableWidth: g.width }
+      ? { kind: 'resize', size: g.size, id: g.id, availableWidth: g.width,
+          width: Math.min(source.grid.tracks - rect.x, Math.max(minSpan(panel, source.grid, g.width), rect.width + dx)),
+          height: Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel, source.grid.gap), rect.height + dy)) }
       : { kind: 'move', size: g.size, ids: [...this.selection], dx, dy, width: g.width }
     const result = editHome(g.base, this.session.active, command)
     this.proposal = result.ok ? result.view : null

@@ -356,6 +356,19 @@ it('renders named selectors and only applicable commands for mixed selections', 
   const panel = renderToStaticMarkup(createElement(HomePanelDecoration, { controller: c, id: 'print' }))
   expect(panel).toContain('aria-pressed="true"'); expect(panel).toContain('Move Print'); expect(panel).toContain('Required'); expect(panel).not.toContain('inert=')
 })
+it('keeps settings local when several cards are selected and preserves a tap before click', () => {
+  const c = setup(); c.begin(); c.select('console'); c.select('print')
+  const before = [...c.selection]
+  c.startGesture('recent', false, { pointerId: 1, clientX: 0, clientY: 0, currentTarget: frame(), button: 0 })
+  c.endGesture(1)
+  expect(c.selection).toEqual(before)
+  const panel = renderToStaticMarkup(createElement(HomePanelDecoration, { controller: c, id: 'recent' }))
+  expect(panel).toContain('Recent files settings')
+  expect(panel).not.toContain('Console settings')
+  const actions = renderToStaticMarkup(createElement(HomePanelInspector, { controller: c }))
+  expect(actions).not.toContain('Console settings')
+  expect(actions).not.toContain('Keyboard controls')
+})
 it('renders view picker and edit controls without importing live widgets', () => {
   const c = setup(); const normal = renderToStaticMarkup(createElement(HomeEditorControls, { controller: c }))
   expect(normal).toContain('<select'); expect(normal).toContain('Normal'); expect(normal).toContain('Compact'); expect(normal).toContain('Edit Home')

@@ -81,8 +81,8 @@ describe('templates and geometry', () => {
 
   it('changes tracks and gap, maintains legal spans, pushes neighbors and rejects an impossible group atomically', () => {
     const source = builtIn('normal')
-    expect(editHome(source, 'normal', { kind: 'grid', size: 'desktop', tracks: 12, gap: 14 })).toEqual({ ok: true, view: source })
-    expect(editHome(source, 'normal', { kind: 'resize', size: 'desktop', id: 'camera', width: 6, height: 8 })).toEqual({ ok: true, view: source })
+    expect(editHome(source, 'normal', { kind: 'grid', size: 'desktop', tracks: 12, gap: 16 })).toEqual({ ok: true, view: source })
+    expect(editHome(source, 'normal', { kind: 'resize', size: 'desktop', id: 'camera', width: 6, height: 4 })).toEqual({ ok: true, view: source })
     const grid = accepted(editHome(source, 'normal', { kind: 'grid', size: 'desktop', tracks: 8, gap: 8 }))
     expect(resolveHome(grid, 'normal', 'desktop').grid).toEqual({ tracks: 8, gap: 8 })
     expect(grid.sizes.tablet).toBeUndefined()
@@ -101,13 +101,23 @@ describe('templates and geometry', () => {
 
   it('swaps two equal singletons halfway and reorders a phone selection as a block', () => {
     const view = builtIn('normal')
-    const equal = accepted(editHome(view, 'normal', { kind: 'resize', size: 'desktop', id: 'outputs', width: 3, height: 10 }))
+    const equal = accepted(editHome(view, 'normal', { kind: 'resize', size: 'desktop', id: 'outputs', width: 3, height: 5 }))
     const swapped = accepted(editHome(equal, 'normal', { kind: 'move', size: 'desktop', ids: ['filament'], dx: 3, dy: 0 }))
     expect(swapped.sizes.desktop?.rects.filament).toEqual(equal.sizes.desktop?.rects.outputs)
     expect(swapped.sizes.desktop?.rects.outputs).toEqual(equal.sizes.desktop?.rects.filament)
-    const reordered = accepted(editHome(view, 'normal', { kind: 'move', size: 'phone', ids: ['print', 'recent'], dx: 0, dy: -55 }))
+    const reordered = accepted(editHome(view, 'normal', { kind: 'move', size: 'phone', ids: ['print', 'recent'], dx: 0, dy: -templateRects('normal', 'phone').print.y }))
     expect(resolveHome(reordered, 'normal', 'phone').panels.slice(0, 2).map((p) => p.id)).toEqual(['print', 'recent'])
     expect(resolveHome(view, 'normal', 'phone').panels[0].id).toBe('camera')
+  })
+
+  it('uses the same pitch for normal row boundaries and preserves older spacing', () => {
+    const camera = builtIn('normal').panels[0]
+    expect(fitRows(144, 16, camera)).toBe(2)
+    expect(fitRows(145, 16, camera)).toBe(3)
+    expect(fitRows(170, 14, camera)).toBe(4)
+    const legacy = accepted(editHome(builtIn('normal'), 'normal', { kind: 'grid', size: 'desktop', tracks: 12, gap: 14 }))
+    expect(validView(legacy)).toBe(true)
+    expect(resolveHome(legacy, 'normal', 'desktop').grid.gap).toBe(14)
   })
 
   it('fits bounded content by row rounding, shrinks, and rejects missing measurements all at once', () => {
@@ -178,7 +188,7 @@ describe('widgets and tabs', () => {
     const original = session.view
     expect(session.edit({ kind: 'settings', widget: 'recent', settings: { rows: 5 }, fit: { size: 'phone', height: 500, width: 320 } }).ok).toBe(true)
     expect(session.view.settings.recent.rows).toBe(5)
-    expect(session.view.sizes.phone?.rects.recent.height).toBe(fitRows(500, 14, original.panels.find((panel) => panel.id === 'recent')!))
+    expect(session.view.sizes.phone?.rects.recent.height).toBe(fitRows(500, 16, original.panels.find((panel) => panel.id === 'recent')!))
     expect(session.undo()).toBe(true)
     expect(session.view).toEqual(original)
     expect(session.canUndo).toBe(false)
@@ -217,7 +227,7 @@ describe('browser-local saves and drafts', () => {
     altered.panels = view.panels.filter((p) => p.id !== 'print')
     expect(validView(altered)).toBe(false)
     altered.panels = view.panels
-    altered.sizes.desktop = { grid: { tracks: 12, gap: 14 }, rects: templateRects('normal', 'desktop') }
+    altered.sizes.desktop = { grid: { tracks: 12, gap: 16 }, rects: templateRects('normal', 'desktop') }
     expect(validView(altered)).toBe(true)
     altered.sizes.desktop.rects.print = { ...altered.sizes.desktop.rects.camera }
     expect(validView(altered)).toBe(false)

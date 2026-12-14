@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { DashboardPage, useDashboardSize, type DashboardEditor, type PageDefinition, type Placement } from '..'
 import { CameraDeck } from '../../components/home-deck/CameraDeck'
 import { MacrosDeck } from '../../components/home-deck/Deck'
@@ -16,7 +16,7 @@ import type { HistoryJob } from '../../state/files'
 import { usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { t } from '../../i18n'
-import { HomeSession, WIDGET_IDS, type HomeView, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
+import { HomeSession, WIDGET_IDS, rowHeight, type HomeView, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
 import './layout.css'
 
 const noSubscription = () => () => {}
@@ -70,7 +70,7 @@ export function HomeLayout({ session, jobs, revision, view, resolved, activeView
     boxPresent, spoolman, camera: cameras.length > 0 || jobActive,
     cameras, jobs, activeTabs, editor, actions, renderPrint,
   })
-  return <div ref={root} className="home-layout" data-view={selectedName} data-tracks={layout.grid.tracks} data-revision={revision}>
+  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${rowHeight(layout.grid.gap)}px` } as CSSProperties} data-view={selectedName} data-tracks={layout.grid.tracks} data-revision={revision}>
     <DashboardPage definition={definition} />
   </div>
 }
@@ -94,13 +94,14 @@ export function homeDefinition(resolved: ResolvedHome, view: ViewName, settings:
       id: panel.id, kind: 'group' as const, widgets: panel.tabs, active: cards.activeTabs?.[panel.id] && panel.tabs.includes(cards.activeTabs[panel.id]) ? cards.activeTabs[panel.id] : panel.tabs[0],
     })),
   ]
+  const cells = !!cards.editor?.decoratePanel || resolved.panels.some((panel) => panel.heightMode === 'cells')
   const placements: Placement[] = resolved.panels.map((panel) => ({
     id: panel.id, x: panel.rect.x, y: panel.rect.y, width: panel.rect.width,
-    stretch: panel.stretch,
-    ...(panel.heightMode === 'cells' ? { height: panel.rect.height } : {}),
-    sizing: panel.heightMode,
+    stretch: !cells && panel.stretch,
+    ...(cells ? { height: panel.rect.height } : {}),
+    sizing: cells ? 'cells' : 'intrinsic',
   }))
-  const grid = { mode: resolved.panels.some((panel) => panel.heightMode === 'cells') ? 'cells' as const : 'flow' as const,
+  const grid = { mode: cells ? 'cells' as const : 'flow' as const,
     columns: resolved.grid.tracks, gap: resolved.grid.gap, placements }
   return {
     route: 'home', allowedKinds: WIDGET_IDS, blocks,

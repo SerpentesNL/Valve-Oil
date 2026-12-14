@@ -1,7 +1,7 @@
 import { readLocal, saveLocal } from '../../../lib/browser'
 import { overlaps, validRect } from './geometry'
 import { builtIn } from './templates'
-import { REQUIRED, SIZES, WIDGET_IDS, type HomeRecord, type HomeView, type Panel, type Rect, type ViewName, type WidgetId } from './types'
+import { GAPS, REQUIRED, type Grid, SIZES, WIDGET_IDS, type HomeRecord, type HomeView, type Panel, type Rect, type ViewName, type WidgetId } from './types'
 
 export const HOME_KEY = 'vo-home-layout-v1'
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,10 +45,10 @@ export function validView(value: unknown): value is HomeView {
     const entry = value.sizes[size]
     if (entry === undefined) continue
     if (!object(entry) || !keys(entry, ['grid', 'rects']) || !object(entry.grid) || !object(entry.rects) ||
-      !keys(entry.grid, ['tracks', 'gap']) || !([8, 14].includes(entry.grid.gap as number)) ||
+      !keys(entry.grid, ['tracks', 'gap']) || !GAPS.includes(entry.grid.gap as Grid['gap']) ||
       !(size === 'phone' ? [1] : size === 'tablet' ? [6, 4] : [12, 8]).includes(entry.grid.tracks as number) ||
       Object.keys(entry.rects).length !== panels.length || !keys(entry.rects, [...ids])) return false
-    const grid = { tracks: entry.grid.tracks as number, gap: entry.grid.gap as 8 | 14 }
+    const grid = { tracks: entry.grid.tracks as number, gap: entry.grid.gap as Grid['gap'] }
     const used: Rect[] = []
     for (const panel of panels) {
       const position = entry.rects[panel.id]

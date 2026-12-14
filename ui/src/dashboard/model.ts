@@ -45,6 +45,7 @@ export type ResolvedLayout = Omit<GridDefinition, 'placements'> & {
 
 export type DashboardEditor = {
   toolbar: ReactNode
+  guides?: ReactNode
   decoratePanel?: (block: ResolvedBlock) => ReactNode
   panelRef?: (id: string, element: HTMLDivElement | null) => void
 }

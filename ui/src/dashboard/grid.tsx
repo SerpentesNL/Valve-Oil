@@ -107,6 +107,7 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
   const byId = useMemo(() => new Map(blocks.map((block) => [block.id, block])), [blocks])
   return (
     <div ref={root} className="dashboard-grid" data-mode={layout.mode} data-size={layout.size} style={{ '--dashboard-gap': `${layout.gap}px`, '--dashboard-fill': `${fillHeight}px`, gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`, ...(layout.mode === 'flow' ? { height: flow.height } : {}) } as CSSProperties}>
+      {editor?.guides}
       {layout.blocks.map((placement) => {
         const pos = flowPositions.get(placement.id)
         const style: CSSProperties = {

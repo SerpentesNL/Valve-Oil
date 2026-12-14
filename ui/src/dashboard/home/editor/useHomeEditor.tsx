@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { DashboardEditor } from '../../model'
 import { HomeEditorController, type HomeEditorOptions } from './controller'
-import { HomeEditorControls, HomePanelDecoration, HomeTabDetachTarget } from './components'
+import { HomeGridGuides, HomeEditorControls, HomePanelDecoration, HomeTabDetachTarget } from './components'
 import './editor.css'
 
 const inputTarget = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]')
@@ -22,7 +22,7 @@ export function useHomeEditor(options: HomeEditorOptions) {
       document.querySelector<HTMLElement>('[data-home-editor-controls] button')?.focus({ preventScroll: true })
     }
     const key = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || inputTarget(event.target)) return
+      if (event.defaultPrevented || inputTarget(event.target) || (event.target instanceof Element && event.target.closest('[role="menu"]'))) return
       // The shared Dialog owns its innermost Escape/Tab handling, including portals outside the page.
       if (controller.surface) return
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); controller.escape(); return }
@@ -74,6 +74,7 @@ export function useHomeEditor(options: HomeEditorOptions) {
   const controls = <><HomeEditorControls controller={controller} /><HomeTabDetachTarget controller={controller} /></>
   const editor: DashboardEditor | undefined = editing ? {
     toolbar: controls,
+    guides: !controller.preview && <HomeGridGuides controller={controller} />,
     panelRef: controller.panelRef,
     decoratePanel: controller.preview ? undefined : (block) => <HomePanelDecoration controller={controller} id={block.id} />,
   } : undefined

@@ -1,7 +1,7 @@
 .dashboard-page { width: 100%; min-width: 0; min-height: 100%; margin-inline: auto; display: flex; flex-direction: column; gap: 14px; }
 .dashboard-grid { display: grid; min-width: 0; min-height: 0; column-gap: var(--dashboard-gap); align-content: start; }
 .dashboard-grid[data-mode='flow'] { grid-auto-rows: 1px; }
-.dashboard-grid[data-mode='cells'] { grid-auto-rows: 32px; row-gap: var(--dashboard-gap); }
+.dashboard-grid[data-mode='cells'] { grid-auto-rows: var(--dashboard-row, 32px); row-gap: var(--dashboard-gap); }
 .dashboard-block { position: relative; min-width: 0; min-height: 0; align-self: start; }
 .dashboard-live { min-width: 0; min-height: 0; }
 .dashboard-block[data-sizing='fill'] { display: flex; flex-direction: column; overflow: hidden; }

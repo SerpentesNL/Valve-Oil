@@ -35,7 +35,7 @@
 .th-head[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .th-head:disabled { cursor: default; }
 .th-head:disabled .chev { opacity: 0.35; }
-.th-head .sum { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.th-head .sum { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 12px; font-weight: 500; color: var(--ink-3); }
 .th-body { padding: 0 0 14px; }
 
 .th-move { display: grid; grid-template-columns: minmax(74px, min-content) minmax(0, 1fr) 64px; align-items: center; gap: 10px; }

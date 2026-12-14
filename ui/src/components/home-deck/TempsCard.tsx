@@ -85,7 +85,7 @@ export function TempsCard({ className = '', grouped = false }: { className?: str
           <Flame size={14} /> {t('control.screen.tab_temps')}
         </PhoneFoldTitle>}
         {open && (
-          <span className="aside flex gap-1.5">
+          <span className="aside flex min-w-0 flex-wrap justify-end gap-1.5">
             <TempActions />
             <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" onClick={() => setChart({ picked: null })}>
               <ChartLine size={12} /> {t('home.temps.chart')}

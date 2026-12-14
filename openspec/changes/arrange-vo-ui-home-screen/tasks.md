@@ -30,14 +30,14 @@
 
 - [x] 5.1 Implement per-size grid placement, spacing and column changes. Test inherited and edited widths, minimum sizes, equal-size swaps, collision chains, rejected group moves and phone reorder with Vitest.
 - [x] 5.2 Add the isolated draft, undo/redo, Save, Cancel and dirty navigation handling. Test atomic undo, redo invalidation, reset, retry after failed save and preservation of the other view.
-- [x] 5.3 Add full-page editing with preview, localized controls, guides, pointer handles, keyboard and touch step controls. Verify range selection, select all, clear, group motion, focus order and cancelling a drag on rotation. Document editing and cancellation in the Home guide.
+- [x] 5.3 Add full-page editing with preview, localized controls, dashed grid cells, blurred inactive content, corner resizing, keyboard and touch step controls. Verify range selection, select all, clear, group motion, focus order and cancelling a drag on rotation. Document editing and cancellation in the Home guide.
 - [x] 5.4 Guard printer inputs, holds, shortcuts and file drops in Edit. With the fake printer, interrupt a drag with a pause and a disconnect. Verify no commands or uploads, no trailing click and immediate access to the operating view and draft recovery.
 
 ## 6. Widgets, groups and sizing
 
 - [x] 6.1 Add the catalog, confirmed single and bulk removal, and re-addition. Test protected selections, missing equipment, dormant widgets and deduplication across tabs. Verify removal preserves settings and printer data.
 - [x] 6.2 Implement merge, tab reorder, transfer, detach and split with pointer and non-drag actions. Test order and settings across sizes and undo, including singleton and empty group cleanup. Verify keyboard tab navigation.
-- [x] 6.3 Add conditional localized widget settings for Recent files and Console, including Advanced. Verify defaults, invalid values, Apply and Cancel against the rendered cards, loading placeholders and independent Files and Console behavior.
+- [x] 6.3 Add conditional localized widget settings for Recent files and Console, with local reset. Verify defaults, invalid values, Done and dismissal against the rendered cards, loading placeholders and independent Files and Console behavior.
 - [x] 6.4 Implement Fit to content for one or several panels, on add and after settings changes. Test row rounding, shrink and growth, tabs, overflow, late data, repeated fits and manual resize winning over pending measurement. Document widget, tab and fit actions in the Home guide.
 
 ## 7. Integration checks
