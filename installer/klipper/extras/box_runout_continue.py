@@ -53,7 +53,18 @@
 # to have a type, and tries once per runout. After QIDI's own reload failed
 # (auto_reloading_failed), after its load fails, or with no slot to pick, the
 # print stays paused for the operator as without it, and `error` says why.
+#
+# VO_BOX_BACKUPS SLOT=<n> ORDER=<a,b,...> saves Box slot n's backups between
+# prints, in vo_box_backups. A runout of a slot with a saved order continues
+# from its first listed slot that still holds the same type, whatever either
+# automatic setting says, and QIDI's reload doesn't run. The rest of the order
+# follows the tool to that slot, so its next runout takes the next listed
+# slot, and with none left the print pauses. When the operator picks a slot
+# after an ordered runout, the order carries on after the picked slot, and
+# when that slot isn't listed its next runout pauses. A new print starts from
+# the saved orders again.
 
+import copy
 import logging
 import os
 import re
@@ -158,6 +169,9 @@ class BoxRunoutContinue:
         # tool -> (current physical slot, untried suffix). An empty suffix
         # still overrides every other source's order until this print ends.
         self.remaining = {}
+        # The last backup candidates, and what they were computed from.
+        self.candidates_key = None
+        self.candidates = {}
         self.gcode.register_command(
             "VO_BOX_BACKUPS", self.cmd_VO_BOX_BACKUPS,
             desc="Set the backup slots for SLOT in ORDER, or ORDER=clear")
@@ -167,6 +181,10 @@ class BoxRunoutContinue:
             "print_stats_manager:sub_stats_changed", self._sub_status)
         self.printer.register_event_handler(
             "print_stats_manager:main_stats_changed", self._main_status)
+        # Klipper resets the print file before every print, however the last
+        # one ended, which a main status doesn't always show.
+        self.printer.register_event_handler(
+            "virtual_sdcard:reset_file", self.remaining.clear)
         self.gcode.register_command(
             "VO_RUNOUT_CONTINUE", self.cmd_VO_RUNOUT_CONTINUE,
             desc="Continue a print paused by a runout from Box slot SLOT=<n>,"
@@ -268,6 +286,30 @@ class BoxRunoutContinue:
         return types
 
     def backup_candidates(self, eventtime):
+        """Each Box slot's possible backups. Klipper asks for the status
+        several times a second, so they're worked out again only when an
+        inlet, a slot's filament, or a spare slot's move changes."""
+        slots = range(self.box_count() * 4)
+        variables = self.variables()
+        spare = self._status("vo_box_spare_slots", eventtime)
+        try:
+            info = os.stat(self.list_path)
+            stamp = (info.st_mtime_ns, info.st_size)
+        except (OSError, TypeError):
+            stamp = None
+        key = (tuple(self.inlet_filament(n) for n in slots),
+               tuple(spare.get("moving", ())), tuple(spare.get("queued", ())),
+               tuple(repr(variables.get(name % (n,))) for n in slots
+                     for name in ("filament_slot%d", "vendor_slot%d",
+                                  "color_slot%d")),
+               stamp, self._resolved(eventtime))
+        if key != self.candidates_key:
+            # A copy, since QIDI's status may change in place.
+            self.candidates_key = copy.deepcopy(key)
+            self.candidates = self._backup_candidates(eventtime)
+        return self.candidates
+
+    def _backup_candidates(self, eventtime):
         groups = {}
         for n, kind in self.available_types(eventtime).items():
             groups.setdefault(" ".join(kind.upper().split()), []).append(n)
@@ -567,10 +609,11 @@ class BoxRunoutContinue:
         order = self.active_order()
         if order is not None:
             available = self.available_types(eventtime)
-            for i, number in enumerate(order):
+            for number in order:
                 if number != ran_slot and same_type(available.get(number), kind):
+                    gcmd.respond_info("%s ran out. Continuing from backup %s."
+                                      % (ran_label, slot_label(number)))
                     self._continue_slot(gcmd, "box", tool, number)
-                    self.remaining[tool] = (number, order[i + 1:])
                     return
             self._auto_stopped(gcmd, "No loaded %s backup remains." % kind)
             return
@@ -597,6 +640,7 @@ class BoxRunoutContinue:
         previous = variables.get("value_t%d" % (tool,))
         target = "slot%d" % (number,)
         box_was_off = _text(variables.get("enable_box", 0)) != "1"
+        order = self.order_for(tool, self.tool_slot(tool), self.orders())
         self.error = ""
         self.qidi_errors = []
         self.continuing = number
@@ -616,6 +660,12 @@ class BoxRunoutContinue:
             self.continuing = None
         if not self._paused():
             # Resumed from the new slot, even if something after it failed.
+            if order is not None:
+                # The order goes on after the slot, or ends at an unlisted
+                # one, so the next runout pauses.
+                rest = order[order.index(number) + 1:] if number in order \
+                    else []
+                self.remaining[tool] = (number, rest)
             if failure is not None:
                 raise gcmd.error(failure)
             return

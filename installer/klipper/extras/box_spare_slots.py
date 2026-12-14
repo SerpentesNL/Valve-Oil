@@ -600,7 +600,11 @@ class BoxSpareSlots:
         autofeed = self.printer.lookup_object("box_autofeed", None)
         names = [name for name in variables if name.startswith((
             "value_t", "filament_slot", "color_slot", "vendor_slot"))]
+        runout = self.printer.lookup_object("vo_box_runout_continue", None)
+        remaining = getattr(runout, "remaining", None) or {}
         return (self.print_state, self.file_tools is None,
+                tuple(sorted((tool, slot, tuple(rest))
+                             for tool, (slot, rest) in remaining.items())),
                 tuple(sorted(self.file_tools or ())),
                 tuple((name, repr(variables[name])) for name in sorted(names)),
                 tuple(repr(variables.get(name)) for name in (
