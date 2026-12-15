@@ -248,17 +248,18 @@ def _copy_file(source: Path, target: Path) -> None:
 
 
 def _move_macros(paths: RuntimePaths) -> bool:
-    """Move the macros folder and point printer.cfg's include at it. Between the two steps printer.cfg includes a
-    folder that isn't there, which Klipper takes as no files; the next run finishes the second step."""
+    """Move the macros folder and point printer.cfg's include at it. printer.cfg includes both folders while the folder
+    moves, so a power cut at any step leaves it including the folder that is there; the next run finishes the move."""
     root = paths.printer_data_root
     moved = False
+    printer_cfg = root / "config/printer.cfg"
     if (root / EARLIER_MACROS).is_dir() and not (root / EARLIER_MACROS).is_symlink():
         if (root / MACROS).exists():
             raise EarlierNamesError(f"Both {root / EARLIER_MACROS} and {root / MACROS} exist; remove the one you don't use.")
+        _include_both(printer_cfg)
         os.replace(root / EARLIER_MACROS, root / MACROS)
         fsync_directory(root / "config")
         moved = True
-    printer_cfg = root / "config/printer.cfg"
     try:
         text = printer_cfg.read_text(encoding="utf-8")
     except OSError:
@@ -277,6 +278,24 @@ def _move_macros(paths: RuntimePaths) -> bool:
         result.append(line)
     atomic_write_text(printer_cfg, "".join(result), mode=printer_cfg.stat().st_mode & 0o777)
     return True
+
+
+def _include_both(printer_cfg: Path) -> None:
+    """Add the current include before the earlier one, where printer.cfg has only the earlier one."""
+    try:
+        lines = printer_cfg.read_text(encoding="utf-8").splitlines(keepends=True)
+    except OSError:
+        return
+    if any(line.strip() == INCLUDE for line in lines):
+        return
+    result = []
+    for line in lines:
+        if line.strip() == EARLIER_INCLUDE:
+            current = line.replace(EARLIER_INCLUDE, INCLUDE)
+            result.append(current if current.endswith("\n") else current + "\n")
+        result.append(line)
+    if len(result) != len(lines):
+        atomic_write_text(printer_cfg, "".join(result), mode=printer_cfg.stat().st_mode & 0o777)
 
 
 def _content_rewrites(root: Path) -> tuple[tuple[str, str], ...]:

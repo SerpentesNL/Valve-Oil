@@ -1112,6 +1112,9 @@ class FirmwareUpdateTests(unittest.TestCase):
         renames = []
 
         def rename(source, destination):
+            if Path(destination).name not in ("update", qidi_package.PREVIOUS_DIRECTORY):
+                os.replace(source, destination)  # not QIDI's update folder, such as the bundle (bundle_swap)
+                return
             renames.append(source)
             if len(renames) == 2:
                 raise PowerCut("between the renames")
