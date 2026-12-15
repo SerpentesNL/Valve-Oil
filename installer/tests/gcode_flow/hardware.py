@@ -759,6 +759,18 @@ class Extruder:
                        "smooth_time": self.pressure_advance_smooth_time, "motion_queue": None})
         return status
 
+    def find_past_position(self, print_time):
+        """How far the extruder had pushed filament by PRINT_TIME, in mm since Klipper started; G92 doesn't change
+        it."""
+        position = 0.
+        for move in self.printer.lookup_object("toolhead").moves:
+            start = move.print_time - move.duration
+            if move.print_time <= print_time:
+                position += move.extrude
+            elif start < print_time:
+                position += move.extrude * (print_time - start) / move.duration
+        return position
+
     def check_move(self, move, ea_index):
         if not self.heater.can_extrude:
             raise self.printer.command_error(

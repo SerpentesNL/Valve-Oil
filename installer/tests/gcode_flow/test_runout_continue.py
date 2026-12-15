@@ -838,8 +838,9 @@ class BoxRunoutTests(checks.FlowTestCase):
                  # The start G-code turns the toolhead sensor on; an operator can turn it off.
                  "SET_FILAMENT_SENSOR SENSOR=filament_switch_sensor ENABLE=%d" % sensor_on,
                  "TEST_TAIL_PASSES_THE_HUB", f"G1 X{x + 5:g} Y{y:g} E0.25 F3000",
-                 # box_extras' watch sends it once the print has used another 650 mm.
-                 "AUTO_RELOAD_FUNC SLOT=slot0", f"G1 X{x:g} Y{y:g} E0.25 F3000",
+                 # box_extras' watch sends it once the print has used another 650 mm (550 mm on the Plus 5 and
+                 # Smart 5), between two lines.
+                 f"G1 X{x:g} Y{y:g} E660 F3000", "M400", f"G1 X{x + 5:g} Y{y:g} E0.25 F3000",
                  "TEST_TAIL_PASSES_THE_TOOLHEAD"]
         if sensor_on:
             lines.append("VO_FILAMENT_SENSOR_RUNOUT")
@@ -855,6 +856,7 @@ class BoxRunoutTests(checks.FlowTestCase):
             with self.subTest(printer=printer_id):
                 printer, seen = self.runout(printer_id, {"vo_box_runout": "pause", "vo_box_backups": {"0": [2]}})
                 self.assertEqual(seen, {"paused": False, "qidi": []})
+                self.assertIn("AUTO_RELOAD_FUNC SLOT=slot0", [c.line for c in printer.trace])
                 checks.assert_no_errors(self, printer)
                 self.assertEqual(printer.status("print_stats")["state"], "complete")
                 self.assertEqual(printer.variables()["value_t0"], "slot2")
