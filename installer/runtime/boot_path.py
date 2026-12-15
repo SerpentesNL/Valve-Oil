@@ -16,7 +16,6 @@ should be, and removing dosfstools would let the app break /sbin again.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -178,7 +177,6 @@ def protect(paths, *, reporter, environ: dict[str, str], dry_run: bool, run=subp
 
 def _repair(root: Path, problems, *, run, sudo_password, reporter) -> None:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    real = root == Path("/")
 
     def sudo(command: list[str]) -> None:
         if run_sudo(command, run=run, password=sudo_password(), timeout=120).returncode != 0:
@@ -201,32 +199,19 @@ def _repair(root: Path, problems, *, run, sudo_password, reporter) -> None:
                     continue
                 if os.path.lexists(_map(root, f"/{target}/{entry}")):
                     continue
-                if real:
-                    sudo(["cp", "-a", "-n", "--", f"/{name}/{entry}", f"/{target}/{entry}"])
-                else:
-                    shutil.copy2(source, _map(root, f"/{target}/{entry}"), follow_symlinks=False)
+                sudo(["cp", "-a", "-n", "--", f"/{name}/{entry}", f"/{target}/{entry}"])
                 copied.append(entry)
             moved = f"/{name}.valve-oil-{stamp}"
-            if real:
-                sudo(["mv", "-T", f"/{name}", moved])
-            else:
-                os.rename(top, _map(root, moved))
+            sudo(["mv", "-T", f"/{name}", moved])
         temporary = f"/.{name}.valve-oil-{stamp}"
         try:
-            if real:
-                sudo(["ln", "-s", "-T", target, temporary])
-                sudo(["mv", "-T", temporary, f"/{name}"])
-                sudo(["sync"])
-            else:
-                os.symlink(target, _map(root, temporary))
-                os.rename(_map(root, temporary), top)
+            sudo(["ln", "-s", "-T", target, temporary])
+            sudo(["mv", "-T", temporary, f"/{name}"])
+            sudo(["sync"])
         except (BootPathError, OSError):
             # Better the directory it was than nothing at all.
             if moved is not None:
-                if real:
-                    run_sudo(["mv", "-T", moved, f"/{name}"], run=run, password=sudo_password(), timeout=120)
-                else:
-                    os.rename(_map(root, moved), top)
+                run_sudo(["mv", "-T", moved, f"/{name}"], run=run, password=sudo_password(), timeout=120)
             raise
         reporter.debug(event="install.boot_files.repaired", link=f"/{name}", target=target, moved_to=moved or "",
                        copied=",".join(copied), kept=",".join(kept))
@@ -280,7 +265,7 @@ def _ensure_format_tools(root: Path, *, run, sudo_password, reporter, dry_run: b
     if dry_run:
         reporter.line(messages.DOSFSTOOLS_WOULD_INSTALL)
         return
-    command = ["dpkg", "-i", DOSFSTOOLS_DEB] if root == Path("/") else ["dpkg", f"--root={root}", "-i", str(deb)]
+    command = ["dpkg", "-i", DOSFSTOOLS_DEB]
     try:
         installed = run_sudo(command, run=run, password=sudo_password(), timeout=300).returncode == 0
     except (OSError, subprocess.SubprocessError, InstallerError):
