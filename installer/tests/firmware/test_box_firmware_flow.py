@@ -522,7 +522,7 @@ class BoxFirmwareFlowTests(UsbBoardFlowCases, unittest.TestCase):
         self.assertEqual(set(printer.firmware), {"q2-01.01.03.04"})
         self.assertEqual(printer.states, printer.original)
 
-    def test_the_box_transfer_tool_programs_qidis_q2_image_only_for_the_q2(self):
+    def test_the_box_transfer_tool_programs_qidis_q2_image_only_for_the_q2_and_q2c(self):
         manifest, stock, boot = harness.synthetic_manifest("max4-box-valve-oil-v5.json")
         root = temp_path("box-transfer-pins-")
         (root / "manifest.json").write_text(json.dumps(manifest))
@@ -539,7 +539,8 @@ class BoxFirmwareFlowTests(UsbBoardFlowCases, unittest.TestCase):
                         patch.object(protocol, "usb_state", side_effect=AssertionError("serial access")), \
                         contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(protocol.main(argv, board=board), 1)
-                self.assertEqual(ownership.called, printer.id == "q2")
+                # The Q2C's package carries the Q2's Box image.
+                self.assertEqual(ownership.called, printer.id in ("q2", "q2c"))
         # Without a target firmware it isn't programmed at all.
         argv = ["transfer", "--usb", USB["mcu_box1"], "--image", str(root / "carried"), "--backup-dir",
                 str(root / "backup"), "--confirm-write", "--printer-idle-confirmed"]

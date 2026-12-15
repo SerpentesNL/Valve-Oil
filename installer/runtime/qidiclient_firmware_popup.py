@@ -706,6 +706,49 @@ BUILDS = {
                               "fad4eebaba89592547018a1a72fa922d5cfbd02ad410a43bed8cf315f9696c6e",
                               "188bd9aebb92c67968feac5c9fb7c0e90406f932aa7c8d3c35a78cc61c57b912"),
     ),
+    # QIDI Q2C firmware 01.01.03.04. The Q2's app built from the same source for a printer without QIDI's AI camera
+    # service: each site holds the Q2's code up to 0x41f0 earlier, and its literals 0x2430 or 0x2440 earlier. The
+    # background device report's moved load names the string at its new address.
+    "3e7a8df8ffff6508b9d4900f1497c7a7c6ffecf4ea5a6a51b784f94209364a3a": Build(
+        model="QD_Q2C",
+        size=91618616,
+        # The show checks of the buffer, online update, and MCU and THR popups, then the closed-loop board's.
+        sites=_sites((0x225E70, 0x226340, 0x2264A4), 0x225CD0, 0x2C7A60, 0x31C060, 0x263120, 0x230638, 0x555ECE8,
+                     _p2p_sites(0x47436C, 0x474204, 0x42F10C, 0x558F214),
+                     store=(STORE_NEED_UPDATE_PLUS5_0202, STORE_ZERO_PLUS5_0202), takeover=(
+        (0x2C4F80, "fd7bb4a9", "c0035fd6", "print_state"),
+        (0x25C2C0, "ff030dd1", "c0035fd6", "mcu_id_cfg"),
+        (0x25BCA0, "fd7bb8a9", "c0035fd6", "box_count"),
+        (0x21B7D8, "62820194", "1f2003d5", "ai_pause"),
+        (0x5560C18, "6167656e74000000", "646973706c617900", "agent"),
+        (0x2D48B0, "ff430dd1", "c0035fd6", "error_list_push"),
+        (0x199F90, "ff830bd1", "c0035fd6", "device_report"),
+        (0x1C79B4, "fd7baaa9", "c0035fd6", "device_report"),
+        (0x2EE88C, "e80316aae50315aae40313aae3430391e20318aae1630291e00314aa06008052dd94fd97", "c0420091c00200f9df0600f9df4200391f2003d51f2003d51f2003d51f2003d51f2003d5", "device_report"),
+        (0x2DD840, "1f1c0072779402b0f7c20e91f9079f1a", "191c007280a1ff54779402b0f7c20e91", "device_report"),
+        (0x1C3088, "e2b60314", "c0035fd6", "update_check"),
+        (0x143A9C, "5db40514", "c0035fd6", "update_check"),
+        (0x1B6FDC, "0de70314", "c0035fd6", "update_check"),
+        (0x2B306C, "05430294", "1f2003d5", "p2p"),
+        (0x2FA854, "01fcdf08", "c0035fd6", "ssdp"),
+        (0x2FDDB0, "ff0309d1", "c0035fd6", "mkswifi"),
+        (0x33C310, "0878ff97", "1f2003d5", "ntpdate"),
+        (0x25FEF0, "a8f9ff97", "00008052", "usb"),
+        (0x25FF3C, "e1031aaa", "01630191", "usb"),
+        (0x25FF48, "83fdff97", "92f9ff97", "usb"),
+        (0x25FF50, "400d0054", "80030054", "usb"),
+        (0x260030, "80000054", "04000014", "usb"),
+        (0x2601AC, "f9f8ff97", "00008052", "usb"),
+        (0x2603C4, "e1830291", "61620191", "usb"),
+        (0x2603C8, "63fcff97", "72f8ff97", "usb"),
+        (0x2603E0, "600b0054", "20040054", "usb"),
+        (0x3142C4, "e20300b5", "1f2003d5", "thumbnails"),
+        (0x313D44, "e30300aafd7bb3a9", "00008052c0035fd6", "thumbnails"),
+        ))
+        + (Site(0x225BAC, SHOW_IF_LENGTHS_DIFFER, SHOW_IF_LONGER),),
+        patched_sha256="99d1ac6a2ea99fa89fe84737de1545f9d37b6b8f33799ea21ceaa5ea1e766779",
+        blocked_sha256="836951fb6641ec2049dae5fb46bc19c3e9d948f2d39d6d457f6a3568c67874bb",
+    ),
 }
 
 

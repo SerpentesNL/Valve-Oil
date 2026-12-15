@@ -344,13 +344,15 @@ class BoxConfigTests(unittest.TestCase):
         # printers' for theirs, whatever Valve Oil's install state says. Its prefixes are the package's.
         from installer.runtime.manifest import load_manifest
         printers = load_manifest(REPO_ROOT / "installer/package.yaml").printers
-        self.assertEqual(sorted((MONITOR.Q2_SOC_FILE_PREFIX, *MONITOR.OTHER_SOC_FILE_PREFIXES)),
+        self.assertEqual(sorted((*MONITOR.Q2_SOC_FILE_PREFIXES, *MONITOR.OTHER_SOC_FILE_PREFIXES)),
                          sorted(printer.soc_file_prefix for printer in printers))
         self.assertEqual([printer.firmware_key_prefix for printer in printers
-                          if printer.soc_file_prefix == MONITOR.Q2_SOC_FILE_PREFIX], [MONITOR.Q2_FIRMWARE_KEY_PREFIX])
+                          if printer.soc_file_prefix in MONITOR.Q2_SOC_FILE_PREFIXES],
+                         list(MONITOR.Q2_FIRMWARE_KEY_PREFIXES))
         printer = Printer("# No Box Config\n")
         printer.install_state("q2-01.01.03.04")
         for soc_file, extras in (("QD_Q2_SOC_01.01.03.04_20261123_Release_NA", MONITOR.Q2_EXTRAS_TEMPLATE),
+                                 ("QD_Q2C_SOC_01.01.03.04_20261123_Release_NA", MONITOR.Q2_EXTRAS_TEMPLATE),
                                  ("QD_MAX4_SOC_01.01.07.02_20261123_Release_NA", MONITOR.EXTRAS_TEMPLATE),
                                  ("QD_PLUS5_SOC_01.01.02.02", MONITOR.EXTRAS_TEMPLATE),
                                  ("S5_SOC_01.01.02.01", MONITOR.EXTRAS_TEMPLATE)):
@@ -361,6 +363,7 @@ class BoxConfigTests(unittest.TestCase):
         # install state's firmware key does; with neither, only the Q2's screen size gets the Q2's layout.
         for soc_file in (None, "QD_Q3_SOC_01.01.01.01"):
             for firmware, extras in (("q2-01.01.03.04", MONITOR.Q2_EXTRAS_TEMPLATE),
+                                     ("q2c-01.01.03.04", MONITOR.Q2_EXTRAS_TEMPLATE),
                                      ("01.01.07.02", MONITOR.EXTRAS_TEMPLATE), ("smart5-01.01.02.01", MONITOR.EXTRAS_TEMPLATE)):
                 with self.subTest(soc_file=soc_file, firmware=firmware):
                     printer.name_printer(soc_file)

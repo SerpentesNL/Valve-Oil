@@ -43,7 +43,7 @@ LINK_STATS = tuple("mcu mcu_box1.last_stats." + field for field in (
     "bytes_retransmit", "bytes_invalid", "send_seq", "receive_seq", "retransmit_seq", "ready_bytes",
     "upcoming_bytes", "rto", "srtt", "rttvar", "mcu_awake", "freq", "adj"))
 
-# The Q2's touchscreen app build: QIDI's SHA-256, size, site count, the agent and box_count sites, the Box detector and
+# The Q2's and the Q2C's touchscreen app builds: QIDI's SHA-256, size, site count, the agent and box_count sites, the Box detector and
 # MCU_ID.cfg sites, and the patched and blocked forms, then the earlier ones: those that left the .3mf thumbnails to the
 # app, and those that also left it the Box detector and MCU_ID.cfg.
 Q2_APPS = (
@@ -56,6 +56,10 @@ Q2_APPS = (
                             "254972175dde3fe31d9fb0d27808f72f5f540f293d8c1bb329deb20cf016c37b",
                             "fad4eebaba89592547018a1a72fa922d5cfbd02ad410a43bed8cf315f9696c6e",
                             "188bd9aebb92c67968feac5c9fb7c0e90406f932aa7c8d3c35a78cc61c57b912")),
+    # The Q2C's build, first reviewed in its current form.
+    ("3e7a8df8ffff6508b9d4900f1497c7a7c6ffecf4ea5a6a51b784f94209364a3a", 91618616, 48, 0x5560C18, 0x25BCA0,
+     (0x263120, 0x25C2C0), ("99d1ac6a2ea99fa89fe84737de1545f9d37b6b8f33799ea21ceaa5ea1e766779",
+                            "836951fb6641ec2049dae5fb46bc19c3e9d948f2d39d6d457f6a3568c67874bb")),
 )
 
 TASK = ("multi_color_controller.task.is_paused", "multi_color_controller.task.current_step",
