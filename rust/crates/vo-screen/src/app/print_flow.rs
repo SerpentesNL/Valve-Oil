@@ -244,6 +244,7 @@ impl App {
             PrintAction::Continue(slot) => self.recover_print(Some(slot), now),
             PrintAction::RetryRunout => self.recover_print(None, now),
             PrintAction::SpoolPage(page) => self.view.print.recovery.page = page,
+            PrintAction::Slip(at, page) => self.view.print.slip = Some((at, page)),
             PrintAction::Done => {
                 self.view.print.leave();
                 self.send(Call::gcode(cmd::RESET_FILE.to_string()));

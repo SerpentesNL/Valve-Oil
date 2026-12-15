@@ -133,6 +133,7 @@ const SUBSCRIBE_TYPES: &[&str] = &["heater_generic ", "box_stepper ", "aht20_f "
 const SUBSCRIBE_TYPE_FIELDS: &[(&str, &[&str])] = &[("fan_generic ", &["speed"])];
 /// Objects subscribed to a few fields only, because their other fields change all the time.
 const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
+    ("vo_step_loss_monitor", &["cancellation", "slipped_cycles"]),
     ("fan", &["speed"]),
     ("motion_report", &["live_velocity", "live_extruder_velocity"]),
     // The print's speed, flow, and Z offset, not the positions that change with every move.
@@ -167,6 +168,7 @@ const ASLEEP: &[(&str, Option<&[&str]>)] = &[
     ("webhooks", None),
     ("print_stats", None),
     ("vo_start_stages", None),
+    ("vo_step_loss_monitor", Some(&["cancellation"])),
     ("vo_pause_timeout", None),
     (crate::screens::probe_notice::OBJECT, None),
     (super::lights::CASELIGHT_PIN, None),

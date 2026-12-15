@@ -223,6 +223,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Starting" => "Запуск",
         "Finished" => "Завершено",
         "Cancelled" => "Отменено",
+        "Auto-cancelled" => "Автоотмена",
         "Heating" => "Нагрев",
         "Cooling" => "Охлаждение",
         "Warming" => "Нагрев",

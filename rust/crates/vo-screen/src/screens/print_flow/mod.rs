@@ -101,6 +101,7 @@ pub struct Pending {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct PrintView {
     pub page: Page,
+    pub slip: Option<(f64, SlipPage)>,
     pub overlay: Option<Overlay>,
     /// Index into [`Z_STEPS`].
     pub z_step: usize,
@@ -167,6 +168,7 @@ pub enum PrintAction {
     Continue(usize),
     SpoolPage(usize),
     RetryRunout,
+    Slip(f64, SlipPage),
     /// Done with a finished print.
     Done,
     /// Close what's over the screen.
@@ -235,6 +237,13 @@ pub fn runout(p: &Printer) -> Option<Runout> {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlipPage {
+    Result,
+    Details,
+    Home,
+}
+
 /// What Home shows for the print.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Screen {
@@ -245,6 +254,7 @@ pub enum Screen {
     /// Paused at the start, asking whether to print every filament from the external spool.
     SpoolChoice,
     Finished,
+    StepLoss(finished::Slip, SlipPage),
 }
 
 /// The print screen Home shows instead of Printing or Home, if any.
@@ -252,6 +262,10 @@ pub fn screen(s: &State, view: &PrintView, job: &Job) -> Option<Screen> {
     let p = &s.printer;
     if p.klippy != Klippy::Ready {
         return None;
+    }
+    if let Some(slip) = finished::Slip::read(s) {
+        let page = view.slip.filter(|(at, _)| *at == slip.slipped).map_or(SlipPage::Result, |(_, page)| page);
+        return (page != SlipPage::Home).then_some(Screen::StepLoss(slip, page));
     }
     if job.state.active() {
         match view.page {
@@ -285,6 +299,7 @@ pub fn draw_screen(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job, 
         Some(Screen::Runout(r)) => runout::draw(ui, s, view, r),
         Some(Screen::SpoolChoice) => spool_choice::draw(ui, s, view),
         Some(Screen::Finished) => finished::draw(ui, s, job),
+        Some(Screen::StepLoss(slip, page)) => slip.draw(ui, s, *page),
         None => return false,
     }
     true
@@ -339,6 +354,7 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
             progress,
             ..Bar::default()
         }),
+        Screen::StepLoss(slip, _) => Some(Bar { status: slip.status(s), warn: true, ..Bar::default() }),
         Screen::Finished => {
             let at = s
                 .last_job
