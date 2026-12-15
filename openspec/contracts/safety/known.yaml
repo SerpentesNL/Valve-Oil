@@ -1,0 +1,3 @@
+# Counterexamples whose fixes aren't in yet. check_safety.py warns on each and fails when one stops happening.
+# Fields: id (replay id), property, issue (URL), summary. The code owner reviews every addition.
+known: []
