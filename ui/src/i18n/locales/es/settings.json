@@ -776,6 +776,8 @@
     "vo_load_alert_tune_off": "Apagado",
     "vo_load_alert_light": "Encender la luz RGB mientras espera la carga",
     "vo_load_alert_light_sub": "Respira en ámbar mientras la carga espera el filamento y luego se pone verde un momento. También respira cuando una impresión se pausa sola.",
+    "vo_finish_light": "Encender la luz RGB al terminar una impresión",
+    "vo_finish_light_sub": "Respira en el color de esta impresora hasta que empiece la siguiente impresión.",
     "vo_resonance_sweep": "Prueba de resonancia por barrido",
     "vo_resonance_sweep_sub": "La calibración del input shaper usa la prueba de barrido más reciente. Apagado usa la prueba de QIDI.",
     "vo_box_link_monitor": "Monitor de conexión del Box",

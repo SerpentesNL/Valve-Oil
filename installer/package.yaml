@@ -478,6 +478,9 @@ install:
     - id: load_alert
       source: "klipper/extras/load_alert.py"
       destination: "klippy/extras/vo_load_alert.py"
+    - id: finish_light
+      source: "klipper/extras/finish_light.py"
+      destination: "klippy/extras/vo_finish_light.py"
     - id: probe_report
       source: "klipper/extras/probe_report.py"
       destination: "klippy/extras/vo_probe_report.py"

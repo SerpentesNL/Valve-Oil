@@ -12,6 +12,7 @@
     "vo_motors_off",
     "vo_box_runout_continue",
     "vo_load_alert",
+    "vo_finish_light",
     "neopixel RGB"
   ],
   "identity": {
