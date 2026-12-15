@@ -2,12 +2,13 @@
 was found (installer/tests/safety/crash.py)."""
 from __future__ import annotations
 
+import ast
 import tempfile
 import unittest
 from pathlib import Path
 
 from installer.tests.host.commands import Recorder
-from installer.tests.safety import crash
+from installer.tests.safety import crash, unreached
 from installer.tests.safety.crash import Case, Step
 
 
@@ -48,6 +49,43 @@ class FailingCommandsTests(unittest.TestCase):
             self.assertEqual(host(["mkdir", "-p", str(root / "c")]).returncode, 0)
             self.assertEqual(host.failed, f"mkdir -p {root / 'b'}")
             self.assertEqual(sorted(path.name for path in root.iterdir() if path.name in "abc"), ["a", "c"])
+
+
+class UnreachedScanTests(unittest.TestCase):
+    def _sites(self, source: str) -> list[unreached.Site]:
+        return unreached._sites(ast.parse(source), "installer/runtime/x.py")
+
+    def test_the_scan_finds_calls_that_change_the_printer_and_skips_reads(self):
+        sites = self._sites(
+            "def f(path, run):\n"
+            "    path.write_text('x')\n"
+            "    open(path, 'rb').read()\n"
+            "    open(path, 'a').write('y')\n"
+            "    'a-b'.replace('-', '_')\n"
+            "    os.replace(path, path)\n"
+            "    run(['systemctl', 'restart', 'x'])\n"
+            "    shutil.rmtree(\n"
+            "        path)\n")
+        self.assertEqual([(site.line, site.call) for site in sites],
+                         [(2, "path.write_text(...)"), (4, "open(...)"), (6, "os.replace(...)"), (7, "run(...)"),
+                          (8, "shutil.rmtree(...)")])
+        self.assertEqual({site.function for site in sites}, {"f"})
+
+    def test_a_frame_on_any_line_of_a_call_reaches_it(self):
+        sites = self._sites("def f(path):\n    shutil.rmtree(\n        path)\n    path.unlink()\n")
+        missed = unreached.unreached(sites, {"installer/runtime/x.py:3"})
+        self.assertEqual([site.describe() for site in missed], ["installer/runtime/x.py:4 in f: path.unlink(...)"])
+
+    def test_a_new_write_in_the_runner_is_found_with_its_line(self):
+        source = (unreached.REPO_ROOT / "installer/runtime/runner.py").read_text(encoding="utf-8")
+        lines = source.splitlines()
+        lines.append("def _scratch(paths):\n    (paths.printer_data_root / 'scratch').write_text('x')")
+        sites = unreached._sites(ast.parse("\n".join(lines)), "installer/runtime/runner.py")
+        reached = {f"{site.file}:{site.line}" for site in sites}
+        missed = unreached.unreached(sites, reached - {f"installer/runtime/runner.py:{len(lines) + 1}"})
+        self.assertEqual([site.describe() for site in missed],
+                         [f"installer/runtime/runner.py:{len(lines) + 1} in _scratch: "
+                          "(paths.printer_data_root / 'scratch').write_text(...)"])
 
 
 if __name__ == "__main__":

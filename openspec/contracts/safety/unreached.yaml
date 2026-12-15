@@ -1,0 +1,13 @@
+# Installer call sites that can change the printer and that no crash scenario reaches, each with the reason.
+# scripts/check_safety.py's unreached part (installer/tests/safety/unreached.py) finds them in installer/runtime/ and
+# installer/system/. The code owner reviews every addition. Reach a site with a scenario rather than list it.
+#
+# gate: false while the scenarios are still being added. Then the scan only counts. With true, and the crash runs made
+#   with every scenario, an unlisted unreached site fails the check, and so does a listed one that is reached.
+# unreached: a list of entries, each with
+#   file: the file, as installer/runtime/runner.py
+#   function: the function the call is in, with its class or outer functions joined by dots, or <module>
+#   call: the call as the scan prints it, as atomic_write_text(...); one entry covers every such call in the function
+#   reason: why no scenario reaches it
+gate: false
+unreached: []
