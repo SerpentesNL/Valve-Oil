@@ -11,9 +11,10 @@ import { RunoutContinue } from '../components/printing/RunoutContinue'
 import { PauseReason } from '../components/printing/PauseReason'
 import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
+import { DryRunning } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
 import { client, runGcode, usePrinter } from '../state/printer'
-import { jobProgress, remainingSeconds, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
+import { jobProgress, remainingSeconds, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
@@ -36,7 +37,9 @@ export function HomeScreen() {
   const connection = usePrinter((s) => `${s.conn}/${s.klippy}`)
   const printEvent = usePrinter((s) => `${s.status.print_stats?.filename ?? ''}/${s.status.print_stats?.state ?? 'standby'}/${!!s.status.vo_box_runout_continue}/${!!s.status.vo_start_spool_choice}`)
   const printState = usePrinter((s) => s.status.print_stats?.state)
-  const showJob = usePrinter((s) => !!s.status.print_stats?.filename && (s.status.print_stats?.state ?? 'standby') !== 'standby')
+  // A dry runs only between prints, and a finished print's card gives way to it until it ends.
+  const drying = useBedDry() != null
+  const showJob = usePrinter((s) => !!s.status.print_stats?.filename && (s.status.print_stats?.state ?? 'standby') !== 'standby') && !drying
   const jobs = useHistory(500)
   const offer = usePowerLossOffer(showJob ? null : jobs?.[0])
   const busy = useBoxBusy()
@@ -240,11 +243,15 @@ export function JobCard() {
 // ---- between prints ----
 export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
+  // While filament dries on the bed, the dry stands in for the last print and the interrupted one, which can't start.
+  const drying = useBedDry() != null
   return (
     <section className="card grid grid-cols-1 content-start gap-3">
       <div>
-        <div className={`lbl ${offer ? 'text-warn!' : ''}`}>{offer ? t('home.power_loss.title') : t('home.ready.title')}</div>
-        {offer ? (
+        <div className={`lbl ${offer && !drying ? 'text-warn!' : ''}`}>{drying ? t('home.dry.drying') : offer ? t('home.power_loss.title') : t('home.ready.title')}</div>
+        {drying ? (
+          <DryRunning />
+        ) : offer ? (
           <PowerLossResume offer={offer} />
         ) : last ? (
           <div className="mt-1 flex items-center gap-2">
@@ -337,7 +344,8 @@ function ReprintButton({ filename, started, small }: { filename: string; started
   const file = useGcodesFile(filename)
   // Hidden once the file is deleted, or replaced since the print started, which would print another.
   const meta = useFileMeta(file)
-  if (!file || printedFileGone(meta, started)) return null
+  const { printStart } = useBedDryHome()
+  if (!file || printedFileGone(meta, started) || !printStart) return null
   return (
     <>
       <button className={`btn ${small ? 'btn-sm' : 'btn-primary'}`} onClick={() => setOpen(true)}>

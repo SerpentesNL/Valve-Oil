@@ -48,6 +48,9 @@ export type VoQidiShape = Record<string, VoFilamentEntry>
 /** A filament the Box pickers offer, with its nozzle maximum, which decides whether this printer can print it. */
 export interface LibraryFilament extends QidiFilament {
   nozzleMax: number | null;
+  /** Drying on the bed: filament_dev_chamber_drying_bed_temperature and filament_dev_chamber_drying_time, in hours. */
+  bedDryTemp?: number | null;
+  bedDryHours?: number | null;
 }
 
 const ORIGINS: readonly string[] = ['valve_oil', 'edited', 'own', 'retired']
@@ -152,7 +155,12 @@ export const beyondNozzle = (entry: VoFilamentEntry, maxTemp: number | null): bo
 
 /** The filaments for the Box pickers, from QIDI's shape. */
 export const libraryFilaments = (shape: VoQidiShape): LibraryFilament[] => parseQidiFilamentDatabase(shape)
-  .map(f => ({ ...f, nozzleMax: nozzleMaxOf(shape[f.name]) }))
+  .map(f => ({
+    ...f,
+    nozzleMax: nozzleMaxOf(shape[f.name]),
+    bedDryTemp: readNumber(shape[f.name].filament_dev_chamber_drying_bed_temperature),
+    bedDryHours: readNumber(shape[f.name].filament_dev_chamber_drying_time)
+  }))
 
 /** The filaments this printer's nozzle can print, which the pickers offer. */
 export const withinNozzle = <T extends LibraryFilament>(filaments: readonly T[], maxTemp: number | null): T[] => (

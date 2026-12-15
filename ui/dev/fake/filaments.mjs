@@ -22,6 +22,8 @@ const BEYOND = {
 function complete(entry) {
   const hot = /^(ABS|ASA|PA|PC|PET-|PPS|PPA|PEEK)/.test(entry.type)
   const box = hot ? '65' : '45'
+  // Valve Oil's bed drying temperatures by type (scripts/generate_filament_catalog.py BED_DRYING).
+  const bed = /^(PA|PC|PET-|PPS|PPA|PEEK|UltraPA)/.test(entry.type) ? '90' : /^(ABS|ASA)/.test(entry.type) ? '80' : /^PETG/.test(entry.type) ? '65' : '50'
   return {
     box_temperature_range_low: ['0'],
     filament_is_support: '0',
@@ -31,7 +33,7 @@ function complete(entry) {
     filament_dev_ams_drying_time: ['12', '12'],
     filament_dev_ams_drying_heat_distortion_temperature: [box],
     filament_dev_drying_cooling_temperature: [box],
-    filament_dev_chamber_drying_bed_temperature: [hot ? '90' : '70'],
+    filament_dev_chamber_drying_bed_temperature: [bed],
     filament_dev_chamber_drying_time: ['12.0'],
     ...entry,
   }

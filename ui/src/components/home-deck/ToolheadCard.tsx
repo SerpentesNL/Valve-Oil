@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, House, Move3d, Lock, LockOpen, Pipette, Power, SlidersHorizontal, Snowflake } from 'lucide-react'
 import { MenuButton, Stepper, confirm } from '../ui'
 import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
-import { usePrinting } from '../../state/job'
+import { useBedDryHome, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
 import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZUp, type ZEnd } from '../control/Move'
 import { BoxTools } from '../box/BoxTools'
@@ -32,22 +32,24 @@ export function ToolheadCard({ className = '', grouped = false }: { className?: 
   const [free, setFree] = useMoveUnhomed(printing, missing.length === 0)
   const fold = usePhoneFold('toolhead')
   const open = grouped || fold.open
+  // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
+  const { move } = useBedDryHome()
   return (
     <section className={`card th ${open ? '' : 'folded'} ${className}`}>
       <h3 className="card-title">
         {!grouped && <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>}
         {open && (
           <span className="aside flex items-center gap-1">
-            <MoreMenu />
+            {move && <MoreMenu />}
           </span>
         )}
       </h3>
       {open && (
         <>
-          <Readout homed={homed} printing={printing} />
-          <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
+          <Readout homed={homed} readOnly={printing || !move} />
+          {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
             <MoveBody homed={homed} free={free} onFree={setFree} />
-          </Fold>
+          </Fold>}
           <Fold id="extrude" ctx={ctx} title={t('control.extruder.extrude')} icon={<Pipette size={13} />} def={false} locked={printing && t('home.toolhead.locked')} summary={<ExtrudeSummary />}>
             <ExtrudeBody />
           </Fold>
@@ -68,7 +70,7 @@ function MoreMenu() {
 }
 
 /** One number per axis: the live position, which you can click and type over to move there. An axis that isn't homed shows in amber. */
-function Readout({ homed, printing }: { homed: string; printing: boolean }) {
+function Readout({ homed, readOnly }: { homed: string; readOnly: boolean }) {
   const live = usePrinter((s) => (s.status.motion_report?.live_position as number[] | undefined) ?? null)
   const toolhead = usePrinter((s) => (s.status.toolhead?.position as number[] | undefined) ?? null)
   const clientMacro = useClientMacro()
@@ -84,7 +86,7 @@ function Readout({ homed, printing }: { homed: string; printing: boolean }) {
               value={live?.[i] ?? toolhead?.[i] ?? 0}
               digits={i === 2 ? 3 : 2}
               disabled={!ok}
-              readOnly={printing}
+              readOnly={readOnly}
               onCommit={(v) => send(moveGcode({ [a]: v }, axisSpeed(a), true, clientMacro))}
             />
           </label>

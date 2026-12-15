@@ -396,6 +396,17 @@ class BedSoakTest(unittest.TestCase):
         self.assertEqual(printer.callbacks, [])
         self.assertEqual(printer.scripts, [])
 
+    def test_refused_while_filament_dries_on_the_bed(self):
+        """The test turns the bed off before it homes, which would end a bed dry (vo_bed_dry) and let Z home into
+        the spools on the bed, so it doesn't start while one runs, and the bed keeps its target."""
+        printer = self.printer()
+        printer.heater["heater_bed"].target = 70.
+        printer.objects["vo_bed_dry"] = types.SimpleNamespace(drying=lambda: True, REFUSAL="drying on the bed")
+        with self.assertRaisesRegex(CommandError, "drying on the bed"):
+            printer.command("VO_BED_SOAK BED=100")
+        self.assertEqual((printer.callbacks, printer.scripts), ([], []))
+        self.assertEqual(printer.heater["heater_bed"].target, 70.)
+
     def test_stop_turns_heaters_off_at_once(self):
         printer = self.printer()
         printer.command("VO_BED_SOAK BED=100 CHAMBER=45")

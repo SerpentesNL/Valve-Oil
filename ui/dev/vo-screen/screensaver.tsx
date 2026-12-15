@@ -1,6 +1,7 @@
 // The screensaver: what the VO screen shows between prints once it has slept for the idle time. Off turns the backlight
 // off, Clock is the approved standby, and the rest are the fun ones: the printer's logo drifting, recent prints, the
-// Box's spools, the printer's lifetime numbers, and G-code from the last print falling.
+// Box's spools, the printer's lifetime numbers, and G-code from the last print falling. Custom image is the operator's
+// own picture, saved from Valve Oil UI, filling the screen and standing still.
 import type { ReactNode } from 'react'
 import { Check, ChevronRight, Droplets, Pencil, Power } from 'lucide-react'
 import { STAND } from './parts'
@@ -371,7 +372,21 @@ function Picker() {
   )
 }
 
-type Saver = 'off' | 'clock' | 'logo' | 'gallery' | 'spools' | 'stats' | 'rain'
+// ---- Custom image: the operator's picture, cropped and scaled to the screen in Valve Oil UI, edge to edge ------------
+
+function CustomImage() {
+  // A stand-in for the operator's picture: a dusk sky with a sun and hills.
+  return (
+    <Black>
+      <div className="absolute inset-0" style={{ background: 'linear-gradient(#283c8c, #6e5a82 55%, #b48c78)' }} />
+      <div className="absolute rounded-full" style={{ left: 490, top: 160, width: 140, height: 140, background: '#facb6e', boxShadow: '0 0 24px 10px rgba(250,203,110,.5)' }} />
+      <div className="absolute inset-x-0 bottom-0" style={{ height: 200, background: '#323750', clipPath: 'polygon(0 45%, 12% 25%, 22% 40%, 35% 0, 50% 70%, 65% 30%, 75% 60%, 92% 35%, 100% 50%, 100% 100%, 0 100%)' }} />
+      <div className="absolute inset-x-0 bottom-0" style={{ height: 120, background: '#1a1e2d', clipPath: 'polygon(0 15%, 50% 20%, 80% 0, 100% 25%, 100% 100%, 0 100%)' }} />
+    </Black>
+  )
+}
+
+type Saver = 'off' | 'clock' | 'logo' | 'gallery' | 'spools' | 'stats' | 'rain' | 'image'
 const SAVERS: { id: Saver; label: string; draw: () => ReactNode }[] = [
   { id: 'off', label: 'Off', draw: Off },
   { id: 'clock', label: 'Clock', draw: () => <Standby /> },
@@ -380,6 +395,7 @@ const SAVERS: { id: Saver; label: string; draw: () => ReactNode }[] = [
   { id: 'spools', label: 'Spools', draw: Spools },
   { id: 'stats', label: 'Stats', draw: Stats },
   { id: 'rain', label: 'Rain', draw: Rain },
+  { id: 'image', label: 'Custom image', draw: CustomImage },
 ]
 
 export const SCREENSAVER: Record<string, () => ReactNode> = {
@@ -390,4 +406,5 @@ export const SCREENSAVER: Record<string, () => ReactNode> = {
   'saver-spools': Spools,
   'saver-stats': Stats,
   'saver-rain': Rain,
+  'saver-image': CustomImage,
 }

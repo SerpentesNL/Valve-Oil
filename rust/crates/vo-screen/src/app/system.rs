@@ -326,8 +326,9 @@ impl App {
                 _ => {}
             }
         }
-        // The Gallery's pictures: read when the Gallery or its small drawing shows, and dropped when neither does.
+        // The Gallery's pictures and Image's: read when they or their small drawings show, and dropped when not.
         self.saver_pictures();
+        self.saver_image();
         let settings = &self.view.settings;
         if self.view.tab != Tab::Settings
             && (settings.edit.is_some()
@@ -503,6 +504,7 @@ impl App {
         self.apply_backlight();
         self.renderer.icons.stills.borrow_mut().clear();
         self.saver_pictures();
+        self.saver_image();
     }
 
     /// Whether the standby frame would look as it did, so it needn't be recorded again.
@@ -772,7 +774,12 @@ impl App {
         }
         let prefs = v.map(ScreenPrefs::from_value).unwrap_or_default();
         if prefs != self.state.system.prefs {
+            let saver_changed = prefs.screensaver != self.state.system.prefs.screensaver;
             self.state.system.prefs = prefs;
+            // A screensaver chosen in VO UI while the screen sleeps shows at once, with what it shows read now.
+            if saver_changed && self.view.standby {
+                self.saver_load(false);
+            }
             if !self.state.system.prefs.caselight_sleep && self.sys.caselight_sleep.is_slept() {
                 self.wake_caselight();
             }

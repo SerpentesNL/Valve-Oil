@@ -16,7 +16,7 @@ use std::fmt;
 pub const DATABASE_PATH: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
 
 /// An entry of the filament library, keyed by its QF filament ID.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Filament {
     pub id: String,
     pub name: String,
@@ -24,6 +24,10 @@ pub struct Filament {
     pub vendor: String,
     /// The nozzle maximum QIDI's flows heat to, `int(nozzle_temperature[1])`, when that reads.
     pub nozzle_max: Option<i64>,
+    /// Drying on the bed: the temperature in °C (`filament_dev_chamber_drying_bed_temperature`) and the time in hours
+    /// (`filament_dev_chamber_drying_time`), when they read.
+    pub bed_dry: Option<f64>,
+    pub bed_dry_hours: Option<f64>,
 }
 
 impl Filament {
@@ -73,6 +77,8 @@ impl<'de> Visitor<'de> for Entries {
                     kind: entry.kind.unwrap_or_default(),
                     vendor: entry.vendor.unwrap_or_default(),
                     nozzle_max: entry.nozzle_max,
+                    bed_dry: entry.bed_dry,
+                    bed_dry_hours: entry.bed_dry_hours,
                 });
             }
         }
@@ -92,6 +98,18 @@ struct Entry {
     kind: Option<String>,
     vendor: Option<String>,
     nozzle_max: Option<i64>,
+    bed_dry: Option<f64>,
+    bed_dry_hours: Option<f64>,
+}
+
+/// A drying value's first element, a number or number text (`["70"]`, `["12.0"]`).
+fn first_number(v: serde_json::Value) -> Option<f64> {
+    let n = match v.as_array()?.first()? {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }?;
+    (n.is_finite() && n > 0.0).then_some(n)
 }
 
 /// `int(nozzle_temperature[1])` as Python reads it: a whole number, a float cut to one, or whole-number text.
@@ -144,6 +162,8 @@ impl<'de> Visitor<'de> for EntryVisitor {
                 "type" => e.kind = text_of(map.next_value()?),
                 "filament_vendor" => e.vendor = text_of(map.next_value()?),
                 "nozzle_temperature" => e.nozzle_max = nozzle_max(map.next_value()?),
+                "filament_dev_chamber_drying_bed_temperature" => e.bed_dry = first_number(map.next_value()?),
+                "filament_dev_chamber_drying_time" => e.bed_dry_hours = first_number(map.next_value()?),
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -428,7 +448,9 @@ mod tests {
                 name: "QIDI PLA Matte".into(),
                 kind: "PLA".into(),
                 vendor: "QIDI".into(),
-                nozzle_max: None
+                nozzle_max: None,
+                bed_dry: None,
+                bed_dry_hours: None,
             }
         );
         assert!(parse_database("[1, 2]").is_none());
@@ -453,6 +475,21 @@ mod tests {
         assert!(!d[0].reaches(Some(239.0)));
         assert!(d[0].reaches(None));
         assert!(d[3].reaches(Some(100.0)));
+    }
+
+    #[test]
+    fn bed_drying_values_read_from_the_library() {
+        let d = parse_database(
+            r#"{
+              "QIDI PLA Basic": {"filament_id": "QFA00", "type": "PLA", "filament_dev_chamber_drying_bed_temperature": ["70"], "filament_dev_chamber_drying_time": ["12.0"]},
+              "Own PETG": {"filament_id": "QFJ00", "type": "PETG", "filament_dev_chamber_drying_bed_temperature": [80], "filament_dev_chamber_drying_time": [" 8.5 "]},
+              "Bad": {"filament_id": "QFJ01", "type": "PLA", "filament_dev_chamber_drying_bed_temperature": ["hot"], "filament_dev_chamber_drying_time": []},
+              "None": {"filament_id": "QFJ02", "type": "PLA"}
+            }"#,
+        )
+        .unwrap();
+        let values: Vec<(Option<f64>, Option<f64>)> = d.iter().map(|f| (f.bed_dry, f.bed_dry_hours)).collect();
+        assert_eq!(values, [(Some(70.0), Some(12.0)), (Some(80.0), Some(8.5)), (None, None), (None, None)]);
     }
 
     #[test]

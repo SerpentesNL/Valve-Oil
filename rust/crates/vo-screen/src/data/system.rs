@@ -17,8 +17,9 @@ pub const SLEEP_DEFAULT: u32 = 10;
 pub const SLEEP_DURING_PRINT_DEFAULT: bool = false;
 pub const CASELIGHT_SLEEP_DEFAULT: bool = true;
 
-/// What the VO screen shows once it has slept (VO UI's `SCREENSAVERS`): the backlight off, the clock, or one of the
-/// fun ones. Every one but Off keeps moving, so nothing stays in one place on the panel.
+/// What the VO screen shows once it has slept (VO UI's `SCREENSAVERS`): the backlight off, the clock, one of the fun
+/// ones, or the operator's own picture. Every one but Off and Image keeps moving, so nothing stays in one place on the
+/// panel; the operator chose to have Image stand still.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Saver {
     Off,
@@ -29,11 +30,13 @@ pub enum Saver {
     Spools,
     Stats,
     Rain,
+    /// The picture the operator uploaded in VO UI, filling the screen.
+    Image,
 }
 
 impl Saver {
-    pub const ALL: [Saver; 7] =
-        [Saver::Off, Saver::Clock, Saver::Logo, Saver::Gallery, Saver::Spools, Saver::Stats, Saver::Rain];
+    pub const ALL: [Saver; 8] =
+        [Saver::Off, Saver::Clock, Saver::Logo, Saver::Gallery, Saver::Spools, Saver::Stats, Saver::Rain, Saver::Image];
 
     /// The stored name, `vo_screen.screensaver`.
     pub fn id(self) -> &'static str {
@@ -45,6 +48,7 @@ impl Saver {
             Saver::Spools => "spools",
             Saver::Stats => "stats",
             Saver::Rain => "rain",
+            Saver::Image => "image",
         }
     }
 
@@ -57,6 +61,7 @@ impl Saver {
             Saver::Spools => "Spools",
             Saver::Stats => "Stats",
             Saver::Rain => "Rain",
+            Saver::Image => "Custom image",
         }
     }
 

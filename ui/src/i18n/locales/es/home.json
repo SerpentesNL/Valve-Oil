@@ -279,7 +279,6 @@
     "selected": "Selección — {{count}}",
     "edit_title": "Edición",
     "panels_short": "Paneles",
-
     "move": "Mover {{name}}",
     "resize": "Cambiar tamaño de {{name}}",
     "panel_actions": "Acciones de {{name}}",
@@ -304,7 +303,6 @@
     "remove_body": "Se conservan las opciones de visualización y los datos de la impresora.",
     "catalog_empty": "Todos los widgets disponibles ya están en Inicio.",
     "not_available": "Equipo no disponible",
-
     "reset_settings": "Restablecer ajustes",
     "widget_settings": "Opciones de {{name}}",
     "rows": "Archivos visibles",
@@ -365,5 +363,20 @@
       "tablet": "Se usa cuando Inicio mide de 600 a 1099 px",
       "phone": "Se usa cuando Inicio mide menos de 600 px"
     }
+  },
+  "dry": {
+    "dry": "Secar",
+    "title": "Secar filamento",
+    "filament": "Filamento",
+    "temperature": "Temperatura",
+    "time": "Tiempo",
+    "hours_unit": "h",
+    "start": "Iniciar",
+    "empty_bed": "Asegúrate de que la cama esté vacía.",
+    "getting_ready": "Preparando…",
+    "spools": "Pon las bobinas en la cama.",
+    "drying": "Secando filamento",
+    "time_left": "Tiempo restante",
+    "stop": "Detener"
   }
 }

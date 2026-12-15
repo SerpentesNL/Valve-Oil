@@ -6,6 +6,7 @@
 //! each on a timer of its own; otherwise, with nothing changing, the loop sleeps until the next second's temperature
 //! sample.
 
+mod dry;
 mod pace;
 mod power_loss;
 mod print_flow;
@@ -108,6 +109,8 @@ enum Req {
     /// The filament left set on a spool.
     SpoolWeight,
     Action,
+    /// Dry's `VO_BED_DRY`, which answers once heating has started.
+    BedDry,
     /// One full-calibration command, whose reply alone confirms the saved step.
     Calibration(u64),
     /// A home or a move without homing from Control, counted until Klipper finishes it.
@@ -238,6 +241,8 @@ pub struct App {
     roots: HashMap<String, PathBuf>,
     /// The modified time of the filament library's copy as last read, and when it's next looked at.
     library_read: Option<std::time::SystemTime>,
+    /// Dry's `VO_BED_DRY` was sent and its dry hasn't been seen to start.
+    dry_waiting: bool,
     library_at: Option<Instant>,
     /// When Settings' screensaver drawings are next checked, after new data for them or as they come into view.
     saver_previews_at: Option<Instant>,
@@ -321,6 +326,7 @@ impl App {
             loading: HashSet::new(),
             roots: HashMap::new(),
             library_read: None,
+            dry_waiting: false,
             library_at: None,
             saver_previews_at: None,
             light_preview_at: None,
@@ -704,6 +710,7 @@ impl App {
                 self.loading.remove("filament-db");
                 self.library_read = modified;
                 self.state.set_filament_db(db);
+                self.dry_library_read();
                 self.dirty = true;
             }
             Event::Status(reply) => self.status_reply(reply),
@@ -771,6 +778,7 @@ impl App {
                 self.timelapse_press();
                 self.screen_press();
                 qbox::press(&mut self.view, &self.state, x, y);
+                self.dry_press(x, y);
                 self.dirty = true;
                 self.files_drag_end();
             }
@@ -800,6 +808,7 @@ impl App {
                 self.timelapse_drag(from, to);
                 self.screen_drag(from, to);
                 self.box_drag(from, to);
+                self.dry_drag(from, to);
                 if self.pressed.take().is_some() {
                     self.dirty = true;
                 }
@@ -841,6 +850,7 @@ impl App {
                 self.view.tab = tab;
                 self.view.dialog = None;
                 self.view.preheat = None;
+                self.view.dry = None;
                 self.files_tab();
                 self.leave_print_pages();
                 if tab == Tab::Box {
@@ -887,7 +897,11 @@ impl App {
                 for call in crate::screens::preheat::act(&mut self.view.preheat, &self.state, a) {
                     self.send(call);
                 }
+                if self.view.preheat.is_some() {
+                    self.view.dry = None;
+                }
             }
+            Action::Dry(a) => self.dry_act(a),
             Action::Box(a) => {
                 let effects = qbox::act(&mut self.view, &mut self.state, a);
                 self.box_effects(effects);
@@ -961,7 +975,9 @@ impl App {
     pub(super) fn subscription_tick(&mut self, now: Instant) {
         let standby = self.view.standby;
         let printer = &mut self.state.printer;
-        printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
+        // Move is hidden while the bed dries.
+        let control = self.view.tab == Tab::Control && !crate::data::bed_dry::drying(printer);
+        printer.watch_moves = !standby && self.view.control.watching_moves(control);
         printer.watch_calibration = !standby
             && self.view.tab == Tab::Settings
             && self.view.settings.pane == crate::screens::settings::Pane::Calibration;
@@ -1151,6 +1167,7 @@ impl App {
                 self.files_reset();
                 self.caselight_disconnected();
                 self.spools_lost();
+                self.dry_lost();
                 self.dirty = true;
             }
             Incoming::Notify { method, params } => self.notify(&method, params),
@@ -1438,6 +1455,7 @@ impl App {
                 }
             },
             Req::Action => {}
+            Req::BedDry => self.dry_started(),
             Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
                 // After the page's own G28, the step's command follows under the same id.
                 if let Some(call) = calibration::completed(&self.state, &mut self.view.settings.calibration) {
@@ -1549,6 +1567,7 @@ impl App {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
             }
+            Req::BedDry => self.dry_refused(message),
             Req::Action | Req::Move => {
                 if matches!(why, Req::Move) {
                     self.move_done();
@@ -1661,6 +1680,15 @@ impl App {
                 if touched {
                     self.request("server.history.list", json!({"limit": 1, "order": "desc"}), Req::History);
                 }
+                // VO UI saved the Image screensaver's picture, or it went.
+                let image = ["item", "source_item"].iter().any(|key| {
+                    let item = &params[0][key];
+                    item["root"].as_str() == Some("config")
+                        && item["path"].as_str().is_some_and(|p| p.is_empty() || p == crate::data::saver::IMAGE_FILE)
+                });
+                if image {
+                    self.saver_image_look();
+                }
                 self.files_changed(params)
             }
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),
@@ -1683,6 +1711,7 @@ impl App {
 
     /// Reads what a status change makes necessary: the printing file's metadata, unless Moonraker refused it lately.
     fn after_status(&mut self) {
+        self.dry_status();
         let now = Instant::now();
         if self.state.spoolman {
             let ids: std::collections::BTreeSet<u64> = crate::data::spoolman::slot_spools(&self.state.printer)
@@ -1753,7 +1782,9 @@ impl App {
     }
 
     fn load_library(&mut self) {
-        if !self.state.printer.has("multi_color_controller") || !self.loading.insert("filament-db".into()) {
+        // Every Box slot's picker reads it, and Dry's on any printer that dries on the bed.
+        let reads = ["multi_color_controller", crate::data::bed_dry::OBJECT].iter().any(|o| self.state.printer.has(o));
+        if !reads || !self.loading.insert("filament-db".into()) {
             return;
         }
         self.library_at = Some(Instant::now() + LIBRARY_EVERY);
@@ -2159,6 +2190,8 @@ mod tests {
                 kind: "PLA".into(),
                 vendor: "Bambu".into(),
                 nozzle_max: Some(230),
+                bed_dry: None,
+                bed_dry_hours: None,
             });
         }
         app.state.offer_filaments();

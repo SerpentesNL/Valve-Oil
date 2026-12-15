@@ -112,10 +112,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job) {
     let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 20.0);
     let first = ((row.w - GAP) / 2.0).max(repeat.width(ui));
     let (again, done) = row.split_left(first, GAP);
-    // Print again only for a file in the G-code folder: QIDI's power-loss copy outside it isn't one to start, and a
-    // file deleted or replaced since isn't the one printed.
+    // Print again only for a file in the G-code folder, and not while the bed dries. QIDI's power-loss copy outside
+    // the folder isn't one to start, and a file deleted or replaced since isn't the one printed.
     let gone = s.last_job.as_ref().is_some_and(|j| j.filename == job.filename && !j.exists);
-    if !job.filename.starts_with('/') && !gone {
+    if !job.filename.starts_with('/') && !gone && !crate::data::bed_dry::drying(&s.printer) {
         let action = Action::PrintAgain(job.filename.clone());
         widgets::button(ui, again, ButtonKind::Primary, repeat, action, true);
     }
