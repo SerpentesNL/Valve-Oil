@@ -42,8 +42,6 @@ NOT_EXPRESSIBLE = {
     "need that release's patcher",
     "#445 (unmarked earlier update-check units)": "the tltg-era start state has the units, but the boot runs only "
     "this release's update check, so the check can't see the two run together",
-    "PR #439 (host changes left after QIDI's update deleted the state)": "S1.6 compares an uninstall with the uncut "
-    "run's, which the bug leaves the same changes in",
     "PR #527 (Klipper config committed before the system changes)": "a failed system change puts back the Valve Oil "
     "Klipper the printer had, and every installed start state has this release's, so the new config still loads",
     "window (c) (bootstrap.copy_bundle's double rename)": "settle_installed_bundle copies the bundle only at the "
