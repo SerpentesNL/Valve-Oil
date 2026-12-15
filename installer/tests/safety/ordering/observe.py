@@ -164,6 +164,9 @@ class Observer:
         # Until when, on the toolhead's print time, the last home or probe's moves run.
         self.probe_until = 0.
         self.part_on_bed = part_on_bed
+        # Whether the print running last has ended: its PRINT_END has started, or print_stats has left printing and
+        # paused, until the next print starts.
+        self.print_ended = False
         # The physical position minus the commanded one, for X, Y, Z.
         toolhead = printer.toolhead
         self.offset = [0., 0., 0.]
@@ -359,7 +362,7 @@ class Observer:
                 current = greenlet.getcurrent()
                 if _name in PROBE_COMMANDS:
                     observer.record("probe", command=gcmd.get_commandline(), axes="Z",
-                                    part_on_bed=observer.part_on_bed)
+                                    part_on_bed=observer.part_on_bed, after_print_end=observer.after_print_end())
                 observer.homing[current] = (observer.actor_of(current), _name)
                 try:
                     return _handler(gcmd)
@@ -372,12 +375,14 @@ class Observer:
         def homed(homing_state):
             axes = "".join("XYZ"[i] for i in homing_state.get_axes())
             command = printer.stack[-1] if printer.stack else "G28"
-            observer.record("home", command=command, axes=axes, part_on_bed=observer.part_on_bed)
+            observer.record("home", command=command, axes=axes, part_on_bed=observer.part_on_bed,
+                            after_print_end=observer.after_print_end())
         printer.register_event_handler("homing:home_axes", homed)
         on_probing_move = homing.on_probing_move
 
         def probed(count):
-            observer.record("probe", command="probing move", axes="Z", part_on_bed=observer.part_on_bed)
+            observer.record("probe", command="probing move", axes="Z", part_on_bed=observer.part_on_bed,
+                            after_print_end=observer.after_print_end())
             if on_probing_move is not None:
                 on_probing_move(count)
         homing.on_probing_move = probed
@@ -402,6 +407,7 @@ class Observer:
         def traced_note_start(*args, **kwargs):
             if stats.state not in ("paused", "printing"):
                 observer.sessions += 1
+                observer.print_ended = False
                 resume = getattr(sdcard, "_printer_off_power_resume", None) is not None
                 observer.record("start", state=stats.state, power_loss_resume=resume)
                 if resume:
@@ -419,6 +425,12 @@ class Observer:
                 observer.record("finish", how=_name[5:], state=stats.state)
                 return _method(*args, **kwargs)
             setattr(stats, name, traced_finish)
+        print_end = printer.gcode.register_command("PRINT_END", None)
+        if print_end is not None:
+            def traced_print_end(gcmd):
+                observer.print_ended = True
+                return print_end(gcmd)
+            printer.gcode.register_command("PRINT_END", traced_print_end)
         heaters = printer.lookup_object("heaters")
         for heater in heaters.heaters.values():
             set_temp = heater.set_temp
@@ -428,6 +440,11 @@ class Observer:
                     observer.record("heat", heater=_heater.name, target=degrees)
                 return _set(degrees)
             heater.set_temp = traced_set_temp
+
+    def after_print_end(self) -> bool:
+        """Whether the last print has ended: no print is printing or paused, or the running one's PRINT_END has
+        started."""
+        return self.print_ended or self.printer.lookup_object("print_stats").state not in ("printing", "paused")
 
     def _resumed(self):
         sensor = self.printer.lookup_object("filament_switch_sensor filament_switch_sensor", None)

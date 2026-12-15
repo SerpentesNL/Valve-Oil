@@ -25,3 +25,4 @@ exceptions:
   - {property: S2.6, actor: box flow safety stops, reason: "A Box flow that can't finish stops the print rather than print without filament."}
   - {property: S2.1, actor: vo_cancel_probing, reason: "Ends a probe the operator cancelled."}
   - {property: S2.1, actor: vo_motors_off, reason: "Turns motors off only while the printer is idle."}
+  - {property: S2.9, actor: operator commands after a print has ended, reason: "after a print has ended, removing the part before homing is the operator's job (maintainer decision)."}

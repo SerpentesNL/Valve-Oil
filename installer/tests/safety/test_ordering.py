@@ -103,11 +103,12 @@ class OrderingCheckTests(unittest.TestCase):
                 self.assertFalse(run.checker.found, [v.message for v in run.checker.found])
 
     def test_a_run_judges_each_case_the_same_with_any_number_of_jobs_and_as_its_replay_does(self):
-        """A print the operator cancels, with G92, M104, and LAZY_HOME for operator commands: the children it forks,
-        their verdicts, and the properties each breaks are the same with one job and with four, and each case's
-        verdict is its replay's. LAZY_HOME after the cancel homes Z onto the part, so some cases fail."""
+        """A print the operator cancels, with G92, M104, and SDCARD_RESET_FILE for operator commands: the children it
+        forks, their verdicts, and the properties each breaks are the same with one job and with four, and each case's
+        verdict is its replay's. SDCARD_RESET_FILE during the print ends it without the cancel, leaving its heaters on
+        (known.yaml), so some cases fail."""
         flow, start = flows.FLOWS["cancel"], flows.START_STATES["no_box"]
-        commands = ["G92", "M104", "LAZY_HOME"]
+        commands = ["G92", "M104", "SDCARD_RESET_FILE"]
 
         def run(jobs):
             explorer = explore.Explorer(jobs=jobs)

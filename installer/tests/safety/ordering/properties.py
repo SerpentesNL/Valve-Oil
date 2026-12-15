@@ -24,6 +24,9 @@ from installer.tests.safety.ordering import observe
 CONTRACT = REPO_ROOT / "openspec/contracts/safety"
 # The actors behind each exception the contract names in words.
 EXCEPTION_ACTORS = {"box flow safety stops": ("vo_box_flow_recovery",)}
+# The S2.9 exception, in the contract's words: the operator's commands that home or probe Z after the last print has
+# ended. A flow's or a background actor's are still judged.
+AFTER_PRINT_END = "operator commands after a print has ended"
 # How far, in mm, a resume's first move may start from the print's height.
 RESUME_Z_TOLERANCE = .05
 OBJECT_MARK = re.compile(r"^EXCLUDE_OBJECT_(START|END)\b.*?\bNAME=(\S+)", re.IGNORECASE)
@@ -367,6 +370,9 @@ def S2_9(checker, acts, final):
     for act in acts:
         if act.kind not in ("home", "probe") or "Z" not in act.detail.get("axes", "") \
                 or not act.detail.get("part_on_bed"):
+            continue
+        if act.detail.get("after_print_end") and act.actor.startswith(observe.OPERATOR) \
+                and excepted("S2.9", AFTER_PRINT_END):
             continue
         first = act.stack[0].split()[0].upper() if act.stack else ""
         own = (act.actor == observe.FLOW or act.actor.startswith(observe.OPERATOR)) \
