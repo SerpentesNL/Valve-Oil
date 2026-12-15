@@ -865,7 +865,8 @@ impl Diagnostics {
             check.insert("state".into(), json!("done"));
             check.insert("result".into(), Value::Object(result));
             check.insert("report".into(), json!(report));
-            fs::write(diagnostics_report(), &report).map_err(|error| super::util::os_error_text(&error))?;
+            vo_common::files::replace(&diagnostics_report(), report.as_bytes(), 0o644)
+                .map_err(|error| super::util::os_error_text(&error))?;
             match findings {
                 Some(count) => log(&format!("Diagnostics check found {count} signatures")),
                 None => return Err("'findings'".to_string()),

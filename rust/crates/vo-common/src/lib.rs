@@ -3,6 +3,7 @@
 pub mod clock;
 pub mod command;
 pub mod device;
+pub mod files;
 pub mod jobs;
 pub mod listen;
 pub mod net;

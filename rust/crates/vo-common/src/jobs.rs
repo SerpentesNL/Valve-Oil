@@ -6,7 +6,7 @@
 //! gone stopped before it finished.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -110,13 +110,10 @@ pub fn read_json(path: &Path, limit: u64) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Write `value` to `path` through `<path>.tmp` and a rename, as the Python services did (`with_suffix(".tmp")`, `json.dumps`).
+/// Write `value` to `path` as Python's `json.dumps` writes it, through a temporary file flushed before its rename
+/// ([`crate::files::replace`]).
 pub fn write_json(path: &Path, value: &Value) -> io::Result<()> {
-    let temporary = path.with_extension("tmp");
-    let mut file = File::create(&temporary)?;
-    file.write_all(crate::pyjson::dumps(value).as_bytes())?;
-    drop(file);
-    fs::rename(&temporary, path)
+    crate::files::replace(path, crate::pyjson::dumps(value).as_bytes(), 0o644)
 }
 
 /// The last `lines` lines of a text file, read with invalid UTF-8 replaced and broken as Python's `splitlines` breaks
