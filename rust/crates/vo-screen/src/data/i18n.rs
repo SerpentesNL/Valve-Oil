@@ -236,6 +236,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Auxiliary fan while the chamber heats" => "Вспомогательный вентилятор при нагреве камеры",
         "External spool load tune" => "Сигнал загрузки внешней катушки",
         "Light the RGB light while a load waits" => "Включать RGB-подсветку во время ожидания загрузки",
+        "Breathe the RGB light when a print finishes" => "Включать RGB-подсветку по окончании печати",
         "When a spool runs out" => "Когда катушка закончилась",
         "Same type" => "Тот же тип",
         "Same type and color" => "Тот же тип и цвет",
