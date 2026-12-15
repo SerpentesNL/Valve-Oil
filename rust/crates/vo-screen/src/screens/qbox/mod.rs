@@ -7,7 +7,7 @@
 //! screens' `View`; [`act`] carries out a [`BoxAction`] and returns what the app sends.
 
 mod backups;
-mod edit;
+pub(crate) mod edit;
 mod heater;
 mod parts;
 mod slots;

@@ -588,6 +588,13 @@ Valve Oil SHALL keep its filament library in its own database on the printer, ou
 - **WHEN** a release adds, renames, or retires a shipped entry
 - **THEN** no ID that any earlier release shipped is given to a different filament
 
+### Requirement: Shipped bed drying temperatures
+A shipped library entry's bed drying temperature SHALL be Valve Oil's for its material type, not QIDI's.
+
+#### Scenario: Bed drying PLA
+- **WHEN** QIDI's filament file gives QIDI PLA Basic a 70 °C bed drying temperature
+- **THEN** the shipped library gives it 50 °C, below the temperature a PLA spool softens at, and gives PETG 65 °C, ABS and ASA 80 °C, and nylons, PC, PET, and PPS 90 °C
+
 ### Requirement: Operator filaments are kept across updates
 Each library entry SHALL be Valve Oil's, Valve Oil's edited by the operator, or the operator's own. An install or update SHALL replace only Valve Oil's unedited entries with the release's, SHALL keep every edit and every operator entry, and SHALL keep a retired shipped entry that a saved slot, the external spool, or an edit still uses. An edited entry SHALL show where it differs from Valve Oil's and SHALL reset to Valve Oil's on request.
 

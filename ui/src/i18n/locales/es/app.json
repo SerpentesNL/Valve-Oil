@@ -163,7 +163,8 @@
     "mesh_fresh": "Medir el área de la impresión",
     "mesh_load": "Cargar {{name}}",
     "mesh_missing": "Cargar {{name}} (no guardada)",
-    "polar_cooler": "Enfriador polar"
+    "polar_cooler": "Enfriador polar",
+    "drying": "El filamento se está secando en la cama. Detén el secado para imprimir."
   },
   "upload": {
     "progress": "Subiendo {{pct}}%",

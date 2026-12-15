@@ -88,6 +88,12 @@ A slot's **Filament** button on the VO screen's **Box** tab opens a page with th
 
 With [Spoolman](spoolman.md) set up, each slot's card on the **Box** tab has a spool button at its top right with the slot's spool and how much is left on it. It opens Spoolman's spools, with the slot's own spool marked. Filter them by material, sort them, or search with the magnifier at the top. Tap a spool to make it the slot's spool, or **Unassign spool** below the list to clear it. During a print, a change to the loaded slot's spool asks first when the spool's material doesn't match the print's or it hasn't enough left, as Valve Oil UI does. The pencil on the slot's own spool [sets the filament left](spoolman.md#setting-the-filament-left) on it.
 
+## Drying filament on the bed
+
+Between prints, **Dry** under Preheat on Home [dries spools on the bed](tools.md#drying-filament-on-the-bed). Pick the filament, and its drying temperature and time from the [filament library](qidi-box.md#the-filament-library) fill in. Change either before you tap **Start**. It starts on the filament at the toolhead where the printer knows it. Clear the bed when it asks, wait while the printer homes and moves the bed down, then put the spools on the bed.
+
+While the bed dries, Home shows the temperature, the time left, and **Stop** in place of the last print. Dry, Preheat, print starts, and Control's **Move** are hidden until it ends. Valve Oil UI's Home does the same, and a dry started from either shows on both.
+
 ## Resuming after a power cut
 
 After a power cut, or a Klipper stop while a print is paused, Home offers to resume the print as Valve Oil UI does. See [Resuming after a power cut](valve-oil-ui.md#resuming-after-a-power-cut).

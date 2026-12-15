@@ -1,13 +1,16 @@
 //! Home between prints (mockup `home`): the heaters with what each is doing and their last ten minutes, and Preheat
-//! beside them (Cool down while any heater has a target); the last print with the slicer's picture and how it ended;
-//! the loaded filament with what's left on the spool when Spoolman is on, and Unload and Eject; and the fans, with a
-//! Box's heat at the end while one heats. The Box's slots are on the Box tab, not here, so any number of Boxes fits.
+//! beside them (Cool down while any heater has a target) with Dry under it where the printer dries on the bed; the
+//! last print with the slicer's picture and how it ended, or the bed's dry while one runs; the loaded filament with
+//! what's left on the spool when Spoolman is on, and Unload and Eject; and the fans, with a Box's heat at the end
+//! while one heats. The Box's slots are on the Box tab, not here, so any number of Boxes fits.
 
 use super::control::{self, Sub};
+use super::dry;
 use super::frame::CONTENT;
 use super::preheat;
 use super::qbox::BoxAction;
 use super::Action;
+use crate::data::bed_dry;
 use crate::data::format;
 use crate::data::power_loss;
 use crate::data::printer::{rate_text, trend, Heater, Klippy, Trend};
@@ -51,39 +54,64 @@ pub fn draw(ui: &mut Ui<Action>, s: &State) {
 }
 
 /// The heater tiles, one column each (three on a Max 4: nozzle, bed, chamber), and Preheat, or Cool down while any
-/// heater has a target.
+/// heater has a target, with Dry under it between prints. While the bed dries, Cool down shows, and ends the dry.
 fn heaters(ui: &mut Ui<Action>, r: Rect, s: &State) {
     let list: Vec<Heater> = control::heaters(&s.printer).into_iter().take(4).collect();
     if list.is_empty() {
         return;
     }
-    let (r, tile) = r.split_right(HEAT_TILE, GAP);
+    let ready = s.printer.klippy == Klippy::Ready;
     let heating = list.iter().any(|h| s.printer.num(&h.object, "target").unwrap_or(0.0) > 0.0);
-    let (kind, label, icon, action) = if heating {
+    let (kind, label, icon, action) = if heating || bed_dry::drying(&s.printer) {
         (ButtonKind::Plain, "Cool down", Icon::Snowflake, Action::Control(control::Act::CoolDown))
     } else {
         (ButtonKind::Primary, "Preheat", Icon::Flame, Action::Preheat(preheat::Act::Open))
     };
-    let ready = s.printer.klippy == Klippy::Ready;
-    widgets::button(ui, tile, kind, Label::new(ui.tr(""), 15.0), action, ready);
-    // The icon over the label, as the mockup's tile stacks them.
-    let ink = match (kind, ready) {
-        (_, false) => ui.theme.ink_3,
-        (ButtonKind::Primary, _) => ui.theme.on_accent,
-        _ => ui.theme.ink,
-    };
+    // As wide as its label needs, as Russian's Преднагрев does.
     let style = TextStyle::new(15.0, widgets::CONTROL);
-    let block = 26.0 + 6.0 + lh(15.0);
-    let top = tile.center_y() - block / 2.0;
-    ui.push(Step::Icon { icon, x: tile.center_x() - 13.0, y: top, size: 26.0, color: ink });
-    let label = ui.tr(label);
-    let w = ui.measure(label, &style);
-    widgets::text(ui, tile.center_x() - w / 2.0, top + 32.0, lh(15.0), label, style, ink);
+    let w = HEAT_TILE.max((ui.measure(ui.tr(label), &style) + 24.0).ceil());
+    let (r, tile) = r.split_right(w, GAP);
+    if bed_dry::offered(&s.printer) {
+        let (top, bottom) = tile.split_top((tile.h - 8.0) / 2.0, 8.0);
+        tile_button(ui, top, kind, label, icon, action, ready, 20.0);
+        let dry = Action::Dry(dry::Act::Open);
+        tile_button(ui, bottom, ButtonKind::Plain, "Dry", Icon::Droplets, dry, ready, 20.0);
+    } else {
+        tile_button(ui, tile, kind, label, icon, action, ready, 26.0);
+    }
     let n = list.len() as f32;
     let w = (r.w - GAP * (n - 1.0)) / n;
     for (i, h) in list.iter().enumerate() {
         idle_tile(ui, Rect::new(r.x + i as f32 * (w + GAP), r.y, w, r.h), s, h);
     }
+}
+
+/// A button beside the heaters with its icon over its label, as the mockup's Preheat tile stacks them.
+#[allow(clippy::too_many_arguments)]
+fn tile_button(
+    ui: &mut Ui<Action>,
+    tile: Rect,
+    kind: ButtonKind,
+    label: &'static str,
+    icon: Icon,
+    action: Action,
+    enabled: bool,
+    size: f32,
+) {
+    widgets::button(ui, tile, kind, Label::new(ui.tr(""), 15.0), action, enabled);
+    let ink = match (kind, enabled) {
+        (_, false) => ui.theme.ink_3,
+        (ButtonKind::Primary, _) => ui.theme.on_accent,
+        _ => ui.theme.ink,
+    };
+    let style = TextStyle::new(15.0, widgets::CONTROL);
+    let gap = if size > 22.0 { 6.0 } else { 2.0 };
+    let block = size + gap + lh(15.0);
+    let top = tile.center_y() - block / 2.0;
+    ui.push(Step::Icon { icon, x: tile.center_x() - size / 2.0, y: top, size, color: ink });
+    let label = ui.fit(ui.tr(label), &style, tile.w - 12.0);
+    let w = ui.measure(&label, &style);
+    widgets::text(ui, tile.center_x() - w / 2.0, top + size + gap, lh(15.0), &label, style, ink);
 }
 
 /// The mockups' `IdleTile`.
@@ -156,6 +184,9 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
 /// The mockups' `ReadyThumb`: the last print with its picture, how it ended, and Print again. An interrupted
 /// print that can be resumed takes its place, as on VO UI's Home.
 fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
+    if let Some(run) = bed_dry::running(&s.printer) {
+        return dry_card(ui, r, s, &run);
+    }
     if let Some(offer) = power_loss::shown(s) {
         return power_loss_card(ui, r, s, &offer);
     }
@@ -242,11 +273,39 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     }
     // Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's
     // power-loss copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed.
-    let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active();
+    let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active() && !bed_dry::drying(&s.printer);
     if ready && job.exists && !job.filename.starts_with('/') {
         let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
         widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), true);
     }
+}
+
+/// The running dry in the last print's place, as VO UI's print card shows it: Drying filament, its temperature and
+/// time left, and Stop, which asks nothing.
+fn dry_card(ui: &mut Ui<Action>, r: Rect, s: &State, run: &bed_dry::Running) {
+    let t = ui.theme;
+    let (ink, accent_ink) = (t.ink, t.accent_ink);
+    widgets::card(ui, r);
+    let inner = r.inset(16.0);
+    let title_h = lh(20.0);
+    let icon_y = inner.y + (title_h - 22.0) / 2.0;
+    ui.push(Step::Icon { icon: Icon::Droplets, x: inner.x, y: icon_y, size: 22.0, color: accent_ink });
+    let title = ui.tr("Drying filament");
+    widgets::text_fit(ui, inner.x + 30.0, inner.y, title_h, title, TextStyle::new(20.0, BOLD), ink, inner.w - 30.0);
+    let y = inner.y + title_h + 12.0;
+    let col = (inner.w - 16.0) / 2.0;
+    let temp = run.temperature.map_or("—".to_string(), |v| format!("{v:.0} °C"));
+    let left = format::duration(bed_dry::left(run, s.now), s.language());
+    for (i, (label, value)) in [(ui.tr("Temperature"), temp), (ui.tr("Time left"), left)].into_iter().enumerate() {
+        let x = inner.x + i as f32 * (col + 16.0);
+        widgets::section_label(ui, x, y, label);
+        let style = TextStyle::new(24.0, BOLD);
+        widgets::text_fit(ui, x, y + lh(11.0) + 2.0, lh(24.0), &value, style, ink, col);
+    }
+    let stop = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
+    let label = Label::new(s.language().select("Stop", "Остановить"), 16.0).icon(Icon::Square, 18.0);
+    let ready = s.printer.klippy == Klippy::Ready;
+    widgets::button(ui, stop, ButtonKind::Plain, label, Action::Dry(dry::Act::Stop), ready);
 }
 
 /// VO UI's `PowerLossResume`: the interrupted print, the layer it stopped at, and Resume print and Discard, each of
@@ -627,6 +686,58 @@ mod tests {
             }
         });
         assert!(!again(&gone), "the file printed is deleted or replaced");
+    }
+
+    #[test]
+    fn dry_shows_between_prints_on_a_printer_that_dries_on_the_bed() {
+        let open = Action::Dry(dry::Act::Open);
+        let hits = offered("home-dry.json", |_| {});
+        assert!(hits.contains(&open) && hits.contains(&Action::Preheat(preheat::Act::Open)));
+        assert!(!offered("home-ready.json", |_| {}).contains(&open), "a printer without vo_bed_dry");
+        for state in ["printing", "paused"] {
+            let hits = offered("home-dry.json", |s| {
+                s.printer.merge(&serde_json::json!({"print_stats": {"state": state, "filename": "a.gcode"}}))
+            });
+            assert!(!hits.contains(&open), "{state}");
+        }
+    }
+
+    #[test]
+    fn a_running_dry_shows_stop_and_hides_dry_preheat_and_print_again() {
+        let hits = offered("home-drying.json", |_| {});
+        assert!(hits.contains(&Action::Dry(dry::Act::Stop)));
+        assert!(hits.contains(&Action::Control(control::Act::CoolDown)), "Cool down stays, and ends the dry");
+        assert!(!hits.contains(&Action::Dry(dry::Act::Open)));
+        assert!(!hits.contains(&Action::Preheat(preheat::Act::Open)));
+        assert!(!hits.iter().any(|a| matches!(a, Action::PrintAgain(_))));
+        // In the power-loss offer's place too.
+        let hits = offered("home-drying.json", |s| {
+            if let Some(job) = s.last_job.as_mut() {
+                job.status = "interrupted".into();
+                s.power_loss.layer = Some((job.job_id.clone(), Some(12)));
+            }
+        });
+        assert!(hits.contains(&Action::Dry(dry::Act::Stop)));
+        assert!(!hits.iter().any(|a| matches!(a, Action::PowerLoss(_))));
+    }
+
+    #[test]
+    fn a_running_dry_hides_move_and_print_starts_elsewhere() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/home-drying.json");
+        let (s, mut v) = crate::fixture::load(&path).unwrap();
+        v.tab = Tab::Control;
+        let fonts = Fonts::new();
+        let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+        let hits: Vec<Action> = build(&s, &look, &v, &fonts, None).hits.into_iter().map(|(_, a)| a).collect();
+        assert!(!hits.contains(&Action::Control(control::Act::Sub(Sub::Move))));
+        assert!(hits.contains(&Action::Control(control::Act::Sub(Sub::Fans))), "the other tabs stay");
+        let setup = offered("print-setup-drying.json", |_| {});
+        let start = Action::Files(crate::screens::files::FilesAction::Start);
+        assert!(!setup.contains(&start));
+        let setup = offered("print-setup-drying.json", |s| {
+            s.printer.merge(&serde_json::json!({"vo_bed_dry": {"temperature": null, "end_time": null}}))
+        });
+        assert!(setup.contains(&start), "after the dry");
     }
 
     #[test]

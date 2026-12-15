@@ -311,12 +311,12 @@ fn strip(h: f32) -> Rect {
 }
 
 /// The Brand and Filament pages' list, under their label, with room for the chips' edges at either end.
-fn list_viewport() -> Rect {
+pub(crate) fn list_viewport() -> Rect {
     let top = CONTENT.y + LABEL + LABEL_GAP - LIST_PAD;
     Rect::new(CONTENT.x, top, CONTENT.w, CONTENT.bottom() + LIST_PAD - top)
 }
 
-fn list_limit(n: usize, h: f32) -> f32 {
+pub(crate) fn list_limit(n: usize, h: f32) -> f32 {
     scroll::overflow(parts::grid_height(n, LIST_COLS, h) + 2.0 * LIST_PAD, list_viewport().h)
 }
 
@@ -570,16 +570,41 @@ fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slo
 /// The Material page: the families, then the picked family's types when it has several.
 fn material_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bool) {
     let Some((db, offer)) = database(s, b).zip(offered(s, b)) else { return };
-    let c = CONTENT;
     let kind = e.shown_type(db);
-    let family = filaments::family_of(&kind).to_string();
+    let family = |v: String| -> Action { BoxAction::Family(v).into() };
+    let kind_of = |v: String| -> Action { BoxAction::Type(v).into() };
+    material_choices(ui, offer, &kind, family, kind_of, enabled);
+}
+
+/// The Material page's choices with `kind` picked: the families, then the picked family's types when it has several.
+/// Dry's filament picker shows them too.
+pub(crate) fn material_choices(
+    ui: &mut Ui<Action>,
+    offer: &[Filament],
+    kind: &str,
+    family_act: impl Fn(String) -> Action,
+    type_act: impl Fn(String) -> Action,
+    enabled: bool,
+) {
+    let c = CONTENT;
+    let family = filaments::family_of(kind).to_string();
     let pairs = |v: Vec<String>| v.into_iter().map(|x| (x.clone(), x)).collect::<Vec<_>>();
     let families = pairs(filaments::families(offer));
     let mut y = c.y;
     widgets::section_label(ui, c.x, y, ui.tr("Material"));
     y += LABEL + LABEL_GAP;
-    let make = |v: String| -> Action { BoxAction::Family(v).into() };
-    parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 6, 48.0, 16.0, &families, Some(&family), make, enabled);
+    parts::chip_grid(
+        ui,
+        Rect::new(c.x, y, c.w, 0.0),
+        None,
+        6,
+        48.0,
+        16.0,
+        &families,
+        Some(&family),
+        family_act,
+        enabled,
+    );
     y += parts::grid_height(families.len(), 6, 48.0) + 12.0;
     let types = filaments::types(offer, &family);
     if types.len() > 1 {
@@ -591,55 +616,58 @@ fn material_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled
         y += LABEL + LABEL_GAP;
         let options: Vec<(String, String)> =
             types.iter().map(|t| (t.clone(), filaments::type_label(offer, t, ui.locale()))).collect();
-        let make = |v: String| -> Action { BoxAction::Type(v).into() };
-        parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 4, 48.0, 16.0, &options, Some(&kind), make, enabled);
+        parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 4, 48.0, 16.0, &options, Some(kind), type_act, enabled);
     }
 }
 
 /// The open list page's options, its label, and its chips' height: brands or filaments of the type.
 fn list(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit) -> (Vec<(String, String)>, String, f32) {
-    let brand = e.step == Some(Step::Brand);
     match database(s, b).zip(offered(s, b)) {
-        Some((db, offer)) => {
-            let kind = e.shown_type(db);
-            let current = e.current(db);
-            if brand {
-                let options = filaments::brands(offer, &kind).into_iter().map(|v| (v.clone(), v)).collect();
-                // A support names what it supports: PLA Support, or PAHT Support where its family has several.
-                let label = filaments::type_label(offer, &kind, ui.locale());
-                let name = match ui.locale() {
-                    _ if !filaments::is_support(&kind) => kind.clone(),
-                    _ if label != ui.tr("Support") => label,
-                    Language::English => format!("{} {label}", filaments::family_of(&kind)),
-                    Language::Russian => format!("{label} {}", filaments::family_of(&kind)),
-                };
-                let label = match ui.locale() {
-                    Language::English => format!("{name} brands"),
-                    Language::Russian => format!("Бренды {name}"),
-                };
-                (options, label, 52.0)
-            } else {
-                let vendor = current.map(|f| f.vendor.as_str());
-                let options = filaments::filaments(offer, &kind, vendor)
-                    .into_iter()
-                    .map(|f| (f.id.clone(), filaments::product_label(f).to_string()))
-                    .collect();
-                (options, format!("{} {kind}", vendor.unwrap_or_default()), 48.0)
-            }
-        }
+        Some((db, offer)) => list_options(ui, offer, &e.shown_type(db), e.current(db), e.step == Some(Step::Brand)),
         None => (Vec::new(), String::new(), 48.0),
+    }
+}
+
+/// A list page's options, its label, and its chips' height: the brands making `kind`, or the filaments of it the
+/// current filament's brand makes. Dry's filament picker lists them too.
+pub(crate) fn list_options(
+    ui: &Ui<Action>,
+    offer: &[Filament],
+    kind: &str,
+    current: Option<&Filament>,
+    brand: bool,
+) -> (Vec<(String, String)>, String, f32) {
+    if brand {
+        let options = filaments::brands(offer, kind).into_iter().map(|v| (v.clone(), v)).collect();
+        // A support names what it supports: PLA Support, or PAHT Support where its family has several.
+        let label = filaments::type_label(offer, kind, ui.locale());
+        let name = match ui.locale() {
+            _ if !filaments::is_support(kind) => kind.to_string(),
+            _ if label != ui.tr("Support") => label,
+            Language::English => format!("{} {label}", filaments::family_of(kind)),
+            Language::Russian => format!("{label} {}", filaments::family_of(kind)),
+        };
+        let label = match ui.locale() {
+            Language::English => format!("{name} brands"),
+            Language::Russian => format!("Бренды {name}"),
+        };
+        (options, label, 52.0)
+    } else {
+        let vendor = current.map(|f| f.vendor.as_str());
+        let options = filaments::filaments(offer, kind, vendor)
+            .into_iter()
+            .map(|f| (f.id.clone(), filaments::product_label(f).to_string()))
+            .collect();
+        (options, format!("{} {kind}", vendor.unwrap_or_default()), 48.0)
     }
 }
 
 /// The Brand or Filament page: every choice four across, scrolling when they don't fit.
 fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bool) {
     let (options, label, h) = list(ui, s, b, e);
-    let v = list_viewport();
-    let scroll = e.list_y.clamp(0.0, list_limit(options.len(), h));
     let brand = e.step == Some(Step::Brand);
     let value =
         database(s, b).and_then(|db| e.current(db)).map(|f| if brand { f.vendor.clone() } else { f.id.clone() });
-    let hits = ui.hit_count();
     let make = |v: String| -> Action {
         if brand {
             BoxAction::Brand(v).into()
@@ -647,10 +675,28 @@ fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bo
             BoxAction::Filament(v).into()
         }
     };
+    list_choices(ui, &options, &label, h, e.list_y, value.as_deref(), make, enabled);
+}
+
+/// A list page's choices four across under its label, scrolled down `scroll`, with `value` chosen.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn list_choices(
+    ui: &mut Ui<Action>,
+    options: &[(String, String)],
+    label: &str,
+    h: f32,
+    scroll: f32,
+    value: Option<&str>,
+    make: impl Fn(String) -> Action,
+    enabled: bool,
+) {
+    let v = list_viewport();
+    let scroll = scroll.clamp(0.0, list_limit(options.len(), h));
+    let hits = ui.hit_count();
     let grid = Rect::new(v.x, v.y + LIST_PAD - scroll, v.w, 0.0);
-    parts::chip_grid(ui, grid, Some(v), LIST_COLS, h, 16.0, &options, value.as_deref(), make, enabled);
+    parts::chip_grid(ui, grid, Some(v), LIST_COLS, h, 16.0, options, value, make, enabled);
     scroll::clip(ui, v, hits, RAIL);
-    widgets::section_label(ui, CONTENT.x, CONTENT.y, &label);
+    widgets::section_label(ui, CONTENT.x, CONTENT.y, label);
 }
 
 /// How wide an In use swatch is: its slots' labels, with the check in front when it's the picked color.

@@ -57,12 +57,29 @@ class ShippedLibraryTest(unittest.TestCase):
         self.assertEqual(len({f["name"] for f in filaments}), len(filaments))
 
         qidi = self.newest["entries"]
-        self.assertEqual([(f["name"], f["entry"]) for f in filaments[:len(qidi)]], list(qidi.items()))
+        self.assertEqual([(f["name"], f["entry"]) for f in filaments[:len(qidi)]],
+                         [(name, generator.with_bed_drying(entry)) for name, entry in qidi.items()])
         qidi_ids = {entry["filament_id"] for entry in qidi.values()}
-        own = [(name, item["entry"]) for name, item in self.catalog["filaments"].items()
+        own = [(name, generator.with_bed_drying(item["entry"])) for name, item in self.catalog["filaments"].items()
                if "0.4" in item["nozzles"] and name not in qidi and item["entry"]["filament_id"] not in qidi_ids]
         self.assertEqual([(f["name"], f["entry"]) for f in filaments[len(qidi):]], own)
         self.assertGreater(len(own), 100)
+
+    def test_bed_drying_is_valve_oils_temperature_for_the_type(self):
+        # QIDI gives PLA 70 °C, which softens a PLA spool on the bed.
+        expected = {"PLA": "50", "PVA": "50", "TPU": "50", "PEBA": "50", "PETG": "65", "ABS": "80", "ASA": "80",
+                    "PA": "90", "PC": "90"}
+        for filament in self.library["filaments"]:
+            entry = filament["entry"]
+            with self.subTest(filament["name"]):
+                temperatures = set(entry["filament_dev_chamber_drying_bed_temperature"])
+                self.assertEqual(len(temperatures), 1)
+                if entry["type"] in expected:
+                    self.assertEqual(temperatures, {expected[entry["type"]]})
+
+    def test_a_type_without_a_bed_drying_temperature_fails_generation(self):
+        with self.assertRaisesRegex(ValueError, "BED_DRYING"):
+            generator.with_bed_drying({"type": "HIPS", "filament_dev_chamber_drying_bed_temperature": ["70"]})
 
     def test_every_library_id_is_registered_with_its_vendor_and_type(self):
         for filament in self.library["filaments"]:

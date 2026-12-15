@@ -272,8 +272,10 @@ class ClassificationTests(unittest.TestCase):
         dropped = next(filament for filament in PACKAGE.filaments if filament.id == "QFA01")
         package = dataclasses.replace(PACKAGE, filaments=tuple(f for f in PACKAGE.filaments if f.id != dropped.id))
         printer.slots(slot3=dropped.id)
+        # The retired entry is QIDI's, from the printer's file, whose bed drying temperature isn't Valve Oil's.
+        stock = printer.entries()[dropped.name]
         printer.prepare(package=package)
-        self.assertEqual(printer.operator()[dropped.id], ("retired", dropped.name, dropped.entry, None))
+        self.assertEqual(printer.operator()[dropped.id], ("retired", dropped.name, stock, None))
         self.assertEqual(printer.merged()[dropped.id][2], "retired")
         self.assertEqual(printer.report()["unresolved_slots"], [])
 
