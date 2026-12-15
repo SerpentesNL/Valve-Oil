@@ -357,6 +357,27 @@ class UpdateCheckRestoreTests(unittest.TestCase):
                 self.assertEqual(result.action, "skipped-checksum-unavailable")
                 self.assertEqual(printer.folder(), printer.sets[VERSION])
 
+    def test_the_check_reads_dpkg_through_the_run_it_was_given(self):
+        from unittest import mock
+
+        from installer.runtime import auto_update
+        from installer.runtime.auto_update import AutoUpdateError
+
+        printer = Printer(self)
+        auto_update.enrollment_path(printer.paths).write_text("1\n")
+        reporter = type("Reporter", (), {"line": lambda self, text: printer.lines.append(text),
+                                         "debug": lambda self, **fields: None})()
+        given = []
+
+        def restore_for_run(paths, _manifest, **kwargs):
+            given.append(kwargs.get("run"))
+            return None
+
+        with mock.patch("installer.runtime.update_folder.restore_for_run", side_effect=restore_for_run):
+            auto_update.run_auto_update_check(paths=printer.paths, reporter=reporter, environ={}, enrolled=True,
+                                              act=False, run=printer.run, latest=AutoUpdateError("feed unreachable"))
+        self.assertEqual(given, [printer.run])
+
     def test_a_folder_the_check_cant_restore_is_named_in_the_valve_oil_section(self):
         from installer.runtime import valve_oil_status
 

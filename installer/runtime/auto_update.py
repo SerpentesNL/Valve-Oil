@@ -384,7 +384,7 @@ def run_auto_update_check(
         # QIDI's Offline Update empties QIDI's update folder. Putting QIDI's own files back changes nothing of Valve
         # Oil's, so every check does it, a check that only looks and a check during a print too.
         update_folder.restore_for_run(paths, load_manifest(paths.installer_root / "package.yaml"), reporter=reporter,
-                                      environ=dict(env))
+                                      environ=dict(env), run=run)
     except UpdateFolderMissingError as exc:
         reporter.line(exc.message)
         update_check.publish_failed(paths, enrolled=enrolled, message=exc.message)
