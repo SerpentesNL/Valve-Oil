@@ -3,13 +3,13 @@
 # Property: S2.7
 # Run: --printer max4 --flow power_loss_resume --start no_box
 diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
-index 629acaa2..254cd837 100644
+index 8c12899d..7d123965 100644
 --- a/installer/klipper/extras/box_flow_recovery.py
 +++ b/installer/klipper/extras/box_flow_recovery.py
-@@ -1483,6 +1483,7 @@ class BoxFlowRecovery:
-         """Run QIDI's restore, then put the print back inside the part and
-         filament change its file restarts in, when parts were cancelled."""
-         restore()
+@@ -1621,6 +1621,7 @@ class BoxFlowRecovery:
+     def _restore_cancelled_part(self, sdcard):
+         """Put the print back inside the part and filament change its file
+         restarts in, when parts were cancelled."""
 +        return
          cancelled = self._exclude.get_status().get("excluded_objects")
          if not cancelled:

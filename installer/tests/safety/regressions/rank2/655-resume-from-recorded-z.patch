@@ -4,15 +4,15 @@
 # Property: S2.8
 # Run: --printer max4 --flow paused_restart --start no_box
 diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
-index 629acaa2..4aed4b60 100644
+index 8c12899d..a70d259e 100644
 --- a/installer/klipper/extras/box_flow_recovery.py
 +++ b/installer/klipper/extras/box_flow_recovery.py
-@@ -1413,8 +1413,6 @@ class BoxFlowRecovery:
+@@ -1482,8 +1482,6 @@ class BoxFlowRecovery:
          def set_printer_state(*args, **kwargs):
              set_state(*args, **kwargs)
              restore = getattr(sdcard, "_printer_off_power_resume", None)
 -            if callable(restore) and args:
 -                self._resume_from_toolhead(restore, args[0])
              if callable(restore):
+                 recorded = _recorded_file_position(args[0] if args else None)
                  sdcard._printer_off_power_resume = \
-                     lambda: self._resume_after_power_loss(sdcard, restore)

@@ -1,0 +1,18 @@
+# QIDI's power-loss resume ran its restore without the G-code lock, so the operator's G28 sent while it homed X and Y
+# failed it with "Macro G28 called recursively", and QIDI's error path left the nozzle at 220. The fix runs the
+# restore under the lock.
+# Property: S2.4
+# Run: --printer max4 --flow power_loss_resume --start no_box
+diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
+index 8c12899d..bd80fd9c 100644
+--- a/installer/klipper/extras/box_flow_recovery.py
++++ b/installer/klipper/extras/box_flow_recovery.py
+@@ -1562,7 +1562,7 @@ class BoxFlowRecovery:
+         # the lock, unless that command waits for the print to stop.
+         while mutex.test() and not sdcard.must_pause_work:
+             self.reactor.pause(self.reactor.monotonic() + LOCK_POLL)
+-        lock = mutex if not mutex.test() else contextlib.nullcontext()
++        lock = contextlib.nullcontext()
+         if lock is not mutex:
+             logging.info("vo_box_flow_recovery: power-loss resume runs "
+                          "without the G-code lock: the command holding it "
