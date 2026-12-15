@@ -1,19 +1,12 @@
-# QIDI Box RFID tags for Valve Oil: Anycubic, Elegoo, and Bambu Lab spools,
-# and those brands' filaments in QIDI's filament database.
+# QIDI Box RFID tags for Valve Oil: Anycubic, Elegoo, Bambu Lab, Creality,
+# TigerTag, and OpenTag3D spools.
 #
-# At startup, catalog entries (vo_filament_catalog) that QIDI's filament database
-# files lack are added to them. Existing entries, QIDI's or the operator's,
-# are never changed, and no entry is added whose name or ID is already used.
-#
-# The database holds only filaments the nozzle can heat to: QIDI's Box loads
-# and unloads, and from Max 4 01.01.07.02 and Plus 5 01.01.02.02 its print-start
-# flush, heat it to int(nozzle_temperature[1]) with no limit of their own, so a
-# maximum above the [extruder] max_temp (315 C on the Smart 5) stops them. Such
-# entries are moved out of every file at startup, and catalog entries above it
-# aren't added. Each moved entry that isn't the catalog's own goes into
-# REMOVED_RECORD, in printer_data, with the entry before it, so it goes back to
-# its place at the next start whose max_temp reaches it, or at uninstall
-# (installer/runtime/filament_database.py).
+# Tags are decoded against Valve Oil's filament library (vo_filament_library),
+# or QIDI's filament-0.4.json while the library can't be read. Nothing here
+# writes either. A vendor tag never decodes to an entry whose nozzle maximum
+# is above the [extruder] max_temp (315 C on the Smart 5), since QIDI's Box
+# loads, and from Max 4 01.01.07.02 and Plus 5 01.01.02.02 its print-start
+# flush, heat to int(nozzle_temperature[1]) with no limit of their own.
 #
 # QIDI's box_rfid polls each reader with fm17550_read_card_cb and parses a
 # 16-byte QIDI block. On a USB Box running the Valve Oil Box firmware
@@ -29,13 +22,13 @@
 #   AES-encrypted ASCII record in blocks 4-6 (CREALITY_KEYGEN, CREALITY_DATA_KEY).
 # - NFC Type 2 tags: pages are read and Anycubic, Elegoo, TigerTag, OpenTag3D,
 #   or QIDI-layout data is turned into a QIDI v1 block for the matching
-#   database entry: the brand's filament by name, then the brand's plain
+#   library entry: the brand's filament by name, then the brand's plain
 #   filament of that type, then Generic's.
 #
 # VO_BOX_RFID_WRITE writes a filament (the slot's own unless given) to the
-# spool tag in a slot: QIDI's v1 block, then the database entry's name
+# spool tag in a slot: QIDI's v1 block, then the library entry's name
 # (NAME_MAGIC, in MIFARE blocks 5-6 or NTAG pages 8-15). When another
-# printer's database has that name under another ID, its read gives the slot
+# printer's library has that name under another ID, its read gives the slot
 # its own ID, so tags for entries an operator added read the same anywhere.
 # Only blank tags and tags already holding a QIDI block are written, and each
 # write is read back. A spool on an empty slot's rollers is turned backward
@@ -85,9 +78,7 @@ try:
 except ImportError:  # imported outside Klipper's extras package
     from filament_catalog import CATALOG
 
-DATABASE_DIR = "/home/qidi/QIDI_Client/resource/filament_config"
-DATABASE_NOZZLES = ("0.2", "0.4", "0.6", "0.8")
-REMOVED_RECORD = ".vo_removed_filaments.json"  # in printer_data
+DATABASE_DIR = "/home/qidi/QIDI_Client/resource/filament_config"  # QIDI's list, while the library is unreadable
 SKIP_INIT_READ = ".vo_skip_box_rfid_read"  # in printer_data; installer/runtime/startup_rfid_skip.py
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 SELECT = ("fm17550_select oid=%c", "fm17550_select_return oid=%c status=%c data=%*s")
@@ -519,195 +510,53 @@ def nozzle_max(entry):
         return None
 
 
-def _items(record):
-    return {nozzle: items for nozzle, items in record.items() if items}
-
-
-def insert_after(entries, name, entry, after):
-    """ENTRIES with NAME added after AFTER, first when AFTER is None, and last
-    when AFTER is no longer there."""
-    items = list(entries.items())
-    if after is None:
-        index = 0
-    else:
-        index = next((i + 1 for i, (key, _) in enumerate(items) if key == after), len(items))
-    items.insert(index, (name, entry))
-    return collections.OrderedDict(items)
-
-
 class FilamentDatabase:
-    """QIDI's filament-<nozzle>.json files: catalog merge, the nozzle limit,
-    and name lookup."""
+    """The filament library through vo_filament_library, or QIDI's
+    filament-0.4.json while the library can't be read: name lookups and the
+    entry a vendor tag decodes to."""
 
-    def __init__(self, directory, catalog, limit=None, record=None):
-        self.directory = directory
+    def __init__(self, printer, directory, catalog, limit=None):
+        self.printer = printer
+        self.path = os.path.join(directory, "filament-0.4.json")
         self.catalog = catalog
         self.limit = limit  # the [extruder] max_temp, or None for no limit
-        self.record = record  # REMOVED_RECORD's path, or None
         self.cache = (None, {})
         self.index = (None, {}, {}, [])
-        self.removed = {}
-        self.restored = {}
 
-    def path(self, nozzle):
-        return os.path.join(self.directory, "filament-%s.json" % (nozzle,))
+    def _library(self):
+        library = self.printer.lookup_object("vo_filament_library", None)
+        return library.entries() if library is not None else None
+
+    def list_name(self):
+        return "the filament library" if self._library() is not None else "QIDI's filament list"
 
     def fits(self, entry):
         """Whether the nozzle can heat to ENTRY's maximum. An entry whose
-        maximum can't be read is left as it is."""
+        maximum can't be read is taken as one it can."""
         value = nozzle_max(entry)
         return self.limit is None or value is None or value <= self.limit
 
-    @staticmethod
-    def _write_json(path, data):
-        temp = path + ".vo-tmp"
-        try:
-            with open(temp, "w") as handle:
-                json.dump(data, handle, ensure_ascii=False, indent=2)
-                handle.write("\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            if os.path.exists(path):
-                os.chmod(temp, os.stat(path).st_mode & 0o777)
-            os.replace(temp, path)
-            return True
-        except OSError:
-            logging.exception("vo_box_rfid: cannot update %s", path)
-            if os.path.exists(temp):
-                os.unlink(temp)
-            return False
-
-    def _read_record(self):
-        if self.record is None or not os.path.exists(self.record):
-            return {}
-        try:
-            with open(self.record) as handle:
-                filaments = json.load(handle).get("filaments", {})
-            return {nozzle: [item for item in items if isinstance(item, dict) and isinstance(item.get("name"), str)
-                             and isinstance(item.get("entry"), dict)]
-                    for nozzle, items in filaments.items() if nozzle in DATABASE_NOZZLES and isinstance(items, list)}
-        except (OSError, ValueError, AttributeError):
-            logging.exception("vo_box_rfid: cannot read %s", self.record)
-            return None
-
-    def _write_record(self, filaments):
-        filaments = dict(sorted(_items(filaments).items()))
-        if not filaments:
-            if os.path.exists(self.record):
-                try:
-                    os.unlink(self.record)
-                except OSError:
-                    logging.exception("vo_box_rfid: cannot remove %s", self.record)
-                    return False
-            return True
-        return self._write_json(self.record, {"schema": 1, "database_dir": self.directory, "filaments": filaments})
-
-    def _plan(self, record, move_out):
-        """For each readable file: (path, its new entries, its record items,
-        catalog names added, names put back, names moved out)."""
-        # Parsed here, for this merge only (see filament_catalog).
-        catalog = self.catalog["filaments"]
-        plans = {}
-        for nozzle in DATABASE_NOZZLES:
-            path = self.path(nozzle)
-            try:
-                with open(path) as handle:
-                    entries = json.load(handle, object_pairs_hook=collections.OrderedDict)
-            except (OSError, ValueError):
-                logging.exception("vo_box_rfid: cannot read %s", path)
-                continue
-            if not isinstance(entries, dict):
-                continue
-            kept, restored, removed = [], [], []
-            for item in record.get(nozzle, []):
-                if not self.fits(item["entry"]):
-                    kept.append(item)
-                    continue
-                used = {e.get("filament_id") for e in entries.values() if hasattr(e, "get")}
-                if item["name"] not in entries and item["entry"].get("filament_id") not in used:
-                    entries = insert_after(entries, item["name"], dict(item["entry"]), item.get("after"))
-                    restored.append(item["name"])
-            names = list(entries)
-            for index, name in enumerate(names if move_out else ()):
-                value = entries[name]
-                if not hasattr(value, "get") or self.fits(value):
-                    continue
-                if catalog.get(name, {}).get("entry") != value:
-                    kept = [item for item in kept if item["name"] != name]
-                    kept.append({"name": name, "after": names[index - 1] if index else None, "entry": value})
-                del entries[name]
-                removed.append(name)
-            used = {e.get("filament_id") for e in entries.values() if hasattr(e, "get")}
-            new = [name for name, item in catalog.items()
-                   if nozzle in item["nozzles"] and name not in entries
-                   and item["entry"]["filament_id"] not in used and self.fits(item["entry"])]
-            for name in new:
-                entries[name] = dict(catalog[name]["entry"])
-            plans[nozzle] = (path, entries, kept, new, restored, removed)
-        return plans
-
-    def merge(self):
-        """Put back recorded entries the nozzle reaches, move out entries it
-        doesn't, and add the catalog's missing entries that it does. Without
-        a readable record, nothing is moved out."""
-        record = self._read_record()
-        recorded = self.record is not None and record is not None
-        record = record or {}
-        move_out = recorded and self.limit is not None
-        plans = self._plan(record, move_out)
-        pending = dict(record)
-        if recorded:
-            # What leaves a file is in the record before the file is written.
-            for nozzle, (_, _, kept, _, _, _) in plans.items():
-                names = {item["name"] for item in kept}
-                pending[nozzle] = kept + [item for item in record.get(nozzle, []) if item["name"] not in names]
-            if _items(pending) != _items(record) and not self._write_record(pending):
-                logging.info("vo_box_rfid: filaments above the nozzle limit left in the filament list")
-                recorded = False
-                plans = self._plan(record, False)
-        final = dict(pending)
-        added = {}
-        for nozzle, (path, entries, kept, new, restored, removed) in plans.items():
-            if (new or restored or removed) and not self._write_json(path, entries):
-                continue
-            final[nozzle] = kept
-            if new:
-                added[nozzle] = len(new)
-            if restored:
-                self.restored[nozzle] = restored
-            if removed:
-                self.removed[nozzle] = removed
-        if recorded and _items(final) != _items(pending):
-            self._write_record(final)
-        if added:
-            logging.info("vo_box_rfid: added catalog filaments %s", added)
-        if self.removed:
-            logging.info("vo_box_rfid: filaments above the nozzle's %s C moved out of the filament list: %s",
-                         self.limit, self.removed)
-        if self.restored:
-            logging.info("vo_box_rfid: filaments the nozzle reaches put back in the filament list: %s",
-                         self.restored)
-        return added
-
     def entries(self):
-        path = self.path("0.4")
+        library = self._library()
+        if library is not None:
+            return library
         try:
-            mtime = os.stat(path).st_mtime
+            mtime = os.stat(self.path).st_mtime
             if self.cache[0] != mtime:
-                with open(path) as handle:
+                with open(self.path) as handle:
                     self.cache = (mtime, json.load(handle))
         except (OSError, ValueError):
-            logging.exception("vo_box_rfid: cannot read %s", path)
+            logging.exception("vo_box_rfid: cannot read %s", self.path)
         return self.cache[1]
 
     def _find_index(self):
-        """The entries with a filament ID, by name and by lowercased name,
-        built again only when entries() reads the file again. find runs in
-        Klipper's main loop for each poll of a vendor tag."""
+        """The entries with a filament ID that the nozzle reaches, by name and
+        by lowercased name, built again only when entries() gives another
+        list. find runs in Klipper's main loop for each poll of a vendor tag."""
         entries = self.entries()
         if self.index[0] is not entries:
             usable = {name: entry for name, entry in entries.items() if hasattr(entry, "get")
-                      and is_filament_id(entry.get("filament_id"))}
+                      and is_filament_id(entry.get("filament_id")) and self.fits(entry)}
             by_name = {name.lower(): (name, entry) for name, entry in usable.items()}
             self.index = (entries, usable, by_name, sorted(usable))
         return self.index[1:]
@@ -1208,13 +1057,11 @@ class BoxRfid:
         start_args = self.printer.get_start_args()
         config_file = start_args.get("config_file")
         printer_data = os.path.dirname(os.path.dirname(config_file)) if config_file else None
-        record = config.get("removed_record", os.path.join(printer_data, REMOVED_RECORD) if printer_data else None)
         self.skip_marker = config.get("skip_marker", os.path.join(printer_data, SKIP_INIT_READ) if printer_data else None)
         self.boot_id_path = config.get("boot_id_path", BOOT_ID)
         self.init_read = False
         limit = config.getsection("extruder").getfloat("max_temp", None) if config.has_section("extruder") else None
-        self.database = FilamentDatabase(config.get("database_dir", DATABASE_DIR), self.catalog, limit, record)
-        self.added = self.database.merge()
+        self.database = FilamentDatabase(self.printer, config.get("database_dir", DATABASE_DIR), self.catalog, limit)
         log_file = start_args.get("log_file")
         self.report_dir = config.get("report_dir", os.path.dirname(log_file) if log_file else "/tmp")
         self.readers = {}
@@ -1442,7 +1289,7 @@ class BoxRfid:
         filament_id = str(filament_id).strip().upper()
         name = self.database.name_for(filament_id)
         if not is_filament_id(filament_id) or name is None:
-            raise gcmd.error("%s isn't in this printer's filament database." % (filament_id,))
+            raise gcmd.error("%s isn't in %s." % (filament_id, self.database.list_name()))
         colors = [str(c).strip().lstrip("#").upper() for c in colors if str(c).strip()]
         if not 1 <= len(colors) <= 4 or not all(
                 len(c) == 6 and all(x in "0123456789ABCDEF" for x in c) for c in colors):
@@ -1622,7 +1469,6 @@ class BoxRfid:
     def get_status(self, eventtime):
         return {"readers": {name: reader.last for name, reader in self.readers.items()},
                 "last_tag": {name: reader.last_tag for name, reader in self.readers.items()},
-                "catalog_added": self.added, "filaments_removed": self.database.removed,
                 "last_report": self.last_report, "init_read": self.init_read,
                 # _job_update replaces the job, and nothing changes a dict in
                 # it once it is in the job, so it is reported as it is.

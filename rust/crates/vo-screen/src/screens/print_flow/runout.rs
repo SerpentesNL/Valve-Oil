@@ -119,7 +119,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let (inner, footer) = card.inset(16.0).split_bottom(54.0, 10.0);
     printing::tune_cancel(ui, footer, s);
     let p = &s.printer;
-    let b = qbox::derive(p, s.filament_list.as_ref());
+    let b = qbox::derive(p);
     let v = &view.recovery;
     let working = r.working(p);
     let stale = !s.connected || v.disconnected || v.stale;
@@ -313,7 +313,7 @@ fn choice(ui: &mut Ui<Action>, rect: Rect, slot: &Slot, r: &Runout) {
     } else if slot.index == r.slot {
         ui.tr("New spool")
     } else if suggested {
-        ui.tr("Recommended")
+        ui.tr("Suggested")
     } else {
         slot.name.as_deref().or(slot.vendor.as_deref()).unwrap_or("")
     };

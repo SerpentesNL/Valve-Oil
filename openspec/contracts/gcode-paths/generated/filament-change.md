@@ -275,7 +275,7 @@ Forbidden patterns:
 
 Condition: `a slicer filament change or a manual cut; QIDI's flow controller cuts for itself during a print`
 
-Source: `installer/klipper/macros/filament.cfg:121-136`
+Source: `installer/klipper/macros/filament.cfg:117-132`
 
 Direct visible macro calls in branch slice:
 
@@ -531,7 +531,7 @@ Forbidden patterns:
 
 Condition: `the Box is in use; QIDI's flow controller cuts and unloads for itself`
 
-Source: `installer/klipper/macros/filament.cfg:147-183`
+Source: `installer/klipper/macros/filament.cfg:143-179`
 
 Direct visible macro calls in branch slice:
 
@@ -568,7 +568,7 @@ Forbidden patterns:
 
 Condition: `QIDI's touchscreen Unload on every printer; Valve Oil runs the slot 16 unload cold between prints and lets it home only X and Y`
 
-Source: `installer/klipper/macros/filament.cfg:187-196`
+Source: `installer/klipper/macros/filament.cfg:183-192`
 
 Direct visible macro calls in branch slice:
 

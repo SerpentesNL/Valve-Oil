@@ -12,4 +12,11 @@ Firmware `01.01.03.04` files use defaults commit `3bc54e2c31fe43ead9a0c1f14b2e07
 
 The snapshot keeps QIDI's line endings (CRLF in `printer.cfg`, `timelapse.cfg` and the `klipper-macros-qd/` files); only copyright e-mail addresses are redacted.
 
+QIDI's filament files are in `filament_config/` beside `config/`, byte for byte from `/home/qidi/QIDI_Client/resource/filament_config/` in the SOC payload. The config restore leaves them out. `scripts/generate_filament_catalog.py` builds the filament library in `installer/filaments/` from them, and migration tells an operator's changes from QIDI's with them and puts QIDI's files back from them.
+
+- `01.01.03.04/filament_config/filament-0.2.json`: `57e2116fc2d8c342556bb62a1160a9530de2192e6d9207b8aee4f12a9206747f`
+- `01.01.03.04/filament_config/filament-0.4.json`: `0c925f6c4e11267b37aa912f2c94e4d419e251ad87121e695d9efcb402e01b72`
+- `01.01.03.04/filament_config/filament-0.6.json`: `a9ffbfc8bacaddbdb80294010dc03d4a52b27585cc285fc8fcf8a86714bd804e`
+- `01.01.03.04/filament_config/filament-0.8.json`: `ddb43b7468af58e07cf664fa5f2752377f1e2267ca48ddd6ecd84fb4e64871e1`
+
 Excluded runtime files: `config/MCU_ID.cfg`, `config/box.cfg`, `config/fluidd.cfg`, `config/saved_variables.cfg`, and `config/saved_variables.cfg.bak`.

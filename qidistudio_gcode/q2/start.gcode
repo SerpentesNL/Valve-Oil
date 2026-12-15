@@ -28,13 +28,9 @@ M141 S[chamber_temperatures]
 G90
 ; Lift clear of the bed before travelling to the prime line.
 G1 Z10 F600
-; Move to the adaptive front prime start point when the first layer leaves room behind the front-left cutter.
+; Move to the front prime line when the first layer leaves room behind the front-left cutter; Klipper puts its end in front of the part the print starts on.
 {if first_layer_print_min[1] - 10 >= print_bed_min[1] + 16}
-{if first_layer_print_min[0]+45 <= print_bed_max[0]}
-G1 X{first_layer_print_min[0]+45} Y{first_layer_print_min[1]-10} F20000
-{else}
-G1 X108 Y1 F20000
-{endif}
+_VO_PRIME_LINE_START X={first_layer_print_min[0]} Y={first_layer_print_min[1]-10} MIN_X={print_bed_min[0]} MAX_X={print_bed_max[0]} LENGTH=45 F=20000
 {else}
 G1 X108 Y1 F20000
 {endif}
@@ -62,25 +58,14 @@ G1 F{min(1200, filament_max_volumetric_speed[initial_tool]/(filament_diameter[in
 G1 F1200
 {endif}
 {if first_layer_print_min[1] - 10 >= print_bed_min[1] + 16}
-{if first_layer_print_min[0]+45 <= print_bed_max[0]}
-G1 X{first_layer_print_min[0]+5} E20
+_VO_PRIME_LINE_DRAW LENGTH=40 E=20
 ; Taper the last 5 mm (0.16 mm of filament per mm) no faster than the filament's max volumetric speed.
 {if filament_max_volumetric_speed[initial_tool] > 0}
 G1 F{min(6000, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*6.25)}
 {else}
 G1 F6000
 {endif}
-G1 X{first_layer_print_min[0]} E0.8
-{else}
-G1 X153 E20
-; Taper the last 5 mm (0.16 mm of filament per mm) no faster than the filament's max volumetric speed.
-{if filament_max_volumetric_speed[initial_tool] > 0}
-G1 F{min(6000, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*6.25)}
-{else}
-G1 F6000
-{endif}
-G1 X158 E0.8
-{endif}
+_VO_PRIME_LINE_DRAW LENGTH=5 E=0.8
 {else}
 G1 X153 E20
 ; Taper the last 5 mm (0.16 mm of filament per mm) no faster than the filament's max volumetric speed.

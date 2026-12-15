@@ -38,6 +38,8 @@ NEWEST_STOCK = {
     "smart5": REPO_ROOT / "installer/stock/qidi-smart5-defaults/firmwares/01.01.02.01",
     "q2": REPO_ROOT / "installer/stock/qidi-q2-defaults/firmwares/01.01.03.04",
 }
+# The Q2C runs the Q2's macro folder on its own stock config.
+Q2C_STOCK = REPO_ROOT / "installer/stock/qidi-q2c-defaults/firmwares/01.01.03.04"
 
 
 Q2_STOCK_XY_HOME = ('{% if "xy" not in printer.toolhead.homed_axes %}', "G28 X Y", "{% endif %}")
@@ -297,6 +299,12 @@ class MacroContractTests(unittest.TestCase):
         self.assertIn("SET_STEPPER_ENABLE STEPPER='box_stepper '{slot_sync} enable=0", stock[feeder:])
         compat = PRINTER_MACRO_ROOT / "q2/stock_compat.cfg"
         mine = _commands(self._section_gcode(compat, "gcode_macro PAUSE"))
+        # The chamber target is saved only where a chamber heater exists.
+        chamber = mine.index('{% if printer["heater_generic chamber"] is defined %}')
+        self.assertTrue(mine[chamber + 1].startswith("SET_GCODE_VARIABLE MACRO=RESUME_PRINT VARIABLE=echambertemp "))
+        self.assertEqual(mine[chamber + 2], "{% endif %}")
+        saves_chamber = mine[chamber + 1]
+        del mine[chamber + 2], mine[chamber]
         # Neither the lift nor the park to QIDI's clear position starts from a position a stopped home made up, and
         # the chute moves after them are absolute whether or not the park ran.
         guard = ' and not printer["gcode_macro _vo_printer"].homing_positions_unknown %}'
@@ -306,6 +314,9 @@ class MacroContractTests(unittest.TestCase):
             mine[index] = mine[index].replace(guard, " %}")
         self.assertEqual(mine.pop(guarded[1] - 1), "G90")
         self.assertEqual(mine, stock[:feeder] + stock[-1:])
+        # QIDI's Q2C PAUSE is the Q2's without saving the chamber target, as Valve Oil's is on a printer without one.
+        q2c = _commands(self._section_gcode(Q2C_STOCK / "config/klipper-macros-qd/gcode_macro.cfg", "gcode_macro PAUSE"))
+        self.assertEqual(q2c, [line for line in stock if line != saves_chamber])
         # QIDI's timelapse.cfg pauses through the name the PAUSE section renames Klipper's to.
         section = compat.read_text(encoding="utf-8").split("[gcode_macro PAUSE]\n")[1]
         self.assertTrue(section.startswith("rename_existing: BASE_PAUSE\n"))
@@ -718,6 +729,9 @@ class MacroContractTests(unittest.TestCase):
                     position = run(word, bodies[word], position)
                 elif command in ("G90", "G91"):
                     relative = command == "G91"
+                elif word in ("_VO_PRIME_LINE_START", "_VO_PRIME_LINE_DRAW"):
+                    # Klipper picks the prime line's X from the print file, so the file doesn't say where it goes.
+                    position = None
                 elif word in ("G0", "G1"):
                     target = list(position) if position else [None, None]
                     for axis, value in re.findall(r"\b([XY])(\{[^}]*\}|-?[\d.]+)", command):

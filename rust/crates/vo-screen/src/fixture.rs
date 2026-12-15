@@ -23,7 +23,6 @@
 //!   "spool": {"id": 1, "remaining_weight": 412, "initial_weight": 1000},
 //!   "commands": ["VO_CUT_FILAMENT", "BOX_START_DRYING"],
 //!   "filament_database": {"QIDI PLA Matte": {"filament_id": "QFA02", "type": "PLA", "filament_vendor": "QIDI"}},
-//!   "filament_list": "[fila1]\nfilament = PLA Rapido\n",
 //!   "console": ["!! Code:QDE_004_006; Message:Extruder loading failure."],
 //!   "vo_status": {"schema": 1, "release": {"installed": "26.12.06.1"}},
 //!   "wifi": {"adapter": true, "scan": {"state": "done", "networks": []}},
@@ -147,10 +146,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_uppercase).collect())
         .unwrap_or_default();
     if !v["filament_database"].is_null() {
-        s.filament_db = crate::data::filaments::parse_database(&v["filament_database"].to_string());
-        s.filament_db_error = s.filament_db.as_ref().is_none_or(|d| d.is_empty());
+        s.set_filament_db(crate::data::filaments::parse_database(&v["filament_database"].to_string()));
     }
-    s.filament_list = v["filament_list"].as_str().map(crate::data::qbox::parse_filament_list);
     s.console = v["console"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
@@ -272,7 +269,7 @@ fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Set
                 }
             }
             None => {
-                let b = crate::data::qbox::derive(&s.printer, s.filament_list.as_ref());
+                let b = crate::data::qbox::derive(&s.printer);
                 if let Some(meta) = s.files.meta(name).filter(|_| b.box_count > 0) {
                     setup.mapping = files::match_slots(&files::file_tools(meta).0, &b.slots);
                 }

@@ -19,6 +19,9 @@ describe('Valve Oil settings', () => {
     expect(voSettingCommand(setting('vo_load_alert_tune'), 'chime')).toBe(`SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"chime"'`)
     expect(voSettingCommand(setting('vo_hotend_fan_pin'), 'thr:pb10')).toBe(`SAVE_VARIABLE VARIABLE=vo_hotend_fan_pin VALUE='"thr:pb10"'`)
     expect(voSettingCommand(setting('vo_board_fan_speed'), 80)).toBe('SAVE_VARIABLE VARIABLE=vo_board_fan_speed VALUE=80')
+    expect(voSettingCommand(setting('vo_box_runout'), 'pause')).toBe(`SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"pause"'`)
+    expect(voSettingCommand(setting('vo_box_runout'), 'type')).toBe(`SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'`)
+    expect(voSettingCommand(setting('vo_box_runout'), 'type_color')).toBe(`SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type_color"'`)
   })
 
   it('reads an unsaved setting as its default, and saved ones as the modules do', () => {
@@ -68,6 +71,17 @@ describe('Valve Oil settings', () => {
     expect(voSettingInUse(pin, {}, {})).toBeUndefined()
   })
 
+  it('shows the runout mode Klipper follows while none is saved, without offering to keep it', () => {
+    const runout = setting('vo_box_runout')
+    expect(runout.inUseMigrated).toBe(true)
+    expect(voSettingValue(runout, {})).toBe('pause')
+    expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type_color' } })).toBe('type_color')
+    expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type' } })).toBe('type')
+    expect(voSettingValue(runout, { vo_box_runout: 'type' }, { vo_box_runout_continue: { mode: 'pause' } })).toBe('type')
+    expect(voSettingValue(runout, { vo_box_runout: 'Type_Color' })).toBe('type_color')
+    expect(voSettingValue(runout, { vo_box_runout: 'reload' })).toBe('pause')
+  })
+
   it("offers vo_max4_fans' pins", async () => {
     const { readFileSync } = await import('node:fs')
     const source = readFileSync(new URL('../../../installer/klipper/extras/max4_fans.py', import.meta.url), 'utf8')
@@ -77,7 +91,7 @@ describe('Valve Oil settings', () => {
 
   it('leaves out settings the printer has no use for', () => {
     const shown = (c: VoSettingContext) => VO_SETTINGS.filter((s) => !s.when || s.when(c)).map((s) => s.name)
-    const max4 = shown({ closedLoop: true, box: true, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'output_pin polar_cooler', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_box_humidity', 'vo_box_circulation', 'vo_resonance_sweep', 'vo_box_link_monitor', 'vo_load_alert', 'neopixel RGB', 'vo_motors_off', 'vo_max4_fans', 'vo_box_runout_continue'] })
+    const max4 = shown({ closedLoop: true, box: true, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'output_pin polar_cooler', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_box_humidity', 'vo_box_circulation', 'vo_resonance_sweep', 'vo_box_link_monitor', 'vo_load_alert', 'vo_finish_light', 'neopixel RGB', 'vo_motors_off', 'vo_max4_fans', 'vo_box_runout_continue'] })
     expect(max4).toHaveLength(VO_SETTINGS.length)
     const plus5NoBox = shown({ closedLoop: false, box: false, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_resonance_sweep', 'vo_motors_off'] })
     expect(plus5NoBox).toEqual(['vo_start_bed_mesh_profile', 'vo_staggered_start_heating', 'vo_staggered_start_heating_dwell_seconds', 'vo_chamber_heat_aux_fan', 'vo_pause_timeout_hours', 'vo_bed_mesh_fade_end', 'vo_motors_off_minutes', 'vo_resonance_sweep'])

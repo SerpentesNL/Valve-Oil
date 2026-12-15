@@ -370,7 +370,7 @@ Every screensaver but Off SHALL move or drift across the panel, so that no part 
 - **THEN** heater labels and the wake hint are Russian while the printer name remains unchanged
 
 ### Requirement: Lights on the touchscreen
-When the printer has `output_pin caselight` or `gcode_macro VO_LIGHT_EFFECT`, Control SHALL offer a Lights tab with live case-light control (`SET_PIN`), the case-light sleep toggle, and RGB effect controls (`VO_LIGHT_EFFECT`) matching VO UI's Light control—including an effect picker sub-page for Solid, Breathe, Flow, Rainbow, Comet, Spread, Flash, and Printer status.
+When the printer has `output_pin caselight` or an RGB light (`gcode_macro VO_LIGHT_EFFECT` and one `neopixel`), Control SHALL offer a Lights tab with live case-light control (`SET_PIN`), the case-light sleep toggle, and, with the RGB light, RGB effect controls (`VO_LIGHT_EFFECT`) matching VO UI's Light control—including an effect picker sub-page for Solid, Breathe, Flow, Rainbow, Comet, Spread, Flash, and Printer status.
 
 #### Scenario: Picking an RGB effect on the touchscreen
 - **WHEN** an operator opens Control → Lights, taps the RGB effect button, and selects Rainbow
@@ -404,18 +404,18 @@ While the mounted USB drive holds a Valve Oil USB image for the printer, the VO 
 - **THEN** Settings → Updates shows no USB install offer
 
 ### Requirement: Load alert settings on the touchscreen
-Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, and its RGB light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
+Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, its RGB light, and the finished print light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
 
 #### Scenario: Choosing a tune
 - **WHEN** an operator picks Robot for the load alert on the VO screen
 - **THEN** the printer saves the same variable as from VO UI, and VO UI shows Robot
 
 ### Requirement: Runout setting on the touchscreen
-Settings → Printer on the VO screen SHALL offer `vo_box_runout_auto_continue` as a switch on the printers where VO UI's Settings → Printer offers it, saved with VO UI's command.
+Settings → Printer on the VO screen SHALL offer `vo_box_runout` as a choice of Pause, Same type, and Same type and color on the printers where VO UI's Settings → Printer offers it, saved with VO UI's command, showing the mode Klipper reports in use until one is saved.
 
-#### Scenario: Turning it on
-- **WHEN** an operator turns on Continue after a runout on the VO screen
-- **THEN** the printer saves the same variable as from VO UI, and VO UI shows it on
+#### Scenario: Choosing Same type
+- **WHEN** an operator picks Same type under When a spool runs out on the VO screen
+- **THEN** the printer saves the same variable as from VO UI, and VO UI shows Same type
 
 ### Requirement: Timelapse settings on the touchscreen
 While Moonraker has its timelapse component, Settings → Printer on the VO screen SHALL offer the timelapse settings VO UI's Settings → Timelapse offers, with the same rows under the same conditions and VO UI's steps and limits, each change saved at once. A setting the Moonraker configuration sets SHALL be shown and SHALL NOT be changeable.
@@ -495,7 +495,7 @@ While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_c
 - **THEN** Printing shows as it does for any pause
 
 ### Requirement: Runout choices on the touchscreen
-The VO screen's runout screen SHALL list the sources a runout can continue from, as `VO_RUNOUT_CONTINUE` accepts them: the matching Box slots, the one QIDI's reload would pick first, and the external spool after a Box slot runout. It SHALL show for an external spool runout when a Box is connected, and say before a Box slot is chosen that it loads through the hub.
+The VO screen's runout screen SHALL list the sources a runout can continue from, as `VO_RUNOUT_CONTINUE` accepts them: the matching Box slots, the one the runout setting would pick first and marked Suggested, and the external spool after a Box slot runout. It SHALL show for an external spool runout when a Box is connected, and say before a Box slot is chosen that it loads through the hub.
 
 The screen SHALL immediately distinguish a pending request from reported work and prevent duplicate submissions.
 

@@ -24,11 +24,13 @@ its function names), which the stand-in still has.
 from __future__ import annotations
 
 import configparser
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from installer.tests.gcode_flow import hardware
 from installer.tests.gcode_flow.hardware import HarnessGap
+from installer.tests.helpers import REPO_ROOT
 from installer.tests.klipper_fakes import BoxAutoFeed
 
 EMPTY_SLOT = "slot16"
@@ -75,8 +77,10 @@ CODES = {
     "QDE_004_006": "Extruder loading failure.",
     "QDE_004_008": "Extruder unloading failure.",
     "QDE_004_017": "",
+    "QDE_004_018": "",
     # 01.01.07.02 sends it where 01.01.07.01 responded `can not recognize the loaded filament` (static-recovered).
     "QDE_004_021": "Unable to recognize loaded filament.",
+    "QDE_004_022": "",
     "QDE_004_027": "",
     # From 01.01.07.02's RS-485 tool change with no Box attached (BoxAdapterV2.filament_printing_manager).
     "QDE_004_029": "Unable to recognize the loaded filament.",
@@ -495,6 +499,84 @@ class BoxStepper:
         vendor.save_direct(self.slot, 0 if state else 3)
         if vendor.box_extras.can_load_slot and self.slot_not_unload:
             self.gcode.run_script("RELOAD_ALL RFID=1 FIRST=%d\nM400\n" % (self.number,))
+
+    def cmd_detect_auto_reload_func(self, gcmd):
+        """AUTO_RELOAD_FUNC SLOT=slot<n>, a mux command each slot registers (harness, 2026-12-14, box_stepper.so and
+        box_extras.so on all four printers). box_extras starts watching the loaded slot when the hub sensor clears
+        mid-print with auto_reload_detect 1 and the toolhead sensor detecting filament, and sends it after another
+        650 mm of extrusion (550 mm on the Plus 5 and Smart 5); the inlet emptying only saves slot<n> 0. The watch
+        isn't modelled: a test sends the command. Valve Oil's vo_box_runout_continue replaces the command and does
+        nothing, so the toolhead sensor takes the runout.
+
+        It returns at once unless the toolhead sensor detects filament, the slot's inlet is clear, the print is
+        printing, and last_load_slot is the slot. Then PAUSE; MOVE_TO_TRASH and M109 to the target read before it;
+        purge cycles of G1 E150 (G1 E100 on the Smart 5) until the toolhead sensor clears (here the tail passes it in the first), then G1 E25;
+        after 50 cycles QDE_004_017. It then calls the slot's own switch_next_slot(), through the instance. A slot
+        number sends auto_reloading_successful, MOVE_TO_TRASH, M104 S0, and RESUME, whose TRY_RESUME_PRINT loads
+        value_t<extrude_state>; it loads nothing itself. -1 or a failed purge sends MOVE_TO_TRASH, M104 S0, and
+        auto_reloading_failed, and the print stays paused."""
+        vendor = self.vendor
+        variables = vendor.variables()
+        reactor = vendor.printer.get_reactor()
+        printing = vendor.printer.lookup_object("print_stats").get_status(reactor.monotonic())["state"] == "printing"
+        if not (vendor.toolhead_detects() and self.slot not in vendor.inlets and printing
+                and variables.get("last_load_slot") == self.slot):
+            return
+        vendor.auto_reloads.append(self.slot)
+        target = vendor.printer.lookup_object("extruder").get_status(reactor.monotonic()).get("target", 0)
+        vendor.script("PAUSE")
+        vendor.script("MOVE_TO_TRASH\nM109 S%s" % (target,))
+        for cycle in range(50):
+            if not vendor.toolhead_detects():
+                vendor.script("G1 E25 F300")
+                number = self.switch_next_slot()
+                break
+            # Each cycle ends with two CLEAR_FLUSH, which have no stand-in.
+            vendor.script("G1 E150 F300\nG1 E-2 F1800\nM106 S255\nM400\nG4 P5000\nM106 S0\nM400")
+            vendor.printer.set_filament_detected(False)
+            vendor.hub_slot = None
+        else:
+            vendor.report("QDE_004_017")
+            number = -1
+        if number == -1:
+            vendor.script("MOVE_TO_TRASH\nM104 S0")
+            vendor.script("SET_PRINT_SUB_STATUS SUB_STATUS=auto_reloading_failed")
+            return
+        vendor.script("SET_PRINT_SUB_STATUS SUB_STATUS=auto_reloading_successful")
+        vendor.script("MOVE_TO_TRASH\nM104 S0")
+        # On the printer the handler runs from box_extras' timer, and the print loop stops at PAUSE while it waits for
+        # moves. Timers here don't interleave with the print loop, so a test sends the command from the print file
+        # and the RESUME waits until the loop has stopped, as it has on the printer by then.
+        reactor.register_callback(lambda eventtime: vendor.gcode.run_script("RESUME"))
+
+    def switch_next_slot(self):
+        """QIDI's pick after this slot ran out, from AUTO_RELOAD_FUNC (harness, 2026-12-14, Max 4 01.01.07.02).
+        From the next slot on, wrapping round, it takes the first whose inlet has filament and whose filament_slot
+        and color_slot match this slot's, vendor ignored, maps every value_t on this slot to it, and returns its
+        number. With no filament_slot here, QDE_004_018 and -1; with no
+        match, QDE_004_022 and -1."""
+        vendor = self.vendor
+        variables = vendor.variables()
+
+        def color(number):
+            value = variables.get("color_slot%d" % (number,))
+            return value[0] if isinstance(value, list) and value else value
+
+        filament = variables.get("filament_slot%d" % (self.number,))
+        if filament in (None, ""):
+            vendor.report("QDE_004_018")
+            return -1
+        count = variables.get("box_count", 0) * 4
+        for step in range(1, count):
+            number = (self.number + step) % count
+            if "slot%d" % (number,) in vendor.inlets and variables.get("filament_slot%d" % (number,)) == filament \
+                    and color(number) == color(self.number):
+                for tool in range(16):
+                    if variables.get("value_t%d" % (tool,)) == self.slot:
+                        vendor.save_direct("value_t%d" % (tool,), "slot%d" % (number,))
+                return number
+        vendor.report("QDE_004_022")
+        return -1
 
     def do_home(self, *args):
         """A slot home toward a sensor; here only when it starts, and a second of Box time."""
@@ -956,6 +1038,97 @@ class ExternalAdapter:
         return True
 
 
+class MaterialDatabaseJosn:
+    """multi_color_controller.so's filament database, the controller's fila_json, which its Box adapter and external
+    spool adapter share (harness, 2026-12-14, each printer's real modules: Max 4 01.01.07.02, Plus 5 01.01.02.02,
+    Smart 5 01.01.02.01, Q2 01.01.03.04).
+
+    It reads /home/qidi/QIDI_Client/resource/filament_config/filament-0.4.json once, before klippy:ready, into
+    material_data (display name to entry) and _id_to_name_map (ID to display name), and never reads it again. Every
+    lookup goes through those two dicts, so replacing both, as vo_filament_library does, made every lookup and the
+    Box slot status follow the replacement; an entry left out stopped resolving. Lookups, as run:
+    - get_filament_info_by_id: the entry itself, or None.
+    - get_filament_name_by_id: the display name without its `<vendor> ` prefix when it has one; vendor and type
+      (the entry's `type`) likewise. An unknown ID gives 'Unknown' for all three.
+    - get_max_temp_by_single_id: int(nozzle_temperature[1]), also from strings, and 240 for an unknown ID or an
+      entry without nozzle_temperature.
+    - get_max_temp_id(first, second): the higher of the two, each as above, and AttributeError ('NoneType' object
+      has no attribute 'get') when either ID is unknown.
+    - get_fila_id(filament, vendor): the ID whose vendor is VENDOR and whose name without that vendor's prefix is
+      FILAMENT, else None. get_filament_id_by_name takes the display name.
+    - The Box status's box<B>_filament_info_<I>_* fields for a slot holding a known ID: filament_id, filament_str
+      (the name without the vendor), vendor_str, filament_type, and min_temp and max_temp from nozzle_temperature
+      (slot_filament_info here)."""
+
+    UNKNOWN = "Unknown"
+    DEFAULT_TOP = 240
+
+    def __init__(self, path: Path | None = None):
+        data = json.loads(path.read_text(encoding="utf-8")) if path is not None and path.exists() else {}
+        self.material_data = data
+        self._id_to_name_map = {entry["filament_id"]: name for name, entry in data.items()}
+
+    def get_filament_info_by_id(self, filament_id):
+        name = self._id_to_name_map.get(filament_id)
+        return self.material_data.get(name) if name is not None else None
+
+    def get_filament_info_by_name(self, name):
+        return self.material_data.get(name)
+
+    def get_filament_vendor_by_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        return entry.get("filament_vendor") if entry is not None else self.UNKNOWN
+
+    def get_filament_type_by_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        return entry.get("type") if entry is not None else self.UNKNOWN
+
+    def get_filament_name_by_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        if entry is None:
+            return self.UNKNOWN
+        name, prefix = self._id_to_name_map[filament_id], "%s " % (entry.get("filament_vendor"),)
+        return name[len(prefix):] if name.startswith(prefix) else name
+
+    def _top(self, entry):
+        temperatures = entry.get("nozzle_temperature")
+        return int(temperatures[1]) if temperatures else self.DEFAULT_TOP
+
+    def get_max_temp_by_single_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        return self._top(entry) if entry is not None else self.DEFAULT_TOP
+
+    def get_max_temp_id(self, first, second):
+        tops = []
+        for filament_id in (first, second):
+            entry = self.get_filament_info_by_id(filament_id)
+            if entry is None:
+                raise AttributeError("'NoneType' object has no attribute 'get'")
+            tops.append(self._top(entry))
+        return max(tops)
+
+    def get_fila_id(self, filament, vendor):
+        for filament_id in self._id_to_name_map:
+            if self.get_filament_vendor_by_id(filament_id) == vendor \
+                    and self.get_filament_name_by_id(filament_id) == filament:
+                return filament_id
+        return None
+
+    def get_filament_id_by_name(self, name):
+        entry = self.material_data.get(name)
+        return entry.get("filament_id") if entry is not None else None
+
+    def slot_filament_info(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        if entry is None:
+            raise HarnessGap("the Box slot status for an ID QIDI's database lacks isn't recorded")
+        low, high = entry["nozzle_temperature"]
+        return {"filament_id": filament_id, "filament_str": self.get_filament_name_by_id(filament_id),
+                "vendor_str": self.get_filament_vendor_by_id(filament_id),
+                "filament_type": self.get_filament_type_by_id(filament_id), "min_temp": int(low),
+                "max_temp": int(high)}
+
+
 class BoxAdapterV2:
     """multi_color_controller.so's RS-485 adapter, which it uses with no USB Box (runtime, project Plus 5, no Box,
     2026-11-10; harness, the 01.01.02.01 build with no Box objects). Its decisions and steps aren't recorded."""
@@ -1011,6 +1184,10 @@ class MultiColorController:
         self.save_vars = None
         self._initialized = False
         self.rfid_reads = 0
+        printer = vendor.printer
+        self.fila_json = MaterialDatabaseJosn(
+            REPO_ROOT / "installer/stock" / f"qidi-{printer.printer_id}-defaults" / "firmwares"
+            / printer.firmware.rsplit("-", 1)[-1] / "filament_config" / "filament-0.4.json")
 
     def ready(self):
         self.save_vars = self.vendor.printer.lookup_object("save_variables")
@@ -1236,6 +1413,8 @@ class Vendor:
         self.codes: list[str] = []
         # Each QIDI drying command QIDI's own handler ran.
         self.qidi_drying: list[str] = []
+        # Each slot QIDI's own AUTO_RELOAD_FUNC handler purged and picked for.
+        self.auto_reloads: list[str] = []
         # Each slot QIDI's RFID read started on, and each slot_load with can_load_slot as it was.
         self.rfid_reads: list[str] = []
         self.slot_loads: list[tuple] = []
@@ -1398,6 +1577,8 @@ class Vendor:
                 # registers runout_button_callback through Klipper's buttons.register_buttons).
                 buttons.register_buttons(["%s:inlet_%s" % (mcu.get_name(), slot)],
                                          self.steppers[slot].runout_button_callback)
+                gcode.register_mux_command("AUTO_RELOAD_FUNC", "SLOT", slot,
+                                           self.steppers[slot].cmd_detect_auto_reload_func)
             # box_config generates two RFID readers per Box, each serving two slots (topology-and-control.md).
             for reader in (index * 2 + 1, index * 2 + 2):
                 printer.add_object("box_rfid card_reader_%d" % (reader,), _CardReader(self))

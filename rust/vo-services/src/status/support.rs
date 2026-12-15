@@ -23,7 +23,7 @@ const BOX_CFG: &str = "/home/qidi/printer_data/config/box.cfg";
 const CACHE: &str = "/home/qidi/.cache/valve-oil";
 const FIRMWARE_UPDATE_RESULT: &str = "/home/qidi/printer_data/.vo_firmware_update_result.json";
 const SUPPORT_ISSUE_TEMPLATE: &str = "bug-report.yml";
-const SUPPORT_ISSUE_PRINTERS: [&str; 4] = ["QIDI Max 4", "QIDI Plus 5", "QIDI Smart 5", "QIDI Q2"];
+const SUPPORT_ISSUE_PRINTERS: [&str; 5] = ["QIDI Max 4", "QIDI Plus 5", "QIDI Smart 5", "QIDI Q2", "QIDI Q2C"];
 const MAX_ISSUE_URL: usize = 8000;
 /// The newest part of each log, as a long-running printer's klippy.log reaches tens of megabytes.
 const SUPPORT_LOG_BYTES: u64 = 16 * 1024 * 1024;

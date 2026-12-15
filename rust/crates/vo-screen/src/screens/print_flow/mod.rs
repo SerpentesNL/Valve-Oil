@@ -202,7 +202,7 @@ pub struct Runout {
     pub family: String,
     /// The slots the printer offers to continue from, in its order, [`EXTERNAL_SLOT`] for the external spool.
     pub choices: Vec<usize>,
-    /// The slot QIDI's reload would pick, first in `choices`.
+    /// The slot the runout setting would pick, first in `choices`.
     pub suggested: Option<usize>,
     pub continuing: Option<usize>,
     pub error: String,

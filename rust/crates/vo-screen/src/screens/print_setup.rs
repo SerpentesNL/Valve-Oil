@@ -92,7 +92,7 @@ pub struct Info<'a> {
 
 pub fn info<'a>(s: &'a State, setup: &Setup) -> Info<'a> {
     let meta = s.files.meta(&setup.filename);
-    let qbox = qbox::derive(&s.printer, s.filament_list.as_ref());
+    let qbox = qbox::derive(&s.printer);
     let has_box = qbox.box_count > 0;
     let use_box = qbox::box_enabled(&s.printer);
     let external = has_box && use_box && external_chosen(setup);

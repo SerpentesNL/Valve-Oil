@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matchQidiBoxSlots, qidiColorNearBackground, parseQidiFilamentDatabase, parseQidiFilamentList, qidiBoxFileTools, qidiBoxReloadGroups, qidiBoxSlots, qidiBoxToolButtons } from '../qidi-box'
+import { matchQidiBoxSlots, qidiColorNearBackground, parseQidiFilamentDatabase, parseQidiFilamentList, qidiBoxFileTools, qidiBoxSlots, qidiBoxToolButtons } from '../qidi-box'
 
 const filamentList = parseQidiFilamentList([
   '[fila18]',
@@ -158,33 +158,6 @@ describe('qidiBoxFileTools', () => {
     expect(qidiBoxFileTools({})).toStrictEqual({
       tools: [{ tool: 0, type: '', color: '' }],
       named: false
-    })
-  })
-})
-
-describe('qidiBoxReloadGroups', () => {
-  it('groups loaded slots with the same filament, vendor, and color', () => {
-    const slots = qidiBoxSlots({
-      save_variables: { variables: { box_count: 1 } },
-      box_extras: {
-        boxes: [{
-          filament_info: [
-            filamentInfo(0, 'PLA', '#228332'),
-            filamentInfo(1, 'PLA', '#FF362D'),
-            filamentInfo(2, 'PLA', '#228332'),
-            filamentInfo(3, 'PLA', '#228332')
-          ]
-        }]
-      },
-      'box_stepper slot0': { runout_button: 0 },
-      'box_stepper slot1': { runout_button: 0 },
-      'box_stepper slot2': { runout_button: 0 },
-      'box_stepper slot3': { runout_button: 1 }
-    }, null)
-
-    expect(qidiBoxReloadGroups(slots)).toStrictEqual({
-      0: { letter: 'A', color: '#228332', members: [0, 2] },
-      2: { letter: 'A', color: '#228332', members: [0, 2] }
     })
   })
 })

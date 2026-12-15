@@ -8,8 +8,10 @@ import { toast } from './toast'
 import { useStore } from '../lib/store'
 import { boxCommands, filamentLists, type BoxState, type QidiBoxSlot } from '../state/box'
 import { runGcode, usePrinter } from '../state/printer'
+import { useNozzleLimit } from '../state/filament-library'
+import { withinNozzle } from '../state/filament-library-model'
 import { ColorSwatches, FilamentPicker } from './box/FilamentPicker'
-import { colorLabel, inUseColors } from './box/filament-choices'
+import { colorLabel, inUseColors, libraryFilament } from './box/filament-choices'
 import { BoxScene } from './box/BoxScene'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
@@ -54,7 +56,9 @@ function Outcome({ tone, icon, children }: { tone: string; icon: ReactNode; chil
 
 export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
   const lists = useStore(filamentLists, (l) => l)
-  const database = useMemo(() => lists.database ?? [], [lists.database])
+  // Tags offer only what this printer's nozzle can print.
+  const maxTemp = useNozzleLimit()
+  const database = useMemo(() => withinNozzle(lists.database ?? [], maxTemp), [lists.database, maxTemp])
   const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
   const job = usePrinter((s) => s.status.vo_box_rfid?.job as TagJob | undefined)
 
@@ -68,7 +72,8 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
       .map((c) => `#${c}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const initial = database.find((f) => f.id === savedId)
+  // An ID the library lacks, such as an earlier firmware's numeric one, starts on the first filament instead.
+  const initial = libraryFilament(database, savedId)
   const [id, setId] = useState(initial?.id ?? database[0]?.id ?? '')
   const [colors, setColors] = useState<string[]>(savedColors.length ? savedColors.slice(0, 4) : ['#FFFFFF'])
   const [picked, setPicked] = useState(0)

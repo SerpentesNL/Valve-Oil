@@ -1,4 +1,9 @@
-"""Expose the QIDI touchscreen filament database in Fluidd's config file browser."""
+"""The config/qidi_filament_config link earlier releases made to QIDI's filament files for Fluidd's config file browser.
+
+Valve Oil's filament library replaced the files for editing (filament_library.py), so install and update remove the link
+while it still points at QIDI's folder and put back the operator's links an earlier release removed for overlapping it
+(system_optimizations._retire_filament_config_link). The rest restores what an earlier release's record or
+interrupted run left."""
 from __future__ import annotations
 
 import os
@@ -19,36 +24,6 @@ def link_state(link: Path, *, target: str, target_present: bool) -> str:
     if link.exists():
         return CONFLICT
     return ABSENT if target_present else TARGET_MISSING
-
-
-def create_link(link: Path, *, target: str) -> None:
-    os.symlink(target, link)
-
-
-def duplicate_links(link: Path, *, target: str, mapped_target: Path) -> list[dict[str, str]]:
-    """Other links beside the installer's that lead to QIDI's filament folder, as {"name", "target"}. Moonraker
-    watches a folder once, so a second link to it in the config root raises its "roots overlap" notice."""
-    found = []
-    for entry in sorted(link.parent.iterdir()):
-        if entry.name == link.name or not entry.is_symlink():
-            continue
-        text = os.readlink(entry)
-        if os.path.normpath(text) == os.path.normpath(target) or _same_folder(entry, mapped_target):
-            found.append({"name": entry.name, "target": text})
-    return found
-
-
-def _same_folder(entry: Path, folder: Path) -> bool:
-    try:
-        return folder.is_dir() and entry.resolve() == folder.resolve()
-    except (OSError, RuntimeError):  # a link loop
-        return False
-
-
-def remove_duplicate(entry: Path, *, target: str) -> None:
-    if not entry.is_symlink() or os.readlink(entry) != target:
-        raise FileExistsError(f"{entry} changed before it was removed.")
-    entry.unlink()
 
 
 def restore_duplicate(entry: Path, *, target: str) -> None:

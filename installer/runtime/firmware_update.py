@@ -43,8 +43,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import (box_config, config_carry, install_screen, messages, qidi_package, safety, saved_calibration,
-               touchscreen, update_screen, valve_oil_status)
+from . import (box_config, config_carry, filament_library, install_screen, messages, qidi_package, safety,
+               saved_calibration, touchscreen, update_screen, valve_oil_status)
 from .auto_update import KIND_ENV, LOCK_HELD_ENV, STATE_POINTER_READER_ENV, TIMER_NAME
 from .backup import build_install_backup_label, create_config_backup, utc_now
 from .board_firmware import NEEDS_IMAGE, UNREAD, load_board_admission, record_board_admission
@@ -1493,11 +1493,16 @@ def _soc(ctx: _Run) -> None:
                                                package_version=ctx.manifest.package.version, moment=utc_now())
             ctx.record["config_backup"] = str(create_config_backup(
                 printer_data_root=ctx.paths.printer_data_root, source_directory=ctx.manifest.backup.source_directory,
-                backup_label=label))
+                backup_label=label,
+                extra_members=filament_library.backup_members(ctx.paths.printer_data_root, ctx.environ)))
+        except filament_library.LibraryError:
+            raise  # it says what to do itself
         except (OSError, ValueError, InstallerError) as exc:
             # QIDI's package deletes what isn't backed up, so it isn't installed without a backup.
             raise InstallerError(f"the config folder could not be backed up ({getattr(exc, 'message', exc)}), so "
                                  "QIDI's package wasn't installed") from exc
+    if not ctx.record.get("soc_attempted"):
+        _import_filaments(ctx)
     ctx.record["soc_attempted"] = True
     ctx.save()
     ctx.show(update_screen.UPDATING)
@@ -1514,6 +1519,26 @@ def _soc(ctx: _Run) -> None:
         atomic_delete(ctx.paths.restart_marker_path)
         ctx.reporter.line("  Cleared the pending Klipper restart for the replaced Klipper files.")
     _restore_calibration(ctx)
+
+
+def _import_filaments(ctx: _Run) -> None:
+    """QIDI's package replaces QIDI's filament files, so what the operator has in them goes into Valve Oil's filament
+    library first (filament_library.py). The files are left for the package to replace, and the install after it
+    marks them put back to stock."""
+    import sqlite3
+
+    try:
+        outcome = filament_library.prepare(
+            printer_data_root=ctx.paths.printer_data_root, config_root=ctx.paths.config_root,
+            installer_root=ctx.paths.installer_root, environ=ctx.environ, printer=ctx.printer,
+            firmware=ctx.record["from_firmware"], backup=ctx.record.get("config_backup"), restore_qidi=False)
+    except filament_library.LibraryError:
+        raise  # it says what to do itself
+    except (InstallerError, sqlite3.Error, OSError) as exc:
+        raise InstallerError(f"Valve Oil's filament library couldn't be set up ({getattr(exc, 'message', exc)}), so "
+                             "QIDI's package wasn't installed") from exc
+    for line in outcome.lines:
+        ctx.reporter.line(f"  {line}")
 
 
 def _restore_calibration(ctx: _Run) -> None:

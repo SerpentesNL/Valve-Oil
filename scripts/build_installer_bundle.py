@@ -76,6 +76,8 @@ ALLOWED_DIRECTORIES = [
     "installer/klipper/extras",
     "installer/stock",
     "installer/system",
+    # The filament library the installer loads into the printer's database, and the service's ids.json.
+    "installer/filaments",
     # Valve Oil's Klipper, which the installer builds its tree from on the printer.
     "klipper",
 ]

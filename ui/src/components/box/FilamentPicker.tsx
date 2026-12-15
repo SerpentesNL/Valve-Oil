@@ -33,7 +33,7 @@ export function PillRow({ label, options, value, onChange, disabled, render }: {
 }
 
 /**
- * Picks a filament from 01.01.07.01's filament database: the material family, then its type when it has several, the
+ * Picks a filament from Valve Oil's filament library: the material family, then its type when it has several, the
  * brand, and (when the brand makes several of that type) the filament. A new type keeps the brand when it makes that
  * type, or else takes Generic, QIDI, or the first brand.
  */
@@ -80,15 +80,14 @@ function Swatch({ hex, on, size, title, disabled, onPick }: { hex: string; on: b
 }
 
 /**
- * Colors in use in the Box's slots, each once with the slots holding it, then the palette and a custom color behind +.
- * Without `custom`, only the palette can be picked. `cols` lays the palette out that many to a row on wider screens.
+ * Colors in use in the Box's slots, each once with the slots holding it, then the palette and a custom color behind +. `cols` lays the palette out that many to a row on wider screens.
  * The label row names the chosen color, and `label={false}` leaves it out.
  */
-export function ColorSwatches({ value, onChange, palette = PALETTE_HEXES, custom = true, inUse = [], cols, label, disabled, size = 30 }: { value: string | null; onChange: (c: string) => void; palette?: readonly string[]; custom?: boolean; inUse?: InUseColor[]; cols?: number; label?: ReactNode | false; disabled?: boolean; size?: number }) {
+export function ColorSwatches({ value, onChange, inUse = [], cols, label, disabled, size = 30 }: { value: string | null; onChange: (c: string) => void; inUse?: InUseColor[]; cols?: number; label?: ReactNode | false; disabled?: boolean; size?: number }) {
   const input = useRef<HTMLInputElement>(null)
   const picked = value?.toUpperCase() ?? null
-  const isCustom = custom && picked != null && !palette.some((c) => sameColor(c, picked))
-  const name = (hex: string) => colorLabel(hex, custom)
+  const isCustom = picked != null && !PALETTE_HEXES.some((c) => sameColor(c, picked))
+  const name = (hex: string) => colorLabel(hex)
   return (
     <div className="grid gap-3">
       {inUse.length > 0 && (
@@ -112,25 +111,23 @@ export function ColorSwatches({ value, onChange, palette = PALETTE_HEXES, custom
           </div>
         )}
         <div className={`flex flex-wrap gap-2 ${cols ? 'md:grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, ${size}px)` } : undefined} role="radiogroup" aria-label={t('box.picker.color')}>
-          {palette.map((c) => (
+          {PALETTE_HEXES.map((c) => (
             <Swatch key={c} hex={c} on={sameColor(picked, c)} size={size} title={name(c)} disabled={disabled} onPick={() => onChange(c.toUpperCase())} />
           ))}
-          {custom && (
-            <span className="relative flex-none">
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => input.current?.click()}
-                className="grid place-items-center rounded-full border border-dashed border-line-strong p-0 text-ink-2 disabled:opacity-45"
-                style={{ width: size, height: size, background: isCustom ? picked! : 'transparent', boxShadow: isCustom ? ring(true) : undefined }}
-                aria-label={isCustom ? name(picked!) : t('box.picker.custom_color')}
-                title={isCustom ? name(picked!) : t('box.picker.custom_color')}
-              >
-                {isCustom ? <Check size={Math.round(size * 0.5)} color={qidiTextColor(picked)} /> : <Plus size={14} />}
-              </button>
-              <input ref={input} type="color" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full opacity-0" value={picked ?? '#FFFFFF'} onChange={(e) => onChange(e.target.value.toUpperCase())} />
-            </span>
-          )}
+          <span className="relative flex-none">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => input.current?.click()}
+              className="grid place-items-center rounded-full border border-dashed border-line-strong p-0 text-ink-2 disabled:opacity-45"
+              style={{ width: size, height: size, background: isCustom ? picked! : 'transparent', boxShadow: isCustom ? ring(true) : undefined }}
+              aria-label={isCustom ? name(picked!) : t('box.picker.custom_color')}
+              title={isCustom ? name(picked!) : t('box.picker.custom_color')}
+            >
+              {isCustom ? <Check size={Math.round(size * 0.5)} color={qidiTextColor(picked)} /> : <Plus size={14} />}
+            </button>
+            <input ref={input} type="color" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full opacity-0" value={picked ?? '#FFFFFF'} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+          </span>
         </div>
       </div>
     </div>

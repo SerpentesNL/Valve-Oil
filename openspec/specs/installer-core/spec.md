@@ -517,13 +517,24 @@ The add-ons page SHALL poll the add-on list every 30 seconds, every 10 seconds w
 - **THEN** the add-ons page shows the add-on signed in or linked within about 10 seconds
 
 ### Requirement: QIDI Q2 support
-The installer SHALL admit QIDI Q2 firmware `01.01.03.04` as the Q2, under firmware key `q2-01.01.03.04`, with its stock snapshot, source-patch expectations, guarded-patch variants, and macro folder. It SHALL apply firmware and host fixes built for other printers to a Q2 only where that Q2's hardware, firmware image, bootloader, or kernel is recognized for them,.
+The installer SHALL admit QIDI Q2 firmware `01.01.03.04` under firmware key `q2-01.01.03.04`, and the Q2C, a Q2 without the chamber heater, on firmware `01.01.03.04` under `q2c-01.01.03.04`, each with its stock snapshot, source-patch expectations, guarded-patch variants, and the Q2's macro folder. It SHALL apply firmware and host fixes built for other printers to a Q2 only where that Q2's hardware, firmware image, bootloader, or kernel is recognized for them.
 
 #### Scenario: Q2 firmware selects the Q2 baseline
 - **WHEN** installation starts on firmware `01.01.03.04` whose firmware manifest SOC file starts with `QD_Q2_SOC_`
 - **THEN** the Q2 stock snapshot, the Q2 variant of every guarded patch, the Q2 `homing.py` source patch, and `installer/klipper/printers/q2/` are used
 - **AND** a guarded patch with no Q2 variant leaves the Q2's value unchanged
 - **AND** QIDI's Q2 `RESUME`, `PAUSE`, `CANCEL_PRINT`, `CUT_FILAMENT_1`, `MOVE_TO_TRASH`, `M106`, `M107`, `M84`, `homing_override`, `_lazy_home_inner`, `save_zoffset`, `set_zoffset`, `SHAPER_CALIBRATE`, `M603`, and `M604` are removed from `gcode_macro.cfg` by guarded deletions and provided by Valve Oil's macros and the Q2 compatibility file, its `filament_switch_sensor` is removed from `printer.cfg` as on the other printers, and uninstall puts them back
+
+#### Scenario: Q2C firmware selects the Q2C baseline
+- **WHEN** installation starts on firmware `01.01.03.04` whose firmware manifest SOC file starts with `QD_Q2C_SOC_`
+- **THEN** the installer names the printer the QIDI Q2C, says it is community-supported, and uses the Q2C stock snapshot, the Q2C variant of every guarded patch, the Q2's `homing.py` source patch, and `installer/klipper/printers/q2/`
+- **AND** the same QIDI macros and sensor are removed as on a Q2, and uninstall puts back the Q2C's own text
+- **AND** QIDI's Q2C touchscreen app is patched for the same duties as the Q2's, its USB Boxes get `box.cfg` in the Q2's layout, and its THR and Boxes get the Q2's images
+- **AND** what these specs require of the Q2 they require of the Q2C, except where it needs the chamber heater
+
+#### Scenario: Pausing a print on a printer without a chamber heater
+- **WHEN** a print pauses on a Q2C
+- **THEN** it pauses as on a Q2, and saves no chamber target for resume, as QIDI's Q2C `PAUSE` does
 
 #### Scenario: The Q2's camera entry streams
 - **WHEN** Moonraker's camera entry on a Q2 is QIDI's, named `Qidi` where the other printers' is `qidi`, with QIDI's snapshot-polling viewer

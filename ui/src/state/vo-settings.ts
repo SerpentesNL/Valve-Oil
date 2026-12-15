@@ -31,6 +31,9 @@ type Base = {
   /** The [object, field] of the module's status that says what's in use while nothing is saved, the config's own
    * value, shown instead of the default. */
   inUse?: [string, string]
+  /** inUse is what Klipper made of older settings, which it soon saves, rather than the config's own value, so the row
+   * shows it as the value without offering to keep it. */
+  inUseMigrated?: boolean
 }
 export type VoSwitch = Base & { kind: 'switch'; default: boolean }
 export type VoNumber = Base & { kind: 'number'; default: number; min: number; max: number; step: number; digits: number; unit: string }
@@ -49,6 +52,10 @@ export const CHAMBER_HEAT_AUX_FAN = ['0', '25', '50', '75', '100']
 export const LOAD_ALERT_TUNES = ['fanfare', 'chime', 'cuckoo', 'arcade', 'robot', 'waltz', 'off']
 /** vo_hotend_fan_pin's pins (PINS in vo_max4_fans), QIDI's first, in lower case as a choice reads them. */
 export const HOTEND_FAN_PINS = ['thr:pa15', 'thr:pb10']
+/** What vo_box_runout_continue does when a Box slot runs out: pause, or continue from a loaded slot of the same type,
+ * or of the same type and color. */
+export const BOX_RUNOUT_MODES = ['pause', 'type', 'type_color'] as const
+export type BoxRunoutMode = (typeof BOX_RUNOUT_MODES)[number]
 
 const usbBox = (c: VoSettingContext) => c.box && c.objects.includes('vo_box_circulation')
 
@@ -72,13 +79,14 @@ export const VO_SETTINGS: VoSetting[] = [
 
   { name: 'vo_box_humidity_warning', group: 'box', kind: 'switch', default: true, when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
   { name: 'vo_box_humidity_threshold', group: 'box', kind: 'number', default: 40, min: 10, max: 90, step: 5, digits: 0, unit: '%', needs: 'vo_box_humidity_warning', when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
-  { name: 'vo_box_runout_auto_continue', group: 'box', kind: 'switch', default: false, when: (c) => c.box && c.objects.includes('vo_box_runout_continue'), doc: 'qidi-box.md#continuing-by-itself' },
+  { name: 'vo_box_runout', group: 'box', kind: 'choice', default: 'pause', options: [...BOX_RUNOUT_MODES], bare: true, inUse: ['vo_box_runout_continue', 'mode'], inUseMigrated: true, when: (c) => c.box && c.objects.includes('vo_box_runout_continue'), doc: 'qidi-box.md#when-a-spool-runs-out' },
   { name: 'vo_box_fan_threshold', group: 'box', kind: 'number', default: 35, min: 35, max: 45, step: 1, digits: 0, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_fan_hysteresis', group: 'box', kind: 'number', default: 0.5, min: 0, max: 2, step: 0.1, digits: 1, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_heater_pwm_cycle_time', group: 'box', kind: 'number', default: 0.1, min: 0.01, max: 0.1, step: 0.01, digits: 2, unit: 's', restart: true, when: usbBox, doc: 'qidi-box.md#box-heater-switching-speed' },
 
   { name: 'vo_load_alert_tune', group: 'alerts', kind: 'choice', default: 'fanfare', options: LOAD_ALERT_TUNES, test: 'VO_LOAD_ALERT_TEST', when: has('vo_load_alert'), doc: 'qidi-box.md#load-alert' },
   { name: 'vo_load_alert_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_load_alert') && c.objects.includes('neopixel RGB'), doc: 'qidi-box.md#load-alert' },
+  { name: 'vo_finish_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_finish_light') && c.objects.includes('neopixel RGB'), doc: 'print-start.md#finished-print-light' },
 
   { name: 'vo_resonance_sweep', group: 'calibration', kind: 'switch', default: true, when: has('vo_resonance_sweep'), doc: 'tools.md#input-shaper-calibration' },
 

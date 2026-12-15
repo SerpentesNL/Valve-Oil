@@ -14,7 +14,7 @@ export interface RunoutStatus {
   family: string
   /** The slots VO_RUNOUT_CONTINUE takes, in order, 16 for the external spool. */
   choices: number[]
-  /** The slot QIDI's automatic reload would pick, already first in choices, or null. */
+  /** The slot the runout setting (vo_box_runout) would pick, already first in choices, or null. */
   suggested: number | null
   /** The slot VO_RUNOUT_CONTINUE is loading, or null. */
   continuing: number | null
@@ -40,7 +40,7 @@ export function runoutStatus(r: Record<string, unknown> | undefined, printState:
   }
 }
 
-/** Read the choices from Klipper, not from QIDI's color-based reload groups. */
+/** A slot's saved backup order and the slots it can take, as Klipper reports them. */
 export function backupSource(r: Record<string, unknown> | undefined, source: number) {
   const slots = (field: unknown) => {
     if (!field || typeof field !== 'object') return null

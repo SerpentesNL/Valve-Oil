@@ -1,10 +1,11 @@
 //! Settings → Printer: Valve Oil's printer settings VO UI shows in its Settings → Printer, saved on the printer with
 //! `SAVE_VARIABLE` as VO UI saves them, and a way to the timelapse's settings (VO UI's Settings → Timelapse). Motors off
 //! when idle, and the auxiliary fan's speed while the chamber heats, are rows of choices, drawn as Screen's Sleep when
-//! idle. The load alert's tune opens a list, as VO UI's
-//! `<select>`, with Play beside it, and its light is a switch. Continuing after a Box runout is a switch, with a Box.
+//! idle, as is what a Box slot runout does, with a Box. The load alert's tune opens a list, as VO UI's `<select>`, with
+//! Play beside it, and its light is a switch, as is the light when a print finishes.
 
 use super::{open_button, row, Act, Choose};
+use crate::data::box_model::{runout_mode, RunoutMode};
 use crate::data::printer::{Klippy, Printer};
 use crate::data::qbox;
 use crate::data::state::State;
@@ -82,18 +83,24 @@ pub fn alert_light(p: &Printer) -> bool {
     switch(p, "vo_load_alert_light", true)
 }
 
-/// Whether a Box slot runout continues by itself from a slot of the same filament type: off unless saved on.
-pub fn runout_auto_continue(p: &Printer) -> bool {
-    switch(p, "vo_box_runout_auto_continue", false)
+/// Whether the RGB light breathes when a print finishes: on unless saved off.
+pub fn finish_light(p: &Printer) -> bool {
+    switch(p, "vo_finish_light", true)
 }
+
+/// The finished print light's row shows with `vo_finish_light` and the RGB light (VO UI's `when`).
+fn finish_light_row(p: &Printer) -> bool {
+    p.has("vo_finish_light") && p.has("neopixel RGB")
+}
+
+const FINISH_LIGHT_TITLE: &str = "Breathe the RGB light when a print finishes";
 
 /// The runout row shows with `vo_box_runout_continue` and a Box (VO UI's `when`).
 fn runout_row(p: &Printer) -> bool {
     p.has("vo_box_runout_continue") && qbox::box_count(p) > 0
 }
 
-const RUNOUT_TITLE: &str = "Continue after a runout";
-const RUNOUT_SUB: &str = "From another slot of the same filament type, in any color";
+const RUNOUT_TITLE: &str = "When a spool runs out";
 
 /// The load alert's rows show (VO UI's `when`): the tune with `vo_load_alert`, the light also with the RGB light.
 fn alert_rows(p: &Printer) -> (bool, bool) {
@@ -119,24 +126,24 @@ fn control_row(ui: &mut Ui<Action>, card: Rect, title: &'static str) -> Rect {
 }
 
 /// Each choice's value and label, and the width of its button.
-fn choice_widths(ui: &Ui<Action>, choices: &[(u32, String)]) -> (Vec<f32>, f32) {
+fn choice_widths<T>(ui: &Ui<Action>, choices: &[(T, String)]) -> (Vec<f32>, f32) {
     let widths: Vec<f32> = choices.iter().map(|(_, l)| 32.0 + ui.measure(l, &TextStyle::new(16.0, CONTROL))).collect();
     let total = widths.iter().sum::<f32>() + 6.0 * (widths.len() - 1) as f32;
     (widths, total)
 }
 
-fn choice_row_height(ui: &Ui<Action>, title: &'static str, choices: &[(u32, String)]) -> f32 {
+fn choice_row_height<T>(ui: &Ui<Action>, title: &'static str, choices: &[(T, String)]) -> f32 {
     control_row_height(ui, viewport().w, title, choice_widths(ui, choices).1)
 }
 
 /// A card titled `title` with a button for each choice at its right, the chosen one on. Returns the card's bottom.
-fn choice_row(
+fn choice_row<T: Copy + PartialEq>(
     ui: &mut Ui<Action>,
     y: f32,
     title: &'static str,
-    choices: &[(u32, String)],
-    chosen: u32,
-    act: fn(u32) -> Act,
+    choices: &[(T, String)],
+    chosen: T,
+    act: fn(T) -> Act,
     enabled: bool,
 ) -> f32 {
     let c = viewport();
@@ -172,6 +179,20 @@ fn motors_off_choices(ui: &Ui<Action>, s: &State) -> Vec<(u32, String)> {
         .collect()
 }
 
+fn runout_choices(ui: &Ui<Action>) -> Vec<(RunoutMode, String)> {
+    RunoutMode::ALL
+        .into_iter()
+        .map(|m| {
+            let label = match m {
+                RunoutMode::Pause => "Pause",
+                RunoutMode::Type => "Same type",
+                RunoutMode::TypeColor => "Same type and color",
+            };
+            (m, ui.tr(label).to_string())
+        })
+        .collect()
+}
+
 fn chamber_aux_fan_choices(ui: &Ui<Action>) -> Vec<(u32, String)> {
     CHAMBER_AUX_FAN_CHOICES
         .iter()
@@ -200,11 +221,14 @@ fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
         cards.push(choice_row_height(ui, CHAMBER_AUX_FAN_TITLE, &chamber_aux_fan_choices(ui)));
     }
     if runout_row(&s.printer) {
-        cards.push(super::row_height(ui, viewport().w, Some(ui.tr(RUNOUT_SUB)), ROW));
+        cards.push(choice_row_height(ui, RUNOUT_TITLE, &runout_choices(ui)));
     }
     let (has_tune, has_light) = alert_rows(&s.printer);
     if has_tune {
         cards.push(tune_row_height(ui, s) + if has_light { ROW } else { 0.0 });
+    }
+    if finish_light_row(&s.printer) {
+        cards.push(ROW);
     }
     if s.timelapse.present {
         cards.push(ROW);
@@ -247,14 +271,8 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
     }
 
     if runout_row(&s.printer) {
-        let sub = ui.tr(RUNOUT_SUB).to_string();
-        let card = Rect::new(c.x, y, c.w, super::row_height(ui, c.w, Some(&sub), ROW));
-        widgets::card(ui, card);
-        let r = row(ui, card, RUNOUT_TITLE, Some(&sub), true);
-        let on = runout_auto_continue(&s.printer);
-        let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
-        toggle::toggle(ui, tx, ty, on, card, Action::Settings(Act::RunoutAutoContinue(!on)), ready);
-        y = card.bottom() + GAP;
+        let modes = runout_choices(ui);
+        y = choice_row(ui, y, RUNOUT_TITLE, &modes, runout_mode(&s.printer), Act::BoxRunout, ready) + GAP;
     }
 
     let (has_tune, has_light) = alert_rows(&s.printer);
@@ -284,6 +302,16 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
             let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
             toggle::toggle(ui, tx, ty, on, at, Action::Settings(Act::AlertLight(!on)), ready);
         }
+        y = card.bottom() + GAP;
+    }
+
+    if finish_light_row(&s.printer) {
+        let card = Rect::new(c.x, y, c.w, ROW);
+        widgets::card(ui, card);
+        let r = row(ui, card, FINISH_LIGHT_TITLE, None, true);
+        let on = finish_light(&s.printer);
+        let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
+        toggle::toggle(ui, tx, ty, on, card, Action::Settings(Act::FinishLight(!on)), ready);
         y = card.bottom() + GAP;
     }
 
@@ -353,11 +381,12 @@ mod tests {
             let mut expected: Vec<Action> =
                 MOTORS_OFF_CHOICES.iter().map(|m| Action::Settings(Act::MotorsOff(*m))).collect();
             expected.extend(CHAMBER_AUX_FAN_CHOICES.iter().map(|p| Action::Settings(Act::ChamberAuxFan(*p))));
+            expected.extend(RunoutMode::ALL.map(|m| Action::Settings(Act::BoxRunout(m))));
             expected.extend([
-                Action::Settings(Act::RunoutAutoContinue(false)),
                 Action::Settings(Act::PlayTune),
                 Action::Settings(Act::Choose(Some(Choose::Tune))),
                 Action::Settings(Act::AlertLight(false)),
+                Action::Settings(Act::FinishLight(false)),
                 Action::Settings(Act::Timelapse),
             ]);
             for action in expected {
@@ -418,14 +447,38 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_runout_switch_as_vo_ui_does() {
+    fn reads_the_finish_light_as_vo_ui_does() {
+        let mut p = Printer::default();
+        p.set_objects(&json!({"objects": ["save_variables", "vo_finish_light"]}));
+        assert!(finish_light(&p), "unsaved");
+        assert!(!finish_light_row(&p), "no RGB light");
+        for (saved, on) in [(json!(0), false), (json!(1), true), (json!("off"), false), (json!("yes"), true)] {
+            p.merge(&json!({"save_variables": {"variables": {"vo_finish_light": saved}}}));
+            assert_eq!(finish_light(&p), on, "{saved}");
+        }
+        p.set_objects(&json!({"objects": ["vo_finish_light", "neopixel RGB"]}));
+        assert!(finish_light_row(&p));
+        p.set_objects(&json!({"objects": ["neopixel RGB"]}));
+        assert!(!finish_light_row(&p), "no module");
+    }
+
+    #[test]
+    fn reads_the_runout_setting_as_vo_ui_does() {
         let mut p = Printer::default();
         p.set_objects(&json!({"objects": ["save_variables", "vo_box_runout_continue"]}));
-        assert!(!runout_auto_continue(&p), "off unsaved");
+        assert_eq!(runout_mode(&p), RunoutMode::Pause, "nothing saved or reported");
         assert!(!runout_row(&p), "no Box");
-        for (saved, on) in [(json!(1), true), (json!(0), false), (json!("on"), true), (json!("no"), false)] {
-            p.merge(&json!({"save_variables": {"variables": {"vo_box_runout_auto_continue": saved, "box_count": 1}}}));
-            assert_eq!(runout_auto_continue(&p), on, "{saved}");
+        p.merge(&json!({"vo_box_runout_continue": {"mode": "type"}}));
+        assert_eq!(runout_mode(&p), RunoutMode::Type, "in use while unsaved");
+        for (saved, shown) in [
+            (json!(" Type_Color "), RunoutMode::TypeColor),
+            (json!("pause"), RunoutMode::Pause),
+            (json!("type"), RunoutMode::Type),
+            (json!("later"), RunoutMode::Type),
+            (json!(1), RunoutMode::Type),
+        ] {
+            p.merge(&json!({"save_variables": {"variables": {"vo_box_runout": saved, "box_count": 1}}}));
+            assert_eq!(runout_mode(&p), shown, "{saved}");
         }
         assert!(runout_row(&p));
         p.set_objects(&json!({"objects": ["save_variables"]}));

@@ -1,5 +1,5 @@
-// What the Box slot filament and spool tag dialogs offer, from QIDI's filament database and the Box's slots: material
-// families with their types under them, brands Generic first, filaments named by what sets them apart, the named
+// What the Box slot filament and spool tag dialogs offer, from Valve Oil's filament library and the Box's slots:
+// material families with their types under them, brands Generic first, filaments named by what sets them apart, the named
 // palette, Same as, and In use. The VO screen keeps the same rules in `rust/crates/vo-screen/src/data/filaments.rs`.
 import { QIDI_BOX_EXTERNAL_SLOT, type QidiBoxSlot, type QidiFilament } from '../../qidi/qidi-box'
 import { t, type MessageKey } from '../../i18n'
@@ -53,6 +53,9 @@ export function brandsOf(database: readonly QidiFilament[], type: string) {
   return all.includes('Generic') ? ['Generic', ...rest] : rest
 }
 
+/** The library's filament with this ID, or none for an ID it lacks, such as an earlier firmware's numeric one. */
+export const libraryFilament = <T extends QidiFilament>(database: readonly T[], id: string | null | undefined): T | undefined => (id ? database.find((f) => f.id === id) : undefined)
+
 /** Every filament a brand makes of a type, in the database's order. */
 export const productsOf = (database: readonly QidiFilament[], type: string, vendor: string | null) => database.filter((f) => f.type === type && f.vendor === vendor)
 
@@ -84,15 +87,11 @@ export const sameColor = (a: string | null | undefined, b: string | null | undef
 /** A palette color's name. */
 export const paletteName = (c: PaletteColor) => t(`box.colors.${c.key}` as MessageKey)
 
-/**
- * A color's name: the palette's name, or Custom and its hex code. With `custom` false, as for QIDI's numbered colors
- * on earlier firmware, a color outside the palette reads as its hex code.
- */
-export function colorLabel(hex: string | null | undefined, custom = true) {
+/** A color's name: the palette's name, or Custom and its hex code. */
+export function colorLabel(hex: string | null | undefined) {
   if (!hex) return t('box.filament_dialog.no_color')
   const named = paletteColor(hex)
-  if (named) return paletteName(named)
-  return custom ? t('box.picker.custom_hex', { hex: hex.toUpperCase() }) : hex.toUpperCase()
+  return named ? paletteName(named) : t('box.picker.custom_hex', { hex: hex.toUpperCase() })
 }
 
 // ---- Same as and In use ----
@@ -105,16 +104,12 @@ export const sameAsSlots = (slots: readonly QidiBoxSlot[], edited: number) => sl
 
 export type InUseColor = { hex: string; slots: string[] }
 
-/**
- * The colors in the slots holding filament and in the edited slot, each once with the slots holding it, in slot order.
- * `allowed` keeps only the colors that can be saved, as QIDI's numbered colors on earlier firmware.
- */
-export function inUseColors(slots: readonly QidiBoxSlot[], edited: number, allowed?: readonly string[]): InUseColor[] {
+/** The colors in the slots holding filament and in the edited slot, each once with the slots holding it, in slot order. */
+export function inUseColors(slots: readonly QidiBoxSlot[], edited: number): InUseColor[] {
   const out = new Map<string, InUseColor>()
   for (const s of [...slots].sort((a, b) => a.index - b.index)) {
     if (!s.color || (s.index !== edited && !holdsFilament(s))) continue
     const hex = s.color.toUpperCase()
-    if (allowed && !allowed.some((c) => c.toUpperCase() === hex)) continue
     const group = out.get(hex) ?? { hex, slots: [] }
     group.slots.push(s.label)
     out.set(hex, group)
@@ -124,26 +119,14 @@ export function inUseColors(slots: readonly QidiBoxSlot[], edited: number, allow
 
 // ---- saving ----
 
-export type SlotChoice = { filament: string | null; color: string | null; vendor: string | null }
+export type SlotChoice = { filament: string | null; color: string | null }
 
-/**
- * The SAVE_VARIABLE lines that save a slot's choice, only for what changed. With the filament database, the filament
- * is its QF ID and the color a one-element RGB list. Earlier firmware saves QIDI's numbered filament, vendor, and color
- * IDs, so a color without an ID in `colorIds` isn't saved.
- */
-export function slotSaveLines(index: number, choice: SlotChoice, saved: SlotChoice, database: boolean, colorIds: Record<string, string> = {}) {
-  const { filament, color, vendor } = choice
+/** The SAVE_VARIABLE lines that save a slot's choice, only for what changed: its QF filament ID and a one-element RGB list. */
+export function slotSaveLines(index: number, choice: SlotChoice, saved: SlotChoice) {
+  const { filament, color } = choice
   const lines: string[] = []
   if (filament == null) return lines
-  const colorChanged = color != null && !sameColor(color, saved.color)
-  if (database) {
-    if (filament !== saved.filament) lines.push(`SAVE_VARIABLE VARIABLE=filament_slot${index} VALUE='"${filament}"'`)
-    if (colorChanged) lines.push(`SAVE_VARIABLE VARIABLE=color_slot${index} VALUE="['${color.slice(1).toUpperCase()}']"`)
-  } else {
-    const colorId = color ? colorIds[color.toUpperCase()] : undefined
-    if (filament !== saved.filament) lines.push(`SAVE_VARIABLE VARIABLE=filament_slot${index} VALUE=${filament}`)
-    if (vendor != null && vendor !== saved.vendor) lines.push(`SAVE_VARIABLE VARIABLE=vendor_slot${index} VALUE=${vendor}`)
-    if (colorId != null && colorChanged) lines.push(`SAVE_VARIABLE VARIABLE=color_slot${index} VALUE=${colorId}`)
-  }
+  if (filament !== saved.filament) lines.push(`SAVE_VARIABLE VARIABLE=filament_slot${index} VALUE='"${filament}"'`)
+  if (color != null && !sameColor(color, saved.color)) lines.push(`SAVE_VARIABLE VARIABLE=color_slot${index} VALUE="['${color.slice(1).toUpperCase()}']"`)
   return lines
 }

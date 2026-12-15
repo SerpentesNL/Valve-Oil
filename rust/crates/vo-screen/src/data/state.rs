@@ -5,7 +5,6 @@
 use super::filaments::Filament;
 use super::job::{FileMeta, PastJob};
 use super::printer::Printer;
-use super::qbox::FilamentList;
 use crate::gfx::color::Color;
 use crate::gfx::image::Image;
 use serde_json::Value;
@@ -86,9 +85,11 @@ pub struct State {
     pub skip_unhomed_warning: bool,
     /// The temperature presets made in VO UI (Fluidd's `dashboard.tempPresets`).
     pub presets: Vec<super::control::Preset>,
-    pub filament_list: Option<FilamentList>,
-    /// QIDI's firmware filament database (01.01.07.01), when read.
+    /// Valve Oil's filament library (firmware 01.01.07.01 and later), when read, with the filaments the extruder
+    /// reaches first ([`State::offer_filaments`]).
     pub filament_db: Option<Vec<Filament>>,
+    /// How many of `filament_db`'s first filaments the extruder reaches, which the pickers offer.
+    pub filament_offered: usize,
     /// The database was read and lists no filaments.
     pub filament_db_error: bool,
     /// Recent console lines, for a failed Box step's error.
@@ -126,6 +127,26 @@ pub struct State {
 impl State {
     pub fn language(&self) -> crate::data::i18n::Language {
         self.system.prefs.language
+    }
+
+    /// Takes the filament library as read: None when it couldn't be read or isn't JSON.
+    pub fn set_filament_db(&mut self, db: Option<Vec<Filament>>) {
+        self.filament_db_error = db.as_ref().is_none_or(|d| d.is_empty());
+        self.filament_db = db;
+        self.offer_filaments();
+    }
+
+    /// Puts the filaments whose nozzle maximum the extruder's `max_temp` reaches first, in their order, and the rest
+    /// after, for the pickers to leave out. A slot holding one of the rest still finds it. Done again when Klipper's
+    /// settings come.
+    pub fn offer_filaments(&mut self) {
+        let max = self.printer.max_temp("extruder");
+        let Some(db) = self.filament_db.as_mut() else {
+            self.filament_offered = 0;
+            return;
+        };
+        db.sort_by_key(|f| !f.reaches(max));
+        self.filament_offered = db.iter().take_while(|f| f.reaches(max)).count();
     }
 
     /// Takes Fluidd's `uiSettings` (`server.database.get_item` namespace `fluidd`, key `uiSettings`); true when what the

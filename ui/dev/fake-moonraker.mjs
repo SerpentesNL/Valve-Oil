@@ -197,7 +197,7 @@ function baseStatus() {
     vo_printer_warnings: { warnings: [] },
     vo_pause_timeout: { resuming: false },
     vo_klipper_health: { timers: 61, removed_timers: 0, main_thread_load: 0.22, timer_delay: 0.001 },
-    vo_box_rfid: { readers: {}, last_tag: {}, catalog_added: {}, filaments_removed: {}, last_report: null, job: { run: 0, running: false } },
+    vo_box_rfid: { readers: {}, last_tag: {}, last_report: null, job: { run: 0, running: false } },
     mcu: { last_stats: { mcu_awake: 0.031, mcu_task_avg: 0.00002 } },
     'mcu THR': { last_stats: { mcu_awake: 0.012 } },
     'mcu mcu_box1': { last_stats: { mcu_awake: 0.004 } },
@@ -393,6 +393,8 @@ async function gcode(script) {
       } catch {}
       if (typeof v === 'string') v = v.replace(/^["']+|["']+$/g, '')
       set('save_variables', { variables: { ...vars(), [p.VARIABLE]: v } })
+      // Valve Oil's vo_box_runout_continue reports the runout setting it follows.
+      if (p.VARIABLE === 'vo_box_runout' && state.status.vo_box_runout_continue) set('vo_box_runout_continue', { mode: v })
       if (p.VARIABLE.startsWith('filament_slot') || p.VARIABLE.startsWith('color_slot')) refreshBoxInfo()
     } else if (C === 'BOX_START_DRYING' || C === 'BOX_STOP_DRYING') {
       // Valve Oil's timed heat (vo_box_heat) in place of QIDI's drying: start sets the Box heater's target and when it
@@ -1473,10 +1475,6 @@ const server = createServer(async (req, res) => {
       // Moonraker (Tornado's static handler) lets the browser keep a file asked for with ?v= for good.
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', ...(url.searchParams.has('v') ? { 'Cache-Control': 'max-age=315360000' } : {}) })
       return res.end(thumbSvg(name))
-    }
-    if (path === '/server/files/config/qidi_filament_config/filament-0.4.json') {
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      return res.end(JSON.stringify(FILAMENTS, null, 2))
     }
     if (path === '/server/files/upload' && req.method === 'POST') {
       let body = ''

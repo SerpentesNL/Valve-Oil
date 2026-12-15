@@ -1,7 +1,8 @@
 """vo_box_runout_continue's material families: every filament type in QIDI's filament lists and Valve Oil's
-filament catalog has the family a runout continues within, so a new type fails here until it's given one."""
+filament library has the family a runout continues within, so a new type fails here until it's given one."""
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -9,7 +10,6 @@ from pathlib import Path
 from installer.tests.klipper_fakes import load_extra
 
 runout = load_extra("box_runout_continue")
-catalog = load_extra("filament_catalog")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FAMILIES = {
@@ -38,10 +38,11 @@ def listed_types():
             match = re.match(r"^type\s*=\s*(.*)$", line.strip())
             if match and match.group(1).strip():
                 types.add(match.group(1).strip())
-    for entry in catalog.CATALOG["filaments"]:
-        kind = entry.get("type") if isinstance(entry, dict) else None
-        if kind:
-            types.add(kind)
+    for path in (*REPO_ROOT.glob("installer/stock/*/firmwares/*/filament_config/filament-*.json"),
+                 REPO_ROOT / "installer/filaments/library.json"):
+        listed = json.loads(path.read_text(encoding="utf-8"))
+        entries = [item["entry"] for item in listed["filaments"]] if "filaments" in listed else listed.values()
+        types.update(entry["type"] for entry in entries if entry.get("type"))
     return types
 
 

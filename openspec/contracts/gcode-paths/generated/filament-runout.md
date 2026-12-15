@@ -33,7 +33,7 @@ Forbidden patterns:
 
 Condition: `the print is running and the toolhead sensor still reads empty`
 
-Source: `installer/klipper/macros/filament.cfg:82-104`
+Source: `installer/klipper/macros/filament.cfg:82-100`
 
 Direct visible macro calls in branch slice:
 
@@ -47,8 +47,6 @@ Ordered invariants:
 - `PAUSE`
 - `M118 Filament run out`
 - `{% if box_enabled %}`
-- `{% if can_auto_reload == 1 and not printer.vo_box_runout_continue.ordered_runout|default(false) %}`
-- `AUTO_RELOAD_FILAMENT`
 - `SET_PRINT_SUB_STATUS SUB_STATUS=box_filament_exhausted`
 - `SET_PRINT_SUB_STATUS SUB_STATUS=ext_filament_exhausted`
 
@@ -61,7 +59,7 @@ Forbidden patterns:
 
 Condition: `the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first`
 
-Source: `installer/klipper/macros/filament.cfg:583-613`
+Source: `installer/klipper/macros/filament.cfg:579-609`
 
 Direct visible macro calls in branch slice:
 

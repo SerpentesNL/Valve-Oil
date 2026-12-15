@@ -883,9 +883,14 @@ impl App {
                     self.send(commands::vo_switch("vo_load_alert_light", on));
                 }
             }
-            Act::RunoutAutoContinue(on) => {
+            Act::FinishLight(on) => {
                 if self.state.printer.klippy == Klippy::Ready {
-                    self.send(commands::vo_switch("vo_box_runout_auto_continue", on));
+                    self.send(commands::vo_switch("vo_finish_light", on));
+                }
+            }
+            Act::BoxRunout(mode) => {
+                if self.state.printer.klippy == Klippy::Ready {
+                    self.send(commands::box_runout(mode));
                 }
             }
             Act::Timelapse => {
@@ -1768,13 +1773,15 @@ mod tests {
         assert_eq!(app.view.settings.choose, None);
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(false));
-        app.settings_act(Act::RunoutAutoContinue(true));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 4);
+        app.settings_act(Act::FinishLight(false));
+        app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Type));
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5);
         app.state.printer.klippy = Klippy::Shutdown;
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(true));
-        app.settings_act(Act::RunoutAutoContinue(false));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 4, "nothing while Klipper isn't ready");
+        app.settings_act(Act::FinishLight(true));
+        app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Pause));
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5, "nothing while Klipper isn't ready");
     }
 
     #[test]
