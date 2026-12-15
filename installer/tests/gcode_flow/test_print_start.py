@@ -89,6 +89,37 @@ class PrintStartTests(checks.FlowTestCase):
                         self.assert_z_homes_after_leveling(printer)
                         checks.assert_rear_moves_around_the_chute(self, printer)
 
+    def test_the_prime_line_ends_in_front_of_the_part_the_print_starts_on(self):
+        """The slicer gives the start G-code only the first layer's bounds, so the prime line ended at their left edge
+        and the nozzle crossed the bed to a first part on the right (issue #719). The line now ends in front of where
+        the print first extrudes, still 10 mm in front of the whole first layer. With no room on that point's right it
+        runs toward it from the left, and on the Smart 5 it stays left of the cutter at X160."""
+        for printer_id in (*FIRMWARE, "q2"):
+            for slicer_name in slicer.PACKS:
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                bed = [printer.config.getsection(f"stepper_{axis}").getfloat("position_max") for axis in "xy"]
+                limit = 160. if printer_id == "smart5" else bed[0]
+                for where, x in (("past the middle", round(bed[0] * .6)), ("at the right edge", bed[0] - 15)):
+                    with self.subTest(printer=printer_id, slicer=slicer_name, first_part=where):
+                        printer = FlowPrinter(printer_id, box=BoxSetup())
+                        printer.set_filament_detected(True)
+                        job = slicer.print_from_start(slicer_name, printer_id, filaments=[slicer.Filament()], tool=0,
+                                                      first=(x, 120.), area=((20., 100.), (bed[0] - 5, 140.)),
+                                                      bed_area=((0., 0.), tuple(bed)))
+                        printer.print_file(job.text)
+                        checks.assert_no_errors(self, printer)
+                        self.assertEqual(printer.status("print_stats")["state"], "complete")
+                        end = min(x, limit)
+                        start = end + 45 if end + 45 <= limit else end - 45
+                        last = printer.moves_from_line(job.change_lines)
+                        line = [move.end[:3] for move, out in checks.pushed_out(printer.toolhead.moves[:last])
+                                if out > .01 and not checks.at_chute(printer, move.end[:2])]
+                        # The load at the line's start, the line, and its taper.
+                        self.assertEqual(len(line), 3, line)
+                        self.assertEqual([(round(px, 3), round(py, 3)) for px, py, _ in line],
+                                         [(start, 90.), (start + (end - start) * 40 / 45, 90.), (end, 90.)])
+                        self.assertTrue(all(pz <= .3 for _, _, pz in line), line)
+
     # The command that does each stage's work, and the stage Valve Oil UI must show while it runs.
     STAGE_WORK = (("OPTIMIZED_PRINT_START_HOME", None), ("BOX_PRINT_START", "load"),
                   ("VO_EXTRUSION_AND_FLUSH", "load"), ("_VO_REAR_BED_SCRAPE", "clean_nozzle"),

@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 
 from .addons_cli import maybe_remove_addons
-from . import boot_logo, box_config, camera, filament_database, klipper_cfg, klipper_tree, messages, patches, touchscreen
+from . import boot_logo, box_config, camera, filament_database, filament_library, klipper_cfg, klipper_tree, messages, patches, touchscreen
 from .legacy_manual_install import install_started_path
 from .auto_update import (
     SYSTEM_ROOT_ENV,
@@ -327,6 +327,8 @@ def run_uninstall(
                 for entry in state.source_patches
             ),
             external_firmware=state.runtime_firmware,
+            # Uninstall doesn't stop for a damaged library: its file goes in as it is.
+            extra_members=filament_library.backup_members(paths.printer_data_root, env, keep_damaged=True),
         )
         pruned_backups = prune_installer_backups(
             paths.printer_data_root,
@@ -545,6 +547,12 @@ def _execute_uninstall(
         # vo_box_rfid is gone: the filaments it moved out of QIDI's list for being above the nozzle's limit go back.
         for problem in filament_database.restore_removed(paths.printer_data_root):
             reporter.line(f"  QIDI's filaments above the nozzle limit could not all be put back: {problem}.")
+        # Stock QIDI code reads only QIDI's file, so the library filaments saved slots use go into it and none of them
+        # is an unknown ID that stops Klipper. The library stays for a later install.
+        for line in filament_library.export_for_uninstall(printer_data_root=paths.printer_data_root,
+                                                          config_root=paths.config_root, environ=environ,
+                                                          journal=journal):
+            reporter.line(f"  {line}")
         # The camera's crowsnest.conf flag went with the config patches; QIDI's camera entry goes back with it.
         camera.after_uninstall(paths, reporter=reporter, urlopen=urlopen)
         # The 12-hour clock the status service set from the time zone, while nobody has changed it.

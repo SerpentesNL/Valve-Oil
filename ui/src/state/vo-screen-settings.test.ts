@@ -42,7 +42,7 @@ describe('the VO screen settings read from the database', () => {
   })
 
   it('reads only the screensavers the VO screen has, else the clock', () => {
-    for (const s of ['off', 'clock', 'logo', 'gallery', 'spools', 'stats', 'rain']) expect(screensaver(s)).toBe(s)
+    for (const s of ['off', 'clock', 'logo', 'gallery', 'spools', 'stats', 'rain', 'image']) expect(screensaver(s)).toBe(s)
     expect(screensaver('lava')).toBe(SCREENSAVER_DEFAULT)
     expect(screensaver(undefined)).toBe('clock')
   })

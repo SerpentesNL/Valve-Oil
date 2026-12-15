@@ -1,28 +1,43 @@
 //! Setting what a Box slot holds, as VO UI's filament dialog does (`components/box/FilamentDialog.tsx` and
-//! `FilamentPicker.tsx`): QIDI's filament database on firmware 01.01.07.01 (`qidi_filament_config/filament-0.4.json`)
-//! or its numbered list before it (`officiall_filas_list.cfg`), and the `SAVE_VARIABLE` lines Save sends. The
-//! database is offered as VO UI offers it. Materials come as families grouped from each filament's `type` alone
+//! `FilamentPicker.tsx`): Valve Oil's filament library, read from the copy in QIDI's `filament-0.4.json` format that
+//! `vo-services filaments` keeps for QIDI's touchscreen app, and the `SAVE_VARIABLE` lines Save sends. Every printer's
+//! target firmware saves QF IDs, so QIDI's numbered list of earlier firmware isn't read. The library is offered as VO
+//! UI offers it, without the filaments whose nozzle maximum is above the extruder's `max_temp`. Materials come as families grouped from each filament's `type` alone
 //! (PLA with PLA-CF, PLA Aero, and its support under it), brands come Generic first and then A to Z, and each
 //! filament is named without the brand and type it repeats. The colors are VO UI's 36 named ones.
 
 use super::i18n::{self, Language};
-use super::qbox::{FilamentList, Slot};
+use super::qbox::Slot;
 use crate::gfx::color::Color;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
 use std::fmt;
 
-/// The database file under Moonraker's `config` root.
-pub const DATABASE_PATH: &str = "qidi_filament_config/filament-0.4.json";
-/// QIDI's list under the `config` root.
-pub const LEGACY_LIST_PATH: &str = "officiall_filas_list.cfg";
+/// The filament library's copy in QIDI's format, which `vo-services filaments` writes whenever the library changes.
+pub const DATABASE_PATH: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
 
-/// An entry of the firmware filament database, keyed by its QF filament ID.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// An entry of the filament library, keyed by its QF filament ID.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Filament {
     pub id: String,
     pub name: String,
     pub kind: String,
     pub vendor: String,
+    /// The nozzle maximum QIDI's flows heat to, `int(nozzle_temperature[1])`, when that reads.
+    pub nozzle_max: Option<i64>,
+    /// Drying on the bed: the temperature in °C (`filament_dev_chamber_drying_bed_temperature`) and the time in hours
+    /// (`filament_dev_chamber_drying_time`), when they read.
+    pub bed_dry: Option<f64>,
+    pub bed_dry_hours: Option<f64>,
+}
+
+impl Filament {
+    /// Whether an extruder with this `max_temp` reaches the filament's nozzle maximum. Without either, it does.
+    pub fn reaches(&self, max_temp: Option<f64>) -> bool {
+        match (self.nozzle_max, max_temp) {
+            (Some(nozzle), Some(max)) => nozzle as f64 <= max,
+            _ => true,
+        }
+    }
 }
 
 /// `parseQidiFilamentDatabase`, reading only the fields it keeps: the file carries every slicer setting of each
@@ -61,6 +76,9 @@ impl<'de> Visitor<'de> for Entries {
                     name,
                     kind: entry.kind.unwrap_or_default(),
                     vendor: entry.vendor.unwrap_or_default(),
+                    nozzle_max: entry.nozzle_max,
+                    bed_dry: entry.bed_dry,
+                    bed_dry_hours: entry.bed_dry_hours,
                 });
             }
         }
@@ -79,6 +97,30 @@ struct Entry {
     id: Option<String>,
     kind: Option<String>,
     vendor: Option<String>,
+    nozzle_max: Option<i64>,
+    bed_dry: Option<f64>,
+    bed_dry_hours: Option<f64>,
+}
+
+/// A drying value's first element, a number or number text (`["70"]`, `["12.0"]`).
+fn first_number(v: serde_json::Value) -> Option<f64> {
+    let n = match v.as_array()?.first()? {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }?;
+    (n.is_finite() && n > 0.0).then_some(n)
+}
+
+/// `int(nozzle_temperature[1])` as Python reads it: a whole number, a float cut to one, or whole-number text.
+fn nozzle_max(v: serde_json::Value) -> Option<i64> {
+    match v.as_array()?.get(1)? {
+        serde_json::Value::Number(n) => {
+            n.as_i64().or_else(|| n.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64))
+        }
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
 }
 
 impl<'de> serde::Deserialize<'de> for Entry {
@@ -119,6 +161,9 @@ impl<'de> Visitor<'de> for EntryVisitor {
                 }
                 "type" => e.kind = text_of(map.next_value()?),
                 "filament_vendor" => e.vendor = text_of(map.next_value()?),
+                "nozzle_temperature" => e.nozzle_max = nozzle_max(map.next_value()?),
+                "filament_dev_chamber_drying_bed_temperature" => e.bed_dry = first_number(map.next_value()?),
+                "filament_dev_chamber_drying_time" => e.bed_dry_hours = first_number(map.next_value()?),
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -344,99 +389,29 @@ pub fn product_label(f: &Filament) -> &str {
     }
 }
 
-/// Earlier firmware's numbered filaments (`[filaN]` with a `filament` name), as (ID, name), in the list's order.
-pub fn legacy_filaments(list: &FilamentList) -> Vec<(String, String)> {
-    let mut out: Vec<(u64, String, String)> = list
-        .iter()
-        .filter_map(|(key, entry)| {
-            let id = key.strip_prefix("fila")?;
-            let n: u64 = id.parse().ok().filter(|_| id.bytes().all(|b| b.is_ascii_digit()))?;
-            let name = entry.get("filament").filter(|s| !s.is_empty())?;
-            Some((n, id.to_string(), name.clone()))
-        })
-        .collect();
-    // The file lists them in order; a map loses that, so they're put back in numeric order.
-    out.sort_by_key(|(n, _, _)| *n);
-    out.into_iter().map(|(_, id, name)| (id, name)).collect()
-}
-
-/// Earlier firmware's vendors (`[vendor_list]`), as (ID, name) in numeric order.
-pub fn legacy_vendors(list: &FilamentList) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> =
-        list.get("vendor_list").map(|v| v.iter().map(|(k, n)| (k.clone(), n.clone())).collect()).unwrap_or_default();
-    out.sort_by(|a, b| match (a.0.parse::<u64>(), b.0.parse::<u64>()) {
-        (Ok(x), Ok(y)) => x.cmp(&y),
-        _ => a.0.cmp(&b.0),
-    });
-    out
-}
-
-/// Earlier firmware's colors (`[colordict]`) as (color, ID), in numeric ID order: the palette there.
-pub fn legacy_colors(list: &FilamentList) -> Vec<(Color, String)> {
-    let mut ids: Vec<(String, String)> =
-        list.get("colordict").map(|d| d.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
-    ids.sort_by(|a, b| match (a.0.parse::<u64>(), b.0.parse::<u64>()) {
-        (Ok(x), Ok(y)) => x.cmp(&y),
-        _ => a.0.cmp(&b.0),
-    });
-    let mut out: Vec<(Color, String)> = Vec::new();
-    for (id, value) in ids {
-        if let Some(c) = super::qbox::color(&serde_json::Value::String(value)) {
-            // `colorIds` keys by color: a later ID for the same color wins, in the first one's place.
-            match out.iter_mut().find(|(k, _)| *k == c) {
-                Some(entry) => entry.1 = id,
-                None => out.push((c, id)),
-            }
-        }
-    }
-    out
-}
-
 /// The color as QIDI saves it: six hex digits, upper case.
 pub fn hex6(c: Color) -> String {
     format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b)
 }
 
-/// What the dialog has picked: a filament ID, a vendor ID (earlier firmware), and a color.
+/// What the dialog has picked: a filament ID and a color.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Picked {
     pub filament: Option<String>,
-    pub vendor: Option<String>,
     pub color: Option<Color>,
 }
 
-/// The lines Save sends for `slot` (FilamentDialog's `save`), joined into one script, or None when nothing changed.
-/// With the database: the QF ID quoted twice and the color as a one-element list. Earlier firmware: numeric
-/// filament, vendor, and color IDs.
-pub fn save_script(
-    slot: &Slot,
-    picked: &Picked,
-    database: bool,
-    saved_vendor: Option<&str>,
-    legacy_colors: &[(Color, String)],
-) -> Option<String> {
+/// The lines Save sends for `slot` (FilamentDialog's `save`), joined into one script, or None when nothing changed:
+/// the QF ID quoted twice and the color as a one-element list.
+pub fn save_script(slot: &Slot, picked: &Picked) -> Option<String> {
     let filament = picked.filament.as_deref()?;
     let i = slot.index;
     let mut lines = Vec::new();
-    let color_changed = picked.color.is_some() && picked.color != slot.color;
-    if database {
-        if Some(filament) != slot.filament_id.as_deref() {
-            lines.push(format!("SAVE_VARIABLE VARIABLE=filament_slot{i} VALUE='\"{filament}\"'"));
-        }
-        if let (true, Some(c)) = (color_changed, picked.color) {
-            lines.push(format!("SAVE_VARIABLE VARIABLE=color_slot{i} VALUE=\"['{}']\"", hex6(c)));
-        }
-    } else {
-        let color_id = picked.color.and_then(|c| legacy_colors.iter().find(|(k, _)| *k == c).map(|(_, id)| id));
-        if Some(filament) != slot.filament_id.as_deref() {
-            lines.push(format!("SAVE_VARIABLE VARIABLE=filament_slot{i} VALUE={filament}"));
-        }
-        if let Some(v) = picked.vendor.as_deref().filter(|v| Some(*v) != saved_vendor) {
-            lines.push(format!("SAVE_VARIABLE VARIABLE=vendor_slot{i} VALUE={v}"));
-        }
-        if let (Some(id), true) = (color_id, color_changed) {
-            lines.push(format!("SAVE_VARIABLE VARIABLE=color_slot{i} VALUE={id}"));
-        }
+    if Some(filament) != slot.filament_id.as_deref() {
+        lines.push(format!("SAVE_VARIABLE VARIABLE=filament_slot{i} VALUE='\"{filament}\"'"));
+    }
+    if let Some(c) = picked.color.filter(|c| Some(*c) != slot.color) {
+        lines.push(format!("SAVE_VARIABLE VARIABLE=color_slot{i} VALUE=\"['{}']\"", hex6(c)));
     }
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
@@ -444,8 +419,6 @@ pub fn save_script(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    use crate::data::qbox::parse_filament_list;
 
     fn db() -> Vec<Filament> {
         parse_database(
@@ -470,9 +443,81 @@ mod tests {
         assert_eq!(d.len(), 6);
         assert_eq!(
             d[1],
-            Filament { id: "QFA02".into(), name: "QIDI PLA Matte".into(), kind: "PLA".into(), vendor: "QIDI".into() }
+            Filament {
+                id: "QFA02".into(),
+                name: "QIDI PLA Matte".into(),
+                kind: "PLA".into(),
+                vendor: "QIDI".into(),
+                nozzle_max: None,
+                bed_dry: None,
+                bed_dry_hours: None,
+            }
         );
         assert!(parse_database("[1, 2]").is_none());
+    }
+
+    #[test]
+    fn nozzle_maximums_read_as_python_int_reads_them() {
+        let d = parse_database(
+            r#"{
+              "A": {"filament_id": "QFA00", "type": "PLA", "nozzle_temperature": [190, 240]},
+              "B": {"filament_id": "QFA01", "type": "PLA", "nozzle_temperature": ["190", " 250 "]},
+              "C": {"filament_id": "QFA02", "type": "PLA", "nozzle_temperature": [190, 260.7]},
+              "D": {"filament_id": "QFA03", "type": "PLA", "nozzle_temperature": [190]},
+              "E": {"filament_id": "QFA04", "type": "PLA", "nozzle_temperature": ["190", "hot"]},
+              "F": {"filament_id": "QFA05", "type": "PLA"}
+            }"#,
+        )
+        .unwrap();
+        let maxes: Vec<Option<i64>> = d.iter().map(|f| f.nozzle_max).collect();
+        assert_eq!(maxes, [Some(240), Some(250), Some(260), None, None, None]);
+        assert!(d[0].reaches(Some(240.0)));
+        assert!(!d[0].reaches(Some(239.0)));
+        assert!(d[0].reaches(None));
+        assert!(d[3].reaches(Some(100.0)));
+    }
+
+    #[test]
+    fn bed_drying_values_read_from_the_library() {
+        let d = parse_database(
+            r#"{
+              "QIDI PLA Basic": {"filament_id": "QFA00", "type": "PLA", "filament_dev_chamber_drying_bed_temperature": ["70"], "filament_dev_chamber_drying_time": ["12.0"]},
+              "Own PETG": {"filament_id": "QFJ00", "type": "PETG", "filament_dev_chamber_drying_bed_temperature": [80], "filament_dev_chamber_drying_time": [" 8.5 "]},
+              "Bad": {"filament_id": "QFJ01", "type": "PLA", "filament_dev_chamber_drying_bed_temperature": ["hot"], "filament_dev_chamber_drying_time": []},
+              "None": {"filament_id": "QFJ02", "type": "PLA"}
+            }"#,
+        )
+        .unwrap();
+        let values: Vec<(Option<f64>, Option<f64>)> = d.iter().map(|f| (f.bed_dry, f.bed_dry_hours)).collect();
+        assert_eq!(values, [(Some(70.0), Some(12.0)), (Some(80.0), Some(8.5)), (None, None), (None, None)]);
+    }
+
+    #[test]
+    fn filaments_beyond_the_extruder_go_last_and_come_back_when_it_reaches_them() {
+        let mut s = crate::data::state::State::default();
+        let d = parse_database(
+            r#"{
+              "QIDI PPS-CF": {"filament_id": "QFG05", "type": "PPS-CF", "filament_vendor": "QIDI", "nozzle_temperature": [300, 350]},
+              "QIDI PLA Basic": {"filament_id": "QFA00", "type": "PLA", "filament_vendor": "QIDI", "nozzle_temperature": [190, 240]},
+              "QIDI PET-CF": {"filament_id": "QFE01", "type": "PET-CF", "filament_vendor": "QIDI", "nozzle_temperature": [280, 320]},
+              "Acme PLA": {"filament_id": "QFJ00", "type": "PLA", "filament_vendor": "Acme", "nozzle_temperature": [200, 220]}
+            }"#,
+        );
+        s.printer.set_settings(&serde_json::json!({"extruder": {"max_temp": 315}}));
+        s.set_filament_db(d);
+        let ids = |s: &crate::data::state::State| -> Vec<String> {
+            s.filament_db.as_ref().unwrap().iter().map(|f| f.id.clone()).collect()
+        };
+        assert_eq!(ids(&s), ["QFA00", "QFJ00", "QFG05", "QFE01"]);
+        assert_eq!(s.filament_offered, 2);
+        assert_eq!(families(&s.filament_db.as_ref().unwrap()[..s.filament_offered]), ["PLA"]);
+        s.printer.set_settings(&serde_json::json!({"extruder": {"max_temp": 320}}));
+        s.offer_filaments();
+        assert_eq!(s.filament_offered, 3);
+        assert_eq!(ids(&s)[2], "QFE01");
+        s.set_filament_db(None);
+        assert_eq!(s.filament_offered, 0);
+        assert!(s.filament_db_error);
     }
 
     #[test]
@@ -598,28 +643,19 @@ mod tests {
     #[test]
     fn save_writes_what_vo_ui_writes() {
         let s = slot();
-        let picked = Picked { filament: Some("QFA02".into()), vendor: None, color: Some(Color::hex(0xe5484d)) };
+        let picked = Picked { filament: Some("QFA02".into()), color: Some(Color::hex(0xe5484d)) };
         assert_eq!(
-            save_script(&s, &picked, true, None, &[]).unwrap(),
+            save_script(&s, &picked).unwrap(),
             "SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='\"QFA02\"'\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['E5484D']\""
         );
-        let same = Picked { filament: Some("QFA01".into()), vendor: None, color: s.color };
-        assert_eq!(save_script(&s, &same, true, None, &[]), None);
-        assert_eq!(save_script(&s, &Picked::default(), true, None, &[]), None);
-
-        let list = parse_filament_list(
-            "[fila2]\nfilament = PLA Matte\n[colordict]\n1 = #FFFFFF\n5 = #E5484D\n[vendor_list]\n1 = QIDI\n",
-        );
-        let colors = legacy_colors(&list);
+        let same = Picked { filament: Some("QFA01".into()), color: s.color };
+        assert_eq!(save_script(&s, &same), None);
+        assert_eq!(save_script(&s, &Picked::default()), None);
+        // A slot saved with an earlier firmware's numeric ID takes the QF ID picked.
         let mut old = slot();
-        old.filament_id = Some("1".into());
-        let picked = Picked { filament: Some("2".into()), vendor: Some("1".into()), color: Some(Color::hex(0xe5484d)) };
-        assert_eq!(
-            save_script(&old, &picked, false, Some("0"), &colors).unwrap(),
-            "SAVE_VARIABLE VARIABLE=filament_slot1 VALUE=2\nSAVE_VARIABLE VARIABLE=vendor_slot1 VALUE=1\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=5"
-        );
-        assert_eq!(legacy_filaments(&list), vec![("2".to_string(), "PLA Matte".to_string())]);
-        assert_eq!(legacy_vendors(&list), vec![("1".to_string(), "QIDI".to_string())]);
+        old.filament_id = Some("2".into());
+        let picked = Picked { filament: Some("QFA02".into()), color: old.color };
+        assert_eq!(save_script(&old, &picked).unwrap(), "SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='\"QFA02\"'");
     }
 
     /// The `(hex, key)` pairs of VO UI's palette, in order.

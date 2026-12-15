@@ -9,7 +9,8 @@ waits for the next hourly check. This loads package.yaml with installer/runtime/
 from OLDEST on, in a Python that sees only that release's runtime and the yaml it vendors.
 
 That updater then reads the installed state with its own code: where the new package.yaml says it is
-(config/vo_state.json), and, for releases from 26.11.22.3 on, where its own package.yaml says (config/vo_state.yaml).
+(config/vo_state.json), and, for releases from 26.11.22.3 on, where its own package.yaml says, which is
+config/vo_state.yaml before 26.12.06.1.
 Its install, uninstall, and restore read the YAML copy the same way. So a state this checkout writes, holding text
 QIDI's files carry, has to read back the same through each release's auto_update.installed_release and
 state_file.load_installed_state, by both names.
@@ -37,6 +38,7 @@ OLDEST = "26.11.11.2"
 # The first release whose own package.yaml names the state config/vo_state.yaml.
 VO_NAMES = "26.11.22.3"
 TAG = re.compile(r"v(\d+(?:\.\d+)+)")
+RECORD = re.compile(r'^\s+record_file:\s*"([^"]+)"', re.MULTILINE)
 # Text compared by code point, so the comparison can't join or split surrogates the way a JSON round trip does.
 CANONICAL = """
 def canonical(value):
@@ -155,7 +157,8 @@ def load_with(tag: str, manifest: Path, printer_data: Path, expected: dict, work
             return f"reads the installed state at {record} differently: {', '.join(differs)}"
     if "config/vo_state.json" not in read:
         return "didn't read the installed state where the new package.yaml names it"
-    if _version_key(tag[1:]) >= _version_key(VO_NAMES) and "config/vo_state.yaml" not in read:
+    own = RECORD.search((root / "installer/package.yaml").read_text(encoding="utf-8"))
+    if _version_key(tag[1:]) >= _version_key(VO_NAMES) and (own is None or own.group(1) not in read):
         return "didn't read the installed state where its own package.yaml names it"
     return None
 

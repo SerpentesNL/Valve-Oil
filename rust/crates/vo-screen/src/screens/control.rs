@@ -713,25 +713,34 @@ pub fn release(view: &mut ControlView, s: &State, now: Instant) -> Vec<Call> {
 pub fn title(ui: &mut Ui<Action>, s: &State, view: &ControlView, x: f32) {
     // Options 38 tall with 16 px sides, in a box 3 px bigger all round.
     let y = ((BAR - 1.0) - (38.0 + 6.0)) / 2.0;
+    let shown = shown_sub(s, view);
     let tab = |icon, text, sub| Segment {
         label: Label::new(ui.tr(text), 15.0).icon(icon, 17.0),
-        on: view.sub == sub,
+        on: shown == sub,
         action: Action::Control(Act::Sub(sub)),
         enabled: true,
     };
-    let mut options = vec![
-        tab(Icon::Move, "Move", Sub::Move),
-        tab(Icon::Flame, "Temperatures", Sub::Heat),
-        tab(Icon::Fan, "Fans", Sub::Fans),
-    ];
+    let mut options = Vec::new();
+    if !crate::data::bed_dry::drying(&s.printer) {
+        options.push(tab(Icon::Move, "Move", Sub::Move));
+    }
+    options.extend([tab(Icon::Flame, "Temperatures", Sub::Heat), tab(Icon::Fan, "Fans", Sub::Fans)]);
     if lights::has_any(&s.printer) || view.sub == Sub::Lights {
         options.push(tab(Icon::Lightbulb, "Lights", Sub::Lights));
     }
     segments::segments(ui, x, y, 38.0, 16.0, options);
 }
 
-pub fn draw(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
+/// The tab Control shows: Temperatures in place of Move while the bed dries, since Move is hidden then.
+pub fn shown_sub(s: &State, view: &ControlView) -> Sub {
     match view.sub {
+        Sub::Move if crate::data::bed_dry::drying(&s.printer) => Sub::Heat,
+        sub => sub,
+    }
+}
+
+pub fn draw(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
+    match shown_sub(s, view) {
         Sub::Move => draw_move(ui, s, view),
         Sub::Heat => draw_heat(ui, s, view),
         Sub::Fans => draw_fans(ui, s, view),
@@ -1993,7 +2002,8 @@ mod tests {
     #[test]
     fn lights_tab_drives_caselight_and_rgb_effects() {
         let mut s = State::default();
-        s.printer.set_objects(&json!({"objects": ["output_pin caselight", "gcode_macro VO_LIGHT_EFFECT"]}));
+        s.printer
+            .set_objects(&json!({"objects": ["output_pin caselight", "neopixel RGB", "gcode_macro VO_LIGHT_EFFECT"]}));
         s.printer.set_settings(&json!({"output_pin caselight": {"scale": 1.0}}));
         s.printer.merge(&json!({
             "output_pin caselight": {"value": 1.0},

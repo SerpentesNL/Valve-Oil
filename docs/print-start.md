@@ -12,7 +12,7 @@ Prints sliced with this project's [start G-code](install.md#slicer-start-g-code)
 - **Filament stays loaded** between prints, so the next print with the same slot skips the unload and reload. See [below](#end-of-print-filament).
 - **Filament changes** to a slot that's already loaded skip heating to the filament-change temperature and cooling back down, saving about 25 seconds per change.
 
-The start also cleans the nozzle at the rear chute and scrapes it on the rear of the bed before leveling, homes Z again after leveling on the Max 4 and Plus 5, and draws the front prime line just ahead of your print when there's room. The prime line's retract is put back right before the print first extrudes, so the first line starts where it should.
+The start also cleans the nozzle at the rear chute and scrapes it on the rear of the bed before leveling, homes Z again after leveling on the Max 4 and Plus 5, and draws the front prime line just ahead of your print when there's room, ending in front of the part the print starts on. The prime line's retract is put back right before the print first extrudes, so the first line starts where it should.
 
 ### No input shaper calibration
 
@@ -150,6 +150,18 @@ SAVE_VARIABLE VARIABLE=vo_keep_loaded_between_prints VALUE=1
 ```
 
 This works with files you've already sliced and survives Klipper restarts.
+
+## Finished print light
+
+On the Max 4, Plus 5, and Smart 5, the RGB light breathes in the printer's color when a print finishes, so you can see it's done from across the room. The color is the one picked in Valve Oil UI's **Settings → General → Color** or the VO screen's **Settings → Screen**. Without one, it's Valve Oil's amber. Valve Oil UI and the VO screen show the light as **Breathe**.
+
+It keeps breathing until the next print starts, then goes back to the printer's status light. Picking another effect or color, or turning the light off, ends it there. A cancelled print, or one that stopped on an error, doesn't light. If you've picked your own light effect, it stays as it is.
+
+To turn it off, use **Breathe the RGB light when a print finishes** in Settings → Printer in Valve Oil UI or on the VO screen, or:
+
+```gcode
+SAVE_VARIABLE VARIABLE=vo_finish_light VALUE=0
+```
 
 ## Stopping a print
 

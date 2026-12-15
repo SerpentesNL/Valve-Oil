@@ -4,8 +4,8 @@
 //! Filament (only when the brand makes several of the type), and Color, and Save and the tag buttons at the bottom.
 //! Each row opens a page of large choices, and picking one returns to the summary. Material shows the families and,
 //! under the picked one, its types when it has several. Brand and Filament scroll when they don't fit, and Color shows
-//! In use (each color the slots hold, once) as a sideways strip over the whole palette. On firmware without the
-//! database, the rows are QIDI's numbered Filament and Brand, and the colors are QIDI's.
+//! In use (each color the slots hold, once) as a sideways strip over the whole palette. The choices are Valve Oil's
+//! filament library, without the filaments beyond the extruder's `max_temp`.
 
 use super::parts;
 use super::{BoxAction, Step};
@@ -53,15 +53,7 @@ pub struct Edit {
     pub tag: Option<super::tag::TagRun>,
 }
 
-/// The vendor ID saved for a slot on earlier firmware (`vendor_slotN`), as text.
-pub fn saved_vendor(s: &State, slot: usize) -> Option<String> {
-    match s.printer.variable(&format!("vendor_slot{slot}")) {
-        serde_json::Value::Null => None,
-        serde_json::Value::String(v) => Some(v.clone()),
-        v => Some(v.to_string()),
-    }
-}
-
+/// The whole filament library, where a slot's saved filament is found.
 fn database<'a>(s: &'a State, b: &BoxModel) -> Option<&'a [Filament]> {
     if b.has_controller {
         s.filament_db.as_deref()
@@ -70,17 +62,14 @@ fn database<'a>(s: &'a State, b: &BoxModel) -> Option<&'a [Filament]> {
     }
 }
 
-/// The palette offered: VO UI's with the database, QIDI's colors before it.
-fn palette(s: &State, b: &BoxModel) -> Vec<Color> {
-    if database(s, b).is_some() {
-        filaments::PALETTE.iter().map(|(c, _)| Color::hex(*c)).collect()
-    } else {
-        legacy_colors(s).into_iter().map(|(c, _)| c).collect()
-    }
+/// The library's filaments the extruder reaches, which the pickers offer.
+fn offered<'a>(s: &'a State, b: &BoxModel) -> Option<&'a [Filament]> {
+    database(s, b).map(|db| &db[..s.filament_offered.min(db.len())])
 }
 
-fn legacy_colors(s: &State) -> Vec<(Color, String)> {
-    s.filament_list.as_ref().map(filaments::legacy_colors).unwrap_or_default()
+/// The palette offered: VO UI's.
+fn palette() -> Vec<Color> {
+    filaments::PALETTE.iter().map(|(c, _)| Color::hex(*c)).collect()
 }
 
 /// A slot holds filament: a Box slot with filament at its inlet, or the external spool with a saved filament.
@@ -98,29 +87,24 @@ pub(super) fn same_as<'a>(s: &State, b: &'a BoxModel, e: &Edit) -> Vec<&'a Slot>
     if e.tag_only {
         return Vec::new();
     }
-    let db = database(s, b);
+    let db = offered(s, b);
     b.base
         .slots
         .iter()
         .filter(|sl| sl.index != e.slot && holding(sl))
         .filter(|sl| match (db, sl.filament_id.as_ref()) {
-            (_, None) => false,
             (Some(db), Some(id)) => db.iter().any(|f| &f.id == id),
-            (None, Some(_)) => true,
+            _ => false,
         })
         .collect()
 }
 
 /// In use: each color the slots holding filament have, the edited slot's included, once in slot order with every
-/// slot holding it. Before the database, only the colors QIDI's list can save.
-pub(super) fn in_use(s: &State, b: &BoxModel) -> Vec<(Color, String)> {
-    let legacy = database(s, b).is_none().then(|| legacy_colors(s));
+/// slot holding it.
+pub(super) fn in_use(b: &BoxModel) -> Vec<(Color, String)> {
     let mut out: Vec<(Color, String)> = Vec::new();
     for sl in b.base.slots.iter().filter(|sl| holding(sl)) {
         let Some(c) = sl.color else { continue };
-        if legacy.as_ref().is_some_and(|l| !l.iter().any(|(k, _)| *k == c)) {
-            continue;
-        }
         match out.iter_mut().find(|(k, _)| *k == c) {
             Some((_, labels)) => {
                 labels.push(' ');
@@ -149,22 +133,22 @@ pub fn color_text(language: Language, c: Option<Color>) -> String {
 impl Edit {
     /// The page as VO UI's dialog opens: the slot's saved filament, vendor, and color, on the summary.
     pub fn open(s: &State, b: &BoxModel, slot: &Slot) -> Edit {
-        let db = database(s, b);
+        let (db, offer) = (database(s, b), offered(s, b).unwrap_or_default());
         let filament = match db {
             Some(db) => db.iter().find(|f| Some(&f.id) == slot.filament_id.as_ref()).map(|f| f.id.clone()),
-            None => slot.filament_id.clone(),
+            None => None,
         };
         let material = db
             .and_then(|db| {
                 db.iter().find(|f| Some(&f.id) == filament.as_ref()).map(|f| f.kind.clone()).or_else(|| {
-                    let family = filaments::families(db).into_iter().next()?;
-                    filaments::types(db, &family).into_iter().next()
+                    let family = filaments::families(offer).into_iter().next()?;
+                    filaments::types(offer, &family).into_iter().next()
                 })
             })
             .unwrap_or_default();
         Edit {
             slot: slot.index,
-            picked: Picked { filament, vendor: saved_vendor(s, slot.index), color: slot.color },
+            picked: Picked { filament, color: slot.color },
             material,
             step: None,
             same_as_x: 0.0,
@@ -201,7 +185,7 @@ impl Edit {
     }
 
     pub fn apply(&mut self, s: &State, b: &BoxModel, a: BoxAction) {
-        let db = database(s, b);
+        let (db, offer) = (database(s, b), offered(s, b));
         let vendor = db.and_then(|db| self.current(db)).map(|f| f.vendor.clone());
         match a {
             BoxAction::Step(step) => {
@@ -210,27 +194,24 @@ impl Edit {
                 self.in_use_x = 0.0;
             }
             BoxAction::Family(family) => {
-                if let Some(db) = db {
-                    self.pick(filaments::pick_family(db, &family, vendor.as_deref()));
+                if let Some(offer) = offer {
+                    self.pick(filaments::pick_family(offer, &family, vendor.as_deref()));
                     // A family with one type is picked whole; with several, its types show to pick from.
-                    if filaments::types(db, &family).len() <= 1 {
+                    if filaments::types(offer, &family).len() <= 1 {
                         self.step = None;
                     }
                 }
             }
             BoxAction::Type(kind) => {
-                if let Some(db) = db {
-                    self.pick(filaments::pick_type(db, &kind, vendor.as_deref()));
+                if let Some(offer) = offer {
+                    self.pick(filaments::pick_type(offer, &kind, vendor.as_deref()));
                 }
                 self.step = None;
             }
             BoxAction::Brand(v) => {
-                match db {
-                    Some(db) => {
-                        let kind = self.shown_type(db);
-                        self.pick(filaments::pick_brand(db, &kind, &v));
-                    }
-                    None => self.picked.vendor = Some(v),
+                if let Some((db, offer)) = db.zip(offer) {
+                    let kind = self.shown_type(db);
+                    self.pick(filaments::pick_brand(offer, &kind, &v));
                 }
                 self.step = None;
             }
@@ -251,18 +232,8 @@ impl Edit {
                     if sl.color.is_some() {
                         self.picked.color = sl.color;
                     }
-                    match db {
-                        Some(db) => {
-                            if let Some(f) = self.current(db) {
-                                self.material = f.kind.clone();
-                            }
-                        }
-                        // QIDI's list names the brand apart from the filament, so it comes too.
-                        None => {
-                            if let Some(v) = saved_vendor(s, i) {
-                                self.picked.vendor = Some(v);
-                            }
-                        }
+                    if let Some(f) = db.and_then(|db| self.current(db)) {
+                        self.material = f.kind.clone();
                     }
                 }
             }
@@ -308,18 +279,7 @@ impl Edit {
 
 fn picked_data_name(s: &State, b: &BoxModel, e: &Edit) -> Option<String> {
     let id = e.picked.filament.as_ref();
-    match database(s, b) {
-        Some(db) => db.iter().find(|f| Some(&f.id) == id).map(|f| f.name.clone()),
-        None => id.and_then(|id| legacy_name(s, id)),
-    }
-}
-
-fn legacy_name(s: &State, id: &str) -> Option<String> {
-    s.filament_list.as_ref()?.get(&format!("fila{id}"))?.get("filament").cloned()
-}
-
-fn legacy_vendor_name(s: &State, id: &str) -> Option<String> {
-    s.filament_list.as_ref()?.get("vendor_list")?.get(id).cloned()
+    database(s, b)?.iter().find(|f| Some(&f.id) == id).map(|f| f.name.clone())
 }
 
 fn picked_label(language: Language, name: Option<String>) -> String {
@@ -351,12 +311,12 @@ fn strip(h: f32) -> Rect {
 }
 
 /// The Brand and Filament pages' list, under their label, with room for the chips' edges at either end.
-fn list_viewport() -> Rect {
+pub(crate) fn list_viewport() -> Rect {
     let top = CONTENT.y + LABEL + LABEL_GAP - LIST_PAD;
     Rect::new(CONTENT.x, top, CONTENT.w, CONTENT.bottom() + LIST_PAD - top)
 }
 
-fn list_limit(n: usize, h: f32) -> f32 {
+pub(crate) fn list_limit(n: usize, h: f32) -> f32 {
     scroll::overflow(parts::grid_height(n, LIST_COLS, h) + 2.0 * LIST_PAD, list_viewport().h)
 }
 
@@ -364,7 +324,7 @@ fn list_limit(n: usize, h: f32) -> f32 {
 fn viewport(s: &State, b: &BoxModel, e: &Edit, what: Scroll) -> Option<Rect> {
     match (what, e.step) {
         (Scroll::SameAs, None) => (!same_as(s, b, e).is_empty()).then(|| strip(CARD_H)),
-        (Scroll::InUse, Some(Step::Color)) => (!in_use(s, b).is_empty()).then(|| strip(SWATCH_H)),
+        (Scroll::InUse, Some(Step::Color)) => (!in_use(b).is_empty()).then(|| strip(SWATCH_H)),
         (Scroll::List, Some(Step::Brand | Step::Filament)) => Some(list_viewport()),
         _ => None,
     }
@@ -378,7 +338,7 @@ fn max_scroll(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit, what: Scroll) 
             scroll::overflow(24.0 + n * CARD_W + (n - 1.0).max(0.0) * STRIP_GAP, STRIP_W)
         }
         Scroll::InUse => {
-            let colors = in_use(s, b);
+            let colors = in_use(b);
             let widths: f32 =
                 colors.iter().map(|(c, labels)| in_use_width(ui, labels, e.picked.color == Some(*c))).sum();
             scroll::overflow(24.0 + widths + (colors.len() as f32 - 1.0).max(0.0) * STRIP_GAP, STRIP_W)
@@ -423,7 +383,7 @@ fn summary(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slot, 
             if r.right() < STRIP_X || r.x > 800.0 {
                 continue;
             }
-            same_as_card(ui, s, db, e, sl, r, enabled);
+            same_as_card(ui, db, e, sl, r, enabled);
         }
         ui.clip_hits(hits, strip(CARD_H));
         y += CARD_H + 4.0 + 12.0;
@@ -449,27 +409,23 @@ enum Value {
 fn summary_rows(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit) -> Vec<(Step, Value)> {
     let language = ui.locale();
     let color = (Step::Color, Value::Color(e.picked.color, color_text(language, e.picked.color)));
-    match database(s, b) {
-        Some(db) => {
+    match database(s, b).zip(offered(s, b)) {
+        Some((db, offer)) => {
             let kind = e.shown_type(db);
             let family = filaments::family_of(&kind).to_string();
-            let sub = (kind != family && !kind.is_empty()).then(|| filaments::type_label(db, &kind, language));
+            let sub = (kind != family && !kind.is_empty()).then(|| filaments::type_label(offer, &kind, language));
             let current = e.current(db);
             let mut rows = vec![
                 (Step::Material, Value::Material(family, sub)),
                 (Step::Brand, Value::Text(current.map(|f| f.vendor.clone()).unwrap_or_default())),
             ];
-            if let Some(f) = current.filter(|f| filaments::filaments(db, &kind, Some(&f.vendor)).len() > 1) {
+            if let Some(f) = current.filter(|f| filaments::filaments(offer, &kind, Some(&f.vendor)).len() > 1) {
                 rows.push((Step::Filament, Value::Text(filaments::product_label(f).to_string())));
             }
             rows.push(color);
             rows
         }
-        None => {
-            let name = e.picked.filament.as_deref().and_then(|id| legacy_name(s, id)).unwrap_or_default();
-            let vendor = e.picked.vendor.as_deref().and_then(|id| legacy_vendor_name(s, id)).unwrap_or_default();
-            vec![(Step::Filament, Value::Text(name)), (Step::Brand, Value::Text(vendor)), color]
-        }
+        None => vec![color],
     }
 }
 
@@ -517,21 +473,15 @@ fn summary_row(ui: &mut Ui<Action>, r: Rect, first: bool, step: Step, value: Val
 }
 
 /// A Same as card: the slot's spool with its label, the filament without its brand, and the brand under it.
-fn same_as_card(ui: &mut Ui<Action>, s: &State, db: Option<&[Filament]>, e: &Edit, sl: &Slot, r: Rect, enabled: bool) {
+fn same_as_card(ui: &mut Ui<Action>, db: Option<&[Filament]>, e: &Edit, sl: &Slot, r: Rect, enabled: bool) {
     let copied = sl.filament_id == e.picked.filament && sl.color == e.picked.color;
     let kind = if copied { ButtonKind::On } else { ButtonKind::Plain };
     widgets::button(ui, r, kind, Label::new("", 14.0), BoxAction::SameAs(sl.index).into(), enabled);
     parts::slot_spool(ui, r.x + 8.0 + 19.0, r.center_y(), 38.0, sl, false, true);
     let id = sl.filament_id.as_deref().unwrap_or_default();
-    let (name, brand) = match db {
-        Some(db) => match db.iter().find(|f| f.id == id) {
-            Some(f) => (filaments::short_name(f).to_string(), f.vendor.clone()),
-            None => (String::new(), String::new()),
-        },
-        None => (
-            legacy_name(s, id).unwrap_or_default(),
-            saved_vendor(s, sl.index).and_then(|v| legacy_vendor_name(s, &v)).unwrap_or_default(),
-        ),
+    let (name, brand) = match db.and_then(|db| db.iter().find(|f| f.id == id)) {
+        Some(f) => (filaments::short_name(f).to_string(), f.vendor.clone()),
+        None => (String::new(), String::new()),
     };
     let t = ui.theme;
     let ink = if copied { t.accent_ink } else { t.ink };
@@ -619,19 +569,44 @@ fn bottom_row(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slo
 
 /// The Material page: the families, then the picked family's types when it has several.
 fn material_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bool) {
-    let Some(db) = database(s, b) else { return };
-    let c = CONTENT;
+    let Some((db, offer)) = database(s, b).zip(offered(s, b)) else { return };
     let kind = e.shown_type(db);
-    let family = filaments::family_of(&kind).to_string();
+    let family = |v: String| -> Action { BoxAction::Family(v).into() };
+    let kind_of = |v: String| -> Action { BoxAction::Type(v).into() };
+    material_choices(ui, offer, &kind, family, kind_of, enabled);
+}
+
+/// The Material page's choices with `kind` picked: the families, then the picked family's types when it has several.
+/// Dry's filament picker shows them too.
+pub(crate) fn material_choices(
+    ui: &mut Ui<Action>,
+    offer: &[Filament],
+    kind: &str,
+    family_act: impl Fn(String) -> Action,
+    type_act: impl Fn(String) -> Action,
+    enabled: bool,
+) {
+    let c = CONTENT;
+    let family = filaments::family_of(kind).to_string();
     let pairs = |v: Vec<String>| v.into_iter().map(|x| (x.clone(), x)).collect::<Vec<_>>();
-    let families = pairs(filaments::families(db));
+    let families = pairs(filaments::families(offer));
     let mut y = c.y;
     widgets::section_label(ui, c.x, y, ui.tr("Material"));
     y += LABEL + LABEL_GAP;
-    let make = |v: String| -> Action { BoxAction::Family(v).into() };
-    parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 6, 48.0, 16.0, &families, Some(&family), make, enabled);
+    parts::chip_grid(
+        ui,
+        Rect::new(c.x, y, c.w, 0.0),
+        None,
+        6,
+        48.0,
+        16.0,
+        &families,
+        Some(&family),
+        family_act,
+        enabled,
+    );
     y += parts::grid_height(families.len(), 6, 48.0) + 12.0;
-    let types = filaments::types(db, &family);
+    let types = filaments::types(offer, &family);
     if types.len() > 1 {
         let label = match ui.locale() {
             Language::English => format!("{family} type"),
@@ -640,72 +615,59 @@ fn material_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled
         widgets::section_label(ui, c.x, y, &label);
         y += LABEL + LABEL_GAP;
         let options: Vec<(String, String)> =
-            types.iter().map(|t| (t.clone(), filaments::type_label(db, t, ui.locale()))).collect();
-        let make = |v: String| -> Action { BoxAction::Type(v).into() };
-        parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 4, 48.0, 16.0, &options, Some(&kind), make, enabled);
+            types.iter().map(|t| (t.clone(), filaments::type_label(offer, t, ui.locale()))).collect();
+        parts::chip_grid(ui, Rect::new(c.x, y, c.w, 0.0), None, 4, 48.0, 16.0, &options, Some(kind), type_act, enabled);
     }
 }
 
-/// The open list page's options, its label, and its chips' height: brands or filaments of the type, or QIDI's
-/// numbered vendors or filaments before the database.
+/// The open list page's options, its label, and its chips' height: brands or filaments of the type.
 fn list(ui: &Ui<Action>, s: &State, b: &BoxModel, e: &Edit) -> (Vec<(String, String)>, String, f32) {
-    let brand = e.step == Some(Step::Brand);
-    match database(s, b) {
-        Some(db) => {
-            let kind = e.shown_type(db);
-            let current = e.current(db);
-            if brand {
-                let options = filaments::brands(db, &kind).into_iter().map(|v| (v.clone(), v)).collect();
-                // A support names what it supports: PLA Support, or PAHT Support where its family has several.
-                let label = filaments::type_label(db, &kind, ui.locale());
-                let name = match ui.locale() {
-                    _ if !filaments::is_support(&kind) => kind.clone(),
-                    _ if label != ui.tr("Support") => label,
-                    Language::English => format!("{} {label}", filaments::family_of(&kind)),
-                    Language::Russian => format!("{label} {}", filaments::family_of(&kind)),
-                };
-                let label = match ui.locale() {
-                    Language::English => format!("{name} brands"),
-                    Language::Russian => format!("Бренды {name}"),
-                };
-                (options, label, 52.0)
-            } else {
-                let vendor = current.map(|f| f.vendor.as_str());
-                let options = filaments::filaments(db, &kind, vendor)
-                    .into_iter()
-                    .map(|f| (f.id.clone(), filaments::product_label(f).to_string()))
-                    .collect();
-                (options, format!("{} {kind}", vendor.unwrap_or_default()), 48.0)
-            }
-        }
-        None => {
-            let list = s.filament_list.as_ref();
-            if brand {
-                (list.map(filaments::legacy_vendors).unwrap_or_default(), ui.tr("Brand").to_string(), 52.0)
-            } else {
-                (list.map(filaments::legacy_filaments).unwrap_or_default(), ui.tr("Filament").to_string(), 48.0)
-            }
-        }
+    match database(s, b).zip(offered(s, b)) {
+        Some((db, offer)) => list_options(ui, offer, &e.shown_type(db), e.current(db), e.step == Some(Step::Brand)),
+        None => (Vec::new(), String::new(), 48.0),
+    }
+}
+
+/// A list page's options, its label, and its chips' height: the brands making `kind`, or the filaments of it the
+/// current filament's brand makes. Dry's filament picker lists them too.
+pub(crate) fn list_options(
+    ui: &Ui<Action>,
+    offer: &[Filament],
+    kind: &str,
+    current: Option<&Filament>,
+    brand: bool,
+) -> (Vec<(String, String)>, String, f32) {
+    if brand {
+        let options = filaments::brands(offer, kind).into_iter().map(|v| (v.clone(), v)).collect();
+        // A support names what it supports: PLA Support, or PAHT Support where its family has several.
+        let label = filaments::type_label(offer, kind, ui.locale());
+        let name = match ui.locale() {
+            _ if !filaments::is_support(kind) => kind.to_string(),
+            _ if label != ui.tr("Support") => label,
+            Language::English => format!("{} {label}", filaments::family_of(kind)),
+            Language::Russian => format!("{label} {}", filaments::family_of(kind)),
+        };
+        let label = match ui.locale() {
+            Language::English => format!("{name} brands"),
+            Language::Russian => format!("Бренды {name}"),
+        };
+        (options, label, 52.0)
+    } else {
+        let vendor = current.map(|f| f.vendor.as_str());
+        let options = filaments::filaments(offer, kind, vendor)
+            .into_iter()
+            .map(|f| (f.id.clone(), filaments::product_label(f).to_string()))
+            .collect();
+        (options, format!("{} {kind}", vendor.unwrap_or_default()), 48.0)
     }
 }
 
 /// The Brand or Filament page: every choice four across, scrolling when they don't fit.
 fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bool) {
     let (options, label, h) = list(ui, s, b, e);
-    let v = list_viewport();
-    let scroll = e.list_y.clamp(0.0, list_limit(options.len(), h));
     let brand = e.step == Some(Step::Brand);
-    let value = match database(s, b) {
-        Some(db) => e.current(db).map(|f| if brand { f.vendor.clone() } else { f.id.clone() }),
-        None => {
-            if brand {
-                e.picked.vendor.clone()
-            } else {
-                e.picked.filament.clone()
-            }
-        }
-    };
-    let hits = ui.hit_count();
+    let value =
+        database(s, b).and_then(|db| e.current(db)).map(|f| if brand { f.vendor.clone() } else { f.id.clone() });
     let make = |v: String| -> Action {
         if brand {
             BoxAction::Brand(v).into()
@@ -713,10 +675,28 @@ fn list_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bo
             BoxAction::Filament(v).into()
         }
     };
+    list_choices(ui, &options, &label, h, e.list_y, value.as_deref(), make, enabled);
+}
+
+/// A list page's choices four across under its label, scrolled down `scroll`, with `value` chosen.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn list_choices(
+    ui: &mut Ui<Action>,
+    options: &[(String, String)],
+    label: &str,
+    h: f32,
+    scroll: f32,
+    value: Option<&str>,
+    make: impl Fn(String) -> Action,
+    enabled: bool,
+) {
+    let v = list_viewport();
+    let scroll = scroll.clamp(0.0, list_limit(options.len(), h));
+    let hits = ui.hit_count();
     let grid = Rect::new(v.x, v.y + LIST_PAD - scroll, v.w, 0.0);
-    parts::chip_grid(ui, grid, Some(v), LIST_COLS, h, 16.0, &options, value.as_deref(), make, enabled);
+    parts::chip_grid(ui, grid, Some(v), LIST_COLS, h, 16.0, options, value, make, enabled);
     scroll::clip(ui, v, hits, RAIL);
-    widgets::section_label(ui, CONTENT.x, CONTENT.y, &label);
+    widgets::section_label(ui, CONTENT.x, CONTENT.y, label);
 }
 
 /// How wide an In use swatch is: its slots' labels, with the check in front when it's the picked color.
@@ -729,7 +709,7 @@ fn in_use_width(ui: &Ui<Action>, labels: &str, on: bool) -> f32 {
 fn color_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: bool) {
     let c = CONTENT;
     let mut y = c.y;
-    let used = in_use(s, b);
+    let used = in_use(b);
     if !used.is_empty() {
         widgets::section_label(ui, c.x, y, ui.tr("In use"));
         y += LABEL + LABEL_GAP;
@@ -764,7 +744,7 @@ fn color_page(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, enabled: b
     const COLS: usize = 9;
     let gap = 8.0;
     let w = (c.w - gap * (COLS as f32 - 1.0)) / COLS as f32;
-    for (i, color) in palette(s, b).into_iter().enumerate() {
+    for (i, color) in palette().into_iter().enumerate() {
         let r = Rect::new(c.x + (i % COLS) as f32 * (w + gap), y + (i / COLS) as f32 * (SWATCH_H + gap), w, SWATCH_H);
         let on = e.picked.color == Some(color);
         swatch(ui, r, color, on, enabled);

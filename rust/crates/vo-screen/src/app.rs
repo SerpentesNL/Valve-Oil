@@ -6,6 +6,7 @@
 //! each on a timer of its own; otherwise, with nothing changing, the loop sleeps until the next second's temperature
 //! sample.
 
+mod dry;
 mod pace;
 mod power_loss;
 mod print_flow;
@@ -14,12 +15,12 @@ mod probe_notice;
 mod saver;
 mod system;
 
+use crate::data::box_model::TagFormat;
 use crate::data::commands::{self, Call};
 use crate::data::format;
 use crate::data::job::{FileMeta, PastJob};
 use crate::data::moonraker::{self, Incoming, Moonraker};
 use crate::data::printer::{self as data_printer, Asleep, Klippy};
-use crate::data::qbox::{self as data_qbox, FilamentList};
 use crate::data::state::{Spool, SpoolList, State, Thumb};
 use crate::data::thumbs::{self, Decoded};
 use crate::gfx::geom::Rect;
@@ -48,6 +49,9 @@ pub const UNSUPPORTED_PANEL: u8 = 78;
 const WAIT_SHOWN: Duration = Duration::from_millis(3500);
 /// How often the printer's name, accent, and icon are read again, since Moonraker doesn't announce changes to them.
 const IDENTITY_EVERY: Duration = Duration::from_secs(60);
+/// How often the filament library's copy is looked at for a change, which `vo-services filaments` makes by writing a
+/// new file.
+const LIBRARY_EVERY: Duration = Duration::from_secs(5);
 /// How long a subscription that would leave something out waits before it's sent, so leaving Move and coming back,
 /// or a page that shows for a moment, doesn't make Klipper send every client's whole status twice.
 const NARROW_AFTER: Duration = Duration::from_secs(1);
@@ -64,9 +68,8 @@ pub enum Event {
     Moonraker(Incoming),
     Touch(Touch, Instant),
     Thumb(String, Option<Decoded>),
-    FilamentList(Option<FilamentList>),
-    /// QIDI's firmware filament database: None when it couldn't be read or isn't JSON.
-    FilamentDb(Option<Vec<crate::data::filaments::Filament>>),
+    /// The filament library's copy and its modified time: None when it couldn't be read or isn't JSON.
+    FilamentDb(Option<Vec<crate::data::filaments::Filament>>, Option<std::time::SystemTime>),
     /// A line from the control file (`VO_SCREEN_CONTROL`), for measuring: `tap X Y`, or `standby`.
     Control(String),
     /// A Files picture decoded.
@@ -107,12 +110,17 @@ enum Req {
     /// The filament left set on a spool.
     SpoolWeight,
     Action,
+    /// Dry's `VO_BED_DRY`, which answers once heating has started.
+    BedDry,
     /// One full-calibration command, whose reply alone confirms the saved step.
     Calibration(u64),
     /// A home or a move without homing from Control, counted until Klipper finishes it.
     Move,
-    /// A spool tag write, with its slot and filament for the toast when its card was closed.
-    TagWrite(usize, String),
+    /// A spool tag write, with its slot, filament, format, and the job number before it, for the toast when its card was
+    /// closed.
+    TagWrite(usize, String, crate::data::box_model::TagFormat, u64),
+    /// The tag format last written, `box.tag_format`.
+    TagFormat,
     Files(files::FilesReq),
     /// For the print's screens (`print_flow`).
     Print(print_flow::Reply),
@@ -235,6 +243,11 @@ pub struct App {
     sampler: pace::Sampler,
     loading: HashSet<String>,
     roots: HashMap<String, PathBuf>,
+    /// The modified time of the filament library's copy as last read, and when it's next looked at.
+    library_read: Option<std::time::SystemTime>,
+    /// Dry's `VO_BED_DRY` was sent and its dry hasn't been seen to start.
+    dry_waiting: bool,
+    library_at: Option<Instant>,
     /// When Settings' screensaver drawings are next checked, after new data for them or as they come into view.
     saver_previews_at: Option<Instant>,
     /// Next animation tick for Control → Lights RGB effect previews.
@@ -316,6 +329,9 @@ impl App {
             sampler: pace::Sampler::new(started),
             loading: HashSet::new(),
             roots: HashMap::new(),
+            library_read: None,
+            dry_waiting: false,
+            library_at: None,
             saver_previews_at: None,
             light_preview_at: None,
             drag: None,
@@ -416,6 +432,7 @@ impl App {
             self.system_tick(now);
             self.clock_tick(now);
             self.subscription_tick(now);
+            self.library_tick(now);
         }
     }
 
@@ -692,16 +709,12 @@ impl App {
                     self.dirty = true;
                 }
             }
-            Event::FilamentList(list) => {
-                self.loading.remove("filament-list");
-                self.state.filament_list = list;
-                self.dirty = true;
-            }
             Event::Files(decoded) => self.files_done(decoded),
-            Event::FilamentDb(db) => {
+            Event::FilamentDb(db, modified) => {
                 self.loading.remove("filament-db");
-                self.state.filament_db_error = db.as_ref().is_none_or(|d| d.is_empty());
-                self.state.filament_db = db;
+                self.library_read = modified;
+                self.state.set_filament_db(db);
+                self.dry_library_read();
                 self.dirty = true;
             }
             Event::Status(reply) => self.status_reply(reply),
@@ -769,6 +782,7 @@ impl App {
                 self.timelapse_press();
                 self.screen_press();
                 qbox::press(&mut self.view, &self.state, x, y);
+                self.dry_press(x, y);
                 self.dirty = true;
                 self.files_drag_end();
             }
@@ -798,6 +812,7 @@ impl App {
                 self.timelapse_drag(from, to);
                 self.screen_drag(from, to);
                 self.box_drag(from, to);
+                self.dry_drag(from, to);
                 if self.pressed.take().is_some() {
                     self.dirty = true;
                 }
@@ -839,6 +854,7 @@ impl App {
                 self.view.tab = tab;
                 self.view.dialog = None;
                 self.view.preheat = None;
+                self.view.dry = None;
                 self.files_tab();
                 self.leave_print_pages();
                 if tab == Tab::Box {
@@ -885,7 +901,11 @@ impl App {
                 for call in crate::screens::preheat::act(&mut self.view.preheat, &self.state, a) {
                     self.send(call);
                 }
+                if self.view.preheat.is_some() {
+                    self.view.dry = None;
+                }
             }
+            Action::Dry(a) => self.dry_act(a),
             Action::Box(a) => {
                 let effects = qbox::act(&mut self.view, &mut self.state, a);
                 self.box_effects(effects);
@@ -959,7 +979,9 @@ impl App {
     pub(super) fn subscription_tick(&mut self, now: Instant) {
         let standby = self.view.standby;
         let printer = &mut self.state.printer;
-        printer.watch_moves = !standby && self.view.control.watching_moves(self.view.tab == Tab::Control);
+        // Move is hidden while the bed dries.
+        let control = self.view.tab == Tab::Control && !crate::data::bed_dry::drying(printer);
+        printer.watch_moves = !standby && self.view.control.watching_moves(control);
         printer.watch_calibration = !standby
             && self.view.tab == Tab::Settings
             && self.view.settings.pane == crate::screens::settings::Pane::Calibration;
@@ -1006,12 +1028,23 @@ impl App {
                 Effect::Send(call) => self.send(call),
                 Effect::TagWrite(call) => {
                     let run = match &self.view.qbox.page {
-                        qbox::Page::Edit(e) => e.tag.as_ref().map(|r| (r.slot, r.filament.clone())),
+                        qbox::Page::Edit(e) => e
+                            .tag
+                            .as_ref()
+                            .map(|r| (r.slot, r.filament.clone(), r.format(self.state.tag_format), r.after)),
                         _ => None,
                     };
-                    if let Some((slot, filament)) = run {
-                        self.request(call.method, call.params, Req::TagWrite(slot, filament));
+                    if let Some((slot, filament, format, after)) = run {
+                        self.request(call.method, call.params, Req::TagWrite(slot, filament, format, after));
                     }
+                }
+                Effect::ReadTagFormat => {
+                    let key = json!({"namespace": "valve_oil_ui", "key": "box.tag_format"});
+                    self.request("server.database.get_item", key, Req::TagFormat);
+                }
+                Effect::SaveTagFormat(format) => {
+                    self.state.tag_format = format;
+                    self.send(commands::tag_format(format));
                 }
                 Effect::HeaterSettings => {
                     if self.loading.insert("box-settings".into()) {
@@ -1091,7 +1124,7 @@ impl App {
     }
 
     /// A tag write's command ended: its card says how, or a toast does when the card was closed.
-    fn tag_ended(&mut self, slot: usize, filament: &str, error: Option<String>) {
+    fn tag_ended(&mut self, (slot, filament, format, after): (usize, String, TagFormat, u64), error: Option<String>) {
         let ok = error.is_none();
         if let qbox::Page::Edit(e) = &mut self.view.qbox.page {
             if let Some(run) = e.tag.as_mut().filter(|r| r.slot == slot && r.phase == qbox::tag::Phase::Running) {
@@ -1100,7 +1133,8 @@ impl App {
                 return;
             }
         }
-        let text = qbox::tag::ended_toast(slot, filament, ok, self.state.language());
+        let sets = qbox::tag::sets(&self.state.printer, format, &filament, after);
+        let text = qbox::tag::ended_toast(slot, sets.as_deref(), ok, self.state.language());
         let toast = if ok { Toast::ok(text, Instant::now()) } else { Toast::error(text, Instant::now()) };
         self.toast(toast);
     }
@@ -1149,6 +1183,7 @@ impl App {
                 self.files_reset();
                 self.caselight_disconnected();
                 self.spools_lost();
+                self.dry_lost();
                 self.dirty = true;
             }
             Incoming::Notify { method, params } => self.notify(&method, params),
@@ -1182,6 +1217,8 @@ impl App {
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
     fn klippy_lost(&mut self) {
+        self.view.print.recovery.disconnected = true;
+        self.view.print.recovery.frame_at = None;
         self.listing = false;
         self.listing_ready = false;
         self.subscribed = None;
@@ -1294,6 +1331,21 @@ impl App {
                 self.request("printer.objects.subscribe", sub, Req::Subscribe);
             }
             Req::Subscribe => {
+                if self.view.print.recovery.disconnected {
+                    // A request still waiting on Moonraker keeps blocking another. A refused resubscribe drops
+                    // nothing Klipper is running.
+                    let sent = self.view.print.recovery.pending.filter(|q| {
+                        q.answered.is_some()
+                            || self
+                                .pending
+                                .values()
+                                .any(|r| matches!(r, Req::Print(print_flow::Reply::Runout(at)) if *at == q.at))
+                    });
+                    self.view.print.recovery =
+                        crate::screens::print_flow::runout::Recovery { pending: sent, ..Default::default() };
+                    self.state.printer.status.remove("vo_box_runout_continue");
+                    self.state.printer.status.remove("vo_pause_timeout");
+                }
                 let status = v.get_mut("status").map(Value::take).unwrap_or_default();
                 // Klipper's state is in the answer: a subscription Moonraker answered while Klipper starts doesn't
                 // make it ready.
@@ -1322,6 +1374,8 @@ impl App {
             }
             Req::Settings => {
                 self.state.printer.set_settings(&v["status"]["configfile"]["settings"]);
+                // The extruder's max_temp decides which filaments the pickers offer.
+                self.state.offer_filaments();
                 self.caselight_settings_ready();
             }
             Req::TempStore => self.state.printer.load_temperature_store(&v),
@@ -1417,6 +1471,7 @@ impl App {
                 }
             },
             Req::Action => {}
+            Req::BedDry => self.dry_started(),
             Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
                 // After the page's own G28, the step's command follows under the same id.
                 if let Some(call) = calibration::completed(&self.state, &mut self.view.settings.calibration) {
@@ -1425,9 +1480,12 @@ impl App {
                 self.dirty = true;
             }
             Req::Calibration(_) => {}
-            Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
+            Req::TagWrite(slot, filament, format, after) => self.tag_ended((slot, filament, format, after), None),
+            Req::TagFormat => {
+                self.state.tag_format = TagFormat::from_value(&v["value"]);
+            }
             Req::Files(r) => self.files_reply(r, v),
-            Req::Print(why) => self.print_reply(why),
+            Req::Print(why) => self.print_reply(why, None),
             Req::Move => self.move_done(),
             Req::ProbeNotice => self.probe_notice_answered(None),
             Req::RecordedLayer(job) => self.power_loss_layer(job, Some(&v)),
@@ -1511,7 +1569,14 @@ impl App {
             Req::BoxSettings => {
                 self.loading.remove("box-settings");
             }
-            Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, Some(message.to_string())),
+            Req::TagWrite(slot, filament, format, after) => {
+                self.tag_ended((slot, filament, format, after), Some(message.to_string()))
+            }
+            // A format never saved means QIDI.
+            Req::TagFormat => {
+                self.state.tag_format = TagFormat::default();
+                self.dirty = true;
+            }
             Req::SpoolList => {
                 self.state.spool_list = SpoolList::Failed(message.to_string());
                 self.spool_page_left();
@@ -1528,6 +1593,7 @@ impl App {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
             }
+            Req::BedDry => self.dry_refused(message),
             Req::Action | Req::Move => {
                 if matches!(why, Req::Move) {
                     self.move_done();
@@ -1549,7 +1615,7 @@ impl App {
             }
             Req::Print(why) => {
                 self.note(format_args!("refused: {message}"));
-                self.print_reply(why);
+                self.print_reply(why, Some(message));
             }
             Req::RecordedLayer(job) => self.power_loss_layer(job, None),
             Req::PowerLossResume(job) => {
@@ -1640,6 +1706,15 @@ impl App {
                 if touched {
                     self.request("server.history.list", json!({"limit": 1, "order": "desc"}), Req::History);
                 }
+                // VO UI saved the Image screensaver's picture, or it went.
+                let image = ["item", "source_item"].iter().any(|key| {
+                    let item = &params[0][key];
+                    item["root"].as_str() == Some("config")
+                        && item["path"].as_str().is_some_and(|p| p.is_empty() || p == crate::data::saver::IMAGE_FILE)
+                });
+                if image {
+                    self.saver_image_look();
+                }
                 self.files_changed(params)
             }
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),
@@ -1662,6 +1737,7 @@ impl App {
 
     /// Reads what a status change makes necessary: the printing file's metadata, unless Moonraker refused it lately.
     fn after_status(&mut self) {
+        self.dry_status();
         let now = Instant::now();
         if self.state.spoolman {
             let ids: std::collections::BTreeSet<u64> = crate::data::spoolman::slot_spools(&self.state.printer)
@@ -1674,10 +1750,12 @@ impl App {
         self.dirty |= self.view.control.settle(&self.state.printer, now);
         let name = self.state.printer.text("print_stats", "filename");
         if name != self.job_file {
+            self.view.print.recovery = Default::default();
             self.job_file = name.to_string();
             self.meta_refused.clear();
             self.keep_job_files();
         }
+        self.view.print.recovery.reported(&self.state.printer);
         let name = &self.job_file;
         if name.is_empty()
             || self.state.meta.contains_key(name)
@@ -1721,36 +1799,45 @@ impl App {
             .ok();
     }
 
-    /// QIDI's filament list, which names slots on firmware before 01.01.07.01, and its firmware filament database,
-    /// which a slot's filament page offers on 01.01.07.01. Both are read from Moonraker's `config` root after every
-    /// Klipper start, as Klipper and QIDI's app read them then.
+    /// The filament library's copy, which a slot's filament page offers. Read after every Klipper start, as Klipper
+    /// reads its filaments then, and again whenever the copy changes.
     fn load_filament_list(&mut self) {
-        let Some(root) = self.roots.get("config").cloned() else { return };
-        if !self.box_or_controller() {
+        if self.box_or_controller() {
+            self.load_library();
+        }
+    }
+
+    fn load_library(&mut self) {
+        // Every Box slot's picker reads it, and Dry's on any printer that dries on the bed.
+        let reads = ["multi_color_controller", crate::data::bed_dry::OBJECT].iter().any(|o| self.state.printer.has(o));
+        if !reads || !self.loading.insert("filament-db".into()) {
             return;
         }
-        if self.loading.insert("filament-list".into()) {
-            let (tx, path) = (self.tx.clone(), root.join(crate::data::filaments::LEGACY_LIST_PATH));
-            std::thread::Builder::new()
-                .name("filament-list".into())
-                .stack_size(128 * 1024)
-                .spawn(move || {
-                    let list = std::fs::read_to_string(path).ok().map(|t| data_qbox::parse_filament_list(&t));
-                    let _ = tx.send(Event::FilamentList(list));
-                })
-                .ok();
+        self.library_at = Some(Instant::now() + LIBRARY_EVERY);
+        let tx = self.tx.clone();
+        std::thread::Builder::new()
+            .name("filament-db".into())
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                // Streamed from the file: a few fields of each filament are kept.
+                let file = std::fs::File::open(paths::host(crate::data::filaments::DATABASE_PATH)).ok();
+                let modified = file.as_ref().and_then(|f| f.metadata().ok()).and_then(|m| m.modified().ok());
+                let db = file.and_then(crate::data::filaments::read_database);
+                let _ = tx.send(Event::FilamentDb(db, modified));
+            })
+            .ok();
+    }
+
+    /// Reads the filament library again when its copy's modified time isn't the one read, once it has been read.
+    fn library_tick(&mut self, now: Instant) {
+        if self.library_at.is_none_or(|at| now < at) {
+            return;
         }
-        if self.state.printer.has("multi_color_controller") && self.loading.insert("filament-db".into()) {
-            let (tx, path) = (self.tx.clone(), root.join(crate::data::filaments::DATABASE_PATH));
-            std::thread::Builder::new()
-                .name("filament-db".into())
-                .stack_size(256 * 1024)
-                .spawn(move || {
-                    // Streamed from the file: the database is half a megabyte of slicer settings, a few fields kept.
-                    let db = std::fs::File::open(path).ok().and_then(crate::data::filaments::read_database);
-                    let _ = tx.send(Event::FilamentDb(db));
-                })
-                .ok();
+        self.library_at = Some(now + LIBRARY_EVERY);
+        let modified =
+            std::fs::metadata(paths::host(crate::data::filaments::DATABASE_PATH)).and_then(|m| m.modified()).ok();
+        if modified != self.library_read {
+            self.load_library();
         }
     }
 }
@@ -2084,10 +2171,10 @@ mod tests {
         assert_eq!(box_edit(&app).same_as_x, 200.0);
         assert_eq!(box_edit(&app).picked, picked, "a drag picks no slot");
         // It stops at the last card, the external spool, with all of it in view.
-        assert!(offered(&app, BoxAction::SameAs(data_qbox::EXTERNAL_SLOT)).is_none());
+        assert!(offered(&app, BoxAction::SameAs(crate::data::qbox::EXTERNAL_SLOT)).is_none());
         box_drag(&mut app, (300.0, 118.0), (-3000.0, 118.0));
         assert_eq!(box_edit(&app).same_as_x, 24.0 + 15.0 * 164.0 + 14.0 * 8.0 - 716.0);
-        let ext = offered(&app, BoxAction::SameAs(data_qbox::EXTERNAL_SLOT)).expect("the external spool");
+        let ext = offered(&app, BoxAction::SameAs(crate::data::qbox::EXTERNAL_SLOT)).expect("the external spool");
         assert!(ext.right() <= 800.0 - 12.0 + 0.01 && ext.w == 164.0, "{ext:?}");
         // The cards scrolled under the rail can't be tapped there.
         assert!(app.hits.iter().all(|(r, a)| !matches!(a, Action::Box(BoxAction::SameAs(_))) || r.x >= 84.0));
@@ -2128,8 +2215,12 @@ mod tests {
                 name: format!("Bambu PLA Extra {i}"),
                 kind: "PLA".into(),
                 vendor: "Bambu".into(),
+                nozzle_max: Some(230),
+                bed_dry: None,
+                bed_dry_hours: None,
             });
         }
+        app.state.offer_filaments();
         app.draw(Instant::now());
         assert!(offered(&app, BoxAction::Filament("QFZ929".into())).is_none());
         let picked = box_edit(&app).picked.clone();

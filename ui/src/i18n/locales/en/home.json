@@ -45,8 +45,9 @@
   "runout": {
     "title": "{{slot}} ran out",
     "title_external": "The external spool ran out",
-    "hint": "Continue from a {{family}} slot in any color, the external spool, or a new spool in {{slot}}. Resume tries {{slot}} again.",
-    "hint_any": "{{slot}}'s filament has no material set, so every loaded slot is offered. Resume tries {{slot}} again.",
+    "hint": "Continue from a {{family}} slot in any color, the external spool, or a new spool in {{slot}}.",
+    "hint_any": "{{slot}}'s filament has no material set, so every loaded slot is offered.",
+    "retry": "Resume tries {{slot}} again.",
     "hint_external": "Continue from a {{family}} Box slot, or load the external spool and resume.",
     "hint_external_any": "The external spool has no filament set, so every loaded Box slot is offered. Or load the external spool and resume.",
     "hub_note": "A Box slot loads through the Box hub, so its tube has to reach the toolhead.",
@@ -278,7 +279,6 @@
     "selected": "Selected — {{count}}",
     "edit_title": "Edit Home",
     "panels_short": "Panels",
-
     "move": "Move {{name}}",
     "resize": "Resize {{name}}",
     "panel_actions": "Actions for {{name}}",
@@ -303,7 +303,6 @@
     "remove_body": "Display options and printer data are kept.",
     "catalog_empty": "All available widgets are already on Home.",
     "not_available": "Equipment unavailable",
-
     "reset_settings": "Reset settings",
     "widget_settings": "{{name}} settings",
     "rows": "Visible files",
@@ -364,5 +363,20 @@
       "tablet": "Used when Home is 600 to 1099px wide",
       "phone": "Used when Home is narrower than 600px"
     }
+  },
+  "dry": {
+    "dry": "Dry",
+    "title": "Dry filament",
+    "filament": "Filament",
+    "temperature": "Temperature",
+    "time": "Time",
+    "hours_unit": "h",
+    "start": "Start",
+    "empty_bed": "Make sure the bed is empty.",
+    "getting_ready": "Getting ready…",
+    "spools": "Put the spools on the bed.",
+    "drying": "Drying filament",
+    "time_left": "Time left",
+    "stop": "Stop"
   }
 }

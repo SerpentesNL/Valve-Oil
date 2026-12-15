@@ -1,8 +1,8 @@
 // QIDI Box extras beyond the core fake's Box: Valve Oil's spool turning while a Box heats (vo_box_spool_roll), spool
 // tags the Box read (info_from_rfid), the active tool (extrude_state), per-slot load and unload motion
 // (VO_BOX_MOTION SLOT=), the slots a print uses and ejecting another slot's filament while it prints
-// (vo_box_spare_slots, VO_BOX_SLOT_EJECT), and QIDI's filament list (qidi_filament_config/filament-0.4.json) that the Filaments tab
-// reads and writes back whole.
+// (vo_box_spare_slots, VO_BOX_SLOT_EJECT), and more filaments for the core's list, which filaments.mjs serves as Valve
+// Oil's filament library.
 
 // More of QIDI's 01.01.07.01 filament list, beside the core fake's seven. Fields as the real file has them.
 const entry = (id, vendor, type, nozzle, boxMax, extra = {}) => ({
@@ -44,27 +44,13 @@ const EXTRA_FILAMENTS = {
   'Generic ABS': entry('QFC90', 'Generic', 'ABS', [240, 280], 65),
   'Generic PVA': entry('QFS90', 'Generic', 'PVA', [200, 230], 0, { filament_is_support: '1' }),
 }
-// The core fake's seven, for when it doesn't share its list (fake.filaments).
-const CORE_FILAMENTS = {
-  'QIDI PLA Basic': { filament_id: 'QFA01', type: 'PLA', filament_vendor: 'QIDI', nozzle_temperature: [190, 230], box_temperature_range_high: ['50'] },
-  'QIDI PLA Matte': { filament_id: 'QFA02', type: 'PLA', filament_vendor: 'QIDI', nozzle_temperature: [190, 230], box_temperature_range_high: ['50'] },
-  'QIDI PETG Tough': { filament_id: 'QFB01', type: 'PETG', filament_vendor: 'QIDI', nozzle_temperature: [230, 260], box_temperature_range_high: ['60'] },
-  'Polymaker PETG': { filament_id: 'QFB12', type: 'PETG', filament_vendor: 'Polymaker', nozzle_temperature: [230, 260], box_temperature_range_high: ['60'] },
-  'Bambu ABS': { filament_id: 'QFC20', type: 'ABS', filament_vendor: 'Bambu', nozzle_temperature: [240, 270], box_temperature_range_high: ['65'] },
-  'Overture PLA Silk': { filament_id: 'QFA40', type: 'PLA', filament_vendor: 'Overture', nozzle_temperature: [200, 230], box_temperature_range_high: ['50'] },
-  'Generic TPU 95A': { filament_id: 'QFD01', type: 'TPU', filament_vendor: 'Generic', nozzle_temperature: [210, 240], box_temperature_range_high: ['0'] },
-}
-const FILAMENT_FILE = '/server/files/config/qidi_filament_config/filament-0.4.json'
-
 export function install(fake) {
   const { set, state, pushConsole, rpcError } = fake
   const st = () => state.status
   const vars = () => st().save_variables.variables
 
-  // The core's list when it shares it, so slots and tag writes resolve the same filaments; otherwise our own copy.
-  const seeded = fake.filaments ? null : JSON.parse(JSON.stringify({ ...CORE_FILAMENTS, ...EXTRA_FILAMENTS }))
-  const db = fake.filaments ?? seeded
-  if (fake.filaments) for (const [k, v] of Object.entries(EXTRA_FILAMENTS)) if (!(k in db)) db[k] = v
+  // Added to the core's list, so slots and tag writes resolve them too.
+  for (const [k, v] of Object.entries(EXTRA_FILAMENTS)) if (!(k in fake.filaments)) fake.filaments[k] = v
 
   fake.commands({
     ...Object.fromEntries(Array.from({ length: 16 }, (_, t) => [`T${t}`, 'G-Code macro'])),
@@ -210,43 +196,4 @@ export function install(fake) {
       if (JSON.stringify(copy.slots) !== before) set('vo_box_feed_motion', { slots: copy.slots })
     }
   }, 1000)
-
-  // QIDI's filament list: read with GET, and written back whole by uploading to qidi_filament_config.
-  fake.http(async (req, res, path) => {
-    if (path === FILAMENT_FILE && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-      res.end(`${JSON.stringify(db, null, 2)}\n`)
-      return true
-    }
-    if (path !== '/server/files/upload' || req.method !== 'POST') return false
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
-    const body = Buffer.concat(chunks)
-    const text = body.toString('latin1')
-    const field = (name) => new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(text)?.[1]
-    const filename = /name="file"; filename="([^"]+)"/.exec(text)?.[1]
-    if (field('root') !== 'config' || field('path') !== 'qidi_filament_config' || filename !== 'filament-0.4.json') {
-      // Not ours: hand the body on to the next route, which reads the request again.
-      req[Symbol.asyncIterator] = async function* () {
-        yield body
-      }
-      return false
-    }
-    const start = text.indexOf('\r\n\r\n', text.indexOf('name="file"')) + 4
-    const end = text.lastIndexOf('\r\n--')
-    let parsed
-    try {
-      parsed = JSON.parse(body.subarray(start, end).toString('utf8'))
-    } catch {
-      parsed = null
-    }
-    if (parsed && typeof parsed === 'object') {
-      for (const k of Object.keys(db)) delete db[k]
-      Object.assign(db, parsed)
-    }
-    fake.broadcast('notify_filelist_changed', [{ action: 'create_file', item: { path: 'qidi_filament_config/filament-0.4.json', root: 'config' } }])
-    res.writeHead(201, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ item: { path: 'qidi_filament_config/filament-0.4.json', root: 'config' }, action: 'create_file' }))
-    return true
-  })
 }

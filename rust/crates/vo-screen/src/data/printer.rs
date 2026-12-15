@@ -99,7 +99,7 @@ pub struct Printer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asleep {
     /// The heaters and the print's state: Clock, and the screensavers that show nothing of the printer (Off, Gallery,
-    /// Stats, Rain), which keep the charts' samples going.
+    /// Stats, Rain, Image), which keep the charts' samples going.
     Readings,
     /// [`Asleep::Readings`] and whether the Box is busy, for Logo's status line.
     Status,
@@ -119,6 +119,7 @@ const SUBSCRIBE: &[&str] = &[
     "vo_start_stages",
     "vo_box_runout_continue",
     "vo_box_heat",
+    super::bed_dry::OBJECT,
     super::lights::CASELIGHT_PIN,
     super::control::POLAR_COOLER,
     super::lights::LIGHT_MACRO,

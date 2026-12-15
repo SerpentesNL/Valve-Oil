@@ -277,35 +277,42 @@ Select a slot on the Box card in [Valve Oil UI](valve-oil-ui.md) and use the pen
 - **In use** shows the colors already in the slots, each once with the slots holding it, before the palette.
 - A color you pick with **+**, or one a spool tag set, shows its hex code. A slot keeps its color until you pick another, even one the palette no longer has.
 
-On firmware without QIDI's filament files, the dialog offers QIDI's numbered filaments, vendors, and colors instead, with **Same as** and **In use**. **In use** then shows only QIDI's colors, since the printer saves no other.
+<a id="editing-qidis-filament-list"></a>
 
-## Editing QIDI's filament list
+## The filament library
 
-On Max 4 firmware `01.01.07.01` and later, the Vendor and Filament lists on the touchscreen and in Fluidd come from QIDI's filament files. Fluidd's **Filaments** page edits the list for the 0.4 mm nozzle, `filament-0.4.json`, the one Klipper and the touchscreen read:
+Valve Oil keeps its own filament library on the printer. Every filament list you pick from uses it: the Box and external spool pickers in Valve Oil UI and on the VO screen, QIDI's touchscreen, Fluidd's QIDI Box card, and spool tags. QIDI firmware updates don't change it.
 
-- **Add** or **Duplicate** a filament, then set its vendor, name, type, nozzle temperatures, Box heating limit, chamber temperature, and whether it's a support material. A new vendor name adds that vendor. The new filament takes its other settings from the filament you duplicated, or from Generic's filament of the same type.
-- **Edit** changes the same fields of any filament. Its ID stays, because Box slots refer to filaments by ID. **Remove** names any Box slot set to the filament before deleting it.
-- The maximum nozzle temperature can't be above the printer's nozzle limit, the `max_temp` of its `[extruder]` (375 °C on the Max 4 and Plus 5). QIDI's Box loads and unloads, and on newer firmware QIDI's print start flush, heat to the filament's maximum, so a higher one would stop them with an error.
-- Changes are saved straight away. Klipper, the Box, and the touchscreen use them after **Restart Klipper and touchscreen** on the page, or a reboot.
-- **Export** downloads the list, and **Import** puts filaments from an exported file back.
+Edit it on Valve Oil UI's **Filaments** page, with or without a Box. Each filament has its brand, name, type, nozzle temperatures, Box heating limit, Box drying temperature and time, bed drying temperature and time, chamber temperature, and whether it's a support material.
 
-The installer adds a `qidi_filament_config` folder to Fluidd's configuration files, linked to QIDI's filament files. The other nozzle sizes' files are there too and can be edited by hand. Keep them valid JSON, as a missing comma or bracket can break the touchscreen's filament list. If you made your own link to the same folder, install and update remove it, since Moonraker warns when two links in the configuration files reach one folder. Uninstall removes the installer's link, puts yours back, and never undoes your edits.
+- **Valve Oil's filaments** are QIDI's list plus the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). A Valve Oil update can change them, adding QIDI's changes in each QIDI firmware Valve Oil brings your printer to.
+- **Edited** filaments are Valve Oil's filaments you changed. Updates keep your values. The page shows each value that differs from Valve Oil's, says when Valve Oil's has changed since you edited it, and has **Reset** to go back to Valve Oil's.
+- **Your own** filaments are the ones you add. Updates never change them. A new filament gets an ID starting `QFJ`, `QFK`, or `QFM`, which Valve Oil's filaments never use.
+- A filament Valve Oil no longer ships stays while a Box slot or the external spool uses it.
+- The page won't delete a filament a Box slot or the external spool uses, and names the slot.
 
-> [!WARNING]
-> These are QIDI's own files, not copies. Firmware updates replace them and remove your changes, so **Export** the list before updating and **Import** it afterwards. They aren't part of the installer's backups. The [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments) come back by themselves.
+QIDI's touchscreen restarts to show a change once no print is running. Klipper and the VO screen pick it up straight away.
+
+### Moving to the library
+
+The first install with the library brings over what you had in QIDI's filament files. That means the filaments you added, the ones you edited, and any Valve Oil had taken out because the nozzle can't reach them. Every Box slot and the external spool keep their filament. QIDI's files then go back to how QIDI ships them, and a copy of them as they were goes into the install's [backup](troubleshooting.md#restore-a-backup). The **Filaments** page says how many filaments were brought over and lists any it couldn't, with the reason, until you dismiss it.
+
+A firmware update before this release replaced QIDI's files and removed what you had added. Those filaments can't be brought back, so add them again on the **Filaments** page.
+
+If you go back to an earlier Valve Oil release, it uses QIDI's list again. A slot set to one of your own filaments then loads at QIDI PLA Basic temperatures and warns that it isn't in the list. Updating again brings the library back as you left it.
+
+When you uninstall, the filaments your Box slots and external spool use are added to QIDI's filament list, so QIDI's firmware still knows them. The library stays on the printer for a later install.
 
 ### Filaments the nozzle can't reach
 
-When Klipper starts, it takes out of every nozzle size's list each filament whose maximum is above the printer's nozzle limit, since loading it would stop with an error. On the Smart 5, at 315 °C, that's QIDI's PAHT-CF, PAHT-GF, UltraPA-CF25, PET-CF, PET-GF, PPS-CF, and PPS-GF, and 7 of the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). The Max 4 and Plus 5 lose none. The touchscreen shows the change after the next restart.
-
-The filaments taken out are kept in `~/printer_data/.vo_removed_filaments.json` and go back when you uninstall.
+The pickers and spool tags leave out filaments whose maximum nozzle temperature is above the printer's nozzle limit, the `max_temp` of its `[extruder]`, since loading one would stop with an error. On the Smart 5, at 315 °C, that's QIDI's PAHT-CF, PAHT-GF, UltraPA-CF25, PET-CF, PET-GF, PPS-CF, and PPS-GF, and 7 of the spool brands' filaments. The Max 4 and Plus 5 lose none. The **Filaments** page still lists them, marked as beyond the nozzle.
 
 ## Spool tags
 
-With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, the Box reads **Anycubic**, **Elegoo**, **Bambu Lab**, **Creality**, **TigerTag**, and **OpenTag3D** spool tags as well as QIDI's. They read as QIDI spools do, when you insert filament or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware read only QIDI tags.
+With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, the Box reads **Anycubic**, **Elegoo**, **Bambu Lab**, **Creality**, **TigerTag**, **OpenTag3D**, and **OpenSpool** spool tags as well as QIDI's. They read as QIDI spools do, when you insert filament or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware read only QIDI tags.
 
-- A tag sets the slot to that brand's filament in QIDI's list, such as **Anycubic PLA High Speed**, **Elegoo Rapid PLA+**, **Bambu PLA Basic**, or **Creality Hyper PLA**. If the list has no such filament, the slot gets the brand's plain filament of that type, then Generic's, then QIDI's. A two-color Bambu Lab spool sets both colors. TigerTag and OpenTag3D tags name their brand, so a TigerTag spool from Polymaker sets the Polymaker filament. A filament you added yourself with the same name is used instead of this project's.
-- Creality, TigerTag, and OpenTag3D support follows their published formats and hasn't been tried on real spools yet. If one doesn't read, [send a report](#spools-that-dont-read).
+- A tag sets the slot to that brand's filament in QIDI's list, such as **Anycubic PLA High Speed**, **Elegoo Rapid PLA+**, **Bambu PLA Basic**, or **Creality Hyper PLA**. If the list has no such filament, the slot gets the brand's plain filament of that type, then Generic's, then QIDI's. A two-color Bambu Lab spool sets both colors. TigerTag, OpenTag3D, and OpenSpool tags name their brand, so a TigerTag spool from Polymaker sets the Polymaker filament. An OpenSpool tag with no brand sets Generic's filament of its type. A filament you added yourself with the same name is used instead of this project's.
+- Creality, TigerTag, OpenTag3D, and OpenSpool support follows their published formats and hasn't been tried on real spools yet. If one doesn't read, [send a report](#spools-that-dont-read).
 - Tags the Box can't read, such as OpenPrintTag, leave the slot's filament as it was.
 - Each reader serves two slots, 1A with 1B and 1C with 1D. A spool may need a full turn before it reads.
 - With [Spoolman](spoolman.md#spools-with-tags), a tag also brings its spool to the slot.
@@ -314,11 +321,11 @@ With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the inst
 
 ### Anycubic, Elegoo, Bambu Lab, and Creality filaments
 
-Klipper adds 30 Anycubic, 32 Elegoo, 49 Bambu Lab, and 34 Creality filaments to [QIDI's filament list](#editing-qidis-filament-list) when it starts, if they're missing, so you can pick them with or without tags. Their names and nozzle temperatures come from the vendors' slicer profiles, and their Box and drying settings from QIDI's filament of the same type. QIDI's filaments and yours are never changed. The touchscreen offers them for a print by their type, so an Anycubic PLA+ slot can print a PLA file (see [Touchscreen greying out filament of the right type](fixes.md#touchscreen-greying-out-filament-of-the-right-type)). After a firmware update replaces QIDI's list, they're added again once Valve Oil is reinstalled.
+The [filament library](#the-filament-library) has 30 Anycubic, 32 Elegoo, 49 Bambu Lab, and 34 Creality filaments, so you can pick them with or without tags. Their names and nozzle temperatures come from the vendors' slicer profiles, and their Box and drying settings from QIDI's filament of the same type. The touchscreen offers them for a print by their type, so an Anycubic PLA+ slot can print a PLA file (see [Touchscreen greying out filament of the right type](fixes.md#touchscreen-greying-out-filament-of-the-right-type)).
 
-Bambu Lab's are listed under QIDI's **Bambu** vendor. Their IDs start with `QFX` (Anycubic), `QFY` (Elegoo), `QFZ` (Bambu Lab), and `QFW` (Creality). Uninstall leaves them in the list, since Box slots may use them.
+Bambu Lab's are listed under QIDI's **Bambu** vendor. Their IDs start with `QFX` (Anycubic), `QFY` (Elegoo), `QFZ` (Bambu Lab), and `QFW` (Creality).
 
-It also adds Polymaker ASA under QIDI's own ID for it, `QFL23`, which QIDI's list on the printer leaves out. Without it, a slot holding it shows as Unknown.
+The library also has Polymaker ASA under QIDI's own ID for it, `QFL23`, which QIDI's own list leaves out. Without it, a slot holding it would show as Unknown.
 
 When a Box slot or the external spool holds a filament whose ID isn't in the printer's list, a printer warning names the slot and the ID. Choose the slot's filament again to clear it.
 
@@ -326,23 +333,29 @@ When a Box slot or the external spool holds a filament whose ID isn't in the pri
 
 With the Valve Oil Box firmware, you can write a filament to a spool's RFID tag, so the Box sets the slot from it like a QIDI spool. Use it for spools with no tag, blank tags you stick on yourself, or an empty QIDI spool's tag. MIFARE Classic 1K, NTAG213, NTAG215, and NTAG216 work.
 
-On the Box card in [Valve Oil UI](valve-oil-ui.md), or the QIDI Box card in Fluidd, select the slot and use **Write spool tag** beside the pencil. Pick the filament and up to four colors.
+On the Box card in [Valve Oil UI](valve-oil-ui.md), or the QIDI Box card in Fluidd, select the slot and use **Write spool tag** beside the pencil. Pick the filament, the tag format, and up to four colors. On the [VO screen](vo-screen.md), use **Write tag** on the slot's filament page and pick the format.
+
+- **QIDI** works on every tag above and holds the exact filament you picked.
+- **OpenSpool** needs an NTAG215 or NTAG216. It holds the filament's brand, type, colors, and nozzle range, so printers and apps that read [OpenSpool](https://openspool.io) read it too. The Box reads it back as the same filament. A filament you added whose name doesn't start with its brand may read as another one, and the write says which.
+
+The next write starts on the format you used last, in Valve Oil UI and on the VO screen.
 
 - **Spool on an empty slot's rollers, filament not fed:** the Box turns the spool backward until its tag passes the reader, at most about one and a half turns.
 - **Filament fed from the slot:** turn the spool slowly backward by hand for up to a minute.
 
 The tag has to be on the side of the spool facing the reader, so turn the spool over if it isn't. Any filament in the printer's list can be written, including ones you added.
 
-Only blank tags, tags in QIDI's layout (QIDI's spools, and tags other apps wrote for QIDI), and tags Valve Oil wrote are written. Tags holding other brands' data, Bambu Lab tags, and locked tags are left alone, and the dialog says why. A parked spool on the same reader is never written.
+Only blank tags, tags in QIDI's layout (QIDI's spools, and tags other apps wrote for QIDI), OpenSpool tags, and tags Valve Oil wrote are written. Tags holding other brands' data, Bambu Lab tags, and locked tags are left alone, and the dialog says why. A parked spool on the same reader is never written.
 
 The commands behind it, for macros:
 
 ```gcode
 VO_BOX_RFID_WRITE SLOT=2
 VO_BOX_RFID_WRITE SLOT=2 FILAMENT=QFY08 COLORS=E5484D
+VO_BOX_RFID_WRITE SLOT=2 FORMAT=OPENSPOOL
 ```
 
-Without `FILAMENT=` and `COLORS=` it writes the slot's saved filament and color. `NAME=0` leaves the name off, and `SECONDS=` (5 to 300, default 60) sets how long it waits when you turn the spool by hand. `VO_BOX_RFID_TEST SLOT= ACTION=SCAN` lists every tag a slot's reader sees, for diagnosing.
+Without `FILAMENT=` and `COLORS=` it writes the slot's saved filament and color. `FORMAT=OPENSPOOL` writes an OpenSpool tag instead of QIDI's layout. `NAME=0` leaves the name off, and `SECONDS=` (5 to 300, default 60) sets how long it waits when you turn the spool by hand. `VO_BOX_RFID_TEST SLOT= ACTION=SCAN` lists every tag a slot's reader sees, for diagnosing.
 
 ### Spools that don't read
 
@@ -436,7 +449,9 @@ When a slot runs out and the print doesn't [carry on by itself](#when-a-spool-ru
 
 The list holds the loaded slots of the same material as the one that ran out, in any color. Material means the base material, whatever the finish or filler: PLA Matte, PLA Silk, PLA-CF, PLA+, and Support For PLA are all PLA, PET and PETG are one material, and so are all nylons (PA, PA6, PA12, UltraPA, PAHT). The slot **When a spool runs out** would pick comes first, marked **Suggested**. The nozzle stays at the print's temperatures, which is why another material isn't offered. If the slot that ran out has no filament set, every loaded slot is listed, so check its material before picking it.
 
-To carry on from the slot that ran out, put a new spool in it. It then shows in the list, and **Resume** also loads it.
+To carry on from the slot that ran out, put a new spool in it. It then shows in the list as **New spool** on the VO screen. **Try 1D again** (for slot 1D) does the same as **Resume** in Valve Oil UI. Both show only while 1D has filament at its inlet that isn't already listed as **New spool**, since only then can they help.
+
+The VO screen shows up to four Box slots per page. Use the arrows to see the rest. **Suggested** marks a match, not a selection. Tapping a slot or the external spool starts the request. The screen shows the chosen spool straight away, then the step the printer reports. If the printer doesn't confirm the request within two minutes, the choices come back with a warning. Check the print status before trying again. The screen won't resend it.
 
 To carry on from the external spool, its tube and the Box's have to meet before the toolhead, as with a Y splitter. **Use QIDI Box** turns off for the rest of the print, the nozzle heats, and the printer waits, with the [load alert](#load-alert), for you to push the external spool's filament into the toolhead. Once it's in, the print resumes. **Use QIDI Box** is on again after the print ends.
 

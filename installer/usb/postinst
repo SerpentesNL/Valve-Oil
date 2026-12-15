@@ -77,6 +77,7 @@ restore_update_folder() {
     plus5) SYSTEM_PACKAGE=qd-plus5-system ;;
     smart5) SYSTEM_PACKAGE=s5-system ;;
     q2) SYSTEM_PACKAGE=qd-q2-system ;;
+    q2c) SYSTEM_PACKAGE=qd-q2c-system ;;
     *) RESULT=unknown-printer; log "the zip names no known printer ('$PRINTER')"; clear_update_folder; return ;;
   esac
   VERSION=$(dpkg-query -W -f '${Version}' "$SYSTEM_PACKAGE" 2>/dev/null)

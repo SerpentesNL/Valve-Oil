@@ -23,7 +23,6 @@
 //!   "spool": {"id": 1, "remaining_weight": 412, "initial_weight": 1000},
 //!   "commands": ["VO_CUT_FILAMENT", "BOX_START_DRYING"],
 //!   "filament_database": {"QIDI PLA Matte": {"filament_id": "QFA02", "type": "PLA", "filament_vendor": "QIDI"}},
-//!   "filament_list": "[fila1]\nfilament = PLA Rapido\n",
 //!   "console": ["!! Code:QDE_004_006; Message:Extruder loading failure."],
 //!   "vo_status": {"schema": 1, "release": {"installed": "26.12.06.1"}},
 //!   "wifi": {"adapter": true, "scan": {"state": "done", "networks": []}},
@@ -32,6 +31,8 @@
 //!   "time_zone": {"zone": "America/Chicago", "source": "lookup", "zones": ["America/Chicago", "Etc/UTC"]}
 //! }
 //! ```
+//!
+//! Dry goes in `view.dry` (see `screens::dry::from_fixture`), and its empty-bed question is `view.dialog` `dry_bed`.
 //!
 //! The Box tab's page goes in `view.box`: `{"selected": 1, "page": "edit", "slot": 1}`,
 //! `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`, or `{"page": "spool", "slot": 1}` (see
@@ -147,10 +148,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_uppercase).collect())
         .unwrap_or_default();
     if !v["filament_database"].is_null() {
-        s.filament_db = crate::data::filaments::parse_database(&v["filament_database"].to_string());
-        s.filament_db_error = s.filament_db.as_ref().is_none_or(|d| d.is_empty());
+        s.set_filament_db(crate::data::filaments::parse_database(&v["filament_database"].to_string()));
     }
-    s.filament_list = v["filament_list"].as_str().map(crate::data::qbox::parse_filament_list);
     s.console = v["console"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
@@ -167,6 +166,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         Some("cancel") => Some(Dialog::Cancel),
         Some("resume_print") => Some(Dialog::ResumePrint),
         Some("discard_print") => Some(Dialog::DiscardPrint),
+        Some("dry_bed") => Some(Dialog::DryBed),
         _ => None,
     };
     let (files, setup) = files_fixture(&mut s, v, dir);
@@ -193,6 +193,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     });
     let print = print_view(&v["view"]["print"]);
     let preheat = crate::screens::preheat::from_fixture(&v["view"]["preheat"], &s);
+    let dry = crate::screens::dry::from_fixture(&v["view"]["dry"], &s);
     let mut s = s;
     if settings.picker || (tab == Tab::Settings && settings.pane == crate::screens::settings::Pane::Screen) {
         let r = crate::ui::frame::Renderer::new();
@@ -208,7 +209,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             None => crate::screens::probe_notice::Ack::Idle,
         },
     };
-    (s, View { tab, dialog, files, setup, print, qbox, control, preheat, settings, standby, toast, probe_notice })
+    (s, View { tab, dialog, files, setup, print, qbox, control, preheat, dry, settings, standby, toast, probe_notice })
 }
 
 /// Files and the print setup: `files` holds the folder as `server.files.get_directory` answers (with its `path`)
@@ -272,7 +273,7 @@ fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Set
                 }
             }
             None => {
-                let b = crate::data::qbox::derive(&s.printer, s.filament_list.as_ref());
+                let b = crate::data::qbox::derive(&s.printer);
                 if let Some(meta) = s.files.meta(name).filter(|_| b.box_count > 0) {
                     setup.mapping = files::match_slots(&files::file_tools(meta).0, &b.slots);
                 }
@@ -352,7 +353,8 @@ fn print_view(v: &Value) -> PrintView {
 
 /// The screensavers' data: `{"gallery": <server.history.list>, "pictures": {"a.gcode": "thumb.svg"}, "totals":
 /// <server.history.totals>, "first": <server.history.list>, "week": <server.history.list>, "rain": {"file": "a.gcode",
-/// "gcode": "G1 ..."}}`. A `.jpg` picture is read as a timelapse's last frame, anything else as a thumbnail.
+/// "gcode": "G1 ..."}, "image": "picture.jpg"}`. A `.jpg` picture is read as a timelapse's last frame, anything else as
+/// a thumbnail. `image` is the Image screensaver's picture, as VO UI saves it.
 fn load_saver(s: &mut State, v: &Value, dir: &Path) {
     use crate::data::saver;
     if !v.is_object() {
@@ -376,5 +378,9 @@ fn load_saver(s: &mut State, v: &Value, dir: &Path) {
     if let (Some(file), Some(text)) = (v["rain"]["file"].as_str(), v["rain"]["gcode"].as_str()) {
         let lines = saver::rain_lines(&format!("\n{text}"));
         d.rain = Some(saver::Rain { file: file.to_string(), lines });
+    }
+    if let Some(stamp) = v["image"].as_str().and_then(|p| saver::stamp(&dir.join(p)).map(|s| (p, s))) {
+        d.image_file = Some(stamp.1);
+        d.image = Some((stamp.1, saver::decode_image(&dir.join(stamp.0)).map(std::rc::Rc::new)));
     }
 }

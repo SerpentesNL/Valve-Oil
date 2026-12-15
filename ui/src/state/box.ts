@@ -1,77 +1,23 @@
 // QIDI Box state for the UI, derived with the logic ported from the Fluidd fork (src/qidi/). The derivation and the
 // commands are in box-model.ts, which has no import-time side effects; this file adds the stores and hooks.
 import { useEffect, useState } from 'react'
-import { createStore, deepEqual, useStore } from '../lib/store'
-import { client, onKlippyReady, printer, usePrinter, type PrinterState } from './printer'
-import { QIDI_BOX_EXTERNAL_SLOT, parseQidiFilamentDatabase, parseQidiFilamentList, qidiBoxSlotLabel, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament } from '../qidi/qidi-box'
+import { deepEqual, useStore } from '../lib/store'
+import { usePrinter, type PrinterState } from './printer'
+import { ensureFilamentLists, filamentLists } from './filament-library'
+import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament } from '../qidi/qidi-box'
 import { qidiBoxTask } from '../qidi/qidi-box-task'
-import { deriveBox, heatLeft, type BoxClimate, type BoxState, type Lists } from './box-model'
+import { deriveBox, heatLeft, TAG_FORMAT_KEY, tagFormat, type BoxClimate, type BoxState, type Lists, type TagFormat } from './box-model'
+import { useDbItem, VALVE_OIL_UI } from './database'
 
 export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
 export type { QidiBoxSlot, QidiFilament, QidiBoxToolButton }
+export { TAG_FORMAT_KEY, tagFormat, tagSets } from './box-model'
+export type { TagFormat } from './box-model'
 export { boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, deriveBox, externalIdle, externalSpoolLoads, externalSpoolUnloadsWithBox, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
 export type { BoxClimate, BoxSetting, BoxState, ShownButtons, SlotActions, SpoolRoll } from './box-model'
 
-// ---- QIDI's filament lists, read through Moonraker's file API ----
-export const LEGACY_LIST_PATH = 'officiall_filas_list.cfg'
-export const DATABASE_PATH = 'qidi_filament_config/filament-0.4.json'
-
-export const filamentLists = createStore<Lists>({ legacy: null, database: null, databaseError: false })
-
-async function fetchText(path: string): Promise<string | null> {
-  try {
-    const r = await fetch(client.fileUrl('config', path), { cache: 'no-store' })
-    return r.ok ? await r.text() : null
-  } catch {
-    return null
-  }
-}
-
-// Reads that came back empty are tried again a few times, as Moonraker can refuse files for a moment after a boot.
-const RETRY_MS = 10_000
-const RETRIES = 6
-let loading: Promise<void> | null = null
-let loaded = false
-let retryTimer: ReturnType<typeof setTimeout> | null = null
-
-export async function loadFilamentLists(attempt = 0) {
-  if (retryTimer) clearTimeout(retryTimer)
-  retryTimer = null
-  const hasController = printer.get().status.multi_color_controller != null
-  const legacyText = await fetchText(LEGACY_LIST_PATH)
-  const legacy = legacyText ? parseQidiFilamentList(legacyText) : null
-  let database: QidiFilament[] | null = null
-  let databaseError = false
-  let unread = !legacyText && !hasController
-  if (hasController) {
-    const text = await fetchText(DATABASE_PATH)
-    unread = text == null
-    try {
-      database = text ? parseQidiFilamentDatabase(JSON.parse(text)) : null
-    } catch {
-      database = null
-    }
-    databaseError = !database?.length
-  }
-  filamentLists.set({ legacy, database, databaseError })
-  loaded = !unread
-  if (unread && attempt < RETRIES) retryTimer = setTimeout(() => void loadFilamentLists(attempt + 1), RETRY_MS)
-}
-
-/** Loads the filament lists once if nothing has yet, as when this page opened after Klipper was ready. */
-export function ensureFilamentLists() {
-  if (loaded || loading || retryTimer) return
-  loading = loadFilamentLists().finally(() => (loading = null))
-}
-
-// Klipper and the touchscreen read the filament files when they start, so they're read again after every Klipper start.
-onKlippyReady(() => {
-  const st = printer.get().status
-  if (Number(st.save_variables?.variables?.box_count ?? 0) > 0 || st.multi_color_controller != null) {
-    loaded = false
-    loading = loadFilamentLists().finally(() => (loading = null))
-  }
-})
+// ---- the filaments slots are set from, which the Box pickers offer (filament-library.ts) ----
+export { ensureFilamentLists, filamentLists, loadFilamentLists } from './filament-library'
 
 // The Box as last derived, shared by every useBox on the page. The printer store changes several times a second, mostly
 // for things the Box doesn't show; a derivation that comes out the same keeps the last object, so its users don't draw
@@ -115,4 +61,10 @@ export function useHeatLeft(c: BoxClimate | undefined): number | null {
     return () => clearInterval(t)
   }, [timed])
   return heatLeft(c, Date.now() / 1000)
+}
+
+/** The spool tag format last written, from VO UI or the VO screen, and its setter; a write starts on it. */
+export function useTagFormat(): [TagFormat, (v: TagFormat) => Promise<void>, boolean] {
+  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, TAG_FORMAT_KEY, 'qidi')
+  return [tagFormat(stored), (v: TagFormat) => save(tagFormat(v)), loaded]
 }

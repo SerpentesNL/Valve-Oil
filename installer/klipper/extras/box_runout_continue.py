@@ -30,11 +30,13 @@
 # filament's type without a trailing +, a filler (-CF, -GF), an -AERO
 # variant, or a support -S, with PET counted as PETG and every nylon as PA,
 # so PLA-CF continues from PLA. When the filament that ran out has no type,
-# every loaded slot is offered. The slot QIDI's reload would pick (same
-# filament, color, and vendor) comes first, and after a Box slot runout the
-# external spool last. The status reports the list, so Valve Oil UI and the
-# VO screen show the same choices, and any other slot is refused. The
-# temperatures stay the print's.
+# every loaded slot is offered. A slot's type, filament, and vendor come from
+# the filament library's entry for the ID QIDI saved for it, and from QIDI's
+# own data when the library can't be read or lacks the ID. The slot QIDI's
+# reload would pick (same filament, color, and vendor) comes first, and after
+# a Box slot runout the external spool last. The status reports the list, so
+# Valve Oil UI and the VO screen show the same choices, and any other slot is
+# refused. The temperatures stay the print's.
 #
 # Use QIDI Box goes back when the print ends: vo_box_off_for_external_tool
 # turns it back on, as for the print start's choice, and
@@ -596,9 +598,25 @@ class BoxRunoutContinue:
                 extra.get("filament_info") if hasattr(extra, "get") else None)
 
     def filament(self, number, eventtime, resolved=None):
-        """(type, filament, vendor, color) QIDI has for a slot, each "" when
-        unknown: the resolved filament of 01.01.07.01 on, else the IDs saved
-        by earlier firmware through QIDI's filament list."""
+        """(type, filament, vendor, color) of a slot's filament, each "" when
+        unknown: the filament library's entry for the ID QIDI saved, else
+        QIDI's own. The color is always QIDI's."""
+        qidi = self._qidi_filament(number, eventtime, resolved)
+        library = self.printer.lookup_object("vo_filament_library", None)
+        found = library.by_id(_text(self.variables().get(
+            "filament_slot%d" % (number,)))) if library is not None else None
+        if not found or not _text(found["entry"].get("type")):
+            return qidi
+        vendor = _text(found["entry"].get("filament_vendor"))
+        name = found["name"]
+        if vendor and name.startswith(vendor + " "):
+            name = name[len(vendor) + 1:]  # as QIDI's filament_str
+        return (_text(found["entry"]["type"]), name, vendor, qidi[3])
+
+    def _qidi_filament(self, number, eventtime, resolved=None):
+        """(type, filament, vendor, color) QIDI has for a slot: the resolved
+        filament of 01.01.07.01 on, else the IDs saved by earlier firmware
+        through QIDI's filament list."""
         boxes, external = resolved or self._resolved(eventtime)
         info = None
         if number == EXTERNAL_SLOT:

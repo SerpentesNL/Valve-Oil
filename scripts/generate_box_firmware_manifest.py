@@ -49,12 +49,12 @@ BOOTLOADERS = [
 ]
 # The image a Box must end on for each printer's target QIDI firmware (installer/package.yaml).
 TARGETS = {"01.01.07.02": "patched", "01.01.02.02": "patched", "smart5-01.01.02.01": "patched",
-           "q2-01.01.03.04": "patched"}
+           "q2-01.01.03.04": "patched", "q2c-01.01.03.04": "patched"}
 # QIDI's Box images a target firmware's package carries in place of the stock image: restore and rescue program them
 # on those printers only. `reports` is the dictionary version Klipper reports as the Box's mcu_version.
 CARRIED = [{"version": "02.03.01.13", "reports": "KLP_MCU_MKS_V2_1.1.3", "size": 33776,
             "sha256": "c09aa5e0a07161f197c597571d96a48ac1cfb3f19a3758576b3428547a424ba9",
-            "firmware": ["q2-01.01.03.04"]}]
+            "firmware": ["q2-01.01.03.04", "q2c-01.01.03.04"]}]
 
 CLANG_FLAGS = ["--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=soft", "-Os",
                "-ffreestanding", "-fno-builtin", "-fno-common", "-fno-stack-protector", "-fno-jump-tables",

@@ -7,7 +7,7 @@
 //! screens' `View`; [`act`] carries out a [`BoxAction`] and returns what the app sends.
 
 mod backups;
-mod edit;
+pub(crate) mod edit;
 mod heater;
 mod parts;
 mod slots;
@@ -118,9 +118,13 @@ pub enum BoxAction {
     /// Same as: another slot's filament and color.
     SameAs(usize),
     Save,
-    /// Save, then write the picked filament and color to the spool's tag.
+    /// Open the tag card to pick the tag's format, or after a write, write again in the same format.
     WriteTag,
-    /// Close the tag card (the write carries on).
+    /// The tag card's format.
+    TagFormat(crate::data::box_model::TagFormat),
+    /// The tag card's Write: save, then write the picked filament and color to the spool's tag.
+    TagStart,
+    /// Close the tag card (the write carries on), or before a write, go back to the filament page.
     TagClose,
     /// Back to the filament page after a failed write, to try again.
     TagAgain,
@@ -150,6 +154,10 @@ pub enum Effect {
     HeaterSettings,
     /// The tag write's command, whose reply ends the write.
     TagWrite(Call),
+    /// Read the tag format last written (`box.tag_format`), which the tag card starts on.
+    ReadTagFormat,
+    /// Keep the tag format just written, here and in Moonraker's database for VO UI and the next write.
+    SaveTagFormat(crate::data::box_model::TagFormat),
     /// Read Spoolman's list and Fluidd's Spoolman settings for the spool page, and the slots' spools.
     SpoolPage,
     /// Read the slots' spools again.
@@ -221,7 +229,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
         if let Some(run) = &e.tag {
             let b = model::derive(s);
             if b.slot(e.slot).is_some() {
-                tag::draw(ui, &s.printer, run, !b.busy && b.can_write_tag);
+                tag::draw(ui, &s.printer, run, !b.busy && b.can_write_tag, s.tag_format);
             }
         }
     }
@@ -281,7 +289,7 @@ const SWITCH_STYLE: TextStyle = TextStyle::new(15.0, SEMIBOLD);
 /// ready or a print is running or paused, as VO UI's Box card.
 pub fn use_box_switch(s: &State) -> Option<(bool, bool)> {
     let p = &s.printer;
-    if qbox::derive(p, None).box_count == 0 {
+    if qbox::derive(p).box_count == 0 {
         return None;
     }
     let ready = s.connected && p.klippy == crate::data::printer::Klippy::Ready;
@@ -412,29 +420,55 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         }
         BoxAction::WriteTag => {
             let Page::Edit(e) = &mut v.page else { return Vec::new() };
-            let Some(sl) = slot_of(e.slot) else { return Vec::new() };
-            let (Some(filament), Some(color)) = (e.picked.filament.clone(), e.picked.color) else { return Vec::new() };
-            if b.busy || !b.can_write_tag || e.tag.as_ref().is_some_and(|r| r.phase == tag::Phase::Running) {
+            if e.picked.filament.is_none() || e.picked.color.is_none() || b.busy || !b.can_write_tag {
                 return Vec::new();
             }
-            let colors = s.filament_list.as_ref().map(filaments::legacy_colors).unwrap_or_default();
-            let saved_vendor = edit::saved_vendor(s, e.slot);
-            let save = filaments::save_script(&sl, &e.picked, true, saved_vendor.as_deref(), &colors);
-            let name = edit::picked_name(s, &b, e);
+            match e.tag.as_ref().map(|r| &r.phase) {
+                // Write again: the same format, at once.
+                Some(tag::Phase::Done) => {
+                    let format = e.tag.as_ref().and_then(|r| r.format).unwrap_or(s.tag_format);
+                    return start_tag_write(s, &b, e, format);
+                }
+                Some(_) => return Vec::new(),
+                None => {}
+            }
+            let Some(color) = e.picked.color else { return Vec::new() };
             e.tag = Some(tag::TagRun {
                 slot: e.slot,
-                after: tag::job(&s.printer).map_or(0, |j| j.run),
-                filament: name,
+                after: 0,
+                filament: edit::picked_name(s, &b, e),
                 color,
                 turns: tag::turns(&s.printer, e.slot),
-                phase: tag::Phase::Running,
+                format: None,
+                phase: tag::Phase::Ready,
             });
-            let write = Call::gcode(cmd::write_tag(e.slot, &filament, &[color]));
-            return save.map(gcode).into_iter().chain([Effect::TagWrite(write)]).collect();
+            return vec![Effect::ReadTagFormat];
+        }
+        BoxAction::TagFormat(f) => {
+            if let Page::Edit(e) = &mut v.page {
+                if let Some(run) = e.tag.as_mut().filter(|r| r.phase == tag::Phase::Ready) {
+                    run.format = Some(f);
+                }
+            }
+        }
+        BoxAction::TagStart => {
+            let Page::Edit(e) = &mut v.page else { return Vec::new() };
+            let Some(format) = e.tag.as_ref().filter(|r| r.phase == tag::Phase::Ready).map(|r| r.format(s.tag_format))
+            else {
+                return Vec::new();
+            };
+            if b.busy || !b.can_write_tag {
+                return Vec::new();
+            }
+            return start_tag_write(s, &b, e, format);
         }
         BoxAction::TagClose => {
-            if matches!(&v.page, Page::Edit(e) if e.tag.is_some()) {
-                v.page = Page::Slots;
+            if let Page::Edit(e) = &mut v.page {
+                match e.tag.as_ref().map(|r| &r.phase) {
+                    Some(tag::Phase::Ready) => e.tag = None,
+                    Some(_) => v.page = Page::Slots,
+                    None => {}
+                }
             }
         }
         BoxAction::TagAgain => {
@@ -468,10 +502,10 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 if !model::edit_free(&b, &sl) || e.tag_only || e.picked.filament.is_none() {
                     return Vec::new();
                 }
-                let database = b.has_controller && s.filament_db.is_some();
-                let saved_vendor = edit::saved_vendor(s, e.slot);
-                let colors = s.filament_list.as_ref().map(filaments::legacy_colors).unwrap_or_default();
-                let script = filaments::save_script(&sl, &e.picked, database, saved_vendor.as_deref(), &colors);
+                if !b.has_controller || s.filament_db.is_none() {
+                    return Vec::new();
+                }
+                let script = filaments::save_script(&sl, &e.picked);
                 v.page = Page::Slots;
                 return script.map(gcode).into_iter().collect();
             }
@@ -579,6 +613,25 @@ pub fn drag(view: &mut View, ui: &Ui<Action>, s: &State, from: (f32, f32), to: (
         Page::Spool(p) => spool::drag(p, s, from, to),
         _ => false,
     }
+}
+
+/// Saves the slot with the picked filament and color, then writes them to the spool's tag in FORMAT, which is kept as
+/// the last written.
+fn start_tag_write(s: &State, b: &BoxModel, e: &mut Edit, format: crate::data::box_model::TagFormat) -> Vec<Effect> {
+    let Some(sl) = b.slot(e.slot).cloned() else { return Vec::new() };
+    let (Some(filament), Some(color)) = (e.picked.filament.clone(), e.picked.color) else { return Vec::new() };
+    let save = filaments::save_script(&sl, &e.picked);
+    e.tag = Some(tag::TagRun {
+        slot: e.slot,
+        after: tag::job(&s.printer).map_or(0, |j| j.run),
+        filament: edit::picked_name(s, b, e),
+        color,
+        turns: tag::turns(&s.printer, e.slot),
+        format: Some(format),
+        phase: tag::Phase::Running,
+    });
+    let write = Call::gcode(cmd::write_tag(e.slot, &filament, &[color], format));
+    save.map(gcode).into_iter().chain([Effect::SaveTagFormat(format), Effect::TagWrite(write)]).collect()
 }
 
 /// Picks the filament page's choices from a fixture: `{"page": "edit", "slot": 1, "color": "#rrggbb"}`, with

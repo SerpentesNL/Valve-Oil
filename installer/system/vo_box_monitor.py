@@ -146,9 +146,10 @@ MCU_TEMPLATE = "[mcu mcu_box{M}]\nserial: {SERIAL}\nrestart_method : command\n\n
 # key's (soc_file_prefix and firmware_key_prefix in installer/package.yaml). QIDI's Offline Update empties the folder
 # the manifest is in, and QIDI's firmware package deletes the config folder the state is in.
 FIRMWARE_MANIFEST = "/home/qidi/update/firmware_manifest.json"
-Q2_SOC_FILE_PREFIX = "QD_Q2_SOC_"
+# The Q2C, a Q2 without the chamber heater, runs the Q2's app and Box layout.
+Q2_SOC_FILE_PREFIXES = ("QD_Q2_SOC_", "QD_Q2C_SOC_")
 OTHER_SOC_FILE_PREFIXES = ("QD_MAX4_SOC_", "QD_PLUS5_SOC_", "S5_SOC_")
-Q2_FIRMWARE_KEY_PREFIX = "q2-"
+Q2_FIRMWARE_KEY_PREFIXES = ("q2-", "q2c-")
 # The install state's copy decides whether there is one, and holds the state or names its record
 # (installer/runtime/state_file.py).
 STATE_COPY = "config/vo_state.yaml"
@@ -202,14 +203,14 @@ def extras_template(printer_data, manifest=FIRMWARE_MANIFEST):
         soc_file = manifest["SOC"]["file"]
     except (KeyError, TypeError):
         soc_file = None
-    if isinstance(soc_file, str) and soc_file.startswith(Q2_SOC_FILE_PREFIX):
+    if isinstance(soc_file, str) and soc_file.startswith(Q2_SOC_FILE_PREFIXES):
         return Q2_EXTRAS_TEMPLATE
     if isinstance(soc_file, str) and soc_file.startswith(OTHER_SOC_FILE_PREFIXES):
         return EXTRAS_TEMPLATE
     firmware = installed_firmware(printer_data)
     if firmware is None:
         return Q2_EXTRAS_TEMPLATE if screen_size() == Q2_SCREEN_SIZE else EXTRAS_TEMPLATE
-    return Q2_EXTRAS_TEMPLATE if firmware.startswith(Q2_FIRMWARE_KEY_PREFIX) else EXTRAS_TEMPLATE
+    return Q2_EXTRAS_TEMPLATE if firmware.startswith(Q2_FIRMWARE_KEY_PREFIXES) else EXTRAS_TEMPLATE
 
 
 def generate(serials, extras=EXTRAS_TEMPLATE):

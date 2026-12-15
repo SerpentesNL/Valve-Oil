@@ -34,6 +34,7 @@ Set with `SAVE_VARIABLE VARIABLE=<name> VALUE=<value>`. They survive restarts an
 | [`vo_box_heater_pwm_cycle_time`](qidi-box.md#box-heater-switching-speed) | `0.1` | Seconds per on-off cycle of each USB QIDI Box heater, from `0.01` to `0.1`. Shorter can stop lights flickering. Takes effect when Klipper next restarts. |
 | [`vo_load_alert_tune`](qidi-box.md#load-alert) | `"fanfare"` | The tune the beeper plays while an external spool load waits for filament, and when a print pauses on its own: `fanfare`, `chime`, `cuckoo`, `arcade`, `robot`, `waltz`, or `off`. Quote it: `VALUE='"robot"'`. |
 | [`vo_load_alert_light`](qidi-box.md#load-alert) | `1` | `0` stops the RGB light breathing amber while an external spool load waits for filament or a print has paused on its own. Max 4, Plus 5, and Smart 5. |
+| [`vo_finish_light`](print-start.md#finished-print-light) | `1` | `0` stops the RGB light breathing in the printer's color when a print finishes. Max 4, Plus 5, and Smart 5. |
 
 ## Commands
 
@@ -51,7 +52,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`M300 [S<Hz>] [P<ms>]`](tools.md#beeper-songs) | Plays a note on the beeper, as Marlin's `M300` does. `S0` rests. |
 | [`VO_LOAD_ALERT_TEST [TUNE=] [PART=call\|answer\|both]`](qidi-box.md#load-alert) | Plays a load alert tune on the beeper: the part played while waiting, the part played when the filament goes in, or both. |
 | [`VO_BOX_RFID_REPORT SLOT= [SECONDS=]`](qidi-box.md#spools-that-dont-read) | Reads the spool tag in a QIDI Box slot into a report you can share. Needs the Valve Oil Box firmware. |
-| [`VO_BOX_RFID_WRITE SLOT= [FILAMENT=] [COLORS=] [NAME=0] [SECONDS=]`](qidi-box.md#writing-spool-tags) | Writes a filament to the spool tag in a QIDI Box slot, turning an empty slot's spool until the tag comes past. Needs the Valve Oil Box firmware. |
+| [`VO_BOX_RFID_WRITE SLOT= [FILAMENT=] [COLORS=] [FORMAT=OPENSPOOL] [NAME=0] [SECONDS=]`](qidi-box.md#writing-spool-tags) | Writes a filament to the spool tag in a QIDI Box slot, in QIDI's layout or as OpenSpool, turning an empty slot's spool until the tag comes past. Needs the Valve Oil Box firmware. |
 | [`VO_BOX_RFID_TEST SLOT= ACTION=SCAN\|WRITE`](qidi-box.md#writing-spool-tags) | Diagnostic: lists the tags a QIDI Box reader sees, or writes one with every option. |
 | [`VO_BOX_BACKUPS SLOT= ORDER=`](qidi-box.md#choosing-backups) | Sets the backup order for a QIDI Box slot. `SLOT=0 ORDER=3,1` uses 1D then 1B for 1A. `ORDER=clear` removes the order. |
 | [`VO_RUNOUT_CONTINUE SLOT=`](qidi-box.md#when-a-slot-runs-out-during-a-print) | Continues a print paused because a QIDI Box slot or the external spool ran out, from the given Box slot or the external spool (16), for the rest of the print. |
@@ -67,6 +68,8 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_TEST_PROBE CONFIRM=1`](tools.md#nozzle-load-cell-check) | Checks the nozzle load cell without moving. |
 | [`VO_BED_SOAK BED= [CHAMBER=]`](tools.md#bed-soak-test) | Measures how long the bed and chamber take to reach temperature and the bed to stop moving. |
 | [`VO_BED_SOAK_STOP`](tools.md#bed-soak-test) | Stops the bed soak test. |
+| [`VO_BED_DRY TEMP= HOURS=`](tools.md#drying-filament-on-the-bed) | Dries filament on the bed between prints, 40 to 100 °C for 1 to 24 hours. Homing and print starts are refused while it runs. |
+| [`VO_BED_DRY_STOP`](tools.md#drying-filament-on-the-bed) | Stops drying filament on the bed and turns the bed and chamber off. |
 | [`VO_PROBE_ACCURACY_CENTER`](tools.md) | Probe accuracy at the bed center. |
 | [`VO_CORNER_BED_SCREW_CHECK`](tools.md) | Levels, then shows bed screw adjustments. |
 | [`COMPARE_BELTS_RESPONSES`, `AXES_SHAPER_CALIBRATION`, `CREATE_VIBRATIONS_PROFILE`, `AXES_MAP_CALIBRATION`, `EXCITATE_AXIS_AT_FREQ`](tools.md#shaketune) | Shake&Tune's tools. Results are in `config/vo_shaketune/`. |
@@ -128,7 +131,7 @@ Valve Oil UI's **Settings → Touchscreen** and the VO screen's **Settings → S
 | [Brightness](vo-screen.md#brightness-and-sleep) | The VO screen's brightness, from 50% to 100%. |
 | [Sleep when idle](vo-screen.md#brightness-and-sleep) | **Never**, **5**, **10** (the default), or **30** minutes without a touch before the VO screen shows its screensaver. |
 | [Sleep during prints](vo-screen.md#brightness-and-sleep) | Off by default. When on, the VO screen also sleeps while a print is running, and wakes if the print pauses. |
-| [Screensaver](vo-screen.md#brightness-and-sleep) | **Off**, **Clock** (the default), **Logo**, **Gallery**, **Spools**, **Stats**, or **Rain**. |
+| [Screensaver](vo-screen.md#brightness-and-sleep) | **Off**, **Clock** (the default), **Logo**, **Gallery**, **Spools**, **Stats**, **Rain**, or **Custom image**. Choose the picture for **Custom image** in Valve Oil UI. |
 | [Turn off case light on sleep](vo-screen.md#brightness-and-sleep) | On by default. Turns the case light off when the VO screen sleeps and back on when it wakes, except during a print with timelapse enabled. On the VO screen it's under **Control → Lights**. |
 
 Over SSH, an install chooses the app:

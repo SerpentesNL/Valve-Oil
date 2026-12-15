@@ -31,6 +31,9 @@ These printers are supported by their owners and releases may ship without being
 | Printer | QIDI firmware |
 |---|---|
 | QIDI Q2 | `01.01.03.04` |
+| QIDI Q2C | `01.01.03.04` |
+
+The Q2C is a Q2 without the chamber heater. Where these pages say Q2, they mean the Q2C too, except for the chamber.
 
 
 ## Install
@@ -70,7 +73,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 - Cut, unload, and eject filament without heating the nozzle.
 - Box heater control from Fluidd, and Box processor temperatures.
 - Edit QIDI's filament list from Fluidd, including brands such as Bambu, Overture, and Polymaker.
-- Read Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, and OpenTag3D spool tags, with Anycubic's, Elegoo's, Bambu Lab's, and Creality's filaments in QIDI's list, and [write your own spool tags](docs/qidi-box.md#writing-spool-tags).
+- Read Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, OpenTag3D, and OpenSpool spool tags, with Anycubic's, Elegoo's, Bambu Lab's, and Creality's filaments in QIDI's list, and [write your own spool tags](docs/qidi-box.md#writing-spool-tags).
 
 [QIDI Box →](docs/qidi-box.md)
 

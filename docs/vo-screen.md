@@ -47,8 +47,11 @@ Choose the screensaver under **Screensaver** in the same places:
 | **Spools** | The QIDI Box's spools in their colors, with each Box's humidity and temperature. Only with a Box. |
 | **Stats** | Hours printed, filament used, and prints since the first print in the history, with this week's hours. |
 | **Rain** | Lines from the last print's G-code running down the screen. |
+| **Custom image** | Your own picture, filling the screen. |
 
-Every one but **Off** keeps moving, so nothing stays lit in one place long enough to burn into the screen. **Clock** glides across the screen and bounces off its edges. **Gallery**, **Spools**, and **Stats** drift a few pixels each minute and swap sides as they go. One with nothing to show yet, such as **Gallery** before any print has finished, shows the clock.
+Every one but **Off** and **Custom image** keeps moving, so nothing stays lit in one place long enough to burn into the screen. **Clock** glides across the screen and bounces off its edges. **Gallery**, **Spools**, and **Stats** drift a few pixels each minute and swap sides as they go. One with nothing to show yet, such as **Gallery** before any print has finished, shows the clock.
+
+To use your own picture, choose **Custom image** in Valve Oil UI's **Settings → Touchscreen** and pick a JPEG, PNG, or any other picture your browser opens. Drag and zoom it to choose the part the screen shows, then **Save**. Valve Oil UI saves it on the printer, sized for the screen, as `~/printer_data/config/vo_screensaver.jpg`, where restarts and updates keep it. **Replace** under **Picture** changes it. The VO screen's own **Screensaver** page offers **Custom image** once a picture is saved.
 
 ## Moving an axis that isn't homed
 
@@ -73,7 +76,7 @@ The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **
 
 ## Printer settings
 
-The VO screen's **Settings → Printer** has **Motors off when idle**, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in three tabs: **Capture**, **Parking**, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
+The VO screen's **Settings → Printer** has **Motors off when idle**, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, the [finished print light](print-start.md#finished-print-light), and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in three tabs: **Capture**, **Parking**, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
 
 ## A Box slot's filament
 
@@ -81,11 +84,15 @@ A slot's **Filament** button on the VO screen's **Box** tab opens a page with th
 
 **Same as** along the top copies another slot's filament and color in one tap, for a spool that will run out into the next slot. **Color** shows **In use**, the colors the slots already hold, above the palette. Drag either row sideways when it runs past the edge. Nothing is saved until you tap **Save**.
 
-On firmware before 01.01.07.01, which has no filament database, the page offers QIDI's numbered filaments, brands, and colors, with **Same as** and **In use**.
-
 ## A Box slot's Spoolman spool
 
 With [Spoolman](spoolman.md) set up, each slot's card on the **Box** tab has a spool button at its top right with the slot's spool and how much is left on it. It opens Spoolman's spools, with the slot's own spool marked. Filter them by material, sort them, or search with the magnifier at the top. Tap a spool to make it the slot's spool, or **Unassign spool** below the list to clear it. During a print, a change to the loaded slot's spool asks first when the spool's material doesn't match the print's or it hasn't enough left, as Valve Oil UI does. The pencil on the slot's own spool [sets the filament left](spoolman.md#setting-the-filament-left) on it.
+
+## Drying filament on the bed
+
+Between prints, **Dry** under Preheat on Home [dries spools on the bed](tools.md#drying-filament-on-the-bed). Pick the filament, and its drying temperature and time from the [filament library](qidi-box.md#the-filament-library) fill in. Change either before you tap **Start**. It starts on the filament at the toolhead where the printer knows it. Clear the bed when it asks, wait while the printer homes and moves the bed down, then put the spools on the bed.
+
+While the bed dries, Home shows the temperature, the time left, and **Stop** in place of the last print. Dry, Preheat, print starts, and Control's **Move** are hidden until it ends. Valve Oil UI's Home does the same, and a dry started from either shows on both.
 
 ## Resuming after a power cut
 

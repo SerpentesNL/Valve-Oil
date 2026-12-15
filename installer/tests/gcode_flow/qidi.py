@@ -24,11 +24,13 @@ its function names), which the stand-in still has.
 from __future__ import annotations
 
 import configparser
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from installer.tests.gcode_flow import hardware
 from installer.tests.gcode_flow.hardware import HarnessGap
+from installer.tests.helpers import REPO_ROOT
 from installer.tests.klipper_fakes import BoxAutoFeed
 
 EMPTY_SLOT = "slot16"
@@ -1036,6 +1038,97 @@ class ExternalAdapter:
         return True
 
 
+class MaterialDatabaseJosn:
+    """multi_color_controller.so's filament database, the controller's fila_json, which its Box adapter and external
+    spool adapter share (harness, 2026-12-14, each printer's real modules: Max 4 01.01.07.02, Plus 5 01.01.02.02,
+    Smart 5 01.01.02.01, Q2 01.01.03.04).
+
+    It reads /home/qidi/QIDI_Client/resource/filament_config/filament-0.4.json once, before klippy:ready, into
+    material_data (display name to entry) and _id_to_name_map (ID to display name), and never reads it again. Every
+    lookup goes through those two dicts, so replacing both, as vo_filament_library does, made every lookup and the
+    Box slot status follow the replacement; an entry left out stopped resolving. Lookups, as run:
+    - get_filament_info_by_id: the entry itself, or None.
+    - get_filament_name_by_id: the display name without its `<vendor> ` prefix when it has one; vendor and type
+      (the entry's `type`) likewise. An unknown ID gives 'Unknown' for all three.
+    - get_max_temp_by_single_id: int(nozzle_temperature[1]), also from strings, and 240 for an unknown ID or an
+      entry without nozzle_temperature.
+    - get_max_temp_id(first, second): the higher of the two, each as above, and AttributeError ('NoneType' object
+      has no attribute 'get') when either ID is unknown.
+    - get_fila_id(filament, vendor): the ID whose vendor is VENDOR and whose name without that vendor's prefix is
+      FILAMENT, else None. get_filament_id_by_name takes the display name.
+    - The Box status's box<B>_filament_info_<I>_* fields for a slot holding a known ID: filament_id, filament_str
+      (the name without the vendor), vendor_str, filament_type, and min_temp and max_temp from nozzle_temperature
+      (slot_filament_info here)."""
+
+    UNKNOWN = "Unknown"
+    DEFAULT_TOP = 240
+
+    def __init__(self, path: Path | None = None):
+        data = json.loads(path.read_text(encoding="utf-8")) if path is not None and path.exists() else {}
+        self.material_data = data
+        self._id_to_name_map = {entry["filament_id"]: name for name, entry in data.items()}
+
+    def get_filament_info_by_id(self, filament_id):
+        name = self._id_to_name_map.get(filament_id)
+        return self.material_data.get(name) if name is not None else None
+
+    def get_filament_info_by_name(self, name):
+        return self.material_data.get(name)
+
+    def get_filament_vendor_by_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        return entry.get("filament_vendor") if entry is not None else self.UNKNOWN
+
+    def get_filament_type_by_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        return entry.get("type") if entry is not None else self.UNKNOWN
+
+    def get_filament_name_by_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        if entry is None:
+            return self.UNKNOWN
+        name, prefix = self._id_to_name_map[filament_id], "%s " % (entry.get("filament_vendor"),)
+        return name[len(prefix):] if name.startswith(prefix) else name
+
+    def _top(self, entry):
+        temperatures = entry.get("nozzle_temperature")
+        return int(temperatures[1]) if temperatures else self.DEFAULT_TOP
+
+    def get_max_temp_by_single_id(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        return self._top(entry) if entry is not None else self.DEFAULT_TOP
+
+    def get_max_temp_id(self, first, second):
+        tops = []
+        for filament_id in (first, second):
+            entry = self.get_filament_info_by_id(filament_id)
+            if entry is None:
+                raise AttributeError("'NoneType' object has no attribute 'get'")
+            tops.append(self._top(entry))
+        return max(tops)
+
+    def get_fila_id(self, filament, vendor):
+        for filament_id in self._id_to_name_map:
+            if self.get_filament_vendor_by_id(filament_id) == vendor \
+                    and self.get_filament_name_by_id(filament_id) == filament:
+                return filament_id
+        return None
+
+    def get_filament_id_by_name(self, name):
+        entry = self.material_data.get(name)
+        return entry.get("filament_id") if entry is not None else None
+
+    def slot_filament_info(self, filament_id):
+        entry = self.get_filament_info_by_id(filament_id)
+        if entry is None:
+            raise HarnessGap("the Box slot status for an ID QIDI's database lacks isn't recorded")
+        low, high = entry["nozzle_temperature"]
+        return {"filament_id": filament_id, "filament_str": self.get_filament_name_by_id(filament_id),
+                "vendor_str": self.get_filament_vendor_by_id(filament_id),
+                "filament_type": self.get_filament_type_by_id(filament_id), "min_temp": int(low),
+                "max_temp": int(high)}
+
+
 class BoxAdapterV2:
     """multi_color_controller.so's RS-485 adapter, which it uses with no USB Box (runtime, project Plus 5, no Box,
     2026-11-10; harness, the 01.01.02.01 build with no Box objects). Its decisions and steps aren't recorded."""
@@ -1091,6 +1184,10 @@ class MultiColorController:
         self.save_vars = None
         self._initialized = False
         self.rfid_reads = 0
+        printer = vendor.printer
+        self.fila_json = MaterialDatabaseJosn(
+            REPO_ROOT / "installer/stock" / f"qidi-{printer.printer_id}-defaults" / "firmwares"
+            / printer.firmware.rsplit("-", 1)[-1] / "filament_config" / "filament-0.4.json")
 
     def ready(self):
         self.save_vars = self.vendor.printer.lookup_object("save_variables")

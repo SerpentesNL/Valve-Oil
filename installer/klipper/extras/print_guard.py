@@ -1,15 +1,16 @@
-# Valve Oil print guard: no print or Box drying starts while Valve Oil's
-# installer runs.
+# Valve Oil print guard: no print, Box drying, or bed dry starts while Valve
+# Oil's installer runs.
 #
 # An installer run (install, update, uninstall, the hourly update check on a
 # printer with automatic updates) holds ~/printer_data/.vo_installer.lock
 # exclusively, checks that the printer is idle, and then changes files and
 # restarts Klipper. A print that starts after that check would be cut off.
-# So the commands that start a print or Box drying take the same lock shared,
-# without waiting, and keep it while QIDI's code selects or extracts the file
-# and schedules the print. If an installer run holds it, they stop with an
-# error; if they hold it, the installer can't start, and once they return it
-# sees the print (virtual_sdcard.is_active).
+# So the commands that start a print, Box drying, or a bed dry take the same
+# lock shared, without waiting, and keep it while QIDI's code selects or
+# extracts the file and schedules the print. If an installer run holds it,
+# they stop with an error; if they hold it, the installer can't start, and
+# once they return it sees the print (virtual_sdcard.is_active) or the
+# heaters' targets.
 #
 # A QIDI firmware update restarts the services and the host and doesn't hold
 # the lock in between, so its pending record also stops a start.
@@ -20,6 +21,9 @@
 # Nor does a print start while vo_probe_offset_notice holds a probe Z offset
 # reset the operator hasn't acknowledged, since the nozzle sits at a different
 # height than the operator last printed with. Box drying still starts.
+#
+# Nor does a print start, or the power-loss resume, while vo_bed_dry dries
+# filament on the bed, since the spools sit where the print would go.
 #
 # QIDI's power-loss resume heats, homes X and Y, and prints straight away. A
 # print that was paused for a runout when the power went off, or when Klipper
@@ -34,7 +38,8 @@ import os
 
 PRINT_COMMANDS = ("SDCARD_PRINT_FILE", "SDCARD_POWER_OFF_CONTINUES_PINT_FILE",
                   "M24")
-COMMANDS = PRINT_COMMANDS + ("BOX_START_DRYING", "ENABLE_BOX_DRY")
+COMMANDS = PRINT_COMMANDS + ("BOX_START_DRYING", "ENABLE_BOX_DRY",
+                              "VO_BED_DRY")
 RESUME_COMMAND = "SDCARD_POWER_OFF_CONTINUES_PINT_FILE"
 TOOLHEAD_SENSOR = "filament_switch_sensor filament_switch_sensor"
 INSTALLER_LOCK = ".vo_installer.lock"
@@ -97,6 +102,10 @@ class PrintGuard:
                     logging.info("vo_print_guard: %s refused: firmware update pending", name)
                     raise gcmd.error("A QIDI firmware update hasn't finished. Finish it with Update now "
                                      "or ./install.sh first.")
+                dry = self.printer.lookup_object("vo_bed_dry", None)
+                if name in PRINT_COMMANDS and dry is not None and dry.drying():
+                    logging.info("vo_print_guard: %s refused: filament drying on the bed", name)
+                    raise gcmd.error(dry.REFUSAL)
                 notice = self.printer.lookup_object("vo_probe_offset_notice", None)
                 if name in PRINT_COMMANDS and notice is not None and notice.pending():
                     logging.info("vo_print_guard: %s refused: probe offset reset not acknowledged", name)

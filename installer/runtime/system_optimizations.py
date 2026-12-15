@@ -46,6 +46,7 @@ from . import earlier_names
 from . import thr_firmware
 from . import qidiclient_firmware_popup
 from . import addons_service
+from . import filaments_service
 from . import ssh_console
 from . import status_service
 from . import auto_update
@@ -157,6 +158,7 @@ SERVICE_NAMES = {
     remote_screen.UNIT: "the Printer screen service",
     addons_service.UNIT: "the add-ons service",
     status_service.UNIT: "the Valve Oil status service",
+    filaments_service.UNIT: "the filament library service",
     ssh_console.SOCKET: "the SSH console",
     box_config.UNIT: "the Valve Oil Box monitor",
     qidi_agent.UNIT: "Valve Oil's stand-in for the touchscreen app's duties",
@@ -181,7 +183,6 @@ STEP_LABELS = {
     "apt_sources": "Updating APT sources",
     "qidiclient_static_gifs": "Replacing touchscreen animations with still images",
     MOONRAKER_METADATA_OPERATION: "Updating Moonraker metadata.py",
-    FILAMENT_CONFIG_OPERATION: "Linking the Fluidd filament config",
     FLUIDD_BUILD_OPERATION: "Installing Fluidd",
     VALVE_OIL_UI_OPERATION: "Installing Valve Oil UI",
     MOONRAKER_SPEEDUPS_OPERATION: "Installing Moonraker speedups",
@@ -195,7 +196,7 @@ SERVICE_STEP_NAMES = {AI_DETECTION_SERVICE: "QIDI AI detection"}
 # after it is patched, and waits for the install to end anyway. Valve Oil's agent follows the patched app, which no
 # longer connects as the agent it replaces. The LAN-only blocks come first, before anything that could reach QIDI. Both
 # touchscreen apps restart through touchscreen.restart, which acts on the one the operator chose.
-RESTART_ORDER = (zram_swap.UNIT, qidi_agent.BLOCK_UNIT, "nginx.service", MOONRAKER_SERVICE, KLIPPER_SERVICE, remote_screen.UNIT, addons_service.UNIT, status_service.UNIT, ssh_console.SOCKET, auto_update.TIMER_NAME, *touchscreen.UNITS, box_config.UNIT, qidi_agent.UNIT)
+RESTART_ORDER = (zram_swap.UNIT, qidi_agent.BLOCK_UNIT, "nginx.service", MOONRAKER_SERVICE, KLIPPER_SERVICE, remote_screen.UNIT, addons_service.UNIT, status_service.UNIT, filaments_service.UNIT, ssh_console.SOCKET, auto_update.TIMER_NAME, *touchscreen.UNITS, box_config.UNIT, qidi_agent.UNIT)
 MOONRAKER_READY_TIMEOUT_SECONDS = 120
 
 
@@ -604,6 +605,16 @@ GUARDED_FILE_PATCHES = {
         create_if_missing=True,
         removes=True,
     ),
+    filaments_service.UNIT_OPERATION: _GuardedFilePatch(
+        label="Valve Oil filament library service unit",
+        file=lambda spec: filaments_service.UNIT_FILE,
+        patch=filaments_service.patch_unit,
+        restart_service=filaments_service.UNIT,
+        missing_message=None,
+        skip_unrecognized=True,
+        create_if_missing=True,
+        service_unit=filaments_service.UNIT,
+    ),
     # The SSH console's service before its socket, so restoration stops the socket, and with it the service, first.
     # Neither restart starts the console: restarting the socket restarts only a console already running.
     ssh_console.SERVICE_OPERATION: _GuardedFilePatch(
@@ -875,9 +886,11 @@ def maybe_apply_system_optimizations(
     run=subprocess.run,
     urlopen=urllib.request.urlopen,
     applied: Callable[[], None] = lambda: None,
+    restart_units: tuple[str, ...] = (),
 ) -> InstalledState:
     """Apply the host changes of an install or update and record them in its installed state. `applied` runs as soon as
-    the host transaction has committed, before anything else can fail."""
+    the host transaction has committed, before anything else can fail. `restart_units` are Valve Oil units the install
+    changed the data of, restarted with the host changes when present."""
     spec = manifest.system_optimizations
     if spec is None:
         return state
@@ -903,6 +916,7 @@ def maybe_apply_system_optimizations(
         block_qidi_updates=block_qidi_updates,
         run=run,
         urlopen=urlopen,
+        restart_units=restart_units,
     )
     applied()
     updated = _replace_system_ledger(state, ledger)
@@ -1170,6 +1184,7 @@ def maybe_emit_system_dry_run(
                         remote_screen.UNIT: " and restart the printer screen service",
                         addons_service.UNIT: " and restart the add-ons service",
                         status_service.UNIT: " and restart the Valve Oil status service",
+                        filaments_service.UNIT: " and restart the filament library service",
                         ssh_console.SOCKET: " and restart the SSH console",
                         auto_update.TIMER_NAME: " and schedule the update check",
                         QIDICLIENT_SERVICE: " and restart QIDI's touchscreen app if it is the one running",
@@ -1195,16 +1210,12 @@ def maybe_emit_system_dry_run(
         if operation_id == FILAMENT_CONFIG_OPERATION and _system_root_allowed(paths=paths, environ=environ):
             state = _filament_config_state(paths, manifest.system_optimizations, _system_root(environ))
             link = manifest.system_optimizations.fluidd_filament_config.link
-            reporter.line({
-                filament_config.ABSENT: f"  - would link {link} to the QIDI filament database",
-                filament_config.CURRENT: f"  - {operation_id}: already current",
-                filament_config.CONFLICT: f"  - would preserve existing {link}",
-                filament_config.TARGET_MISSING: f"  - {operation_id}: QIDI filament database missing",
-            }[state])
-            owned = isinstance((prior_ledger or {}).get("restore_preimages"), dict) and operation_id in prior_ledger["restore_preimages"]
-            if state == filament_config.ABSENT or (state == filament_config.CURRENT and owned):
-                for duplicate in _filament_config_duplicates(paths, manifest.system_optimizations, _system_root(environ)):
-                    reporter.line(f"  - would remove config/{duplicate['name']}, another link to the QIDI filament database")
+            if state == filament_config.CURRENT:
+                reporter.line(f"  - would remove {link}, the link to QIDI's filament files")
+            prior_preimages = (prior_ledger or {}).get("restore_preimages")
+            if isinstance(prior_preimages, dict) and isinstance(prior_preimages.get(operation_id), dict):
+                for duplicate in prior_preimages[operation_id].get("duplicates", []):
+                    reporter.line(f"  - would put back config/{duplicate['name']}, your link to QIDI's filament files")
             continue
         if operation_id == "dns" and _system_root_allowed(paths=paths, environ=environ) and _qidi_dns_hook(
                 _system_root(environ)):
@@ -1282,6 +1293,30 @@ def _filament_config_state(paths: RuntimePaths, spec: SystemOptimizationsSpec, r
     )
 
 
+def _retire_filament_config_link(paths: RuntimePaths, spec: SystemOptimizationsSpec,
+                                 preimage: dict[str, Any] | None) -> list[str] | None:
+    """Remove the installer's link while it still points at QIDI's filament folder, and put back the operator's links
+    the record says an earlier release removed, unless something has taken their names. Anything else at the link's
+    name is the operator's and stays. None when there was nothing to do, otherwise what to tell the operator."""
+    config = spec.fluidd_filament_config
+    link = _filament_config_link(paths, spec)
+    lines = []
+    removed = link.is_symlink() and os.readlink(link) == config.target
+    if removed:
+        link.unlink()
+        fsync_directory(link.parent)
+        lines.append(f"Removed {config.link}, the link to QIDI's filament files. Valve Oil UI's Filaments page edits "
+                     "the filament library.")
+    for duplicate in (preimage or {}).get("duplicates", []):
+        entry = link.parent / duplicate["name"]
+        if not entry.is_symlink() and not entry.exists():
+            filament_config.restore_duplicate(entry, target=duplicate["target"])
+            lines.append(f"Put back config/{duplicate['name']}, your link to QIDI's filament files.")
+    if not removed and preimage is None:
+        return None
+    return lines
+
+
 def _restore_filament_config_link(paths: RuntimePaths, spec: SystemOptimizationsSpec, preimage: dict[str, Any]) -> None:
     """Remove the installer's link unless it was there before, then put back the operator's links it replaced."""
     link = _filament_config_link(paths, spec)
@@ -1289,28 +1324,6 @@ def _restore_filament_config_link(paths: RuntimePaths, spec: SystemOptimizations
         raise SystemOptimizationRecoveryError("QIDI filament config link changed during the transaction; preserving it for recovery.")
     for duplicate in preimage.get("duplicates", []):
         filament_config.restore_duplicate(link.parent / duplicate["name"], target=duplicate["target"])
-
-
-def _owned_filament_config_preimage(owned: dict[str, Any] | None, preimage: dict[str, Any]) -> dict[str, Any]:
-    """What uninstall restores for the link: its removal, and the operator links every run replaced."""
-    duplicates = [*(owned or {}).get("duplicates", [])]
-    duplicates += [item for item in preimage.get("duplicates", []) if item not in duplicates]
-    return {"path": preimage["path"], "exists": False, **({"duplicates": duplicates} if duplicates else {})}
-
-
-def _filament_config_duplicates(paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path) -> list[dict[str, str]]:
-    config = spec.fluidd_filament_config
-    return filament_config.duplicate_links(
-        _filament_config_link(paths, spec), target=config.target, mapped_target=_map_path(root, config.target))
-
-
-def _remove_filament_config_duplicates(paths: RuntimePaths, spec: SystemOptimizationsSpec,
-                                       duplicates: list[dict[str, str]], restarts: _ServiceRestarts) -> None:
-    """Moonraker raises its overlap notice once at start, so it restarts to clear it."""
-    folder = _filament_config_link(paths, spec).parent
-    for duplicate in duplicates:
-        filament_config.remove_duplicate(folder / duplicate["name"], target=duplicate["target"])
-    restarts.request(MOONRAKER_SERVICE)
 
 
 def _static_build_archive(operation_id: str, spec: SystemOptimizationsSpec) -> tuple[Path, str | None]:
@@ -2545,6 +2558,7 @@ def apply_system_optimizations(
     manifest: Manifest | None = None,
     run=subprocess.run,
     urlopen=urllib.request.urlopen,
+    restart_units: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Apply the package's host changes. block_qidi_updates decides whether a reviewed touchscreen app is patched to
     refuse QIDI firmware packages and hide QIDI's online update, or keeps only the firmware-version notice fix. Valve
@@ -2556,6 +2570,9 @@ def apply_system_optimizations(
     if source not in {"auto_update_child", "auto_update_reconcile"}:
         reporter.line(messages.SYSTEM_CHANGES_APPLYING)
     restarts = _ServiceRestarts(paths=paths, root=root, sudo_password=sudo_password, run=run, urlopen=urlopen, reporter=reporter)
+    # Requested first, so the restarts after a failed host change run them too: the install's data changes stay.
+    for unit in restart_units:
+        restarts.request(unit)
     actions = list(ledger.get("actions", [])) if isinstance(ledger.get("actions"), list) else []
     prior_action_count = len(actions)
     restore_preimages = dict(ledger.get("restore_preimages", {})) if isinstance(ledger.get("restore_preimages"), dict) else {}
@@ -2731,6 +2748,7 @@ def apply_system_optimizations(
                 **{operation: lambda: _vo_services_current(root)
                    for operation in (*qidi_agent.NEEDS_PROGRAM, *remote_screen.NEEDS_PROGRAM,
                                      *addons_service.NEEDS_PROGRAM, *status_service.NEEDS_PROGRAM, *ssh_console.NEEDS_PROGRAM,
+                                     *filaments_service.NEEDS_PROGRAM,
                                      *vo_screen_service.NEEDS_PROGRAM)},
             }.get(operation_id)
             if (env_ready is not None and not env_ready()) or _left_to_qidi(operation_id, root):
@@ -2818,92 +2836,27 @@ def apply_system_optimizations(
                     )
                     continue
             if operation_id == FILAMENT_CONFIG_OPERATION:
-                config = spec.fluidd_filament_config
-                state = _filament_config_state(paths, spec, root)
-                if state == filament_config.CURRENT and operation_id in restore_preimages:
-                    duplicates = _filament_config_duplicates(paths, spec, root)
-                    if not duplicates:
-                        continue
-                    preimage = {"path": config.link, "exists": True, "duplicates": duplicates}
-                    current_preimages[operation_id] = preimage
-                    _write_host_journal(
-                        paths,
-                        operation_id=operation_id,
-                        transaction_id=uuid.uuid4().hex,
-                        phase="apply",
-                        preimage=preimage,
-                        preimages=current_preimages,
-                    )
-                    _remove_filament_config_duplicates(paths, spec, duplicates, restarts)
-                    # Uninstall puts them back along with removing the link.
-                    restore_preimages[operation_id] = _owned_filament_config_preimage(restore_preimages[operation_id], preimage)
-                    for duplicate in duplicates:
-                        reporter.line(f"Removed config/{duplicate['name']}, another link to the QIDI filament database.")
+                # Valve Oil's filament library replaces QIDI's files for editing (filament_library.py), so the link
+                # earlier releases made to them goes, and the operator's links they removed for overlapping it come
+                # back. Retired outside rollback: a run put back finds the link gone and the operator's links in place,
+                # which the earlier release's record still restores cleanly.
+                retired = _retire_filament_config_link(paths, spec, restore_preimages.pop(operation_id, None))
+                if retired is not None:
+                    for line in retired:
+                        reporter.line(line)
                     actions.append(
                         _action_record(
                             operation_id=operation_id,
-                            status="applied",
+                            status="retired",
                             started_at=started_at,
-                            preimage=preimage,
+                            preimage=None,
                             desired=_desired(operation_id, spec),
-                            postflight={"path": config.link, "state": filament_config.CURRENT},
+                            postflight={"path": spec.fluidd_filament_config.link},
                             source=source,
                             reconciled=source in {"auto_update_child", "auto_update_reconcile"},
                         )
                     )
-                    _settle_host_journal(paths, rockchip_journal)
                     applied_any = True
-                    continue
-                if state != filament_config.ABSENT:
-                    if state == filament_config.CONFLICT:
-                        reporter.line(f"{config.link} already exists and was preserved.")
-                    actions.append(
-                        _action_record(
-                            operation_id=operation_id,
-                            status={filament_config.CURRENT: "already_current", filament_config.CONFLICT: "preserved"}.get(state, "missing"),
-                            started_at=started_at,
-                            preimage=None,
-                            desired=_desired(operation_id, spec),
-                            postflight={"path": config.link, "state": state},
-                            source=source,
-                            reconciled=False,
-                        )
-                    )
-                    continue
-                _report_step(reporter, operation_id, spec)
-                duplicates = _filament_config_duplicates(paths, spec, root)
-                preimage = {"path": config.link, "exists": False, **({"duplicates": duplicates} if duplicates else {})}
-                current_preimages[operation_id] = preimage
-                _write_host_journal(
-                    paths,
-                    operation_id=operation_id,
-                    transaction_id=uuid.uuid4().hex,
-                    phase="apply",
-                    preimage=preimage,
-                    preimages=current_preimages,
-                )
-                if duplicates:
-                    _remove_filament_config_duplicates(paths, spec, duplicates, restarts)
-                    for duplicate in duplicates:
-                        reporter.line(f"Removed config/{duplicate['name']}, another link to the QIDI filament database.")
-                filament_config.create_link(_filament_config_link(paths, spec), target=config.target)
-                if _filament_config_state(paths, spec, root) != filament_config.CURRENT:
-                    raise SystemOptimizationError(f"{config.link} failed postflight.")
-                actions.append(
-                    _action_record(
-                        operation_id=operation_id,
-                        status="applied",
-                        started_at=started_at,
-                        preimage=preimage,
-                        desired=_desired(operation_id, spec),
-                        postflight={"path": config.link, "state": filament_config.CURRENT},
-                        source=source,
-                        reconciled=source in {"auto_update_child", "auto_update_reconcile"},
-                    )
-                )
-                restore_preimages[operation_id] = _owned_filament_config_preimage(restore_preimages.get(operation_id), preimage)
-                _settle_host_journal(paths, rockchip_journal)
-                applied_any = True
                 continue
             if operation_id in STATIC_BUILDS:
                 build = STATIC_BUILDS[operation_id]
@@ -3532,10 +3485,6 @@ def apply_system_optimizations(
                         if GUARDED_FILE_PATCHES.get(operation_id) is not None
                         and GUARDED_FILE_PATCHES[operation_id].binary is not None and operation_id in restore_preimages
                     },
-                    # The link's restoration is always its removal, with every operator link it replaced put back.
-                    **({FILAMENT_CONFIG_OPERATION: _owned_filament_config_preimage(
-                        initial_restore_preimages.get(FILAMENT_CONFIG_OPERATION), current_preimages[FILAMENT_CONFIG_OPERATION])}
-                       if FILAMENT_CONFIG_OPERATION in current_preimages else {}),
                 },
             )
             raise SystemOptimizationRecoveryError(
@@ -5199,6 +5148,7 @@ def _selected_operation_ids(spec: SystemOptimizationsSpec, policy: dict[str, Any
         addons_service.SERVER_OPERATION,
         status_service.UNIT_OPERATION,
         status_service.SERVER_OPERATION,
+        filaments_service.UNIT_OPERATION,
         ssh_console.SERVICE_OPERATION,
         ssh_console.SOCKET_OPERATION,
         boot_screen.PLAYER_OPERATION,
@@ -5281,7 +5231,7 @@ def _desired(operation_id: str, spec: SystemOptimizationsSpec) -> dict[str, Any]
         adb_usb_only.OPERATION, sshd_limits.OPERATION, remote_screen.UNIT_OPERATION, remote_screen.SERVER_OPERATION,
         remote_screen.NGINX_OPERATION,
         addons_service.UNIT_OPERATION, addons_service.SERVER_OPERATION,
-        status_service.UNIT_OPERATION, status_service.SERVER_OPERATION,
+        status_service.UNIT_OPERATION, status_service.SERVER_OPERATION, filaments_service.UNIT_OPERATION,
         ssh_console.SERVICE_OPERATION, ssh_console.SOCKET_OPERATION,
         boot_screen.PLAYER_OPERATION, boot_screen.UNIT_OPERATION,
         login_banner.HEADER_OPERATION, login_banner.SETTING_OPERATION,
@@ -5794,6 +5744,7 @@ def _host_operation_ids(spec: SystemOptimizationsSpec) -> frozenset[str]:
             addons_service.SERVER_OPERATION,
             status_service.UNIT_OPERATION,
             status_service.SERVER_OPERATION,
+            filaments_service.UNIT_OPERATION,
             ssh_console.SERVICE_OPERATION,
             ssh_console.SOCKET_OPERATION,
             boot_screen.PLAYER_OPERATION,

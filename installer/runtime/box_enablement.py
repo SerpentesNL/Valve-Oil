@@ -186,8 +186,9 @@ BOX_MOTION_DEFAULTS_BY_PRINTER = {
     "max4": BOX_MOTION_DEFAULTS,
     "plus5": PLUS5_BOX_MOTION_DEFAULTS,
     "smart5": {},
-    # No Q2 Box load has been traced yet, so it keeps QIDI's values.
+    # No Q2 or Q2C Box load has been traced yet, so they keep QIDI's values.
     "q2": {},
+    "q2c": {},
 }
 # Settings earlier releases saved as defaults, in groups. Update moves a group
 # the operator left at those values to the current defaults; a group with any
@@ -202,6 +203,7 @@ PREVIOUS_BOX_MOTION_DEFAULTS = {
     "plus5": (),
     "smart5": (),
     "q2": (),
+    "q2c": (),
 }
 BOX_MOTION_SETTINGS = frozenset(BOX_MOTION_DEFAULTS) | {
     "vo_box_load_accel",

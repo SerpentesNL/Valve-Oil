@@ -227,7 +227,10 @@ def create_config_backup(
     backup_label: str,
     external_files: tuple[tuple[str, str, Path], ...] = (),
     external_firmware: str | None = None,
+    extra_members: tuple[tuple[str, bytes], ...] = (),
 ) -> Path:
+    """extra_members: (name, bytes) kept beside the config folder, such as Valve Oil's filament library
+    (filament_library.backup_members). Restoring a backup reads only config/ and external/."""
     source_root = printer_data_root / source_directory
     if not source_root.exists() or not source_root.is_dir() or source_root.is_symlink():
         raise BackupArchiveError(
@@ -283,6 +286,10 @@ def create_config_backup(
                         sort_keys=True,
                     ),
                 )
+            for name, value in extra_members:
+                if PurePosixPath(name).parts[0] in (source_directory, "external"):
+                    raise BackupArchiveError(f"Backup member {name} would be restored as config.")
+                archive.writestr(name, value)
         os.chmod(temp_path, 0o600)
         # A new name gets no flush-on-rename from ext4: write it out first, or a power cut can leave an empty backup.
         with temp_path.open("rb") as handle:

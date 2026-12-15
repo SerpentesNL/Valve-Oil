@@ -21,15 +21,15 @@ Ordered invariants:
 - `G1 Z10 F600`
 - `M1006 Z{10 - ((nozzle_temperature_initial_layer[initial_tool] - 130) / 14 - 5.0) / 100}`
 - `{if first_layer_print_min[1] - 10 >= print_bed_min[1]}`
-- `G1 X{first_layer_print_min[0]+45} Y{first_layer_print_min[1]-10} F20000`
+- `_VO_PRIME_LINE_START X={first_layer_print_min[0]} Y={first_layer_print_min[1]-10} MIN_X={print_bed_min[0]} MAX_X={print_bed_max[0]} LENGTH=45 F=20000`
 - `G1 X180 Y0 F20000`
 - `M109 S[nozzle_temperature_initial_layer]`
 - `G1 F{min(300, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60)}`
 - `G1 E6`
 - `G1 F{min(1200, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*2)}`
-- `G1 X{first_layer_print_min[0]+5} E20`
+- `_VO_PRIME_LINE_DRAW LENGTH=40 E=20`
 - `G1 F{min(6000, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*6.25)}`
-- `G1 X{first_layer_print_min[0]} E0.8`
+- `_VO_PRIME_LINE_DRAW LENGTH=5 E=0.8`
 - `G1 X140 E20`
 - `G1 X135 E0.8`
 - `_VO_PRIME_RETRACT`
@@ -38,6 +38,7 @@ Ordered invariants:
 
 Forbidden patterns:
 
+- `first_layer_print_min[0]+`
 - `HOTENDTEMP=`
 - `LOADTEMP=`
 - `PURGETEMP=[nozzle_temperature_initial_layer]`
@@ -69,15 +70,15 @@ Ordered invariants:
 - `G1 Z10 F600`
 - `M1006 Z{10 - ((nozzle_temperature_initial_layer[initial_tool] - 130) / 14 - 5.0) / 100}`
 - `{if first_layer_print_min[1] - 10 >= print_bed_min[1]}`
-- `G1 X{first_layer_print_min[0]+45} Y{first_layer_print_min[1]-10} F20000`
+- `_VO_PRIME_LINE_START X={first_layer_print_min[0]} Y={first_layer_print_min[1]-10} MIN_X={print_bed_min[0]} MAX_X={print_bed_max[0]} LENGTH=45 F=20000`
 - `G1 X180 Y0 F20000`
 - `M109 S[nozzle_temperature_initial_layer]`
 - `G1 F{min(300, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60)}`
 - `G1 E6`
 - `G1 F{min(1200, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*2)}`
-- `G1 X{first_layer_print_min[0]+5} E20`
+- `_VO_PRIME_LINE_DRAW LENGTH=40 E=20`
 - `G1 F{min(6000, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*6.25)}`
-- `G1 X{first_layer_print_min[0]} E0.8`
+- `_VO_PRIME_LINE_DRAW LENGTH=5 E=0.8`
 - `G1 X140 E20`
 - `G1 X135 E0.8`
 - `_VO_PRIME_RETRACT`
@@ -85,6 +86,7 @@ Ordered invariants:
 
 Forbidden patterns:
 
+- `first_layer_print_min[0]+`
 - `HOTENDTEMP=`
 - `LOADTEMP=`
 - `PURGETEMP=[nozzle_temperature_initial_layer]`

@@ -37,7 +37,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let t = ui.theme;
     let (ink, ink_2) = (t.ink, t.ink_2);
     let inner = card.inset(16.0);
-    let b = qbox::derive(&s.printer, s.filament_list.as_ref());
+    let b = qbox::derive(&s.printer);
     if let Some(ext) = b.slot(EXTERNAL_SLOT) {
         widgets::spool(ui, inner.x + 25.0, inner.y + 25.0, 44.0, ext.color, true, false);
     }

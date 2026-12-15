@@ -323,7 +323,8 @@
   .hold.holding .hold-fill { transform: scaleX(1); transition: transform var(--hold-ms, 1200ms) linear; }
   .hold > span:not(.hold-fill) { position: relative; display: inline-flex; align-items: center; gap: 7px; }
 
-  .dialog-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 60; padding: 16px; }
+  /* A dialog opened from a card title's aside, such as Home's Dry, starts from the page's text, not the aside's. */
+  .dialog-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 60; padding: 16px; text-align: start; font-size: 13.5px; font-weight: 400; color: var(--ink); }
   .dialog { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-overlay); }
   .dialog.wide { width: min(880px, 100%); }
   .dialog.full { width: min(1280px, 100%); height: calc(100dvh - 32px); display: flex; flex-direction: column; }

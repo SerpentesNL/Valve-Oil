@@ -14,6 +14,7 @@ Run these from Fluidd's console or macro controls after installing and restartin
 | [`VO_FILAMENT_SENSOR ENABLE=0`](#external-spool-runout-sensor) | Stops the external spool's runout sensor from pausing prints. |
 | [`VO_BOX_MOTION`](qidi-box.md#load-and-unload-speed) | Shows or sets QIDI Box load and unload speeds. |
 | [`VO_BED_SOAK BED=100 CHAMBER=60`](#bed-soak-test) | Measures how long the bed and chamber take to reach temperature and the bed to stop moving. |
+| [`VO_BED_DRY TEMP=50 HOURS=12`](#drying-filament-on-the-bed) | Dries filament on the bed between prints. `VO_BED_DRY_STOP` stops it. |
 | [`SHAPER_CALIBRATE SWEEPING_PERIOD=0`](#input-shaper-calibration) | Input shaper calibration with QIDI's resonance test instead of the newer sweeping one, for one run. |
 | [`SAVE_CONFIG RESTART=0`](#saving-without-a-restart) | Saves calibration results to `printer.cfg` without restarting Klipper. |
 | [`RELOAD_GCODE_MACROS`](#reloading-macros) | Puts macros you edited into use without restarting Klipper. Valve Oil's Klipper only. |
@@ -252,6 +253,29 @@ M300 S466 P150
 - Notes play from 20 Hz to 5000 Hz. A note outside that range plays at the nearest end, and one shorter than 100 ms plays for 100 ms.
 - The same note twice in a row plays as two notes, with a short gap between them.
 - On a Max 4 with firmware `01.01.06.03` or `01.01.06.04`, the beeper stays on QIDI's on/off setup, and every note plays at the beeper's own pitch. So does a beeper whose `[output_pin beeper]` section you changed in `printer.cfg`. If you set it up as `[pwm_cycle_time beeper]` yourself, Valve Oil uses yours.
+
+## Drying filament on the bed
+
+Between prints, the printer can dry spools on the heated bed. Start it with **Dry** on Valve Oil UI's or the VO screen's Home, or from the console:
+
+```gcode
+VO_BED_DRY TEMP=50 HOURS=12
+```
+
+| Parameter | What it does |
+|---|---|
+| `TEMP=` | Drying temperature, 40 to 100 °C. |
+| `HOURS=` | How long to dry, 1 to 24 hours. `HOURS=1.5` dries for an hour and a half. |
+
+**Dry** fills in the filament's bed drying temperature and time from the [filament library](qidi-box.md#the-filament-library), and you can change either before you start. Valve Oil's filaments dry at 50 °C for PLA, PVA, TPU, and PEBA, 65 °C for PETG, 80 °C for ABS and ASA, and 90 °C for nylons, PC, PET, and PPS. Change a filament's values on Valve Oil UI's **Filaments** page.
+
+Clear the bed before you start. The printer homes any axis that isn't homed, lowers the bed, and parks the toolhead just in front of the waste chute. Once everything has stopped, it heats the bed, and you can put the spools on it. The bed stops just above the chamber heater's outlet, which a lower bed would block. That's Z 302 on the Max 4, Z 142 on the Plus 5, and Z 217 on the Q2. The Smart 5's bed goes almost to the bottom.
+
+On the Max 4, Plus 5, and Q2 the chamber heats to the same temperature, up to 65 °C. The auxiliary fan runs at the speed set for [heating the chamber at print start](print-start.md#auxiliary-fan-while-heating-the-chamber), and the exhaust fan stays off. The Smart 5 has no chamber heater, so only its bed heats, and a temperature above 82 °C heats its bed to 82 °C. The Q2C has no chamber, so it has no **Dry** and no `VO_BED_DRY`.
+
+The dry ends when its time runs out, when you stop it with **Stop** on Home or `VO_BED_DRY_STOP`, or when anything turns the bed off, such as a cool down or `M140 S0`. The bed and chamber turn off, the auxiliary fan goes back to its earlier speed, and nothing moves. Setting the bed to another temperature keeps the dry running. Klipper's 12-hour idle timeout doesn't end it. A Klipper restart or a power cut does, and nothing heats again until you start another dry.
+
+While filament dries, homing and print starts stop with `Filament is drying on the bed. Stop the dry first, from Home or with VO_BED_DRY_STOP.` That includes the power-loss resume, the bed soak test, QIDI Box loads and unloads, and the probe and calibration commands that home first. Moves from the console still run, so don't raise the bed into the spools.
 
 ## Bed soak test
 

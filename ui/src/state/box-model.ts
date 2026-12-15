@@ -6,11 +6,12 @@ import { hasCommand } from './klipper-commands'
 import { gcode } from '../components/control/gcode'
 import { locale, t, type MessageKey } from '../i18n'
 import { BOX_RUNOUT_MODES, type BoxRunoutMode } from './vo-settings'
-import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament, type QidiFilamentList } from '../qidi/qidi-box'
+import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot } from '../qidi/qidi-box'
+import type { LibraryFilament } from './filament-library-model'
 import { qidiBoxExternalAtToolhead, qidiBoxHubSensor, qidiBoxHubSlot, qidiBoxLastError, qidiBoxLoadedSlot, qidiBoxStrandedRecovery, qidiBoxTask, qidiBoxTaskText, qidiBoxWarnings, QIDI_BOX_STEP_UNKNOWN, type QidiBoxStepText, type QidiBoxTask } from '../qidi/qidi-box-task'
 
-/** QIDI's filament lists as read from the printer (box.ts's filamentLists store). */
-export type Lists = { legacy: QidiFilamentList | null; database: QidiFilament[] | null; databaseError: boolean }
+/** Valve Oil's filament library as the pickers read it (filament-library.ts's filamentLists store). */
+export type Lists = { database: LibraryFilament[] | null; databaseError: boolean }
 
 // ---- derived state ----
 /**
@@ -62,7 +63,7 @@ export type BoxState = {
   /** Valve Oil's slot jog runs: no print printing and no Box task moving; a paused print or a failed Box step waits. */
   jogFree: boolean
   canCut: boolean
-  /** Valve Oil can write spool tags (VO_BOX_RFID_WRITE), with the firmware filament database whose IDs tags carry. */
+  /** Valve Oil can write spool tags (VO_BOX_RFID_WRITE), with the filament library whose IDs tags carry. */
   canWriteTag: boolean
   /** Slots whose filament the Box set from the spool's RFID tag. */
   fromTag: Record<number, boolean>
@@ -72,9 +73,9 @@ export type BoxState = {
   managesTools: boolean
   /** The tools T_MANAGER can load, with the active one; empty while the Box is off. */
   toolButtons: QidiBoxToolButton[]
-  /** The slot's filament can be edited: the firmware database on 01.01.07.01, QIDI's list before it. */
+  /** The slot's filament can be edited, from the filament library. */
   canEditFilament: boolean
-  /** 01.01.07.01's filament database was read but lists no filaments. */
+  /** The filament library couldn't be read, or lists no filaments. */
   filamentDatabaseInvalid: boolean
   flowPaused: boolean
   /**
@@ -111,7 +112,7 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const variables = st.save_variables?.variables ?? {}
   const boxCount = Math.max(0, Math.min(4, Number(variables.box_count ?? 0) || 0))
   const hasController = st.multi_color_controller != null
-  const slots = qidiBoxSlots(st, lists.legacy)
+  const slots = qidiBoxSlots(st, null)
   const printState = (st.print_stats?.state ?? 'standby') as string
   const task = qidiBoxTask(st)
   const ready = s.klippy === 'ready'
@@ -217,7 +218,7 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     managesTools: variables.box_count != null || hasController,
     // T_MANAGER does nothing while the Box is off.
     toolButtons: enabled ? qidiBoxToolButtons(toolMap, slots, loadedSlot, Number.isInteger(currentTool) ? currentTool : null) : [],
-    canEditFilament: hasController ? !!lists.database?.length : lists.legacy != null,
+    canEditFilament: hasController && !!lists.database?.length,
     filamentDatabaseInvalid: hasController && lists.databaseError,
     flowPaused,
     waitingForFilament: (task?.step === 'EXT_BITE' || task?.step === 'EXT_LOAD') && toolheadFilament === false,
@@ -426,12 +427,30 @@ const cold = (box: BoxState) => (box.canCold && box.printState !== 'paused' ? ' 
 
 const heaterCommand = (heater: string, target: number) => gcode`SET_HEATER_TEMPERATURE HEATER=${heater.replace(/^heater_generic /, '')} TARGET=${target}`
 
+/** What a spool tag write puts on the tag: QIDI's block, or an OpenSpool record (box_rfid.py `FORMAT`). */
+export type TagFormat = 'qidi' | 'openspool'
+/** The format last written, in Valve Oil UI's database namespace, which the VO screen shares; the next write starts on it. */
+export const TAG_FORMAT_KEY = 'box.tag_format'
+
+/** A stored tag format: anything but `openspool` reads as QIDI. */
+export function tagFormat(value: unknown): TagFormat {
+  return value === 'openspool' ? 'openspool' : 'qidi'
+}
+
+/** The filament the Box sets a slot to from a written tag: the one written, or for an OpenSpool tag the library's match
+ * (`reads_as`, null when none matches). Until the printer reports the result, the one written. */
+export function tagSets(format: TagFormat, written: string, result?: { reads_as?: string | null } | null): string | null {
+  if (format !== 'openspool' || !result) return written
+  return result.reads_as ?? null
+}
+
 export const boxCommands = {
   load: (box: BoxState, slot: number) => (box.hasController ? gcode`LOAD_FILAMENT_CONTROL SLOT=${slot}` : gcode`E_LOAD slot=${slot}`),
   unload: (box: BoxState, slot: number) => (box.hasController ? gcode`UNLOAD_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_UNLOAD slot=${slot}`),
   eject: (box: BoxState, slot: number) => (box.spareSlots.includes(slot) ? gcode`VO_BOX_SLOT_EJECT SLOT=${slot}` : box.hasController ? gcode`EJECT_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_BOX slot=${slot}`),
   rfid: (box: BoxState, slot: number) => (box.hasController ? gcode`READ_RFID SLOT=${slot}` : gcode`RFID_READ SLOT=slot${slot}`),
-  writeTag: (slot: number, filamentId: string, colors: string[]) => gcode`VO_BOX_RFID_WRITE SLOT=${slot} FILAMENT=${filamentId} COLORS=${colors.map((c) => c.replace('#', '').toUpperCase()).join(',')}`,
+  writeTag: (slot: number, filamentId: string, colors: string[], format: TagFormat = 'qidi') =>
+    gcode`VO_BOX_RFID_WRITE SLOT=${slot} FILAMENT=${filamentId} COLORS=${colors.map((c) => c.replace('#', '').toUpperCase()).join(',')}` + (format === 'openspool' ? ' FORMAT=OPENSPOOL' : ''),
   cut: () => 'VO_CUT_FILAMENT',
   jog: (slot: number, mm: number) => gcode`VO_BOX_SLOT_JOG SLOT=${slot} DISTANCE=${mm}`,
   retry: () => 'FLOW_RETRY',

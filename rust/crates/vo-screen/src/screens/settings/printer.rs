@@ -2,7 +2,7 @@
 //! `SAVE_VARIABLE` as VO UI saves them, and a way to the timelapse's settings (VO UI's Settings → Timelapse). Motors off
 //! when idle, and the auxiliary fan's speed while the chamber heats, are rows of choices, drawn as Screen's Sleep when
 //! idle, as is what a Box slot runout does, with a Box. The load alert's tune opens a list, as VO UI's `<select>`, with
-//! Play beside it, and its light is a switch.
+//! Play beside it, and its light is a switch, as is the light when a print finishes.
 
 use super::{open_button, row, Act, Choose};
 use crate::data::box_model::{runout_mode, RunoutMode};
@@ -82,6 +82,18 @@ fn switch(p: &Printer, name: &str, default: bool) -> bool {
 pub fn alert_light(p: &Printer) -> bool {
     switch(p, "vo_load_alert_light", true)
 }
+
+/// Whether the RGB light breathes when a print finishes: on unless saved off.
+pub fn finish_light(p: &Printer) -> bool {
+    switch(p, "vo_finish_light", true)
+}
+
+/// The finished print light's row shows with `vo_finish_light` and the RGB light (VO UI's `when`).
+fn finish_light_row(p: &Printer) -> bool {
+    p.has("vo_finish_light") && p.has("neopixel RGB")
+}
+
+const FINISH_LIGHT_TITLE: &str = "Breathe the RGB light when a print finishes";
 
 /// The runout row shows with `vo_box_runout_continue` and a Box (VO UI's `when`).
 fn runout_row(p: &Printer) -> bool {
@@ -215,6 +227,9 @@ fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
     if has_tune {
         cards.push(tune_row_height(ui, s) + if has_light { ROW } else { 0.0 });
     }
+    if finish_light_row(&s.printer) {
+        cards.push(ROW);
+    }
     if s.timelapse.present {
         cards.push(ROW);
     }
@@ -290,6 +305,16 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
         y = card.bottom() + GAP;
     }
 
+    if finish_light_row(&s.printer) {
+        let card = Rect::new(c.x, y, c.w, ROW);
+        widgets::card(ui, card);
+        let r = row(ui, card, FINISH_LIGHT_TITLE, None, true);
+        let on = finish_light(&s.printer);
+        let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
+        toggle::toggle(ui, tx, ty, on, card, Action::Settings(Act::FinishLight(!on)), ready);
+        y = card.bottom() + GAP;
+    }
+
     if s.timelapse.present {
         let card = Rect::new(c.x, y, c.w, ROW);
         widgets::card(ui, card);
@@ -361,6 +386,7 @@ mod tests {
                 Action::Settings(Act::PlayTune),
                 Action::Settings(Act::Choose(Some(Choose::Tune))),
                 Action::Settings(Act::AlertLight(false)),
+                Action::Settings(Act::FinishLight(false)),
                 Action::Settings(Act::Timelapse),
             ]);
             for action in expected {
@@ -418,6 +444,22 @@ mod tests {
         assert_eq!(alert_rows(&p), (true, true));
         p.set_objects(&json!({"objects": ["neopixel RGB"]}));
         assert_eq!(alert_rows(&p), (false, false));
+    }
+
+    #[test]
+    fn reads_the_finish_light_as_vo_ui_does() {
+        let mut p = Printer::default();
+        p.set_objects(&json!({"objects": ["save_variables", "vo_finish_light"]}));
+        assert!(finish_light(&p), "unsaved");
+        assert!(!finish_light_row(&p), "no RGB light");
+        for (saved, on) in [(json!(0), false), (json!(1), true), (json!("off"), false), (json!("yes"), true)] {
+            p.merge(&json!({"save_variables": {"variables": {"vo_finish_light": saved}}}));
+            assert_eq!(finish_light(&p), on, "{saved}");
+        }
+        p.set_objects(&json!({"objects": ["vo_finish_light", "neopixel RGB"]}));
+        assert!(finish_light_row(&p));
+        p.set_objects(&json!({"objects": ["neopixel RGB"]}));
+        assert!(!finish_light_row(&p), "no module");
     }
 
     #[test]

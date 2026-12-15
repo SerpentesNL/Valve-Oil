@@ -2,14 +2,17 @@
 //! one command each, the keypad, leaving objects out, continuing after a runout, Done, Pause at layer, holding Cancel,
 //! and the toolhead's position subscribed only while Objects shows it.
 
+#[cfg(test)]
+mod tests;
+
 use super::{App, Req};
 use crate::data::commands::print as cmd;
 use crate::data::commands::{self, Call};
 use crate::data::job::Job;
 use crate::data::printer::Klippy;
 use crate::screens::print_flow::{
-    self as pf, objects, pause_layer, tune, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST, CANCEL_HOLD,
-    SHOW_SENT,
+    self as pf, objects, pause_layer, runout, tune, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST,
+    CANCEL_HOLD, SHOW_SENT,
 };
 use crate::screens::Action;
 use crate::ui::keypad::{self, Key};
@@ -23,7 +26,7 @@ const TOOLHEAD_EVERY: std::time::Duration = std::time::Duration::from_millis(500
 /// What a print screen's request was for.
 pub enum Reply {
     Resume,
-    Continue,
+    Runout(Instant),
 }
 
 impl App {
@@ -65,9 +68,19 @@ impl App {
             v.resume_sent = None;
             changed = true;
         }
-        if v.continuing.is_some_and(|(_, at)| now.duration_since(at) > BUSY_AT_MOST) {
-            v.continuing = None;
-            changed = true;
+        if let Some(r) = pf::runout(p) {
+            let visible = self.view.tab == crate::screens::Tab::Home
+                && !self.view.standby
+                && self.view.dialog.is_none()
+                && v.page == Page::Main
+                && v.overlay.is_none()
+                && self.view.toast.is_none()
+                && crate::screens::probe_notice::shown(&self.state).is_none()
+                && p.klippy == Klippy::Ready
+                && !pf::spool_choice::pending(p);
+            changed |= v.recovery.tick(now, visible, &r, p);
+        } else {
+            v.recovery.frame_at = None;
         }
 
         // The print's pages and what's over them end with the print; the chart stays, as Home opens it too.
@@ -148,12 +161,42 @@ impl App {
 
     /// Resume, once until Moonraker answers (VO UI's job card).
     pub(super) fn resume(&mut self) {
+        if pf::runout(&self.state.printer).is_some() {
+            self.recover_print(None, Instant::now());
+            return;
+        }
         if self.view.print.resume_sent.is_some() {
             return;
         }
         self.view.print.resume_sent = Some(Instant::now());
         let call = commands::print("resume");
         self.request(call.method, call.params, Req::Print(Reply::Resume));
+    }
+
+    fn recover_print(&mut self, choice: Option<usize>, now: Instant) {
+        let p = &self.state.printer;
+        let Some(r) = pf::runout(p) else {
+            return;
+        };
+        let v = &mut self.view.print;
+        if !self.state.connected
+            || p.klippy != Klippy::Ready
+            || v.resume_sent.is_some()
+            || v.recovery.blocked()
+            || r.working(p).is_some()
+            || choice.is_some_and(|slot| !r.choices.contains(&slot))
+        {
+            return;
+        }
+        v.recovery.pending =
+            Some(runout::Request { slot: choice.unwrap_or(r.slot), load: choice.is_some(), at: now, answered: None });
+        v.recovery.refused = None;
+        v.recovery.unconfirmed = None;
+        let call = match choice {
+            Some(slot) => Call::gcode(cmd::runout_continue(slot)),
+            None => commands::print("resume"),
+        };
+        self.request(call.method, call.params, Req::Print(Reply::Runout(now)));
     }
 
     pub(super) fn open_tune(&mut self) {
@@ -198,14 +241,9 @@ impl App {
                 self.view.print.overlay = None;
                 self.send(Call::gcode(cmd::exclude_object(&name)));
             }
-            PrintAction::Continue(slot) => {
-                let busy = self.view.print.continuing.is_some() || self.view.print.resume_sent.is_some();
-                if !busy {
-                    self.view.print.continuing = Some((slot, now));
-                    let call = Call::gcode(cmd::runout_continue(slot));
-                    self.request(call.method, call.params, Req::Print(Reply::Continue));
-                }
-            }
+            PrintAction::Continue(slot) => self.recover_print(Some(slot), now),
+            PrintAction::RetryRunout => self.recover_print(None, now),
+            PrintAction::SpoolPage(page) => self.view.print.recovery.page = page,
             PrintAction::Done => {
                 self.view.print.leave();
                 self.send(Call::gcode(cmd::RESET_FILE.to_string()));
@@ -268,12 +306,36 @@ impl App {
         }
     }
 
-    /// A resume or continue was answered, either way: its button is pressable again.
-    pub(super) fn print_reply(&mut self, why: Reply) {
-        self.dirty = true;
+    pub(super) fn print_reply(&mut self, why: Reply, error: Option<&str>) {
+        let v = &mut self.view.print;
         match why {
-            Reply::Resume => self.view.print.resume_sent = None,
-            Reply::Continue => self.view.print.continuing = None,
+            Reply::Resume => v.resume_sent = None,
+            Reply::Runout(at) => {
+                let r = &mut v.recovery;
+                let late = r.unconfirmed == Some(at);
+                if !late && !r.pending.is_some_and(|q| q.at == at) {
+                    return;
+                }
+                // A late answer settles the request the card gave up on.
+                r.unconfirmed = None;
+                match error {
+                    // The printer may still report the work it started; the card waits [`runout::ANSWER_GRACE`].
+                    None => {
+                        if let Some(q) = &mut r.pending {
+                            q.answered = Some(Instant::now());
+                        }
+                    }
+                    Some(message) => {
+                        r.pending = None;
+                        r.refused = Some(if message.is_empty() {
+                            crate::data::i18n::text(self.state.language(), "The printer refused the request").to_owned()
+                        } else {
+                            message.to_owned()
+                        });
+                    }
+                }
+            }
         }
+        self.dirty = true;
     }
 }

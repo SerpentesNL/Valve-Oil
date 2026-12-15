@@ -87,12 +87,14 @@ pub struct Info<'a> {
     pub chosen: PrintChoice,
     pub mapping_ok: bool,
     pub busy: bool,
+    /// The bed dries: Start is hidden, with a line saying to stop the dry.
+    pub drying: bool,
     pub can_start: bool,
 }
 
 pub fn info<'a>(s: &'a State, setup: &Setup) -> Info<'a> {
     let meta = s.files.meta(&setup.filename);
-    let qbox = qbox::derive(&s.printer, s.filament_list.as_ref());
+    let qbox = qbox::derive(&s.printer);
     let has_box = qbox.box_count > 0;
     let use_box = qbox::box_enabled(&s.printer);
     let external = has_box && use_box && external_chosen(setup);
@@ -115,8 +117,9 @@ pub fn info<'a>(s: &'a State, setup: &Setup) -> Info<'a> {
     };
     let busy = s.printer.job_active();
     let ready = s.connected && s.printer.klippy == Klippy::Ready;
-    let can_start = ready && !busy && mapping_ok && !setup.starting && meta.is_some();
-    Info { meta, qbox, has_box, use_box, external, tools, defaults, chosen, mapping_ok, busy, can_start }
+    let drying = crate::data::bed_dry::drying(&s.printer);
+    let can_start = ready && !busy && !drying && mapping_ok && !setup.starting && meta.is_some();
+    Info { meta, qbox, has_box, use_box, external, tools, defaults, chosen, mapping_ok, busy, drying, can_start }
 }
 
 /// The Klipper scripts and Moonraker call Start print sends, in order (`PrintDialog`'s `start`): each tool's source
@@ -290,6 +293,18 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
             widgets::text(ui, inner.x, y, lh(13.0), &line, style, warn);
             y += lh(13.0);
         }
+    }
+    // While the bed dries Start is hidden, and the line in its place says why.
+    if i.drying {
+        let style = TextStyle::new(13.0, SEMIBOLD);
+        let lines =
+            widgets::wrap(ui, ui.tr("Filament is drying on the bed. Stop the dry to print."), &style, inner.w, 3);
+        let mut y = start.bottom() - lines.len() as f32 * lh(13.0);
+        for line in lines {
+            widgets::text(ui, inner.x, y, lh(13.0), &line, style, warn);
+            y += lh(13.0);
+        }
+        return;
     }
     let label = ui.tr(if setup.starting { "Starting…" } else { "Start print" });
     widgets::button(

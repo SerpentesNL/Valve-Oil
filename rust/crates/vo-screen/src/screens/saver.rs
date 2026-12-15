@@ -1,8 +1,9 @@
 //! The screensavers (mockups `saver-*`, approved 2026-12-07): what the VO screen shows between prints once it has
 //! slept. Off turns the backlight off and draws black; Clock is standby; Logo, Gallery, Spools, Stats, and Rain are the
-//! fun ones.
+//! fun ones; Image is the operator's own picture, filling the screen.
 //!
-//! The point of a screensaver is that nothing stays lit in one place, so nothing burns into the panel. Logo bounces
+//! The point of a screensaver is that nothing stays lit in one place, so nothing burns into the panel. Image is the
+//! exception: the operator chose a picture that stands still. Logo bounces
 //! with Clock, and Rain falls. Gallery, Spools, and Stats keep still between moves but drift as a whole ([`drift`]): every
 //! minute they step a few pixels along a path that crosses all the room they have, and Gallery, Spools, and Stats also
 //! swap sides or rows as they go, so even their largest shapes move across the panel over the hours.
@@ -59,6 +60,7 @@ pub fn shown(s: &State) -> Saver {
         Saver::Spools if box_count(s) == 0 => Saver::Clock,
         Saver::Stats if s.saver.totals.is_none_or(|t| t.jobs == 0) => Saver::Clock,
         Saver::Rain if s.saver.rain.is_none() => Saver::Clock,
+        Saver::Image if s.saver.image_missing() => Saver::Clock,
         saver => saver,
     }
 }
@@ -100,7 +102,7 @@ pub fn interval(saver: Saver) -> Option<f64> {
         Saver::Rain => Some(1.0 / RAIN_FPS),
         // The Gallery's line fills a step a second.
         Saver::Gallery => Some(1.0),
-        Saver::Off | Saver::Stats => None,
+        Saver::Off | Saver::Stats | Saver::Image => None,
     }
 }
 
@@ -121,6 +123,7 @@ pub fn key(s: &State, look: &Look) -> u64 {
             s.saver.totals.map(|t| (t.jobs, t.print_time.to_bits(), t.filament.to_bits())).hash(&mut h);
             s.saver.week.map(|w| w.map(f64::to_bits)).hash(&mut h);
         }
+        Saver::Image => s.saver.image().map(|img| img.id).hash(&mut h),
         // Each frame of these differs from the last; the Gallery's also when a picture comes or goes.
         Saver::Gallery | Saver::Spools | Saver::Rain => {
             let mut ids: Vec<u64> = s.saver.pictures.values().map(|p| p.id).collect();
@@ -155,7 +158,20 @@ pub fn draw_as<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State, look: &Look, sav
         Saver::Spools => spools(ui, s),
         Saver::Stats => stats(ui, s),
         Saver::Rain => rain(ui, s),
+        Saver::Image => image(ui, s),
     }
+}
+
+// ---- Image: the operator's picture, filling the screen and standing still ---------------------------------------
+
+/// The picture, centred on black, which shows only around one that isn't the screen's shape. Black until it's
+/// decoded.
+fn image<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State) {
+    let Some(img) = s.saver.image() else { return };
+    let (w, h) = (img.width as f32, img.height as f32);
+    let (x, y) = (((800.0 - w) / 2.0).round(), ((480.0 - h) / 2.0).round());
+    let clip = Rect::new(x, y, w, h);
+    ui.push(Step::Image { image: img.clone(), x: x as i32, y: y as i32, clip, radii: [0.0; 4], opacity: 1.0 });
 }
 
 // ---- Logo: the icon and name bounce around the screen, taking the next accent at each bounce ----------------------
@@ -361,7 +377,7 @@ fn shelf_spool<A: Clone + PartialEq>(ui: &mut Ui<A>, cx: f32, cy: f32, r: f32, s
 
 fn spools<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State) {
     // Only the slots and climates show, which the Box state has without the rest of the Box model.
-    let b = crate::data::qbox::derive(&s.printer, s.filament_list.as_ref());
+    let b = crate::data::qbox::derive(&s.printer);
     let n = b.box_count;
     if n == 0 {
         return;
@@ -645,11 +661,31 @@ mod tests {
             ("saver-spools", Saver::Spools),
             ("saver-gallery", Saver::Gallery),
             ("saver-rain", Saver::Rain),
+            ("saver-image", Saver::Image),
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{name}.json"));
             let (s, _) = crate::fixture::load(&path).unwrap();
             assert_eq!(shown(&s), saver, "{name}");
         }
+    }
+
+    #[test]
+    fn image_stands_still_and_shows_the_clock_without_a_picture() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/saver-image.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        assert_eq!(interval(Saver::Image), None, "it never steps");
+        let look = Look::new(&s.identity);
+        let k = key(&s, &look);
+        s.now += 30.0;
+        assert_eq!(key(&s, &look), k, "the same frame through the minute");
+        // A picture that didn't decode, and no picture, show the clock.
+        let stamp = s.saver.image_file.unwrap();
+        s.saver.image = Some((stamp, None));
+        assert_eq!(shown(&s), Saver::Clock);
+        s.saver.image = None;
+        assert_eq!(shown(&s), Saver::Image, "black while it's read");
+        s.saver.image_file = None;
+        assert_eq!(shown(&s), Saver::Clock);
     }
 
     #[test]

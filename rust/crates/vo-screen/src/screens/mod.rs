@@ -7,6 +7,7 @@
 
 pub mod calibration;
 pub mod control;
+pub mod dry;
 pub mod files;
 pub mod frame;
 pub mod home;
@@ -58,6 +59,8 @@ pub enum Dialog {
     ResumePrint,
     /// Discard that print, so it isn't offered again.
     DiscardPrint,
+    /// Dry's Start: the bed must be empty.
+    DryBed,
 }
 
 /// What the operator is looking at.
@@ -75,6 +78,8 @@ pub struct View {
     pub control: control::ControlView,
     /// Preheat, over Home.
     pub preheat: Option<preheat::Preheat>,
+    /// Dry, over Home.
+    pub dry: Option<dry::Dry>,
     /// Settings' tab, the keyboard, and its questions.
     pub settings: settings::Local,
     /// The standby screen is up.
@@ -113,6 +118,8 @@ pub enum Action {
     ControlTab(control::Sub),
     /// On Preheat.
     Preheat(preheat::Act),
+    /// On Dry, and Home's Stop while the bed dries.
+    Dry(dry::Act),
     /// The heaters' chart.
     Temps,
     /// Files and the print setup.
@@ -294,10 +301,15 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     let back = match view.tab {
         Tab::Files => setup.map(|p| (format::display_name(&p.filename), Action::Files(files::FilesAction::Back))),
         Tab::Box => qbox::title(&view.qbox, s.language()).map(|t| (t, Action::Box(qbox::BoxAction::Back))),
-        Tab::Home if !printing => view
-            .preheat
-            .as_ref()
-            .map(|_| (crate::data::i18n::text(s.language(), "Preheat").into(), Action::Preheat(preheat::Act::Back))),
+        Tab::Home if !printing => match (&view.preheat, &view.dry) {
+            (Some(_), _) => {
+                Some((crate::data::i18n::text(s.language(), "Preheat").into(), Action::Preheat(preheat::Act::Back)))
+            }
+            (None, Some(d)) if dry::shows(s, d) => {
+                Some((crate::data::i18n::text(s.language(), "Dry filament").into(), Action::Dry(dry::Act::Back)))
+            }
+            _ => None,
+        },
         Tab::Control if view.control.light_picker => Some((
             crate::data::i18n::text(s.language(), "RGB effect").into(),
             Action::Control(control::Act::RgbPicker(false)),
@@ -339,9 +351,10 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
         _ if klipper::shown(s) => klipper::draw(&mut ui, s),
         Tab::Home if print_flow::draw_screen(&mut ui, s, &view.print, &job, flow.as_ref()) => {}
         Tab::Home if printing => printing::draw(&mut ui, s, &job, &view.print),
-        Tab::Home => match &view.preheat {
-            Some(p) => preheat::draw(&mut ui, s, p),
-            None => home::draw(&mut ui, s),
+        Tab::Home => match (&view.preheat, &view.dry) {
+            (Some(p), _) => preheat::draw(&mut ui, s, p),
+            (None, Some(d)) if dry::shows(s, d) => dry::draw(&mut ui, s, d),
+            _ => home::draw(&mut ui, s),
         },
         Tab::Files => match setup {
             Some(p) => print_setup::draw(&mut ui, s, p),
@@ -439,6 +452,19 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 (Label::new(discard, 16.0).icon(crate::gfx::icons::Icon::X, 20.0), ButtonKind::Danger),
                 Action::Dismiss,
                 Action::PowerLoss(home::PowerLossAct::Discard),
+            )
+        }
+        Some(Dialog::DryBed) => {
+            let (question, back) = (ui.tr("Make sure the bed is empty."), ui.tr("Back"));
+            let start = ui.locale().select("Start", "Начать");
+            widgets::confirm(
+                &mut ui,
+                screen,
+                question,
+                Label::new(back, 16.0),
+                (Label::new(start, 16.0), ButtonKind::Primary),
+                Action::Dismiss,
+                Action::Dry(dry::Act::Confirm),
             )
         }
         None => {}

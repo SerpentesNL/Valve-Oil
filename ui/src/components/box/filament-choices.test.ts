@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import fixture from '../../qidi/__tests__/fixtures/filament-0.4.json'
 import { QIDI_BOX_EXTERNAL_SLOT, parseQidiFilamentDatabase, type QidiBoxSlot, type QidiFilament } from '../../qidi/qidi-box'
 import { FILAMENT_PALETTE } from './filament-palette'
-import { brandsOf, colorLabel, familiesOf, familyOf, filamentForType, inUseColors, paletteColor, productLabel, productsOf, sameAsSlots, slotSaveLines, typeLabel, typesOf } from './filament-choices'
+import { libraryFilaments, libraryQidiShape, parseVoLibrary, withinNozzle, type VoLibrary } from '../../state/filament-library-model'
+import { brandsOf, colorLabel, familiesOf, familyOf, filamentForType, inUseColors, libraryFilament, paletteColor, productLabel, productsOf, sameAsSlots, slotSaveLines, typeLabel, typesOf } from './filament-choices'
 
 // The Max 4's filament-0.4.json on 01.01.07.02.
 const DB = parseQidiFilamentDatabase(fixture)
@@ -83,8 +84,6 @@ describe('named colors', () => {
   it('reads a removed color as custom with its hex', () => {
     expect(paletteColor('#F2EFE8')).toBeUndefined()
     expect(colorLabel('#f2efe8')).toBe('Custom #F2EFE8')
-    // QIDI's numbered colors on earlier firmware aren't custom.
-    expect(colorLabel('#F2EFE8', false)).toBe('#F2EFE8')
   })
 })
 
@@ -125,30 +124,20 @@ describe('Same as', () => {
   it("saves the source slot's filament and color", () => {
     const source = SLOTS[0]
     const edited = SLOTS[1]
-    const lines = slotSaveLines(1, { filament: source.filamentId, color: source.color, vendor: null }, { filament: edited.filamentId, color: edited.color, vendor: null }, true)
+    const lines = slotSaveLines(1, { filament: source.filamentId, color: source.color }, { filament: edited.filamentId, color: edited.color })
     expect(lines).toEqual([`SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='"QFA01"'`, `SAVE_VARIABLE VARIABLE=color_slot1 VALUE="['33373D']"`])
-  })
-
-  it("also saves the source slot's vendor on firmware without the database", () => {
-    const colorIds = { '#33373D': '7', '#E5484D': '2' }
-    const lines = slotSaveLines(1, { filament: '3', color: '#33373D', vendor: '1' }, { filament: '5', color: '#E5484D', vendor: '0' }, false, colorIds)
-    expect(lines).toEqual(['SAVE_VARIABLE VARIABLE=filament_slot1 VALUE=3', 'SAVE_VARIABLE VARIABLE=vendor_slot1 VALUE=1', 'SAVE_VARIABLE VARIABLE=color_slot1 VALUE=7'])
   })
 })
 
 describe('saving', () => {
   it('sends nothing when nothing changed, and leaves a removed color as it was', () => {
-    const saved = { filament: 'QFA00', color: '#F2EFE8', vendor: null }
-    expect(slotSaveLines(3, { ...saved, color: '#f2efe8' }, saved, true)).toEqual([])
+    const saved = { filament: 'QFA00', color: '#F2EFE8' }
+    expect(slotSaveLines(3, { ...saved, color: '#f2efe8' }, saved)).toEqual([])
   })
 
   it('sends only what changed', () => {
-    expect(slotSaveLines(3, { filament: 'QFA00', color: '#8B1E2B', vendor: null }, { filament: 'QFA00', color: '#000000', vendor: null }, true)).toEqual([`SAVE_VARIABLE VARIABLE=color_slot3 VALUE="['8B1E2B']"`])
-    expect(slotSaveLines(QIDI_BOX_EXTERNAL_SLOT, { filament: 'QFA01', color: '#000000', vendor: null }, { filament: 'QFA00', color: '#000000', vendor: null }, true)).toEqual([`SAVE_VARIABLE VARIABLE=filament_slot16 VALUE='"QFA01"'`])
-  })
-
-  it("doesn't save a color without an ID on firmware without the database", () => {
-    expect(slotSaveLines(0, { filament: '1', color: '#123456', vendor: null }, { filament: '1', color: '#000000', vendor: null }, false, { '#000000': '0' })).toEqual([])
+    expect(slotSaveLines(3, { filament: 'QFA00', color: '#8B1E2B' }, { filament: 'QFA00', color: '#000000' })).toEqual([`SAVE_VARIABLE VARIABLE=color_slot3 VALUE="['8B1E2B']"`])
+    expect(slotSaveLines(QIDI_BOX_EXTERNAL_SLOT, { filament: 'QFA01', color: '#000000' }, { filament: 'QFA00', color: '#000000' })).toEqual([`SAVE_VARIABLE VARIABLE=filament_slot16 VALUE='"QFA01"'`])
   })
 })
 
@@ -168,8 +157,58 @@ describe('In use', () => {
     const slots = [slot(0, 'QFA00', '#e5484d'), slot(1, 'QFA00', '#E5484D')]
     expect(inUseColors(slots, 0)).toEqual([{ hex: '#E5484D', slots: ['1A', '1B'] }])
   })
+})
 
-  it("offers only QIDI's colors on firmware without the database", () => {
-    expect(inUseColors(SLOTS, 1, ['#000000', '#e5484d']).map((c) => c.hex)).toEqual(['#E5484D', '#000000'])
+// The pickers read Valve Oil's filament library: QIDI's list as Valve Oil ships it, an operator's own PETG under their
+// own brand, and a filament beyond the Max 4's 350 °C nozzle.
+describe('from the filament library', () => {
+  const entry = (id: string, vendor: string, type: string, nozzle: [number, number]) => ({ filament_id: id, filament_vendor: vendor, type, nozzle_temperature: nozzle })
+  const library = parseVoLibrary({
+    filaments: [
+      ...Object.entries(fixture as Record<string, Record<string, unknown>>).map(([name, e]) => ({ id: e.filament_id, name, origin: 'valve_oil', entry: e })),
+      { id: 'QFR01', name: 'QIDI PEEK-CF', origin: 'valve_oil', entry: entry('QFR01', 'QIDI', 'PEEK-CF', [370, 410]) },
+      { id: 'QFJ00', name: 'Fennec PETG Pro', origin: 'own', entry: entry('QFJ00', 'Fennec', 'PETG', [235, 265]) },
+      { id: 'QFJ01', name: 'Fennec PETG Glow', origin: 'own', entry: entry('QFJ01', 'Fennec', 'PETG', [235, 265]) },
+    ],
+    report: null,
+    next_id: 'QFJ02',
+  }) as VoLibrary
+  const LIB = withinNozzle(libraryFilaments(libraryQidiShape(library)), 350)
+
+  it('offers families in the fixed order, leaving out what the nozzle can’t print', () => {
+    expect(familiesOf(LIB)).toEqual(['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA', 'PC', 'PET', 'PPS', 'PPA', 'PEBA', 'PVA'])
+    expect(LIB.some((f) => f.id === 'QFR01')).toBe(false)
+  })
+
+  it("shows PLA's types with PLA first, and none for a family with one", () => {
+    const types = typesOf(LIB, 'PLA')
+    expect(types.map((type) => typeLabel(type, types))).toEqual(['PLA', 'PLA-CF', 'PLA Aero', 'Support'])
+    expect(typesOf(LIB, 'PVA')).toEqual(['PVA'])
+  })
+
+  it("offers the operator's own brand for its type, with its filaments", () => {
+    expect(brandsOf(LIB, 'PETG')).toContain('Fennec')
+    expect(brandsOf(LIB, 'PETG')[0]).toBe('Generic')
+    expect(productsOf(LIB, 'PETG', 'Fennec').map(productLabel)).toEqual(['Pro', 'Glow'])
+    // Picking PETG keeps the brand when it makes PETG.
+    expect(filamentForType(LIB, 'PETG', 'Fennec')?.name).toBe('Fennec PETG Pro')
+    expect(filamentForType(LIB, 'PLA', 'Fennec')?.vendor).toBe('Generic')
+  })
+})
+
+// An earlier firmware saved QIDI's numbered IDs, such as 5. The library has none, so the slot shows as not in it.
+describe('a slot holding a legacy numeric ID', () => {
+  const legacy = slot(0, '5', '#E5484D')
+
+  it('finds no library filament, so the dialogs start with none chosen', () => {
+    expect(libraryFilament(DB, legacy.filamentId)).toBeUndefined()
+    expect(libraryFilament(DB, null)).toBeUndefined()
+    expect(libraryFilament(DB, 'QFA00')?.name).toBe('QIDI PLA Basic')
+  })
+
+  it("is offered in Same as and In use, and saving a library filament over it writes the QF ID", () => {
+    expect(sameAsSlots([legacy, SLOTS[1]], 1).map((s) => s.label)).toEqual(['1A'])
+    expect(inUseColors([legacy], 1)).toEqual([{ hex: '#E5484D', slots: ['1A'] }])
+    expect(slotSaveLines(0, { filament: 'QFA00', color: '#E5484D' }, { filament: legacy.filamentId, color: legacy.color })).toEqual([`SAVE_VARIABLE VARIABLE=filament_slot0 VALUE='"QFA00"'`])
   })
 })

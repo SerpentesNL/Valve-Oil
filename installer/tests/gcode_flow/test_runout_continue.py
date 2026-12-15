@@ -3,11 +3,15 @@ VO_RUNOUT_CONTINUE (Valve Oil's box_runout_continue module), on every printer; a
 (vo_load_alert) for a runout and for the operator's own pause."""
 from __future__ import annotations
 
+import json
+import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 
 from installer.tests.gcode_flow import checks, slicer
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup
+from installer.tests.helpers import REPO_ROOT
 
 PRINT_TEMPERATURE = 220.
 AT = (150., 150.)
@@ -26,6 +30,24 @@ def filaments(**slots):
         variables.update({f"filament_slot{number}": filament, f"color_slot{number}": color,
                           f"vendor_slot{number}": 1})
     return variables
+
+
+def library(printer, **own):
+    """The filament library the installer creates, with QIDI's list, and the operator's own filaments:
+    name=(ID, type)."""
+    path = printer.root / "valve_oil" / "filaments.db"
+    path.parent.mkdir(exist_ok=True)
+    qidi = printer.lookup_object("multi_color_controller").fila_json.material_data
+    with closing(sqlite3.connect(str(path))) as database:
+        database.executescript((REPO_ROOT / "installer/filaments/schema.sql").read_text(encoding="utf-8"))
+        for position, (name, entry) in enumerate(qidi.items()):
+            database.execute("INSERT OR IGNORE INTO shipped VALUES (?, ?, ?, ?, '')",
+                             (entry["filament_id"], position, name, json.dumps(entry)))
+        for position, (name, (filament_id, kind)) in enumerate(own.items()):
+            entry = dict(qidi["Generic PLA"], filament_id=filament_id, type=kind, filament_vendor=name.split()[0])
+            database.execute("INSERT INTO operator VALUES (?, 'own', ?, ?, ?, NULL)",
+                             (filament_id, position, name, json.dumps(entry)))
+        database.commit()
 
 
 def box(**overrides):
@@ -195,6 +217,19 @@ class RunoutContinueTests(checks.FlowTestCase):
         with patch.object(extras, "get_status", resolved):
             runout = printer.status("vo_box_runout_continue")
         self.assertEqual((runout["family"], runout["choices"]), ("PLA", [1, 16]))
+
+    def test_slot_types_come_from_the_filament_library(self):
+        """A slot holding the operator's own filament had no type, so every loaded slot was offered after its
+        runout, PETG for PLA included. Each slot's type comes from the filament library, for the ID QIDI saved."""
+        printer, _ = self.runout("max4", variables={"filament_slot0": "QFJ00", "filament_slot1": "QFJ01",
+                                                    "filament_slot2": "QFG00"})
+        self.assertEqual(printer.status("vo_box_runout_continue")["choices"], [1, 2, 16])
+        library(printer, **{"Galaxy PLA Sparkle": ("QFJ00", "PLA"), "Woody PLA Oak": ("QFJ01", "PLA")})
+        self.settle(printer, 2.)
+        status = printer.status("vo_box_runout_continue")
+        self.assertEqual((status["family"], status["choices"]), ("PLA", [1, 16]))
+        with self.assertRaisesRegex(printer.command_error, "1C holds PETG, not PLA like the filament that ran out"):
+            self.continue_from(printer, 2)
 
     def test_an_external_runout_continues_from_a_box_slot_and_the_box_goes_back_off(self):
         """The external spool set to PLA ran out with the Box connected and Use QIDI Box off. 1C holds PLA: Use QIDI

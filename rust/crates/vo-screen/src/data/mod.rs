@@ -1,6 +1,7 @@
 //! What the VO screen knows about the printer, and how it learns it: Moonraker over its Unix socket, Valve Oil's
 //! status service, and files on the printer (thumbnails, QIDI's filament list).
 
+pub mod bed_dry;
 pub mod box_model;
 pub mod commands;
 pub mod control;

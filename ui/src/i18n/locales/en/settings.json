@@ -534,7 +534,7 @@
     "sleep_never": "Never",
     "sleep_minutes": "{{minutes}} min",
     "screensaver": "Screensaver",
-    "screensaver_sub": "What the VO screen shows once it sleeps. Off turns its backlight off. The others move so nothing stays lit in one place.",
+    "screensaver_sub": "What the VO screen shows once it sleeps. Off turns its backlight off.",
     "caselight_sleep": "Turn off case light on sleep",
     "caselight_sleep_sub": "Not during a print with timelapse on.",
     "screensaver_name": {
@@ -544,7 +544,19 @@
       "gallery": "Gallery",
       "spools": "Spools",
       "stats": "Stats",
-      "rain": "Rain"
+      "rain": "Rain",
+      "image": "Custom image"
+    },
+    "image": "Picture",
+    "image_replace": "Replace",
+    "image_choose": "Choose picture",
+    "image_crop": {
+      "title": "Crop the picture",
+      "zoom": "Zoom",
+      "hint": "Drag the picture to place it. The VO screen shows what is inside the frame.",
+      "not_picture": "This file isn't a picture the browser can open.",
+      "failed": "The picture wasn't saved: {{error}}",
+      "not_encoded": "The browser couldn't make the picture."
     },
     "display_failed": "The VO screen's setting wasn't saved: {{error}}",
     "footer": "Switching isn't possible during a print. The choice stays through restarts and updates. To install Valve Oil from a USB drive, switch to QIDI's app first. Brightness, sleep, and the screensaver are the VO screen's and don't change QIDI's app."
@@ -773,6 +785,8 @@
     "vo_load_alert_tune_off": "Off",
     "vo_load_alert_light": "Light the RGB light while a load waits",
     "vo_load_alert_light_sub": "Breathes amber while the load waits for filament, then shows green for a moment. Also breathes when a print pauses on its own.",
+    "vo_finish_light": "Breathe the RGB light when a print finishes",
+    "vo_finish_light_sub": "Breathes in this printer's color until the next print starts.",
     "vo_resonance_sweep": "Sweeping resonance test",
     "vo_resonance_sweep_sub": "Input shaper calibration uses the newer sweeping test. Off runs QIDI's test.",
     "vo_box_link_monitor": "Box link monitor",

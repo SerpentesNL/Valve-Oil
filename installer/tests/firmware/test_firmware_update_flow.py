@@ -6,6 +6,7 @@ import hashlib
 import io
 import atexit
 import socket
+import sqlite3
 import tempfile
 import threading
 import json
@@ -26,8 +27,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from installer.runtime import (board_firmware, box_config, firmware_update, install_flow, install_screen, klipper_tree,
-                               qidi_package, safety, sudo, touchscreen, update_screen, valve_oil_status)
+from installer.runtime import (board_firmware, box_config, filament_library, firmware_update, install_flow,
+                               install_screen, klipper_tree, qidi_package, safety, sudo, touchscreen, update_screen,
+                               valve_oil_status)
 from installer.runtime.host_reboot import recommend_reboot
 from installer.runtime.state_file import state_present
 from installer.runtime.system_optimizations import CARRIED_LEDGER_FILE
@@ -1302,6 +1304,54 @@ class FirmwareUpdateTests(unittest.TestCase):
         self.assertEqual(printer.resume(), 0, printer.output.getvalue())
         self.assertEqual(printer.update_firmware(), TARGET)
         self.assertIn(("dpkg", "-i"), [event[:2] for event in printer.events])
+
+    def test_the_operators_filaments_go_into_the_library_before_qidis_package_replaces_their_files(self):
+        printer = Printer(firmware="01.01.07.01")
+        qidi = temp_path("qidi-filaments-")
+        stock = filament_library.stock_dir(REPO_ROOT / "installer", printer.printer, "01.01.07.01")
+        for nozzle in filament_library.NOZZLES:
+            name = filament_library.file_name(nozzle)
+            (qidi / name).write_bytes((stock / name).read_bytes())
+        entries = json.loads((qidi / "filament-0.4.json").read_text(encoding="utf-8"))
+        entries["Tuba PLA"] = {"filament_id": "QFM77", "filament_vendor": "Tuba", "type": "PLA",
+                               "nozzle_temperature": [200, 230]}
+        found = json.dumps(entries, indent=2).encode()
+        (qidi / "filament-0.4.json").write_bytes(found)
+        seen = []
+        real = firmware_update._dpkg
+
+        def dpkg(ctx, arguments):
+            if "-i" in arguments and not seen:
+                connection = sqlite3.connect(str(filament_library.database_path(ctx.paths.printer_data_root)))
+                try:
+                    meta = dict(connection.execute("SELECT key, value FROM meta"))
+                    own = connection.execute("SELECT origin, name FROM operator WHERE id = 'QFM77'").fetchone()
+                finally:
+                    connection.close()
+                with zipfile.ZipFile(ctx.record["config_backup"]) as backup:
+                    kept = backup.read("valve_oil/qidi_filament_config/filament-0.4.json")
+                seen.append(("migrated" in meta, "qidi_restored" in meta, own,
+                             (qidi / "filament-0.4.json").read_bytes() == found, kept == found))
+            return real(ctx, arguments)
+
+        with patch.object(filament_library, "qidi_dir", return_value=qidi), \
+                patch.object(firmware_update, "_dpkg", side_effect=dpkg):
+            printer.start()
+        # Imported, with QIDI's files left for the package and a copy of them in the update's config backup.
+        self.assertEqual(seen, [(True, False, ("own", "Tuba PLA"), True, True)])
+
+    def test_a_damaged_filament_library_stops_the_update_before_qidis_package_with_what_to_do(self):
+        printer = Printer()
+        database = filament_library.database_path(printer.paths.printer_data_root)
+        database.parent.mkdir(parents=True)
+        database.write_bytes(b"SQLite format 3\x00" + b"\xff" * 4080)
+        result = printer.start()
+        self.assertEqual(result.state, firmware_update.FAILED)
+        message = printer.record()["message"]
+        self.assertIn(f"Valve Oil's filament library at {database} can't be read (", message)
+        self.assertIn("Restore it from a backup (see docs/troubleshooting.md#restore-a-backup), or rename the file to "
+                      "start an empty library, then run the install again.", message)
+        self.assertNotIn(("dpkg", "-i"), [event[:2] for event in printer.events])
 
     def test_a_board_failure_ends_with_the_way_out_its_state_allows(self):
         # The mainboard is left on a version the new Klipper can't use: the touchscreen comes back for QIDI's own board

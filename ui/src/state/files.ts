@@ -635,6 +635,11 @@ export function clearUploads() {
   uploads.set((list) => list.filter(isPending))
 }
 
+/** Uploads one file into a folder of a root, without the upload list, for a file Valve Oil UI makes itself. */
+export function uploadFile(file: File, root: string, dir: string): Promise<void> {
+  return uploadOne(file, root, dir, false)
+}
+
 function uploadOne(file: File, root: string, dir: string, print: boolean, id?: number): Promise<void> {
   guard(root, joinPath(dir, file.name))
   const form = new FormData()
