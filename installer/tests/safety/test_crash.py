@@ -355,6 +355,15 @@ class UninstallCounterexampleTests(unittest.TestCase):
         # restore.sh put back the config from before the install, and uninstall then found nothing to undo.
         self._holds("restore-max4-installed", Case("uncut", "restore-max4-installed"), ("S1.6",))
 
+    def test_a_change_a_qidi_update_lost_stays_recorded_when_the_host_cant_be_read(self):
+        # findmnt failed while the install recovered the root mount change from the earlier ledgers, which dropped it
+        # for good, and uninstall then left the drop-in and the reboot notice.
+        scenario_id = "install-max4-qidi_update"
+        _, listed = self._context(scenario_id)
+        index = next(step.seq for step in listed.commands if step.paths and step.paths[0].startswith("findmnt ")
+                     and any(" in _recovered_system_ledger" in frame for frame in step.stack))
+        self._holds(scenario_id, Case("fail", scenario_id, index))
+
     def test_an_uninstall_cut_in_the_rewrite_of_the_moved_state_finishes(self):
         # The state had moved to its Valve Oil name with an earlier release's paths in it, and with no earlier name
         # left the next run never rewrote them.

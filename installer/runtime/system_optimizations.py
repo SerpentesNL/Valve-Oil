@@ -863,6 +863,10 @@ class SystemOptimizationApplyError(SystemOptimizationError):
         self.ledger = ledger
 
 
+class HostUnreadableError(SystemOptimizationError):
+    """A command that reads the host's state, such as findmnt, failed."""
+
+
 class SystemOptimizationRecoveryError(SystemOptimizationError):
     def __init__(self, message: str, ledger: dict[str, Any] | None = None):
         super().__init__(message)
@@ -2391,8 +2395,12 @@ def _recovered_system_ledger(ledger: dict[str, Any] | None, *, manifest: Manifes
             try:
                 validate_system_ledger({"schema_version": 2, "policy": policy, "restore_preimages": {operation_id: preimage},
                                         "outcomes": {operation_id: outcome}}, manifest=manifest, paths=paths)
-                decision, _ = _restore_decision(operation_id, preimage=preimage, outcome=outcome, manifest=manifest,
-                                                paths=paths, root=root, run=run)
+                try:
+                    decision, _ = _restore_decision(operation_id, preimage=preimage, outcome=outcome,
+                                                    manifest=manifest, paths=paths, root=root, run=run)
+                except HostUnreadableError:
+                    # Kept rather than lost for good: the uninstall judges the change again before it undoes it.
+                    decision = _RESTORE
             except (InstallerError, OSError, KeyError, TypeError, ValueError):
                 continue
             if decision == _RESTORE:
@@ -5178,7 +5186,7 @@ def _root_mount_options(*, spec: SystemRockchipRootSyncSpec, root: Path, run) ->
         stderr=subprocess.STDOUT,
     )
     if result.returncode != 0:
-        raise SystemOptimizationError("Could not inspect root mount options.")
+        raise HostUnreadableError("Could not inspect root mount options.")
     value = (result.stdout or "").strip()
     options = tuple(item.strip() for item in value.split(",") if item.strip())
     if not options:
