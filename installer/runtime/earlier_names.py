@@ -310,19 +310,25 @@ def _content_rewrites(root: Path) -> tuple[tuple[str, str], ...]:
 
 
 def _rewrite(path: Path, rewrites: tuple[tuple[str, str], ...]) -> None:
+    text, result = _rewritten(path, rewrites)
+    if result != text:
+        atomic_write_text(path, result, mode=path.stat().st_mode & 0o777)
+
+
+def _rewritten(path: Path, rewrites: tuple[tuple[str, str], ...]) -> tuple[str, str]:
+    """A content file's text, and that text with its earlier names rewritten; both empty when it can't be read."""
     try:
         if path.is_symlink() or not path.is_file():
-            return
+            return "", ""
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return
+        return "", ""
     result = text
     for earlier, current in rewrites:
         result = result.replace(earlier, current)
     if path.name == "vo_state.yaml":
         result = result.replace(f"id: {PACKAGE_ID[0]}\n", f"id: {PACKAGE_ID[1]}\n")
-    if result != text:
-        atomic_write_text(path, result, mode=path.stat().st_mode & 0o777)
+    return text, result
 
 
 def _remove_earlier_bundle_link(home: Path) -> None:
@@ -538,9 +544,13 @@ def earlier_names_present(paths: RuntimePaths) -> bool:
             if any(path.name.startswith(earlier_prefix) for path in (root / folder if folder else root).iterdir()):
                 return True
     try:
-        return EARLIER_INCLUDE in (root / "config/printer.cfg").read_text(encoding="utf-8")
+        if EARLIER_INCLUDE in (root / "config/printer.cfg").read_text(encoding="utf-8"):
+            return True
     except (OSError, UnicodeDecodeError):
-        return False
+        pass
+    # The files' moves finished, and a power cut stopped the rewrite of the paths they record.
+    rewrites = _content_rewrites(root)
+    return any(text != result for text, result in (_rewritten(root / relative, rewrites) for relative in CONTENT_FILES))
 
 
 def migrate_when_free(paths: RuntimePaths) -> bool:

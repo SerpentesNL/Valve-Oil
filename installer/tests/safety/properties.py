@@ -87,14 +87,15 @@ def operator_data(printer: Printer) -> dict[str, Any]:
 
 @dataclass
 class Baseline:
-    """The start state's tree, and what the scenario's uncut run left after its operation, its next run, and the
-    uninstall that follows."""
+    """The start state's tree, what the scenario's uncut run left after its operation and its next run, and the
+    printer uninstall promises to leave (start_states.StartState.reference): its root and its tree."""
 
     start: dict[str, tuple[str, str]]
     start_operator: dict[str, Any] = field(default_factory=dict)
     after_op: dict[str, tuple[str, str]] = field(default_factory=dict)
     after_next_operator: dict[str, Any] = field(default_factory=dict)
-    after_uninstall: dict[str, tuple[str, str]] = field(default_factory=dict)
+    reference: Path | None = None
+    promised: dict[str, tuple[str, str]] = field(default_factory=dict)
     partitions: tuple[str, ...] = ()
 
 
@@ -362,21 +363,102 @@ def S1_5(checked: Checked) -> list[str]:
     return problems
 
 
+# What uninstall keeps of Valve Oil's, besides the backups and logs VOLATILE leaves out, each with where it is promised.
+UNINSTALL_KEEPS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^home/qidi/valve-oil(?:/|$)"),
+     "the release the uninstall runs from, ~/valve-oil/install.sh --uninstall (docs/install.md, Uninstall)"),
+    (re.compile(r"^home/qidi/\.cache(?:/valve-oil(?:/.*)?)?$"),
+     "Valve Oil's cache, which holds the logs of its updates (docs/troubleshooting.md, Reporting a problem)"),
+    (re.compile(rf"^{re.escape(PRINTER_DATA)}/\.vo_installer\.lock$"),
+     "the lock the uninstall holds while it runs (docs/under-the-hood.md, Prints during an installer run)"),
+    (re.compile(rf"^{re.escape(PRINTER_DATA)}/\.vo_probe_offset_reset\.json$"),
+     "the record that the probe's Z offset was checked once (docs/print-start.md, The probe's Z offset)"),
+)
+# Files uninstall leaves with the same meaning, not the same bytes, each compared by `_same_meaning`.
+_KLIPPER_CONFIG = re.compile(rf"^{re.escape(PRINTER_DATA)}/config/(?!saved_variables\.cfg$).+\.cfg$")
+_SAVED_VARIABLES = f"{PRINTER_DATA}/config/saved_variables.cfg"
+_QIDI_FILAMENTS = re.compile(r"^home/qidi/QIDI_Client/resource/filament_config/filament-[^/]+\.json$")
+
+
+def _kept(name: str) -> bool:
+    return bool(VOLATILE.search(name)) or any(pattern.search(name) for pattern, _ in UNINSTALL_KEEPS)
+
+
+def _klipper_sections(data: bytes) -> tuple:
+    """A Klipper config file as Klipper reads it, whatever order uninstall put its sections back in: the text before
+    the first section, each section with what follows it up to the next, and the SAVE_CONFIG block. Blank lines and
+    trailing spaces don't count."""
+    lines = [line.rstrip() for line in data.decode("utf-8", errors="replace").splitlines()]
+    save_config = [line for line in lines if line.startswith("#*#")]
+    blocks: list[list[str]] = [[]]
+    for line in lines:
+        if line.startswith("#*#") or not line.strip():
+            continue
+        if re.match(r"^\[[^\]]+\]", line):
+            blocks.append([])
+        blocks[-1].append(line)
+    return blocks[0], sorted(tuple(block) for block in blocks[1:]), save_config
+
+
+def _saved_variables(data: bytes) -> dict[str, str] | None:
+    """QIDI's saved variables: every one but Valve Oil's own settings (vo_*), which uninstall keeps for a later
+    install (docs/install.md, Uninstall)."""
+    parser = configparser.ConfigParser(strict=False, interpolation=None)
+    try:
+        parser.read_string(data.decode("utf-8", errors="replace"))
+    except configparser.Error:
+        return None
+    items = parser.items("Variables") if parser.has_section("Variables") else []
+    return {key: value for key, value in items if not key.startswith("vo_")}
+
+
+def _same_meaning(name: str, now: Path, promised: Path) -> bool:
+    try:
+        data, expected = now.read_bytes(), promised.read_bytes()
+    except OSError:
+        return False
+    if _KLIPPER_CONFIG.search(name):
+        return _klipper_sections(data) == _klipper_sections(expected)
+    if name == _SAVED_VARIABLES:
+        return _saved_variables(data) is not None and _saved_variables(data) == _saved_variables(expected)
+    if _QIDI_FILAMENTS.search(name):
+        # Uninstall adds the library filaments the Box slots use to QIDI's list (docs/qidi-box.md, The filament
+        # library); QIDI's own entries stay as they were.
+        import json
+
+        try:
+            entries, stock = json.loads(data), json.loads(expected)
+        except ValueError:
+            return False
+        return isinstance(entries, dict) and isinstance(stock, dict) and all(
+            entries.get(key) == value for key, value in stock.items())
+    return False
+
+
 def S1_6(checked: Checked) -> list[str]:
-    """Back to stock."""
+    """Back to stock: the printer as it would be had Valve Oil never been installed (the start state's reference),
+    and what uninstall keeps (UNINSTALL_KEEPS, VOLATILE, and the files `_same_meaning` compares), whatever any other
+    run leaves."""
     if checked.stage != "uninstalled":
         return []
     if checked.uninstall is None or checked.uninstall.outcome != "finished":
         detail = checked.uninstall.detail if checked.uninstall else "not run"
         return [f"uninstall didn't finish: {detail}"]
-    now = {name: entry for name, entry in index_tree(checked.printer.root).items() if not VOLATILE.search(name)}
-    expected = {name: entry for name, entry in checked.baseline.after_uninstall.items() if not VOLATILE.search(name)}
+    reference = checked.baseline.reference
+    if reference is None:
+        return []
+    now = {name: entry for name, entry in index_tree(checked.printer.root).items() if not _kept(name)}
+    promised = {name: entry for name, entry in checked.baseline.promised.items() if not _kept(name)}
     problems = []
-    for name in sorted(set(now) | set(expected)):
-        if now.get(name) != expected.get(name):
-            state = ("left behind" if name not in expected else "missing" if name not in now
-                     else "different" if now[name][0] == expected[name][0] else f"a {now[name][0]}")
-            problems.append(f"/{name} is {state} after uninstall")
+    for name in sorted(set(now) | set(promised)):
+        if now.get(name) == promised.get(name):
+            continue
+        if name in now and name in promised and now[name][0] == promised[name][0] == "file" and _same_meaning(
+                name, checked.printer.root / name, reference / name):
+            continue
+        state = ("left behind" if name not in promised else "missing" if name not in now
+                 else "different" if now[name][0] == promised[name][0] else f"a {now[name][0]}")
+        problems.append(f"/{name} is {state} after uninstall")
     return problems
 
 

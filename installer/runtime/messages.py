@@ -136,6 +136,7 @@ PREVIOUS_RECOVERY_DID_NOT_COMPLETE = "Previous recovery did not complete. Restor
 INSTALLED = "Installed."
 UNINSTALLED = "Uninstalled."
 NOTHING_TO_UNINSTALL = "Nothing to uninstall."
+UNINSTALL_HOST_ONLY = "Valve Oil's configuration is already gone. The uninstall undoes its changes to the rest of the printer."
 SAVED_VARIABLE_CHECK_DEFERRED_KLIPPER_HALTED = "Klipper is stopped with an error. Saved settings from the last install will be checked after Klipper restarts."
 INSTALLING_WHILE_KLIPPER_HALTED = "Klipper is stopped with an error. Installing Valve Oil's Klipper files first; nothing else changes unless Klipper starts with them."
 VALVE_OIL_KLIPPER_DEFAULT = ("Valve Oil's Klipper is now chosen, and runs from the next Klipper start. "

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -125,6 +126,23 @@ class Boot:
         return True
 
 
+def _end_earlier_processes(bundle: Path) -> None:
+    """No process outlives the boot. The fake printer's runs are this machine's processes, and the number a cut run
+    named what it left beside ~/valve-oil for can still be a live worker's, which bundle_swap.leftovers would then keep.
+    Those numbers count as ended from here on; a run after the boot still sees its own and its launcher's as running."""
+    from installer.runtime import bundle_swap
+
+    pattern = re.compile(rf"^\.{re.escape(bundle.name)}\.(?:{bundle_swap.SWAP_TAG}-)?(\d+)(?:[-.].*)?$")
+    try:
+        ended = {int(match.group(1)) for entry in bundle.parent.iterdir() if (match := pattern.match(entry.name))}
+    except OSError:
+        return
+    if not ended:
+        return
+    alive = bundle_swap._alive
+    bundle_swap._alive = lambda pid: pid not in ended and alive(pid)
+
+
 def _new_boot(boot: Boot) -> None:
     root = boot.printer.root
     path = root / BOOT_ID
@@ -145,6 +163,7 @@ def _new_boot(boot: Boot) -> None:
             continue
         data["active"] = "inactive"
         state.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    _end_earlier_processes(boot.host("/home/qidi/valve-oil"))
     boot.report.log.append(f"boot-{number}: new boot id, /run and /tmp emptied, services stopped")
 
 

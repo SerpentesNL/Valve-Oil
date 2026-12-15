@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from installer.tests.host.commands import HostCommands, Recorder, _Failed
+from installer.tests.host.commands import PARENT_TEMP_ENV, HostCommands, Recorder, _Failed
 from installer.tests.safety import boot as boot_module
 from installer.tests import helpers
 from installer.tests.safety import properties, scenarios as scenario_module, start_states
@@ -118,7 +118,9 @@ def _reached(*recorders: Recorder) -> set[str]:
 
 
 class FailingCommands(HostCommands):
-    """The stand-ins, with the command at `fail_at` (counting every command run, from 0) failing with status 1."""
+    """The stand-ins, with the command at `fail_at` (counting every command run, from 0) failing with status 1. A
+    command sudo refuses, as for a changed password, fails before it runs, in the uncut run too; at `fail_at` it is
+    the failed command as it is."""
 
     def __init__(self, root: Path, *, fail_at: int, recorder: Recorder | None = None) -> None:
         super().__init__(root, recorder=recorder)
@@ -128,7 +130,14 @@ class FailingCommands(HostCommands):
 
     def __call__(self, command, **kwargs):
         self._next = len(self.recorder.commands)
-        return super().__call__(command, **kwargs)
+        try:
+            return super().__call__(command, **kwargs)
+        finally:
+            if self._next == self.fail_at and self.failed is None and len(self.recorder.commands) > self.fail_at:
+                ran = self.recorder.commands[self.fail_at]
+                if ran.returncode:
+                    self.failed = " ".join(ran.argv) + " (refused by sudo)"
+            self._next = -1
 
     def run(self, argv, *, sudo, input=None, binary=False):
         if self._next == self.fail_at:
@@ -211,8 +220,10 @@ class _Context:
         self.fix = fix
         self.template = start_states.template(fix, scenario.start)
         start = start_states.Printer(self.template, fix.printer, fix.firmware, fix.manifest)
+        reference = start_states.reference(fix, scenario.start, restored=scenario.operation == "restore")
         self.baseline = properties.Baseline(start=properties.index_tree(self.template),
-                                            start_operator=_start_operator(start))
+                                            start_operator=_start_operator(start), reference=reference,
+                                            promised=properties.index_tree(reference))
         self.listed: Result | None = None
         # Where cases claim the states they judge, so a case that reaches one already claimed takes its result
         # (`_claim`, `share`). None for a replay, which judges its case whatever ran before.
@@ -308,6 +319,9 @@ def _child() -> None:
     """Start a forked child with a temporary folder of its own, which _exit removes. A child can end at a cut in the
     middle of the installer, so the installer's own temporary files go there rather than beside the parent's."""
     global _CHILD
+    # The parent's temporary folder holds what the fixture pinned, such as the release archive the USB drive's
+    # hand-off copies, which the stand-ins still take as paths outside the printer (HostCommands.path).
+    os.environ.setdefault(PARENT_TEMP_ENV, tempfile.gettempdir())
     folder = tempfile.mkdtemp(prefix="vo-crash-child-")
     tempfile.tempdir = folder
     os.environ["TMPDIR"] = folder
@@ -502,8 +516,6 @@ def _after_the_cut(context: _Context, case: Case, printer, result: Result, *, ve
         result.reached |= result.uninstall_reached
         checked.uninstall = properties.NextRun("finished" if outcome == "finished" else "failed", outcome)
         checked.stage = "uninstalled"
-        if case.kind == "uncut":
-            baseline.after_uninstall = properties.index_tree(printer.root)
         result.uninstall_problems = properties.check(checked, {"S1.6"})
         result.uninstall_key = key
         found += result.uninstall_problems

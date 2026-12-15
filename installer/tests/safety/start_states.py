@@ -284,6 +284,9 @@ class StartState:
     printers: tuple[str, ...] = PRINTERS
     # Whether Valve Oil is installed in this state, so an operation that needs it has something to act on.
     installed: bool = True
+    # The printer as it would be had Valve Oil never been installed: stock, with what the operator and QIDI's own
+    # updates did to it. Uninstall promises to leave this, and what it keeps (properties.UNINSTALL_KEEPS).
+    reference: Callable[[Path, Fixture], None] | None = None
 
 
 def _sudo_accounts(root: Path, printer: str, *, password: str = PRINTER_PASSWORD,
@@ -330,9 +333,28 @@ def _build_stock_tree(root: Path, fix: Fixture) -> None:
     status.write_text(f"Package: {spec.soc_package}\nStatus: install ok installed\n"
                       f"Version: {spec.soc_version(fix.firmware)}\n", encoding="utf-8")
     (root / "tmp").mkdir(exist_ok=True)
-    # Folders Debian ships, which the installer writes into rather than makes.
-    for folder in ("usr/local/bin", "usr/local/lib", "usr/local/sbin", "usr/local/share", "etc/udev/rules.d"):
+    # Folders Debian and Armbian ship, which the installer writes into rather than makes.
+    for folder in ("usr/local/bin", "usr/local/lib", "usr/local/sbin", "usr/local/share", "etc/udev/rules.d",
+                   "etc/default", "etc/profile.d", "etc/update-motd.d"):
         (root / folder).mkdir(parents=True, exist_ok=True)
+    _qidi_animations(root, fix)
+
+
+def _qidi_animations(root: Path, fix: Fixture) -> None:
+    """The touchscreen app's animations, which Valve Oil's still images replace: one of QIDI's for each image the
+    install writes, where the app ships it."""
+    import tarfile as tar_module
+
+    spec = fix.manifest.system_optimizations.qidiclient_static_gifs
+    destination = root / spec.destination.lstrip("/")
+    with tar_module.open(REPO_ROOT / "installer" / spec.archive, "r:gz") as archive:
+        for member in archive.getmembers():
+            target = destination / member.name
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(f"QIDI's animation {member.name}\n".encode())
 
 
 def build_stock(root: Path, fix: Fixture) -> None:
@@ -411,9 +433,14 @@ def build_qidi_update(root: Path, fix: Fixture) -> None:
     printer_data/config but the ones it keeps, the package puts back its stock config, Klipper, Moonraker, Fluidd, and
     the touchscreen app, and its postinst adds saved variables the printer lacks. Valve Oil's units, drop-ins, and
     files outside QIDI's folders stay."""
+    build_installed(root, fix)
+    _install_qidi_package(root, fix)
+
+
+def _install_qidi_package(root: Path, fix: Fixture) -> None:
+    """QIDI's SOC package for the fixture's firmware installed over the printer at `root` with `dpkg -i`."""
     import configparser
 
-    build_installed(root, fix)
     stock = Path(tempfile.mkdtemp(prefix="vo-safety-qidi-package-")) / "root"
     try:
         stock.mkdir()
@@ -469,6 +496,10 @@ def build_operator_link(root: Path, fix: Fixture) -> None:
     """This release installed, with the operator's own macros kept outside the config folder and linked into it, and
     printer.cfg including the link."""
     build_installed(root, fix)
+    _link_operator_macros(root)
+
+
+def _link_operator_macros(root: Path) -> None:
     data = root / PRINTER_DATA
     (data / "operator").mkdir()
     (data / "operator/my_macros.cfg").write_text("[gcode_macro MY_PARK]\ngcode:\n  G28 X Y\n", encoding="utf-8")
@@ -482,27 +513,47 @@ def build_changed_password(root: Path, fix: Fixture) -> None:
     """This release installed, after the operator changed the password QIDI's default gave the account the installer
     reaches root through: `qidi`'s, or on the Q2 `mks`'s (docs/install.md, "The qidi password")."""
     build_installed(root, fix)
+    _change_password(root, fix)
+
+
+def _change_password(root: Path, fix: Fixture) -> None:
     if fix.printer == "q2":
         _sudo_accounts(root, fix.printer, second=CHANGED_PASSWORD)
     else:
         _sudo_accounts(root, fix.printer, password=CHANGED_PASSWORD)
 
 
+def _without_valve_oil(*changes: Callable[[Path, Fixture], None]) -> Callable[[Path, Fixture], None]:
+    """A reference builder: the stock printer with the start state's changes that aren't Valve Oil's."""
+
+    def build(root: Path, fix: Fixture) -> None:
+        build_stock(root, fix)
+        for change in changes:
+            change(root, fix)
+
+    return build
+
+
 START_STATES: dict[str, StartState] = {
     "stock": StartState("stock", build_stock, "QIDI's firmware as shipped, without Valve Oil",
-                        printers=("max4", "plus5", "smart5"), installed=False),
+                        printers=("max4", "plus5", "smart5"), installed=False, reference=_without_valve_oil()),
     "no_sudo": StartState("no_sudo", build_stock, "A Q2 as QIDI ships it, where qidi may not run sudo and the "
-                          "installer reaches root through mks", printers=("q2",), installed=False),
-    "installed": StartState("installed", build_installed, "This release installed"),
+                          "installer reaches root through mks", printers=("q2",), installed=False,
+                          reference=_without_valve_oil()),
+    "installed": StartState("installed", build_installed, "This release installed", reference=_without_valve_oil()),
     "tltg_era": StartState("tltg_era", build_tltg_era, "A release before 26.11.22.3, with Valve Oil's files under "
-                           "the earlier tltg names"),
-    "qidi_update": StartState("qidi_update", build_qidi_update, "QIDI's firmware package installed over Valve Oil"),
+                           "the earlier tltg names", reference=_without_valve_oil()),
+    # QIDI's package replaces the config folder but for the files it keeps; uninstall puts QIDI's update folder back.
+    "qidi_update": StartState("qidi_update", build_qidi_update, "QIDI's firmware package installed over Valve Oil",
+                              reference=_without_valve_oil(_install_qidi_package)),
     "earlier_usb": StartState("earlier_usb", build_earlier_usb, "An earlier release's USB drive used after QIDI's "
-                              "firmware package, which left QIDI's update folder empty"),
+                              "firmware package, which left QIDI's update folder empty",
+                              reference=_without_valve_oil(_install_qidi_package)),
     "operator_link": StartState("operator_link", build_operator_link, "The operator's macros linked into the config "
-                                "folder and included from printer.cfg"),
+                                "folder and included from printer.cfg",
+                                reference=_without_valve_oil(lambda root, fix: _link_operator_macros(root))),
     "changed_password": StartState("changed_password", build_changed_password, "The qidi password changed, or on the "
-                                   "Q2 the mks password"),
+                                   "Q2 the mks password", reference=_without_valve_oil(_change_password)),
 }
 
 
@@ -563,6 +614,33 @@ def template(fix: Fixture, state: str) -> Path:
             fix.per_child.add(state)
         fix.templates[state] = root
     return fix.templates[state]
+
+
+def reference(fix: Fixture, state: str, *, restored: bool = False) -> Path:
+    """The start state's reference root (StartState.reference), built once. `restored`: after the operator restored
+    the start state's newest backup, whose config folder is the operator's choice, so the reference has it too."""
+    key = f"reference:{state}" + (":restored" if restored else "")
+    if key not in fix.templates:
+        folder = Path(tempfile.mkdtemp(prefix="vo-crash-reference-"))
+        temp_path_roots().append(folder)
+        root = folder / "root"
+        root.mkdir()
+        START_STATES[state].reference(root, fix)
+        if restored:
+            _restore_newest_backup(root, template(fix, state))
+        fix.templates[key] = root
+    return fix.templates[key]
+
+
+def _restore_newest_backup(root: Path, start: Path) -> None:
+    """The config folder at `root` replaced with the one in the newest backup at `start`."""
+    from installer.runtime.backup import list_installer_backups, restore_backup_snapshot
+    from installer.runtime.naming import INSTALL_BACKUP_LABEL_PREFIX
+
+    backups = list_installer_backups(start / PRINTER_DATA, install_label_prefix=INSTALL_BACKUP_LABEL_PREFIX)
+    if backups:
+        restore_backup_snapshot(backup_zip_path=backups[-1].path, printer_data_root=root / PRINTER_DATA,
+                                source_directory="config")
 
 
 def temp_path_roots() -> list:

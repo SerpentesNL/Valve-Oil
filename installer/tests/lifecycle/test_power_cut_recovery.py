@@ -29,7 +29,12 @@ from installer.runtime.manifest import load_manifest
 from installer.runtime.reporter import PlainReporter
 from installer.runtime.runner import run_install
 from installer.runtime.state_file import state_paths
-from installer.runtime.system_optimizations import SYSTEM_JOURNAL, SYSTEM_ROOT_ENV, recover_pending_system_optimization
+from installer.runtime.system_optimizations import (
+    KEPT_LEDGER_FILE,
+    SYSTEM_JOURNAL,
+    SYSTEM_ROOT_ENV,
+    recover_pending_system_optimization,
+)
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (
     REPO_ROOT,
@@ -112,6 +117,9 @@ class PowerCutRecoveryTests(unittest.TestCase):
         self.assertFalse(any(path.exists() for path in state_paths(paths.printer_data_root / MANIFEST.state_file)))
         self.assertFalse((paths.printer_data_root / SYSTEM_JOURNAL).exists())
         self.assertFalse((paths.printer_data_root / INSTALL_STARTED_FILE).exists())
+        self.assertFalse((paths.printer_data_root / KEPT_LEDGER_FILE).exists())
+        self.assertFalse(paths.host_reboot_marker_path.exists())
+        self.assertFalse(paths.restart_marker_path.exists())
 
     def test_the_next_install_finishes_an_install_stopped_anywhere(self):
         moments = {
@@ -138,10 +146,14 @@ class PowerCutRecoveryTests(unittest.TestCase):
                 self._assert_stock(paths, stock_homing)
 
     def test_the_next_uninstall_finishes_an_uninstall_stopped_anywhere(self):
+        state = Path(MANIFEST.state_file).name
         moments = {
             "after the macros were removed": lambda path, landed: landed and Path(path).name == "vo-macros",
             "during the system restore": _written(SYSTEM_JOURNAL),
-            "before the state was removed": _about_to_write(Path(MANIFEST.state_file).name),
+            "before the state was removed": _about_to_write(state),
+            # Only the kept copy of the host changes' record is left to undo them.
+            "after the state was removed": lambda path, landed: landed and Path(path).name == state
+            and not os.path.lexists(path),
         }
         for name, moment in moments.items():
             with self.subTest(name):
@@ -439,6 +451,30 @@ class UnflushedPowerCutTests(unittest.TestCase):
             self.assertTrue((root / earlier_names.MACROS / "macros.cfg").is_file())
 
         self.assertGreater(self._cut_everywhere(setup, earlier_names.migrate_printer_data, check), 3)
+
+    def test_the_next_run_rewrites_the_paths_the_moved_state_records(self):
+        # A cut after the state moved to its Valve Oil name and before the paths in it were rewritten left no earlier
+        # name, so no later run rewrote them and uninstall couldn't read the state.
+        earlier = (f"id: {earlier_names.PACKAGE_ID[0]}\n"
+                   "unit: /etc/systemd/system/tltg-status.service\n")
+        current = (f"id: {earlier_names.PACKAGE_ID[1]}\n"
+                   "unit: /etc/systemd/system/vo-status.service\n")
+
+        def setup():
+            root = temp_path("power-cut-names-") / "printer_data"
+            (root / "config").mkdir(parents=True)
+            (root / "config/tltg_optimized_state.yaml").write_text(earlier, encoding="utf-8")
+            paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ={"VO_PRINTER_DATA_ROOT": str(root)})
+            return root, (paths,)
+
+        def check(root, cut):
+            paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ={"VO_PRINTER_DATA_ROOT": str(root)})
+            earlier_names.migrate_when_free(paths)
+            self.assertEqual((root / "config/vo_state.yaml").read_text(encoding="utf-8"), current)
+            self.assertFalse((root / "config/tltg_optimized_state.yaml").exists())
+            self.assertFalse(earlier_names.earlier_names_present(paths))
+
+        self.assertGreater(self._cut_everywhere(setup, earlier_names.migrate_printer_data, check), 1)
 
 
 def _stop_at(moment) -> None:

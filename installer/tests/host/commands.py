@@ -217,6 +217,10 @@ def _under(path: Path, folder: Path) -> bool:
     return path == folder or folder in path.parents
 
 
+# The temporary folder of the process a safety check's forked children came from, which they keep using as it is.
+PARENT_TEMP_ENV = "VO_SAFETY_PARENT_TMPDIR"
+
+
 def _forms(path: Path) -> tuple[Path, ...]:
     """A path as given and resolved: macOS's temporary folder is reached through /var and /private/var."""
     path = Path(path)
@@ -315,7 +319,9 @@ class HostCommands:
         self.root = Path(root)
         self.recorder = recorder or Recorder(self.root)
         self._roots = _forms(self.root)
-        self._passthrough = tuple(form for folder in (Path(tempfile.gettempdir()), REPO_ROOT, *passthrough)
+        parent_temp = (Path(os.environ[PARENT_TEMP_ENV]),) if os.environ.get(PARENT_TEMP_ENV) else ()
+        self._passthrough = tuple(form for folder in (Path(tempfile.gettempdir()), *parent_temp, REPO_ROOT,
+                                                      *passthrough)
                                   for form in _forms(folder))
         self._uid, self._gids = os.getuid(), set(os.getgroups()) | {os.getgid()}
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -80,6 +81,20 @@ class FailingCommandsTests(unittest.TestCase):
             self.assertEqual(host(["mkdir", "-p", str(root / "c")]).returncode, 0)
             self.assertEqual(host.failed, f"mkdir -p {root / 'b'}")
             self.assertEqual(sorted(path.name for path in root.iterdir() if path.name in "abc"), ["a", "c"])
+
+    def test_a_command_sudo_refuses_at_the_chosen_index_is_the_failed_command(self):
+        # With the operator's password changed, sudo refuses the first probe before it runs, as in the uncut run;
+        # the case is that refusal, not an operation that ran fewer commands.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "sudo.json").write_text(json.dumps({"qidi": {"password": "changed", "sudo": True}}),
+                                            encoding="utf-8")
+            host = crash.FailingCommands(root, fail_at=0, recorder=Recorder(root))
+            self.assertNotEqual(host(["sudo", "-S", "-p", "", "-k", "-v"], input="qidi\n").returncode, 0)
+            self.assertEqual(host.failed, "-k -v (refused by sudo)")
+            host = crash.FailingCommands(root, fail_at=1, recorder=Recorder(root))
+            host(["sudo", "-S", "-p", "", "-k", "-v"], input="qidi\n")
+            self.assertIsNone(host.failed)
 
 
 class UnreachedScanTests(unittest.TestCase):
@@ -264,6 +279,96 @@ class CounterexampleTests(unittest.TestCase):
         enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()
                               and "verb=enable" in step.detail)
         self._holds(enabled + 1, ("S1.1",))
+
+
+class UninstallCounterexampleTests(unittest.TestCase):
+    """Cuts and command failures of a Max 4 uninstall from an installed printer that left Valve Oil's changes behind,
+    and the runs from other start states that did."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.stack = contextlib.ExitStack()
+        cls.contexts = {}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.stack.close()
+
+    def _context(self, scenario_id: str):
+        if scenario_id not in self.contexts:
+            scenario = scenarios.by_id(scenario_id)
+            fix = start_states.fixture(scenario.printer, scenario.firmware_version)
+            self.stack.enter_context(fix.active())
+            context = crash._Context(scenario, fix)
+            listed = crash._parallel(context, [Case("uncut", scenario.id)], 1)[0]
+            context.listed, context.baseline = listed, listed.baseline
+            self.contexts[scenario_id] = (context, listed)
+        return self.contexts[scenario_id]
+
+    def _holds(self, scenario_id: str, case: Case, properties: tuple[str, ...] = ("S1.1", "S1.6")) -> None:
+        context, _ = self._context(scenario_id)
+        result = crash._parallel(context, [case], 1)[0]
+        found = [(prop, text) for prop, text in result.problems if prop in (*properties, "harness")]
+        self.assertEqual(found, [], case.id)
+
+    def _cut_before(self, scenario_id: str, predicate) -> None:
+        _, listed = self._context(scenario_id)
+        index = next(step.seq for step in listed.steps if predicate(step))
+        self._holds(scenario_id, Case("cut", scenario_id, index))
+
+    def _fail(self, scenario_id: str, command: str, properties: tuple[str, ...] = ("S1.1", "S1.6")) -> None:
+        _, listed = self._context(scenario_id)
+        index = next(step.seq for step in listed.commands if step.paths and step.paths[0] == command)
+        self._holds(scenario_id, Case("fail", scenario_id, index), properties)
+
+    def test_the_next_uninstall_removes_what_a_cut_before_a_folders_removal_left(self):
+        for folder in ("/usr/local/lib/valve-oil", "/etc/systemd/system/irqbalance.service.d"):
+            with self.subTest(folder=folder):
+                self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
+                                 and step.paths[0] == folder)
+
+    def test_the_next_uninstall_removes_what_a_failed_removal_left(self):
+        for command in ("systemctl disable --now --no-reload vo-zram-swap.service",
+                        "rm -rf -- /usr/local/lib/vo-zram-swap.vo-removing",
+                        "rmdir --ignore-fail-on-non-empty /etc/systemd/system/rockchip.service.d"):
+            with self.subTest(command=command):
+                self._fail("uninstall-max4-installed", command)
+
+    def test_klipper_loads_after_a_failed_command_before_the_modules_go(self):
+        # The config went back to naming Valve Oil's modules while they were already removed.
+        self._fail("uninstall-max4-installed", "rm -f /etc/default/cpufrequtils", ("S1.1",))
+
+    def test_no_reboot_is_owed_once_the_root_mount_is_put_back(self):
+        self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
+                         and step.paths[0] == "/home/qidi/printer_data/.vo_host_reboot_required")
+
+    def test_an_uninstall_cut_after_the_state_went_finishes(self):
+        # The kept ledger copy is all that names the host changes, and a pending Klipper restart still runs.
+        self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
+                         and step.paths[0] == "/home/qidi/printer_data/.vo_system_ledger.json")
+
+    def test_qidis_animations_are_on_storage_before_their_record_goes(self):
+        self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
+                         and step.paths[0] == "/home/qidi/printer_data/config/vo_auto_update_state.json")
+
+    def test_a_restore_of_the_backup_from_before_the_install_leaves_uninstall_able_to_undo_the_host(self):
+        # restore.sh put back the config from before the install, and uninstall then found nothing to undo.
+        self._holds("restore-max4-installed", Case("uncut", "restore-max4-installed"), ("S1.6",))
+
+    def test_a_change_a_qidi_update_lost_stays_recorded_when_the_host_cant_be_read(self):
+        # findmnt failed while the install recovered the root mount change from the earlier ledgers, which dropped it
+        # for good, and uninstall then left the drop-in and the reboot notice.
+        scenario_id = "install-max4-qidi_update"
+        _, listed = self._context(scenario_id)
+        index = next(step.seq for step in listed.commands if step.paths and step.paths[0].startswith("findmnt ")
+                     and any(" in _recovered_system_ledger" in frame for frame in step.stack))
+        self._holds(scenario_id, Case("fail", scenario_id, index))
+
+    def test_an_uninstall_cut_in_the_rewrite_of_the_moved_state_finishes(self):
+        # The state had moved to its Valve Oil name with an earlier release's paths in it, and with no earlier name
+        # left the next run never rewrote them.
+        self._cut_before("uninstall-max4-tltg_era", lambda step: step.kind == "write"
+                         and step.paths[0].startswith("/home/qidi/printer_data/config/.vo_state.yaml."))
 
 
 def _normal(problems):
