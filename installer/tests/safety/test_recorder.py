@@ -232,6 +232,59 @@ class RecorderTests(unittest.TestCase):
                 for name in ("etc/a", "etc/b", "etc/c", "var", "var/lib"):
                     self.assertFalse((self.root / name).exists(), name)
 
+    def test_one_run_copies_out_each_cut_as_a_run_cut_there_leaves_it(self):
+        def run(recorder):
+            (self.root / "etc/a").write_text("a")                       # 0
+            HostCommands(self.root, recorder=recorder)(["mkdir", "-p", "/var/lib"])  # 1, 2
+            os.rename(self.root / "etc/a", self.root / "etc/b")         # 3
+            _fsync_path(self.root / "etc")                              # 4
+            (self.root / "etc/c").write_text("c")                       # 5
+
+        def reset():
+            for name in ("etc/a", "etc/b", "etc/c"):
+                (self.root / name).unlink(missing_ok=True)
+            shutil.rmtree(self.root / "var", ignore_errors=True)
+
+        def tree(root: Path) -> dict:
+            found = {}
+            for path in sorted(root.rglob("*")):
+                relative = path.relative_to(root).as_posix()
+                found[relative] = ("link", os.readlink(path)) if path.is_symlink() else (
+                    ("dir",) if path.is_dir() else ("file", path.read_bytes()))
+            return found
+
+        expected = {}
+        for cut_at in range(7):
+            reset()
+            recorder = self.recorder(cut_at=cut_at, on_cut=lambda rec: None)
+            with self.assertRaises(PowerCut), recorder:
+                run(recorder)
+                recorder.finish()
+            expected[cut_at] = (recorder.cut_lost, tree(self.root))
+        reset()
+        copies = Path(tempfile.mkdtemp(prefix="vo-recorder-copies-"))
+        self.addCleanup(shutil.rmtree, copies, ignore_errors=True)
+        got = {}
+
+        def on_point(recorder, index):
+            lost, digest = recorder.cut_copy(os.fspath(copies / str(index)))
+            got[index] = (lost, tree(copies / str(index)), digest)
+
+        recorder = self.recorder(points=range(7), on_point=on_point)
+        with recorder:
+            run(recorder)
+        recorder.finish()
+        self.assertEqual({index: value[:2] for index, value in got.items()}, expected)
+        # The run itself went on to its end, every change in place.
+        self.assertEqual(len(recorder.events), 6)
+        self.assertEqual((self.root / "etc/b").read_text(), "a")
+        self.assertEqual((self.root / "etc/c").read_text(), "c")
+        # The same printer has the same digest, and another printer another one.
+        digests = {index: value[2] for index, value in got.items()}
+        for first in range(7):
+            for second in range(7):
+                self.assertEqual(digests[first] == digests[second], got[first][1] == got[second][1], (first, second))
+
     def test_one_recorder_runs_at_a_time(self):
         with self.recorder():
             with self.assertRaises(RuntimeError):

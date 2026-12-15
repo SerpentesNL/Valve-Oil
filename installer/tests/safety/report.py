@@ -11,6 +11,9 @@ class Options:
     jobs: int | None = None
     # Fail on unreached call sites even while openspec/contracts/safety/unreached.yaml keeps the gate off.
     gate: bool = False
+    # (k, n): run only the k-th of n even shares of the crash scenarios and of the ordering flows, from 1 (deep runs
+    # split across jobs). The parts that don't split run in the first.
+    shard: tuple[int, int] | None = None
 
 
 @dataclass

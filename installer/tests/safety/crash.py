@@ -10,11 +10,18 @@ For each scenario (scenarios.py) the runner:
    stack (a flush is a change, so this cuts before the first and last flush from each), and after the last change.
    Deep: before every change, and, for each distinct recovery those cuts led to, again before the first and last
    change from each of its call stacks that no other recovery was cut at (`_recovery_cuts`);
-3. runs each cut in a child of its own with a fresh copy of the start state: the operation runs until the cut, the
-   power-loss rule is applied, and the child ends with os._exit. A second child boots the result (boot.py), loads
-   Klipper's config, runs the scenario's next run, checks the properties, and uninstalls to check S1.6;
+3. runs the operation once in each of `jobs` workers (`_cut_cases`). At each cut no other worker took yet, the worker
+   copies out what the power-loss rule leaves (CrashRecorder.cut_copy), puts the copy where the printer's root is, and
+   a child boots the result (boot.py), loads Klipper's config, runs the scenario's next run, checks the properties,
+   and uninstalls to check S1.6. The operation then carries on to the next cut;
 4. runs the operation once with each command the stand-ins carried out made to fail (at PR depth the first and last
    from each call stack), then the same boot, next run, and checks.
+
+A case whose state was judged already is covered by the case that judged it and takes its result: a cut whose copy
+has the same digest as an earlier one (every entry's name, kind, mode, and bytes or link text, in the order the copy
+wrote them, so their times are in the same order too), a failed command that left the same printer, and an uninstall
+from the same printer after the next run (`state_key`, which adds the order of the times in each folder). The root's
+own path, which the installer writes into some files, is left out of both, as each case runs under a root of its own.
 
 Children run in parallel, one per core. A failure prints the property, where the cut was, what was lost, what the boot
 and next run did, and the command that replays it. A counterexample listed in openspec/contracts/safety/known.yaml
@@ -30,12 +37,15 @@ Case ids: `crash/<scenario>/cut-<k>` (before change k; k = N is after the last c
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
 import pickle
 import re
+import shutil
 import signal
+import stat
 import sys
 import tempfile
 import time
@@ -46,8 +56,9 @@ from typing import Any
 
 from installer.tests.host.commands import HostCommands, Recorder, _Failed
 from installer.tests.safety import boot as boot_module
+from installer.tests import helpers
 from installer.tests.safety import properties, scenarios as scenario_module, start_states
-from installer.tests.safety.recorder import CrashRecorder
+from installer.tests.safety.recorder import CrashRecorder, _remove_tree
 from installer.tests.safety.report import Options, Report
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -178,6 +189,18 @@ class Result:
     timings: dict[str, float] = field(default_factory=dict)
     failed_command: str = ""
     baseline: Any = None
+    # The state this case judged (`tree`), or the one an earlier case judged for it (`covered_by`), and how many
+    # problems and log lines came before the boot, which a covered case keeps as its own.
+    tree: str = ""
+    covered_by: str = ""
+    split: tuple[int, int] = (0, 0)
+    # The printer the uninstall ran from, and what it found, for cases whose uninstall would start from the same one
+    # (`uninstall_from`).
+    uninstall_key: str = ""
+    uninstall_from: str = ""
+    uninstall_problems: list[tuple[str, str]] = field(default_factory=list)
+    uninstall_reached: set[str] = field(default_factory=set)
+    shared: bool = False
 
 
 class _Context:
@@ -191,6 +214,10 @@ class _Context:
         self.baseline = properties.Baseline(start=properties.index_tree(self.template),
                                             start_operator=_start_operator(start))
         self.listed: Result | None = None
+        # Where cases claim the states they judge, so a case that reaches one already claimed takes its result
+        # (`_claim`, `share`). None for a replay, which judges its case whatever ran before.
+        self.shared: Path | None = None
+        self.jobs = 1
 
 
 def _start_operator(printer) -> dict:
@@ -241,29 +268,117 @@ def _cut_child(context: _Context, case: Case, root: Path, out: Path) -> None:
                 break
         out.write_bytes(pickle.dumps({"lost": recorder.cut_lost, "drift": drift,
                                       "reached": _reached(recorder)}))
-        os._exit(CUT_EXIT)
+        _exit(CUT_EXIT)
 
     recorder = CrashRecorder(root, cut_at=case.index, on_cut=on_cut)
     host = HostCommands(root, recorder=recorder)
     with recorder:
         _run_operation(context.scenario.run, printer, host)
     recorder.finish()
-    os._exit(NOT_REACHED_EXIT)
+    _exit(NOT_REACHED_EXIT)
 
 
 def _fork(function, *args) -> int:
     pid = os.fork()
     if pid == 0:
         code = ERROR_EXIT
+        _child()
         try:
             _quiet()
             function(*args)
         except BaseException:  # noqa: BLE001
             traceback.print_exc()
         finally:
-            os._exit(code)
+            _exit(code)
     _, status = os.waitpid(pid, 0)
     return os.waitstatus_to_exitcode(status)
+
+
+# In a forked child, from _child: how many of helpers' temporary roots the parent had, and the child's own temporary
+# folder.
+_CHILD: tuple[int, str] | None = None
+
+
+def _child() -> None:
+    """Start a forked child with a temporary folder of its own, which _exit removes. A child can end at a cut in the
+    middle of the installer, so the installer's own temporary files go there rather than beside the parent's."""
+    global _CHILD
+    folder = tempfile.mkdtemp(prefix="vo-crash-child-")
+    tempfile.tempdir = folder
+    os.environ["TMPDIR"] = folder
+    _CHILD = (len(helpers._TEMP_ROOTS), folder)
+
+
+def _exit(code: int) -> None:
+    """End a forked child without the parent's cleanup, removing the temporary folders it made itself, such as the
+    gcode_flow printer that loads Klipper's config and what the installer left in the child's temporary folder."""
+    try:
+        if _CHILD is not None:
+            helpers.remove_temp_roots(_CHILD[0])
+            shutil.rmtree(_CHILD[1], ignore_errors=True)
+    finally:
+        os._exit(code)
+
+
+def _claim(path: Path, text: str = "") -> bool:
+    """Take `path` for this case: True if no other case had, across processes."""
+    try:
+        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        return False
+    try:
+        os.write(descriptor, text.encode())
+    finally:
+        os.close(descriptor)
+    return True
+
+
+def _remove(path: Path) -> None:
+    try:
+        _remove_tree(os.fspath(path))
+    except OSError:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def state_key(root: Path) -> str:
+    """A digest of the printer under `root` as a run finds it: each entry's name, kind, mode, and bytes or link text,
+    with the root's own path left out, and in each folder the order of its entries' modification times, which
+    Klipper's c_helper.so check and the run logs' order read."""
+    own = sorted({os.fsencode(str(root)), os.fsencode(os.path.realpath(root))}, key=len, reverse=True)
+
+    def without_root(data: bytes) -> bytes:
+        for prefix in own:
+            if prefix in data:
+                data = data.replace(prefix, b"\0root\0")
+        return data
+
+    digest = hashlib.sha256()
+    for directory, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        digest.update(b"folder %s\0" % os.fsencode(os.path.relpath(directory, root)))
+        times = []
+        for name in sorted(dirnames + filenames):
+            path = os.path.join(directory, name)
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            times.append((info.st_mtime_ns, name))
+            digest.update(b"%s\0%o\0" % (os.fsencode(name), info.st_mode))
+            if stat.S_ISLNK(info.st_mode):
+                digest.update(without_root(os.fsencode(os.readlink(path))) + b"\0")
+            elif stat.S_ISREG(info.st_mode):
+                try:
+                    with open(path, "rb") as handle:
+                        digest.update(hashlib.sha256(without_root(handle.read())).digest())
+                except OSError:
+                    digest.update(b"unreadable\0")
+        rank, last = -1, None
+        for mtime, name in sorted(times):
+            if mtime != last:
+                rank, last = rank + 1, mtime
+            digest.update(b"%d %s\0" % (rank, os.fsencode(name)))
+    return digest.hexdigest()
 
 
 def _quiet() -> None:
@@ -311,6 +426,14 @@ def run_case(context: _Context, case: Case, *, verbose: bool = False) -> Result:
                 if not result.failed_command:
                     result.problems.append(("harness", f"the operation ran fewer than {case.index + 1} commands"))
                     return result
+                if context.shared is not None:
+                    # A failure that left the same printer as an earlier one goes on as that one did.
+                    key = "state-" + state_key(root)
+                    if not _claim(context.shared / key):
+                        result.covered_by = key
+                        result.timings["operation"] = time.monotonic() - started
+                        return result
+                    result.tree = key
             elif outcome != "finished":
                 result.problems.append(("harness", f"the uncut {scenario.operation} didn't finish: {outcome}"))
             if case.kind == "uncut":
@@ -336,6 +459,7 @@ def _after_the_cut(context: _Context, case: Case, printer, result: Result, *, ve
     """The second child's part: boot, load Klipper, run what comes next, check, and uninstall."""
     scenario = context.scenario
     baseline = context.baseline
+    result.split = (len(result.problems), len(result.log))
     started = time.monotonic()
     report = boot_module.boot(printer, scenario, baseline)
     checked = properties.Checked(printer, scenario, baseline, report)
@@ -358,15 +482,26 @@ def _after_the_cut(context: _Context, case: Case, printer, result: Result, *, ve
         baseline.after_next_operator = properties.operator_data(printer)
     found += [(prop, text) for prop, text in properties.check(checked) if prop in ("S1.4", "S1.5", "harness")]
     started = time.monotonic()
-    recorder = CrashRecorder(printer.root)
-    with recorder:
-        outcome = _run_operation(scenario_module.uninstall, printer, HostCommands(printer.root, recorder=recorder))
-    result.reached |= _reached(recorder)
-    checked.uninstall = properties.NextRun("finished" if outcome == "finished" else "failed", outcome)
-    checked.stage = "uninstalled"
-    if case.kind == "uncut":
-        baseline.after_uninstall = properties.index_tree(printer.root)
-    found += properties.check(checked, {"S1.6"})
+    key = ""
+    if context.shared is not None and case.kind != "uncut":
+        # The uninstall from a printer an earlier case's next run left too finds what that one found.
+        key = "uninstall-" + state_key(printer.root)
+    if key and not _claim(context.shared / key):
+        result.uninstall_from = key
+    else:
+        recorder = CrashRecorder(printer.root)
+        with recorder:
+            outcome = _run_operation(scenario_module.uninstall, printer,
+                                     HostCommands(printer.root, recorder=recorder))
+        result.uninstall_reached = _reached(recorder)
+        result.reached |= result.uninstall_reached
+        checked.uninstall = properties.NextRun("finished" if outcome == "finished" else "failed", outcome)
+        checked.stage = "uninstalled"
+        if case.kind == "uncut":
+            baseline.after_uninstall = properties.index_tree(printer.root)
+        result.uninstall_problems = properties.check(checked, {"S1.6"})
+        result.uninstall_key = key
+        found += result.uninstall_problems
     result.timings["uninstall"] = time.monotonic() - started
     result.log += report.log
     result.next_run = _describe_next(checked.next_run)
@@ -391,12 +526,12 @@ def _next_run(context: _Context, printer, result: Result, *, second: int | None)
         def child():
             def on_cut(recorder):
                 out.write_bytes(pickle.dumps({"lost": recorder.cut_lost, "reached": _reached(recorder)}))
-                os._exit(CUT_EXIT)
+                _exit(CUT_EXIT)
             recorder = CrashRecorder(printer.root, cut_at=second, on_cut=on_cut)
             with recorder:
                 _run_operation(scenario.next_run, printer, HostCommands(printer.root, recorder=recorder))
             recorder.finish()
-            os._exit(NOT_REACHED_EXIT)
+            _exit(NOT_REACHED_EXIT)
 
         code = _fork(child)
         if code == CUT_EXIT:
@@ -486,6 +621,7 @@ def _parallel(context: _Context, cases: list[Case], jobs: int, progress=None) ->
                 pid = os.fork()
                 if pid == 0:
                     code = 0
+                    _child()
                     try:
                         _quiet()
                         signal.signal(signal.SIGALRM, _timed_out)
@@ -495,7 +631,7 @@ def _parallel(context: _Context, cases: list[Case], jobs: int, progress=None) ->
                     except BaseException:  # noqa: BLE001
                         code = ERROR_EXIT
                     finally:
-                        os._exit(code)
+                        _exit(code)
                 running[pid] = (number, case, time.monotonic())
             pid, status = os.waitpid(-1, 0)
             if pid not in running:
@@ -523,6 +659,233 @@ def _parallel(context: _Context, cases: list[Case], jobs: int, progress=None) ->
 
 def _timed_out(signum, frame):
     raise TimeoutError(f"the case took longer than {CASE_SECONDS} s")
+
+
+# ---- cutting one run of the operation -------------------------------------------------------------------------------
+
+
+def _case_file(case: Case) -> str:
+    return f"{case.index}-{case.second}.pickle"
+
+
+def _cut_cases(context: _Context, cases: list[Case]) -> list[Result]:
+    """The "cut" and "recovery-cut" cases, from one run of the operation in each of `context.jobs` workers rather
+    than one run for each cut. Each worker's run takes every cut it reaches that no worker took yet (`_cutting_run`),
+    so the workers share them out as they go, and the cuts each judges in a child of its own (`_judge_copy`)."""
+    if not cases:
+        return []
+    wanted: dict[int, list[int | None]] = {}
+    for case in cases:
+        wanted.setdefault(case.index, []).append(case.second if case.kind == "recovery-cut" else None)
+    folder = Path(tempfile.mkdtemp(prefix="vo-crash-cuts-"))
+    (folder / "taken").mkdir()
+    (folder / "results").mkdir()
+    workers: list[int] = []
+    try:
+        for _ in range(max(1, min(context.jobs, len(wanted)))):
+            pid = os.fork()
+            if pid == 0:
+                code = 0
+                _child()
+                try:
+                    _quiet()
+                    _cut_worker(context, wanted, folder)
+                except BaseException:  # noqa: BLE001
+                    traceback.print_exc()
+                    code = ERROR_EXIT
+                finally:
+                    _exit(code)
+            workers.append(pid)
+        while workers:
+            pid, _ = os.waitpid(-1, 0)
+            if pid in workers:
+                workers.remove(pid)
+        results = []
+        for case in cases:
+            out = folder / "results" / _case_file(case)
+            if out.exists():
+                results.append(pickle.loads(out.read_bytes()))
+            elif (folder / "taken" / str(case.index)).exists():
+                results.append(Result(case, problems=[("harness", f"the worker that took change {case.index} "
+                                                                  f"ended without its result")]))
+            else:
+                results.append(Result(case, problems=[("harness", f"the operation never reached change "
+                                                                  f"{case.index}")]))
+    finally:
+        for pid in workers:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        shutil.rmtree(folder, ignore_errors=True)
+    return results
+
+
+def _cut_worker(context: _Context, wanted: dict, folder: Path) -> None:
+    """One worker: a child runs the operation (`_cutting_run`) and stops at each cut it takes with the cut's copy at
+    the printer's root; this process judges it in a child (`_judge_copy`) and lets the run go on."""
+    base = Path(tempfile.mkdtemp(prefix="vo-crash-"))
+    root = base / "root"
+    asks_read, asks_write = os.pipe()
+    answers_read, answers_write = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        code = 0
+        _child()
+        try:
+            os.close(asks_read)
+            os.close(answers_write)
+            _cutting_run(context, wanted, folder, root, asks_write, answers_read)
+        except BaseException:  # noqa: BLE001
+            traceback.print_exc()
+            code = ERROR_EXIT
+        finally:
+            _exit(code)
+    os.close(asks_write)
+    os.close(answers_read)
+    try:
+        with os.fdopen(asks_read, "r", encoding="ascii") as asks:
+            for line in asks:
+                index, second = (int(part) for part in line.split())
+                case = Case("cut" if second < 0 else "recovery-cut", context.scenario.id, index, second)
+                _judge_copy(context, case, root, folder / "results" / _case_file(case))
+                os.write(answers_write, b"\n")
+        os.waitpid(pid, 0)
+    finally:
+        os.close(answers_write)
+        _remove(base)
+
+
+def _cutting_run(context: _Context, wanted: dict, folder: Path, root: Path, asks: int, answers: int) -> None:
+    """The operation, once, with the recorder copying out each cut in `wanted` that this run takes first. A copy whose
+    digest an earlier case claimed is covered by that case; any other goes where the printer's root is, with the
+    run's own tree set aside, until the worker has judged it."""
+    scenario = context.scenario
+    printer = start_states.make_printer(context.fix, scenario.start, root)
+    listed = context.listed.steps if context.listed else []
+    drift = {"checked": 0, "text": ""}
+
+    def check_drift(recorder: CrashRecorder) -> str:
+        events = recorder.events
+        for index in range(drift["checked"], min(len(events), len(listed))):
+            got, expected = events[index], listed[index]
+            if not drift["text"] and (got.kind != expected.kind or got.site != expected.site):
+                drift["text"] = (f"the run took another path than the listed run: change {index} was {got.kind} "
+                                 f"{' -> '.join(recorder.printer_path(path) for path in got.paths)} at {got.site}, "
+                                 f"listed as {expected.describe()} at {expected.site}")
+        drift["checked"] = max(drift["checked"], min(len(events), len(listed)))
+        return drift["text"]
+
+    def on_point(recorder: CrashRecorder, index: int) -> None:
+        if not _claim(folder / "taken" / str(index)):
+            return
+        reached = _reached(recorder)
+        text = check_drift(recorder)
+        for second in wanted[index]:
+            case = Case("cut" if second is None else "recovery-cut", scenario.id, index,
+                        -1 if second is None else second)
+            out = folder / "results" / _case_file(case)
+            try:
+                started = time.monotonic()
+                copy = root.parent / "cut"
+                lost, digest = recorder.cut_copy(os.fspath(copy))
+                tree = f"cut-{digest}" + ("" if second is None else f"-recovery-cut-{second}")
+                seconds = time.monotonic() - started
+                cut = {"lost": lost, "drift": text, "reached": reached, "tree": tree, "seconds": seconds}
+                if context.shared is None or _claim(context.shared / tree):
+                    (root.parent / "cut.pickle").write_bytes(pickle.dumps(cut))
+                    parked = root.parent / "run"
+                    os.rename(root, parked)
+                    os.rename(copy, root)
+                    try:
+                        os.write(asks, f"{case.index} {case.second}\n".encode())
+                        answered = os.read(answers, 1)
+                    finally:
+                        _remove(root)
+                        os.rename(parked, root)
+                    if not answered:
+                        raise RuntimeError("the worker stopped")
+                else:
+                    _remove(copy)
+                    result = Result(case, lost=lost, reached=set(reached), covered_by=tree)
+                    if text:
+                        result.problems.append(("harness", text))
+                    result.timings = {"operation": seconds, "total": time.monotonic() - started}
+                    out.write_bytes(pickle.dumps(result))
+            except Exception:  # noqa: BLE001 - this cut's result says what broke, and the run goes on
+                out.write_bytes(pickle.dumps(Result(case, problems=[("harness", traceback.format_exc(limit=8))])))
+
+    recorder = CrashRecorder(root, points=wanted, on_point=on_point)
+    host = HostCommands(root, recorder=recorder)
+    with recorder:
+        _run_operation(scenario.run, printer, host)
+    recorder.finish()
+
+
+def _judge_copy(context: _Context, case: Case, root: Path, out: Path) -> None:
+    """Boot, run next, check, and uninstall the cut at `root`, in a child, as run_case does after its cut."""
+    cut = pickle.loads((root.parent / "cut.pickle").read_bytes())
+
+    def judge() -> None:
+        signal.signal(signal.SIGALRM, _timed_out)
+        signal.alarm(CASE_SECONDS)
+        started = time.monotonic()
+        result = Result(case, lost=cut["lost"], reached=set(cut["reached"]), tree=cut["tree"])
+        result.timings["operation"] = cut["seconds"]
+        if cut["drift"]:
+            result.problems.append(("harness", cut["drift"]))
+        try:
+            fix = context.fix
+            _after_the_cut(context, case, start_states.Printer(root, fix.printer, fix.firmware, fix.manifest), result,
+                           verbose=False)
+        except BaseException as exc:  # noqa: BLE001
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            result.problems.append(("harness", f"{type(exc).__name__}: {exc}\n{traceback.format_exc(limit=8)}"))
+        result.timings["total"] = time.monotonic() - started + cut["seconds"]
+        out.write_bytes(pickle.dumps(result))
+
+    code = _fork(judge)
+    if not out.exists():
+        out.write_bytes(pickle.dumps(Result(case, lost=cut["lost"], problems=[
+            ("harness", f"the case's process ended with {code} and no result")])))
+
+
+def share(results: list[Result]) -> None:
+    """Give each case covered by another's state (`Result.covered_by`, `Result.uninstall_from`) that case's result.
+    Run again as more results come in: a case is given its result once."""
+    uninstalls = {result.uninstall_key: result for result in results if result.uninstall_key}
+    for result in results:
+        if not result.uninstall_from:
+            continue
+        first = uninstalls.get(result.uninstall_from)
+        if first is None:
+            continue
+        result.problems += first.uninstall_problems
+        result.reached |= first.uninstall_reached
+        result.uninstall_problems, result.uninstall_reached = first.uninstall_problems, first.uninstall_reached
+        result.uninstall_from = ""
+    trees = {result.tree: result for result in results if result.tree}
+    for result in results:
+        if not result.covered_by or result.shared:
+            continue
+        first = trees.get(result.covered_by)
+        if first is None or first.uninstall_from:
+            continue
+        result.split = (len(result.problems), len(result.log))
+        result.problems += first.problems[first.split[0]:]
+        result.log += first.log[first.split[1]:]
+        result.next_run, result.recovery_steps = first.next_run, first.recovery_steps
+        result.reached |= first.reached
+        result.shared = True
+
+
+def _unshared(results: list[Result]) -> None:
+    """A case left covered by a state whose case gave no result."""
+    for result in results:
+        if (result.covered_by and not result.shared) or result.uninstall_from:
+            result.problems.append(("harness", f"covered by the case that judged state "
+                                               f"{result.covered_by or result.uninstall_from}, which left no result"))
 
 
 # ---- the check ------------------------------------------------------------------------------------------------------
@@ -555,10 +918,11 @@ def _warm(context: _Context, listed: Result) -> None:
         pid = os.fork()
         if pid == 0:
             try:
+                _child()
                 _quiet()
                 _run_operation(context.scenario.run, printer, host)
             finally:
-                os._exit(0)
+                _exit(0)
         os.waitpid(pid, 0)
         from installer.tests.gcode_flow import printer as flow, qidi
 
@@ -575,15 +939,14 @@ def run(options: Options = Options(), *, out=sys.stdout, scenario_ids: list[str]
     sys.dont_write_bytecode = True
     deep, printer = options.deep, options.printer
     jobs = options.jobs or os.cpu_count() or 4
+    import shutil
     report = Report()
     sentences = properties.sentences()
     known = load_known()
     fixtures: dict = {}
-    for scenario in scenario_module.scenarios():
-        if printer and scenario.printer != printer:
-            continue
-        if scenario_ids and scenario.id not in scenario_ids:
-            continue
+    chosen = [scenario for scenario in scenario_module.scenarios()
+              if (not printer or scenario.printer == printer) and (not scenario_ids or scenario.id in scenario_ids)]
+    for scenario in chosen:
         report.scenarios.append(scenario.id)
         started = time.monotonic()
         context = _prepare(scenario, fixtures)
@@ -600,29 +963,53 @@ def run(options: Options = Options(), *, out=sys.stdout, scenario_ids: list[str]
         steps, commands = listed.steps, listed.commands
         cuts = list(range(len(steps) + 1)) if deep else pr_cuts(steps)
         failures = list(range(len(commands))) if deep else pr_failures(commands)
-        cases = [Case("cut", scenario.id, k) for k in cuts] + [Case("fail", scenario.id, i) for i in failures]
+        if options.shard:
+            cuts, failures = _share(cuts, options.shard), _share(failures, options.shard)
         listing = time.monotonic() - started
         out.write(f"{scenario.id}: {len(steps)} changes and {len(commands)} commands; {len(cuts)} cuts and "
-                  f"{len(failures)} command failures {'(deep)' if deep else 'at PR depth'} on {jobs} cores\n")
+                  f"{len(failures)} command failures {'(deep)' if deep else 'at PR depth'}"
+                  f"{', shard %d/%d' % options.shard if options.shard else ''} on {jobs} cores\n")
         out.flush()
         started = time.monotonic()
-        results = _parallel(context, cases, jobs)
-        if deep:
-            results += _recovery_cuts(context, results, jobs, out)
+        context.jobs = jobs
+        context.shared = Path(tempfile.mkdtemp(prefix="vo-crash-states-"))
+        try:
+            results = _cut_cases(context, [Case("cut", scenario.id, k) for k in cuts])
+            results += _parallel(context, [Case("fail", scenario.id, i) for i in failures], jobs)
+            share(results)
+            if deep:
+                results += _recovery_cuts(context, results, jobs, out)
+                share(results)
+            _unshared(results)
+        finally:
+            shutil.rmtree(context.shared, ignore_errors=True)
+            context.shared = None
         elapsed = time.monotonic() - started
         for result in results:
             report.reached |= result.reached
-        _record_results(report, context, [listed, *results], sentences, known, stale=lambda entry: True)
-        per_case = sum(result.timings.get("total", 0.0) for result in results) / max(1, len(results))
-        parts = {name: sum(result.timings.get(name, 0.0) for result in results) / max(1, len(results))
+        _record_results(report, context, [listed, *results], sentences, known,
+                        stale=lambda entry: not options.shard)
+        judged = [result for result in results if not result.covered_by]
+        per_case = sum(result.timings.get("total", 0.0) for result in judged) / max(1, len(judged))
+        parts = {name: sum(result.timings.get(name, 0.0) for result in judged) / max(1, len(judged))
                  for name in ("operation", "boot", "next", "uninstall")}
+        uninstalled = sum(1 for result in judged if result.uninstall_key)
         report.lines.append(
             f"{scenario.id}: N={len(steps)} changes, {len(commands)} commands; {len(results)} cases "
             f"({len(cuts)} cuts, {len(failures)} command failures) in {elapsed:.0f} s on {jobs} cores after "
-            f"{listing:.1f} s listing; {per_case:.2f} s per case (operation to cut {parts['operation']:.2f}, boot "
-            f"and Klipper load {parts['boot']:.2f}, next run {parts['next']:.2f}, uninstall {parts['uninstall']:.2f})")
+            f"{listing:.1f} s listing; {len(judged)} distinct states judged and {len(results) - len(judged)} cases "
+            f"covered by one, {uninstalled} uninstalls run; {per_case:.2f} s per state judged (copying the cut "
+            f"{parts['operation']:.2f}, boot and Klipper load {parts['boot']:.2f}, next run {parts['next']:.2f}, "
+            f"uninstall {parts['uninstall']:.2f})")
     _write_reached(report)
     return report
+
+
+def _share(indices: list[int], shard: tuple[int, int]) -> list[int]:
+    """The K-th of N even runs of the cuts or failures. Neighbouring cuts leave the same tree most often, so a run of
+    them keeps more of the cuts one judged state covers than taking every N-th would."""
+    index, count = shard
+    return indices[len(indices) * (index - 1) // count:len(indices) * index // count]
 
 
 def _recovery_cuts(context: _Context, results: list[Result], jobs: int, out) -> list[Result]:
@@ -650,7 +1037,7 @@ def _recovery_cuts(context: _Context, results: list[Result], jobs: int, out) -> 
             cut_keys.add(key)
             cases.append(Case("recovery-cut", case.scenario_id, case.index, second))
     out.write(f"{context.scenario.id}: {len(seen)} distinct recoveries, {len(cases)} recovery cuts\n")
-    return _parallel(context, cases, jobs)
+    return _cut_cases(context, cases)
 
 
 def _write_reached(report: Report) -> None:
