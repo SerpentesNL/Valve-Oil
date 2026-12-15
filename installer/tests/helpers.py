@@ -12,7 +12,6 @@ import tempfile
 import threading
 import urllib.request
 import zipfile
-from subprocess import CompletedProcess
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -523,115 +522,12 @@ def touchscreen_may_start(root: Path, unit: str) -> bool:
 
 
 def fake_host_run(root: Path):
-    """Bounded command fixture for systemd and root-mount interactions. The touchscreen apps start only as their start
-    checks allow (touchscreen_may_start)."""
-    from installer.runtime import touchscreen as screen
+    """The printer's commands carried out under the fake system root `root`, each change recorded
+    (installer/tests/host/commands.py). The touchscreen apps start only as their start checks allow
+    (touchscreen_may_start)."""
+    from installer.tests.host.commands import HostCommands
 
-    def service_state(service: str) -> dict:
-        path = root / "systemd" / f"{service}.json"
-        if not path.exists():
-            if service == screen.VO_SCREEN:
-                return {"exists": True, "service": service, "enabled": "disabled", "active": "inactive"}
-            return {"exists": True, "service": service, "enabled": "enabled", "active": "active"}
-        return json.loads(path.read_text(encoding="utf-8"))
-
-    def write_service_state(service: str, state: dict) -> None:
-        path = root / "systemd" / f"{service}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
-
-    def result(command, *, stdout="", returncode=0):
-        return CompletedProcess(command, returncode, stdout=stdout)
-
-    def run(command, **_kwargs):
-        command = list(command)
-        if command[:4] == ["sudo", "-S", "-p", ""]:
-            command = command[4:]
-        if command in (["-v"], ["-k", "-v"]):
-            return result(command)
-        if command[:2] == ["systemctl", "is-enabled"]:
-            state = service_state(command[2])
-            return result(command, stdout=f"{state['enabled']}\n")
-        if command[:2] == ["systemctl", "is-active"]:
-            state = service_state(command[2])
-            return result(command, stdout=f"{state['active']}\n")
-        if command[:2] == ["systemctl", "show"]:
-            service = command[2]
-            state = service_state(service)
-            prop = next((item.split("=", 1)[1] for item in command if item.startswith("--property=")), "")
-            if prop == "ExecStart":
-                dropin = root / "etc/systemd/system/rockchip.service.d/override.conf"
-                source = dropin if dropin.is_file() else root / "lib/systemd/system/rockchip.service"
-                values = [line.split("=", 1)[1].strip() for line in source.read_text(encoding="utf-8").splitlines() if line.strip().startswith("ExecStart=")]
-                return result(command, stdout=(values[-1] if values else "") + "\n")
-            values = {"ActiveState": state.get("active", "unknown"), "SubState": state.get("sub", "dead"), "Result": state.get("result", "success"), "ExecMainStatus": str(state.get("exec_main_status", 0))}
-            return result(command, stdout=values[prop] + "\n")
-        if command[:1] == ["findmnt"]:
-            return result(command, stdout=(root / "mounts/root.options").read_text(encoding="utf-8"))
-        if command[:2] == ["systemctl", "disable"]:
-            service = command[-1]
-            state = service_state(service)
-            state.update({"enabled": "disabled", "active": "inactive"})
-            write_service_state(service, state)
-            return result(command)
-        if command[:2] == ["systemctl", "enable"]:
-            service = command[-1]
-            state = service_state(service)
-            state["enabled"] = "enabled"
-            write_service_state(service, state)
-            return result(command)
-        if command[:2] in (["systemctl", "start"], ["systemctl", "stop"]):
-            service = command[-1]
-            if service == screen.VO_SCREEN and not (root / "etc/systemd/system" / service).exists():
-                return result(command, returncode=5)
-            state = service_state(service)
-            # Starting a unit that runs does nothing; one that doesn't runs its start checks first.
-            if command[1] == "stop" or (state["active"] != "active" and service in screen.UNITS
-                                        and not touchscreen_may_start(root, service)):
-                state["active"] = "inactive"
-            else:
-                state["active"] = "active"
-            write_service_state(service, state)
-            return result(command)
-        if command == ["/usr/sbin/sshd", "-t"]:
-            # A test makes sshd refuse its config by writing what sshd says to sshd.reject.
-            reject = root / "sshd.reject"
-            return result(command, stdout=reject.read_text(encoding="utf-8"), returncode=255) if reject.exists() else result(command)
-        if command[:2] == ["systemctl", "reload"]:
-            return result(command)
-        if command[:2] in (["systemctl", "restart"], ["systemctl", "try-restart"]):
-            # systemd can't restart a unit whose file is gone ("Unit ... not found."); the fixture holds only the
-            # package's own unit files.
-            service = command[-1]
-            if service.startswith("vo-") and not (root / "etc/systemd/system" / service).exists():
-                return result(command, returncode=5)
-            if service in screen.UNITS:
-                state = service_state(service)
-                if command[1] == "restart" or state["active"] == "active":
-                    state["active"] = "active" if touchscreen_may_start(root, service) else "inactive"
-                    write_service_state(service, state)
-            return result(command)
-        if command[:2] == ["systemctl", "daemon-reload"] or command[:2] == ["systemctl", "reset-failed"]:
-            return result(command)
-        if command[:1] == ["mount"]:
-            options = command[command.index("-o") + 1].split(",")
-            (root / "mounts/root.options").write_text(
-                ",".join(item for item in options if item not in {"remount", "sync", "async"})
-                + (",async" if "async" in options else ",sync" if "sync" in options else "")
-                + "\n",
-                encoding="utf-8",
-            )
-            return result(command)
-        if command and command[0].startswith("/etc/init.d/"):
-            return result(command)
-        if command[:2] == ["dpkg-deb", "-f"]:
-            return result(command, stdout=Path(command[2]).read_text(encoding="utf-8"))
-        if command[:1] == ["dpkg"] and command[1] == f"--root={root}" and command[2] == "-i":
-            _install_fake_dosfstools(root)
-            return result(command)
-        raise AssertionError(f"Unexpected host command: {command}")
-
-    return run
+    return HostCommands(root)
 
 
 def as_earlier_releases_wrote_state(state_path: Path) -> None:

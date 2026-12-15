@@ -19,6 +19,7 @@ from installer.runtime.manifest import load_manifest
 from installer.runtime.reporter import PlainReporter, create_reporter
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import REPO_ROOT, build_env, moonraker_urlopen, stock_printer_data, temp_path
+from installer.tests.host.commands import HostCommands
 
 PAGE = 2048
 
@@ -66,6 +67,7 @@ class BootLogoTests(unittest.TestCase):
     def setUp(self):
         self.root = temp_path("boot-logo")
         self.environ = {boot_logo.SYSTEM_ROOT_ENV: str(self.root / "system")}
+        self.host = HostCommands(self.root / "system")
         self.device = self.root / "system" / boot_logo.DEVICE.lstrip("/")
         self.device.parent.mkdir(parents=True)
         self.original = _boot_image()
@@ -76,7 +78,7 @@ class BootLogoTests(unittest.TestCase):
         self.reporter = create_reporter(stream=self.output, prefer_plain=True)
 
     def step(self, action):
-        action(self.paths, reporter=self.reporter, environ=self.environ)
+        action(self.paths, reporter=self.reporter, environ=self.environ, run=self.host)
         return self.device.read_bytes()
 
     def test_the_logo_is_replaced_in_place_and_uninstall_puts_qidis_back(self):
@@ -323,7 +325,7 @@ class BootLogoTests(unittest.TestCase):
         self.step(boot_logo.install)
         record = boot_logo._load_record(self.paths)
         self.device.unlink()
-        boot_logo.uninstall(self.paths, reporter=self.reporter, environ=self.environ)
+        boot_logo.uninstall(self.paths, reporter=self.reporter, environ=self.environ, run=self.host)
         self.assertEqual(boot_logo._load_record(self.paths), record)
         self.assertTrue(Path(record["backup"]).read_bytes() == self.original)
 
@@ -335,7 +337,7 @@ class BootLogoTests(unittest.TestCase):
         self.assertIn("WARNING: The boot partition may be partly written. Run the installer again: it puts QIDI's "
                       "partition back from", self.output.getvalue())
         self.assertTrue(boot_logo._load_record(self.paths)["pending"])
-        self.assertEqual(boot_logo.plan(boot_logo.Partition(self.device, password=None, fake=True), self.paths),
+        self.assertEqual(boot_logo.plan(boot_logo.Partition(self.device, password=None, run=self.host), self.paths),
                          "recover")
         # A recovery that doesn't read back as QIDI's stays pending (reads: before, after the write back).
         with self.misread(2):
@@ -438,7 +440,7 @@ class BootLogoTests(unittest.TestCase):
 
         def uninstall():
             run_uninstall(paths, manifest, compatibility, PlainReporter(output), input_stream=io.StringIO("Y\n"),
-                          environ=self.environ, urlopen=moonraker_urlopen())
+                          environ=self.environ, urlopen=moonraker_urlopen(), run=self.host)
             return self.device.read_bytes()
 
         with self.failing_writes(2):

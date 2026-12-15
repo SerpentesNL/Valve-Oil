@@ -2575,9 +2575,14 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 units.mkdir(parents=True, exist_ok=True)
                 (units / "tltg-optimized-auto-update.timer").write_text(timer, encoding="utf-8")
                 (units / "tltg-optimized-auto-update.service").write_text(service, encoding="utf-8")
+                host_run = fake_host_run(root)
+                # The earlier check isn't running: the operator started this install.
+                host_run.write_service_state("tltg-optimized-auto-update.service", {
+                    "exists": True, "service": "tltg-optimized-auto-update.service", "enabled": "enabled",
+                    "active": "inactive"})
                 run_install(paths, manifest, PlainReporter(io.StringIO()), input_stream=io.StringIO("yes\nno\nno\n"),
                             urlopen=moonraker_urlopen(saved_variables_path=paths.config_root / "saved_variables.cfg"),
-                            environ=env, run=fake_host_run(root))
+                            environ=env, run=host_run)
                 self.assertFalse((units / "tltg-optimized-auto-update.timer").exists())
                 self.assertFalse((units / "tltg-optimized-auto-update.service").exists())
                 self.assertEqual((units / "vo-auto-update.timer").read_text(encoding="utf-8"), auto_update.TIMER_CONTENT)
@@ -2687,7 +2692,7 @@ class BootFilesFlowTests(unittest.TestCase):
         self.assertTrue(boot_path.dosfstools_registered(root))
         self.assertEqual(len(list(root.glob("sbin.valve-oil-*"))), 1)
         self.assertIn("Repaired /sbin", report.getvalue())
-        self.assertEqual([call[:3] for call in calls].count(["dpkg", f"--root={root}", "-i"]), 1)
+        self.assertEqual(calls.count(["dpkg", "-i", boot_path.DOSFSTOOLS_DEB]), 1)
 
     def test_install_installs_qidis_dosfstools_only_when_its_format_tool_is_missing(self):
         root = add_merged_usr(fake_system_root(), dosfstools_deb=True)

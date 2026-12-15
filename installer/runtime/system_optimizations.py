@@ -960,7 +960,7 @@ def recover_pending_system_optimization(
         if state is not None and isinstance(state.system_ledger, dict):
             ledger = state.system_ledger
     root = _system_root(environ)
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter,
         input_stream=input_stream,
         environ=environ,
@@ -1654,9 +1654,6 @@ def _zram_swap_current(paths: RuntimePaths, spec: SystemOptimizationsSpec, root:
 
 def _stage_zram_swap(contents: dict[str, bytes], *, root: Path, sudo_password: str | None, run) -> None:
     """Write the modules directory beside its destination, owned by root so only root can change what boot loads."""
-    if _is_fake_root(root):
-        zram_swap.write_tree(contents, _map_path(root, zram_swap.STAGING))
-        return
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "tree"
         zram_swap.write_tree(contents, tree)
@@ -1665,21 +1662,12 @@ def _stage_zram_swap(contents: dict[str, bytes], *, root: Path, sudo_password: s
 
 
 def _move_root_path(source: str, target: str, *, root: Path, sudo_password: str | None, run) -> None:
-    if _is_fake_root(root):
-        _map_path(root, source).rename(_map_path(root, target))
-        return
     run_sudo_or_raise(["mv", "-T", source, target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 def _remove_root_tree(path: str, *, root: Path, sudo_password: str | None, run) -> None:
     mapped = _map_path(root, path)
     if not mapped.exists() and not mapped.is_symlink():
-        return
-    if _is_fake_root(root):
-        if mapped.is_dir() and not mapped.is_symlink():
-            shutil.rmtree(mapped)
-        else:
-            mapped.unlink()
         return
     run_sudo_or_raise(["rm", "-rf", "--", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
@@ -1828,7 +1816,7 @@ def retire_earlier_host_names(*, paths: RuntimePaths, reporter, input_stream, en
     root = _system_root(environ)
     if not earlier_names.earlier_host_files(root):
         return
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
     )
     retire_earlier_names(root=root, sudo_password=sudo_password, run=run, reporter=reporter, folders=True)
@@ -1850,10 +1838,6 @@ def retire_earlier_names(*, root: Path, sudo_password: str | None, run, reporter
 def _replace_link_with_file(path: str, content: str, *, root: Path, sudo_password: str | None, run) -> None:
     """Replace the symlink at path with a regular file, in one rename."""
     mapped = _map_path(root, path)
-    if _is_fake_root(root):
-        mapped.unlink(missing_ok=True)
-        mapped.write_text(content, encoding="utf-8")
-        return
     _reject_parent_symlink_path(mapped, root=root)
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
         handle.write(content)
@@ -2440,7 +2424,7 @@ def restore_system_optimizations(
         reporter.debug(event="system_optimizations.restore.skipped", reason="non-default-system-root")
         return
     root = _system_root(environ)
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
     )
     reporter.line(messages.SYSTEM_CHANGES_RESTORING)
@@ -2482,8 +2466,7 @@ def restore_system_optimizations(
             if operation_id == "dns":
                 for item in reversed(preimage.get("files", [])):
                     _restore_file_preimage(item, paths=paths, root=root, sudo_password=sudo_password, run=run)
-                if not _is_fake_root(root):
-                    run_sudo_ignore_failure(["resolvconf", "-u"], run=run, password=sudo_password or "")
+                run_sudo_ignore_failure(["resolvconf", "-u"], run=run, password=sudo_password or "")
             elif operation_id == "apt_sources":
                 _restore_file_preimage(preimage["file"], paths=paths, root=root, sudo_password=sudo_password, run=run)
             elif operation_id.startswith("service_"):
@@ -2564,7 +2547,7 @@ def apply_system_optimizations(
     refuse QIDI firmware packages and hide QIDI's online update, or keeps only the firmware-version notice fix. Valve
     Oil's Klipper needs the manifest's printers and Klipper modules; without it the tree is left as it is."""
     root = _system_root(environ)
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
     )
     if source not in {"auto_update_child", "auto_update_reconcile"}:
@@ -2975,7 +2958,7 @@ def apply_system_optimizations(
                     klipper_tree.stage(tree, staging, qidi_klippy=_map_path(root, klipper_tree.QIDI_KLIPPY),
                                        soc={"version": detected.version, "file": detected.soc_file},
                                        replacing=destination if state == klipper_tree.OUTDATED else None,
-                                       python=klippy_python if not _is_fake_root(root) and klippy_python.is_file() else None)
+                                       python=klippy_python if klippy_python.is_file() else None)
                 except BaseException:
                     with suppress(OSError):
                         klipper_tree.discard(staging)
@@ -3451,10 +3434,9 @@ def apply_system_optimizations(
         ) or applied_any
         # Their folders go once nginx and the .pth files point at the current ones.
         retire_earlier_names(root=root, sudo_password=sudo_password, run=run, reporter=reporter, folders=True)
-        if not _is_fake_root(root):
-            with suppress(InstallerError, OSError):
-                if thr_firmware.refresh_rescue_unit(paths, run=run, password=sudo_password or ""):
-                    reporter.debug(event="system_optimizations.thr_rescue_unit_refreshed")
+        with suppress(InstallerError, OSError):
+            if thr_firmware.refresh_rescue_unit(paths, run=run, password=sudo_password or ""):
+                reporter.debug(event="system_optimizations.thr_rescue_unit_refreshed")
     except BaseException as exc:
         file_digest.end()
         if current_preimages:
@@ -3691,20 +3673,8 @@ def _apply_dns(*, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path
     _write_file(spec.dns.resolvconf_head, "", root=root, sudo_password=sudo_password, run=run)
     tail = "".join(f"nameserver {server}\n" for server in spec.dns.fallback_nameservers)
     _write_file(spec.dns.resolvconf_tail, tail, root=root, sudo_password=sudo_password, run=run)
-    if _is_fake_root(root):
-        target = _map_path(root, spec.dns.target_symlink)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(target, root=root)
-        target.write_text(tail, encoding="utf-8")
-        resolv = _map_path(root, spec.dns.resolv_conf)
-        resolv.parent.mkdir(parents=True, exist_ok=True)
-        if resolv.exists() and not resolv.is_symlink():
-            _reject_symlink_path(resolv, root=root)
-        resolv.unlink(missing_ok=True)
-        resolv.symlink_to(spec.dns.target_symlink)
-    else:
-        run_sudo_or_raise(["resolvconf", "-u"], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-        run_sudo_or_raise(["ln", "-sfn", spec.dns.target_symlink, spec.dns.resolv_conf], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    run_sudo_or_raise(["resolvconf", "-u"], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    run_sudo_or_raise(["ln", "-sfn", spec.dns.target_symlink, spec.dns.resolv_conf], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 
@@ -3743,10 +3713,7 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
     if guarded.removes:
         # Recognized again, as it was when the transaction chose to remove it.
         guarded.patched(guarded.decoded(original or b""), spec=spec, root=root)
-        if _is_fake_root(root):
-            target.unlink(missing_ok=True)
-        else:
-            run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+        run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
         if guarded.restart_service:
             restarts.request(guarded.restart_service, required=not guarded.restart_optional)
         return
@@ -3772,21 +3739,13 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
         if current() != original:
             raise SystemOptimizationError(f"{guarded.label} changed before replacement.")
         if original is None:
-            if _is_fake_root(root):
-                os.link(staged, target)
-            else:
-                run_sudo_or_raise(["ln", "-T", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-        elif _is_fake_root(root):
-            os.replace(staged, target)
+            run_sudo_or_raise(["ln", "-T", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
         else:
             run_sudo_or_raise(["mv", "-f", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
         if guarded.binary is not None or guarded.raw:
             _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
     finally:
-        if _is_fake_root(root):
-            staged.unlink(missing_ok=True)
-        else:
-            run_sudo_ignore_failure(["rm", "-f", staged_path], run=run, password=sudo_password or "")
+        run_sudo_ignore_failure(["rm", "-f", staged_path], run=run, password=sudo_password or "")
     if guarded.check:
         result = run_sudo(list(guarded.check), run=run, password=sudo_password or "", stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT)
@@ -3953,33 +3912,21 @@ def _apply_gifs(*, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Pat
     with tarfile.open(archive_path, "r:gz") as archive:
         members = archive.getmembers()
         _validate_archive_members(members)
-        if _is_fake_root(root):
-            archive.extractall(destination, members=members)
-            _apply_fake_gif_metadata(destination=destination, replaced=replaced, metadata=metadata)
-        else:
-            tmp = Path(tempfile.mkdtemp(prefix="vo-static-gifs-"))
-            try:
-                archive.extractall(tmp, members=members)
-                for relative in [*replaced, *created]:
-                    source = tmp / relative
-                    target = f"{spec.qidiclient_static_gifs.destination.rstrip('/')}/{relative}"
-                    _reject_symlink_path(_map_path(root, target), root=root)
-                    file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
-                    mode = str(file_metadata.get("mode", "0644"))
-                    run_sudo_or_raise(["install", "-D", "-m", mode, str(source), target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-                    if "uid" in file_metadata and "gid" in file_metadata:
-                        run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+        tmp = Path(tempfile.mkdtemp(prefix="vo-static-gifs-"))
+        try:
+            archive.extractall(tmp, members=members)
+            for relative in [*replaced, *created]:
+                source = tmp / relative
+                target = f"{spec.qidiclient_static_gifs.destination.rstrip('/')}/{relative}"
+                _reject_symlink_path(_map_path(root, target), root=root)
+                file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
+                mode = str(file_metadata.get("mode", "0644"))
+                run_sudo_or_raise(["install", "-D", "-m", mode, str(source), target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+                if "uid" in file_metadata and "gid" in file_metadata:
+                    run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
     restarts.request(spec.qidiclient_static_gifs.restart_service)
-
-
-def _apply_fake_gif_metadata(*, destination: Path, replaced: list[str], metadata: dict[str, Any]) -> None:
-    for relative in replaced:
-        file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
-        mode = file_metadata.get("mode")
-        if mode is not None:
-            (destination / relative).chmod(int(str(mode), 8))
 
 
 def _restore_preimage_map(preimages: dict[str, Any], *, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path, sudo_password: str | None, run, restarts: _ServiceRestarts) -> None:
@@ -4089,11 +4036,7 @@ def _remove_empty_directory(directory: str, *, root: Path, sudo_password: str | 
     mapped = _map_path(root, directory)
     if mapped.is_symlink() or not mapped.is_dir():
         return
-    if _is_fake_root(root):
-        with suppress(OSError):
-            mapped.rmdir()
-    else:
-        run_sudo_ignore_failure(["rmdir", "--ignore-fail-on-non-empty", directory], run=run, password=sudo_password or "")
+    run_sudo_ignore_failure(["rmdir", "--ignore-fail-on-non-empty", directory], run=run, password=sudo_password or "")
 
 
 def _file_matches_preimage(preimage: dict[str, Any], *, root: Path) -> bool:
@@ -4188,47 +4131,30 @@ def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, roo
     path = preimage["path"]
     mapped = _map_path(root, path)
     if not preimage.get("exists"):
-        if _is_fake_root(root):
-            mapped.unlink(missing_ok=True)
-        else:
-            _reject_parent_symlink_path(mapped, root=root)
-            run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_parent_symlink_path(mapped, root=root)
+        run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
         return
     if preimage.get("type") == "symlink":
         target = preimage["target"]
-        if _is_fake_root(root):
-            mapped.unlink(missing_ok=True)
-            mapped.parent.mkdir(parents=True, exist_ok=True)
-            mapped.symlink_to(target)
-        else:
-            _reject_parent_symlink_path(mapped, root=root)
-            run_sudo_or_raise(["ln", "-sfn", target, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_parent_symlink_path(mapped, root=root)
+        run_sudo_or_raise(["ln", "-sfn", target, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
         return
     if _file_backup_lost(preimage):
         return
     backup_path = Path(preimage["backup_path"])
-    if _is_fake_root(root):
-        # Replaced in one rename, as `install` and `mv` do on the printer.
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        staged = mapped.with_name(f"{mapped.name}.vo-restore-{_now_for_path()}.tmp")
-        shutil.copy2(backup_path, staged)
-        os.replace(staged, mapped)
+    _reject_parent_symlink_path(mapped, root=root)
+    tmp_path = f"{path}.vo-restore-{_now_for_path()}.tmp"
+    try:
+        run_sudo_or_raise(["install", "-D", "-m", preimage.get("mode", "0644"), str(backup_path), tmp_path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
         if durable:
-            _sync_host_path(path, root=root, sudo_password=sudo_password, run=run)
-    else:
-        _reject_parent_symlink_path(mapped, root=root)
-        tmp_path = f"{path}.vo-restore-{_now_for_path()}.tmp"
-        try:
-            run_sudo_or_raise(["install", "-D", "-m", preimage.get("mode", "0644"), str(backup_path), tmp_path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-            if durable:
-                _sync_host_path(tmp_path, root=root, sudo_password=sudo_password, run=run)
-            run_sudo_or_raise(["mv", "-f", tmp_path, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-            if durable:
-                _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
-            if "uid" in preimage and "gid" in preimage:
-                run_sudo_or_raise(["chown", f"{preimage['uid']}:{preimage['gid']}", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-        finally:
-            run_sudo_ignore_failure(["rm", "-f", tmp_path], run=run, password=sudo_password or "")
+            _sync_host_path(tmp_path, root=root, sudo_password=sudo_password, run=run)
+        run_sudo_or_raise(["mv", "-f", tmp_path, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        if durable:
+            _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
+        if "uid" in preimage and "gid" in preimage:
+            run_sudo_or_raise(["chown", f"{preimage['uid']}:{preimage['gid']}", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+    finally:
+        run_sudo_ignore_failure(["rm", "-f", tmp_path], run=run, password=sudo_password or "")
 
 
 def _restore_service(preimage: dict[str, Any], *, root: Path, sudo_password: str | None, run) -> None:
@@ -4263,25 +4189,15 @@ def _restore_gifs(preimage: dict[str, Any], *, root: Path, sudo_password: str | 
             continue
         file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
         mode = str(file_metadata.get("mode", "0644"))
-        if _is_fake_root(root):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            _reject_symlink_path(target, root=root)
-            shutil.copy2(backup, target)
-            target.chmod(int(mode, 8))
-        else:
-            _reject_symlink_path(target, root=root)
-            restore_target = f"{preimage['destination'].rstrip('/')}/{relative}"
-            run_sudo_or_raise(["install", "-D", "-m", mode, str(backup), restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-            if "uid" in file_metadata and "gid" in file_metadata:
-                run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_symlink_path(target, root=root)
+        restore_target = f"{preimage['destination'].rstrip('/')}/{relative}"
+        run_sudo_or_raise(["install", "-D", "-m", mode, str(backup), restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        if "uid" in file_metadata and "gid" in file_metadata:
+            run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
     for relative in preimage.get("created", []):
         target = destination / relative
-        if _is_fake_root(root):
-            _reject_symlink_path(target, root=root)
-            target.unlink(missing_ok=True)
-        else:
-            _reject_parent_symlink_path(target, root=root)
-            run_sudo_or_raise(["rm", "-f", f"{preimage['destination'].rstrip('/')}/{relative}"], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_parent_symlink_path(target, root=root)
+        run_sudo_or_raise(["rm", "-f", f"{preimage['destination'].rstrip('/')}/{relative}"], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
     if preimage.get("restart_service"):
         restarts.request(str(preimage["restart_service"]))
 
@@ -4364,12 +4280,6 @@ def _install_file_preserving_preimage(
 ) -> None:
     mapped = _map_path(root, path)
     mode = str(preimage.get("mode", "0644"))
-    if _is_fake_root(root):
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(mapped, root=root)
-        shutil.copyfile(source, mapped)
-        mapped.chmod(int(mode, 8))
-        return
     _reject_parent_symlink_path(mapped, root=root)
     if mapped.is_symlink():
         raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
@@ -4452,14 +4362,7 @@ def _discard_unreferenced_backups(preimages: list[dict[str, Any]], kept: dict[st
 
 def _sync_host_path(path: str, *, root: Path, sudo_password: str | None, run) -> None:
     """Flush a written file, or a directory after a rename in it, to the printer's storage."""
-    if _is_fake_root(root):
-        descriptor = os.open(_map_path(root, path), os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-    else:
-        run_sudo_or_raise(["sync", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    run_sudo_or_raise(["sync", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 def _guarded_file_needs_patch(
@@ -4475,11 +4378,6 @@ def _guarded_file_needs_patch(
 
 def _write_file(path: str, content: str, *, root: Path, sudo_password: str | None, run) -> None:
     mapped = _map_path(root, path)
-    if _is_fake_root(root):
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(mapped, root=root)
-        mapped.write_text(content, encoding="utf-8")
-        return
     _reject_parent_symlink_path(mapped, root=root)
     if mapped.is_symlink():
         raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
@@ -4882,11 +4780,6 @@ def _install_rockchip_dropin(
     run,
 ) -> None:
     mapped = _map_path(root, spec.dropin)
-    if _is_fake_root(root):
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(mapped, root=root)
-        atomic_write_text(mapped, spec.dropin_content, mode=0o644, force_mode=True)
-        return
     _reject_parent_symlink_path(mapped, root=root)
     if mapped.is_symlink():
         raise SystemOptimizationError(f"Refusing to replace symlink: {spec.dropin}")
@@ -6036,10 +5929,6 @@ def _system_root(environ: dict[str, str]) -> Path:
     return Path(environ.get(SYSTEM_ROOT_ENV, "/"))
 
 
-def _is_fake_root(root: Path) -> bool:
-    return root != Path("/")
-
-
 def _system_root_allowed(*, paths: RuntimePaths, environ: dict[str, str]) -> bool:
     return SYSTEM_ROOT_ENV in environ or paths.printer_data_root == DEFAULT_PRINTER_DATA_ROOT
 
@@ -6049,7 +5938,9 @@ system_root_allowed = _system_root_allowed
 
 
 def _map_path(root: Path, absolute: str) -> Path:
-    if not _is_fake_root(root):
+    """Where an absolute host path is under the system root: itself on the printer, inside a test's stand-in for /
+    otherwise."""
+    if root == Path("/"):
         return Path(absolute)
     return root / absolute.lstrip("/")
 
@@ -6063,22 +5954,11 @@ def _reject_symlink_path(path: Path, *, root: Path) -> None:
 
 
 def _reject_parent_symlink_path(path: Path, *, root: Path) -> None:
-    if not _is_fake_root(root):
-        current = Path("/")
-        for part in path.parts[1:-1]:
-            current = current / part
-            if current.is_symlink():
-                raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
-        return
-    root_resolved = root.resolve()
-    try:
-        path.parent.resolve().relative_to(root_resolved)
-    except ValueError as exc:
-        raise SystemOptimizationError(f"Path escapes fake system root: {path}") from exc
+    """Refuse a path any of whose folders below the system root is a link."""
     current = root
-    for part in path.relative_to(root).parts[:-1]:
+    for part in path.parts[len(root.parts):-1]:
         current = current / part
-        if current.exists() and current.is_symlink():
+        if current.is_symlink():
             raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
 
 

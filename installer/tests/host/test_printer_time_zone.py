@@ -15,6 +15,7 @@ from installer.runtime import printer_time_zone, update_window
 from installer.runtime.models import RuntimePaths
 from installer.runtime.reporter import PlainReporter
 from installer.tests.helpers import temp_path
+from installer.tests.host.commands import HostCommands
 
 
 class _Answer:
@@ -46,15 +47,12 @@ def lookups(answers: dict[str, object]):
     return urlopen
 
 
-def forbidden(*args, **kwargs):
-    raise AssertionError("no command runs under a test's stand-in for /")
-
-
 class PrinterTimeZoneTests(unittest.TestCase):
     def setUp(self):
         self.root = temp_path("printer-time-zone-")
         self.system = self.root / "system"
         (self.system / "etc").mkdir(parents=True)
+        self.host = HostCommands(self.system)
         data = self.root / "printer_data"
         (data / "config").mkdir(parents=True)
         self.paths = RuntimePaths(
@@ -88,7 +86,7 @@ class PrinterTimeZoneTests(unittest.TestCase):
     def install(self, urlopen) -> str:
         report = io.StringIO()
         printer_time_zone.settle_at_install(self.paths, reporter=PlainReporter(report), environ=self.environ,
-                                            run=forbidden, urlopen=urlopen)
+                                            run=self.host, urlopen=urlopen)
         return report.getvalue()
 
     def test_the_zone_is_the_links_then_etc_timezone(self):
@@ -156,10 +154,10 @@ class PrinterTimeZoneTests(unittest.TestCase):
 
     def test_auto_update_timezone_sets_the_printer_and_keeps_the_original(self):
         with mock.patch.dict(os.environ, self.environ):
-            update_window.set_timezone(self.paths, "America/Chicago", source="operator", run=forbidden)
-            update_window.set_timezone(self.paths, "Europe/Berlin", source="operator", run=forbidden)
+            update_window.set_timezone(self.paths, "America/Chicago", source="operator", run=self.host)
+            update_window.set_timezone(self.paths, "Europe/Berlin", source="operator", run=self.host)
             with self.assertRaises(update_window.UpdateWindowError):
-                update_window.set_timezone(self.paths, "Nowhere/Here", source="operator", run=forbidden)
+                update_window.set_timezone(self.paths, "Nowhere/Here", source="operator", run=self.host)
             self.assertEqual(update_window.load_settings(self.paths).zone_label(), "Europe/Berlin")
         self.assertEqual(self.record(), {"original": "Etc/UTC", "zone": "Europe/Berlin", "source": "operator"})
 
@@ -184,17 +182,17 @@ class PrinterTimeZoneTests(unittest.TestCase):
     def test_uninstall_puts_the_zone_back(self):
         self.install(lookups({"https://ipapi.co/timezone/": "Europe/Berlin"}))
         with mock.patch.dict(os.environ, self.environ):
-            update_window.set_timezone(self.paths, "America/Chicago", source="operator", run=forbidden)
+            update_window.set_timezone(self.paths, "America/Chicago", source="operator", run=self.host)
         report = io.StringIO()
         printer_time_zone.restore_at_uninstall(self.paths, reporter=PlainReporter(report), environ=self.environ,
-                                               run=forbidden)
+                                               run=self.host)
         self.assertIn("Time zone put back to Etc/UTC.", report.getvalue())
         self.assertEqual((self.zone(), self.record()), ("Etc/UTC", None))
 
     def test_uninstall_without_a_record_leaves_the_zone(self):
         self.on("Asia/Tokyo")
         printer_time_zone.restore_at_uninstall(self.paths, reporter=PlainReporter(io.StringIO()),
-                                               environ=self.environ, run=forbidden)
+                                               environ=self.environ, run=self.host)
         self.assertEqual(self.zone(), "Asia/Tokyo")
 
 
