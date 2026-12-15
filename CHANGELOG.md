@@ -9,6 +9,7 @@
 - A print resumed after a power loss soon after a short first layer no longer homes, probes, and primes again over the part. QIDI's resume restarts the file a little before where the power went off, which could be inside the start G-code. It now restarts no earlier than the first layer's start.
 - Uninstall now undoes Valve Oil's changes outside the config folder after `./restore.sh` put back a backup from before the install, or after a power cut stopped an uninstall once it had removed Valve Oil's record. Before, it said `Nothing to uninstall.` and left them, such as the root file system's mount settings and Valve Oil's Klipper.
 - An uninstall that a power cut or a failed step stopped no longer leaves Klipper unable to start, and the next uninstall or install removes what it left, such as empty folders, the zram swap modules, and the pending reboot notice. QIDI's touchscreen animations that uninstall put back now survive a power cut right after it.
+- A power cut while an install or update saves to `saved_variables.cfg` no longer loses your saved variables, such as the Z offset and Box slot data. The next install, update, or uninstall puts them back and restarts Klipper to load them.
 - A power cut while an update renamed an earlier release's files to Valve Oil's names no longer stops a later uninstall with `Could not validate installed package state.`
 
 ## 26.12.06.1

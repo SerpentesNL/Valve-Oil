@@ -19,7 +19,7 @@ from .auto_update import (
     set_experimental_updates,
 )
 from . import printer_clock, printer_time_zone, update_check, update_folder, update_window
-from .box_enablement import saved_variable_verify_marker_path
+from .box_enablement import recover_saved_variables, saved_variable_verify_marker_path
 from . import firmware_update, thr_firmware
 from .board_firmware import ADMISSION_FILE
 from .board_restore import restore_board_firmware
@@ -138,6 +138,9 @@ def run_uninstall(
     state_path = paths.printer_data_root / manifest.state_file
     if not dry_run:
         recover_pending_legacy_system_ledger_migration(paths, state_path)
+        # Uninstall keeps the operator's saved variables, including what a power cut took during an earlier run's
+        # SAVE_VARIABLE.
+        recover_saved_variables(paths, reporter=reporter, urlopen=urlopen)
     include_line = manifest.include_line
     managed_tree_root = paths.printer_data_root / manifest.managed_tree.destination
     include_line_path = paths.printer_data_root / include_line.file
