@@ -138,6 +138,12 @@ class CounterexampleTests(unittest.TestCase):
         second = self._index(lambda step: step.kind == "write" and step.paths[0].startswith(metadata + ".vo-"), first)
         self._holds(second, ("S1.5",))
 
+    def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
+        # vo-zram-swap.service lasted while the folder it runs its script from was lost.
+        enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()
+                              and "verb=enable" in step.detail)
+        self._holds(enabled + 1, ("S1.1",))
+
 
 if __name__ == "__main__":
     unittest.main()

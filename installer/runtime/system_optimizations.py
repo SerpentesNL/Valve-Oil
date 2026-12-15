@@ -1659,6 +1659,8 @@ def _stage_zram_swap(contents: dict[str, bytes], *, root: Path, sudo_password: s
         zram_swap.write_tree(contents, tree)
         run_sudo_or_raise(["cp", "-R", str(tree), zram_swap.STAGING], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
     run_sudo_or_raise(["chown", "-R", "root:root", zram_swap.STAGING], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    # Every file of the tree is on storage before it takes the destination's name, which its unit runs from at boot.
+    run_sudo_or_raise(["sync"], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 def _move_root_path(source: str, target: str, *, root: Path, sudo_password: str | None, run) -> None:
@@ -3114,6 +3116,7 @@ def apply_system_optimizations(
                     # A running unit keeps the old modules loaded until it restarts.
                     restarts.request(zram_swap.UNIT)
                 _move_root_path(zram_swap.STAGING, zram_swap.DESTINATION, root=root, sudo_password=sudo_password, run=run)
+                _sync_host_path(str(PurePosixPath(zram_swap.DESTINATION).parent), root=root, sudo_password=sudo_password, run=run)
                 if _zram_swap_state(paths, spec, root) != zram_swap.CURRENT:
                     raise SystemOptimizationError("Zram swap modules failed postflight.")
                 actions.append(
