@@ -280,7 +280,10 @@ class FlowPrinter:
         self.responses = Responses()
         self.unknown_commands: list[str] = []
         self.toolhead = None
-        self.start_args = {"config_file": str(self.config_root / "printer.cfg")}
+        # As QIDI starts Klipper, with its log in printer_data/logs, where Valve Oil's modules write their own.
+        (self.root / "logs").mkdir(exist_ok=True)
+        self.start_args = {"config_file": str(self.config_root / "printer.cfg"),
+                           "log_file": str(self.root / "logs" / "klippy.log")}
         self._build(filament_detected)
         # QIDI's print loop keeps a paused print's file open, as on the printer; close it with the printer.
         weakref.finalize(self, _close_print_file, self.lookup_object("virtual_sdcard"))

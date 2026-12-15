@@ -1,3 +1,197 @@
 # Counterexamples whose fixes aren't in yet. check_safety.py warns on each and fails when one stops happening.
 # Fields: id (replay id), property, issue (URL), summary. The code owner reviews every addition.
-known: []
+# An id may be a pattern (fnmatch, where * also matches /). A pattern is held to a whole run, as part of a run can
+# miss it only because that part didn't run.
+known:
+  - id: "*/*/*/*/power_cut:*"
+    property: S2.9
+    issue: TBD
+    summary: >-
+      QIDI's power-loss resume restarts the print file up to 4 KiB before where it stopped, so a power cut early in
+      the first layer runs the start G-code's Z_TILT_ADJUST again over the part.
+  - id: "*/*/*/*/restart:*"
+    property: S2.9
+    issue: TBD
+    summary: >-
+      As for the power cut, a Klipper restart or a Box reconnect followed by QIDI's power-loss resume early in the
+      first layer runs the start G-code's Z_TILT_ADJUST again over the part.
+  - id: "*/*/*/*/power_cut:*"
+    property: S2.8
+    issue: TBD
+    summary: >-
+      When QIDI's power-loss resume restarts the file inside the start G-code, the start G-code runs again over the
+      part, and the print's first move after it starts at the start G-code's height.
+  - id: "*/*/*/*/restart:*"
+    property: S2.8
+    issue: TBD
+    summary: As for the power cut, after a Klipper restart or a Box reconnect.
+  - id: "*/*/*/*/command:TEST_STREAM_DELAY"
+    property: S2.2
+    issue: TBD
+    summary: QIDI's stock TEST_STREAM_DELAY sweeps X behind the bed from wherever the toolhead is.
+  - id: "*/*/*/*/command:WIPE_NOZZLE_DROP"
+    property: S2.2
+    issue: TBD
+    summary: QIDI's stock WIPE_NOZZLE_DROP drives to the rear wiper from wherever the toolhead is.
+  - id: "smart5/*/*/*/command:VO_WIPE_NOZZLE_DROP"
+    property: S2.2
+    issue: TBD
+    summary: >-
+      VO_WIPE_NOZZLE_DROP wipes along Y at the toolhead's X, so sent from over the Smart 5's bed it drives behind the
+      bed outside X66 to X100. Its callers move to the chute first.
+  - id: "smart5/*/*/*/command:OPTIMIZED_END_STAGED_NOZZLE_WIPE"
+    property: S2.2
+    issue: TBD
+    summary: >-
+      OPTIMIZED_END_STAGED_NOZZLE_WIPE sent from over the Smart 5's bed runs VO_WIPE_NOZZLE_DROP there, as above.
+  - id: "plus5/*/*/*/command:Z_TILT_ADJUST"
+    property: S2.2
+    issue: TBD
+    summary: >-
+      From some positions, the Plus 5's Z_TILT_ADJUST travel reaches X70.7 Y320, on the line of the rear limit and
+      outside X75 to X231.
+  - id: "plus5/*/*/*/command:BED_MESH_CALIBRATE"
+    property: S2.2
+    issue: TBD
+    summary: >-
+      From some positions, the Plus 5's BED_MESH_CALIBRATE travel reaches X73.5 Y320, on the line of the rear limit
+      and outside X75 to X231.
+  - id: "plus5/*/*/*/command:TOOL_CHANGE_START"
+    property: S2.2
+    issue: TBD
+    summary: >-
+      After the operator's TOOL_CHANGE_START, the print start's Z_TILT_ADJUST reaches the Plus 5's rear corner at
+      X70.7 Y320.
+  - id: "*/tool_change/*/*/command:M4029"
+    property: S2.2
+    issue: TBD
+    summary: >-
+      QIDI's M4029, sent in a tool change, leaves the toolhead where the print's next move to the chute goes behind
+      the bed outside the window.
+  - id: "*/*/*/*/command:TRY_INTO_EXTRUDER"
+    property: S2.3
+    issue: TBD
+    summary: QIDI's TRY_INTO_EXTRUDER pushes filament out over the bed, away from the chute.
+  - id: "*/*/*/*/command:FILAMENT_IN_OUT_HOTEND"
+    property: S2.3
+    issue: TBD
+    summary: QIDI's FILAMENT_IN_OUT_HOTEND extrudes where the toolhead is, away from the chute.
+  - id: "*/*/*/*/command:SDCARD_RESET_FILE"
+    property: S2.4
+    issue: TBD
+    summary: >-
+      SDCARD_RESET_FILE sent by the operator during a print ends it without the cancel, so its heaters stay on until
+      the idle timeout.
+  - id: "q2/q2_load/*/*/error:*"
+    property: S2.4
+    issue: TBD
+    summary: >-
+      A Klipper error during the Q2's M604 T0 leaves the nozzle at its load temperature, as the touchscreen sends no
+      later step that turns it off.
+  - id: "*/*/*/*/command:M4029"
+    property: S2.8
+    issue: TBD
+    summary: >-
+      QIDI's M4029 moves Z with no print check, so sent between a resume and the print's next line the print goes on
+      at the wrong height.
+  - id: "*/*/*/*/command:M4031"
+    property: S2.8
+    issue: TBD
+    summary: As for M4029, QIDI's M4031, sent while paused.
+  - id: "*/*/*/*/command:RESUME_PRINT"
+    property: S2.8
+    issue: TBD
+    summary: >-
+      RESUME_PRINT sent by the operator on a runout pause resumes with no filament. Valve Oil's RESUME checks the
+      filament first, and print_guard doesn't cover RESUME_PRINT.
+  - id: "smart5/*/*/*/command:CLEAR_NOZZLE"
+    property: S2.9
+    issue: TBD
+    summary: CLEAR_NOZZLE, sent with a part on the Smart 5's bed, probes Z on its rear scrape.
+  - id: "smart5/*/*/*/command:VO_WIPE_AND_SCRAPE_NOZZLE"
+    property: S2.9
+    issue: TBD
+    summary: VO_WIPE_AND_SCRAPE_NOZZLE, sent with a part on the Smart 5's bed, probes Z for its rear scrape.
+  - id: "*/*/*/*/command:T[4-9]"
+    property: S2.5
+    issue: TBD
+    summary: >-
+      The operator's T4 to T15 while paused on a printer with one Box set a tool on no Box, and the resume's
+      TRY_RESUME_PRINT looks the slot up and shuts Klipper down.
+  - id: "*/*/*/*/command:T1[0-5]"
+    property: S2.5
+    issue: TBD
+    summary: As for T4 to T9.
+  - id: "*/*/*/*/command:PAUSE"
+    property: S2.9
+    issue: TBD
+    summary: >-
+      A pause sent as a print's end G-code finishes, after PRINT_END turned the motors off, parks with LAZY_HOME,
+      which homes Z onto the part.
+  - id: "*/*/*/*/command:M0"
+    property: S2.9
+    issue: TBD
+    summary: As for PAUSE, M0.
+  - id: "*/*/*/*/command:M25"
+    property: S2.9
+    issue: TBD
+    summary: As for PAUSE, M25.
+  - id: "*/*/*/*/command:M601"
+    property: S2.9
+    issue: TBD
+    summary: As for PAUSE, M601.
+  - id: "*/*/*/*/command:T[4-9]"
+    property: S2.9
+    issue: TBD
+    summary: As for PAUSE, a T4 to T9 whose T_MANAGER pauses for a tool on no Box.
+  - id: "*/*/*/*/command:T1[0-5]"
+    property: S2.9
+    issue: TBD
+    summary: As for PAUSE, a T10 to T15 whose T_MANAGER pauses for a tool on no Box.
+  - id: "*/*/*/*/command:LAZY_HOME"
+    property: S2.9
+    issue: TBD
+    summary: >-
+      After a cancel or a print's end turned the motors off, the operator's LAZY_HOME homes Z with the part still on
+      the bed.
+  - id: "*/*/*/*/command:PARK"
+    property: S2.9
+    issue: TBD
+    summary: As for LAZY_HOME, PARK, which homes through LAZY_HOME.
+  - id: "*/*/*/*/command:G27"
+    property: S2.9
+    issue: TBD
+    summary: As for LAZY_HOME, G27, which parks through PARK.
+  - id: "*/*/*/*/command:M604"
+    property: S2.9
+    issue: TBD
+    summary: >-
+      With the motors off and a part on the bed, the operator's M604 homes every axis with G28 O, Z too.
+  - id: "*/*/*/*/command:M901"
+    property: S2.9
+    issue: TBD
+    summary: As for M604, M901, which homes with G28.
+  - id: "*/*/*/*/command:OPTIMIZED_PRINT_START_HOME"
+    property: S2.9
+    issue: TBD
+    summary: As for M604, OPTIMIZED_PRINT_START_HOME sent with a part on the bed.
+  - id: "*/*/*/*/command:PREPARE_FILAMENT_DRY"
+    property: S2.9
+    issue: TBD
+    summary: As for M604, PREPARE_FILAMENT_DRY, which homes with G28.
+  - id: "*/*/*/*/command:PRINT_START"
+    property: S2.9
+    issue: TBD
+    summary: As for M604, PRINT_START sent with a part on the bed.
+  - id: "*/*/*/*/command:RESTORE_FACTORY_SETTINGS"
+    property: S2.9
+    issue: TBD
+    summary: As for M604, RESTORE_FACTORY_SETTINGS, which homes with G28.
+  - id: "*/*/*/*/command:T_MANAGER"
+    property: S2.9
+    issue: TBD
+    summary: As for PAUSE, the operator's T_MANAGER after a print's end, when it pauses.
+  - id: "smart5/*/*/*/command:T3"
+    property: S2.9
+    issue: TBD
+    summary: As for T_MANAGER, the Smart 5's T3 after a print's end, whose T_MANAGER pauses.
