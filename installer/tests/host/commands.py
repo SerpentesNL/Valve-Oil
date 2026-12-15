@@ -719,7 +719,15 @@ class HostCommands:
                     "reset-failed", "reboot"}
         if verb not in modelled or set(options) - {"--now", "--no-reload", "--quiet", "--no-block"}:
             raise UnmodelledCommand(f"Unexpected host command: {argv}")
+        out = self._service_change(argv, verb, units)
+        # Recorded once done, as the file stand-ins record theirs: a crash check cuts right after a record.
         self.recorder.record("service", verb=verb, units=tuple(units), options=tuple(options))
+        return out
+
+    def _service_change(self, argv, verb, units):
+        from installer.tests.helpers import touchscreen_may_start
+        from installer.runtime import touchscreen as screen
+
         if verb == "disable":
             for service in units:
                 state = self.service_state(service)

@@ -12,7 +12,8 @@ changes land in its `events` as they always do. It adds Python's own changes, se
 - `os.truncate` as `write` (`truncated`), `os.utime` as `utime`.
 
 `shutil`'s copies, moves, and removals are recorded as the calls above that they make. `os.fsync`, `os.fdatasync`,
-and `os.sync` are wrapped while a recorder runs and record a `flush` (of a path, or of everything). The swap
+and `os.sync` are wrapped while a recorder runs and record a `flush` (of a path, or of everything), and `os.open`
+is wrapped so a flush knows which path its descriptor was opened by. The swap
 `bundle_swap.exchange_paths` makes with renameat2 is recorded as one `rename` with `exchange` True, and carried out as
 renames the recorder doesn't record apart. Changes outside `root`, such as Python's caches or the repository, aren't
 recorded. Each change has the call site and installer stack the stand-ins give theirs.
@@ -130,6 +131,7 @@ class CrashRecorder(Recorder):
         self.cut_at = cut_at
         self.on_cut = on_cut
         self.cut = False
+        self.cut_lost: dict[str, list[str]] = {}
         self._busy = False
         self._running = False
         self._saved_os: dict[str, Any] = {}
@@ -145,6 +147,9 @@ class CrashRecorder(Recorder):
         # A partition dd wrote into and nothing flushed since: what it held before.
         self._dd_old: dict[tuple[int, int], bytes] = {}
         self._dd_before: dict[tuple[int, int], bytes] = {}
+        # What os.open opened: fd -> (path, (dev, inode)). macOS's F_GETPATH can fail for a folder or file whose name
+        # the kernel's name cache dropped, which happens under load, so a flush finds its path here first.
+        self._fd_paths: dict[int, tuple[str, tuple[int, int]]] = {}
 
     # ---- starting and stopping ------------------------------------------------------------------------------------
 
@@ -153,9 +158,10 @@ class CrashRecorder(Recorder):
         if _ACTIVE is not None:
             raise RuntimeError("A crash recorder is already running in this process")
         _install_hook()
-        for name in ("fsync", "fdatasync", "sync"):
+        for name in ("fsync", "fdatasync", "sync", "open"):
             if hasattr(os, name):
                 self._saved_os[name] = getattr(os, name)
+        os.open = self._open
         os.fsync = self._fsync
         if "fdatasync" in self._saved_os:
             os.fdatasync = self._fsync
@@ -225,7 +231,7 @@ class CrashRecorder(Recorder):
     def _cut(self) -> None:
         self.cut = True
         self.stop()
-        self.power_cut()
+        self.cut_lost = self.power_cut()
         if self.on_cut is not None:
             self.on_cut(self)
         raise PowerCut
@@ -257,13 +263,13 @@ class CrashRecorder(Recorder):
 
     def _path(self, value, dir_fd=None) -> str | None:
         if isinstance(value, int):
-            return _fd_path(value)
+            return self._fd_name(value)
         try:
             text = os.fsdecode(value)
         except TypeError:
             return None
         if not os.path.isabs(text):
-            base = _fd_path(dir_fd) if isinstance(dir_fd, int) and dir_fd >= 0 else os.getcwd()
+            base = self._fd_name(dir_fd) if isinstance(dir_fd, int) and dir_fd >= 0 else os.getcwd()
             if base is None:
                 return None
             text = os.path.join(base, text)
@@ -488,6 +494,26 @@ class CrashRecorder(Recorder):
 
     # ---- flushes and the exchange ----------------------------------------------------------------------------------
 
+    def _open(self, path, flags, mode=0o777, *, dir_fd=None):
+        fd = self._saved_os["open"](path, flags, mode, dir_fd=dir_fd)
+        try:
+            resolved = self._path(path, dir_fd)
+            if resolved is not None:
+                self._fd_paths[fd] = (resolved, _key(os.fstat(fd)))
+        except (OSError, TypeError, ValueError):
+            pass
+        return fd
+
+    def _fd_name(self, fd: int) -> str | None:
+        known = self._fd_paths.get(fd)
+        if known is not None:
+            try:
+                if _key(os.fstat(fd)) == known[1]:
+                    return known[0]
+            except OSError:
+                pass
+        return _fd_path(fd)
+
     def _fsync(self, fd) -> None:
         real = self._saved_os["fsync"]
         if self._busy or not self._running:
@@ -495,7 +521,7 @@ class CrashRecorder(Recorder):
         self._busy = True
         try:
             fileno = fd if isinstance(fd, int) else fd.fileno()
-            path = _fd_path(fileno)
+            path = self._fd_name(fileno)
             if path is not None and self._under_root(os.path.normpath(path)) and not self._in_command():
                 self._resolve_opened()
                 self._python_change("flush", os.path.normpath(path))
@@ -573,35 +599,6 @@ class CrashRecorder(Recorder):
 
     # ---- the cut ---------------------------------------------------------------------------------------------------
 
-    def lost(self) -> dict[str, list[str]]:
-        """What a cut now would lose, as printer paths: files that would come back empty, names whose change would be
-        undone, and partitions that would keep their old bytes."""
-        self._resolve_opened()
-        empty, undone, partitions = [], [], []
-        by_key = self._current_paths()
-        for key in self._written:
-            path = by_key.get(key)
-            if path is None:
-                continue
-            try:
-                info = os.lstat(path)
-            except OSError:
-                continue
-            if self._dirty(key, info) and key not in self._dd_old:
-                empty.append(self.printer_path(Path(path)))
-        for key, durable in self._folders.items():
-            folder = by_key.get(key)
-            current = self._entries(folder) if folder is not None else {}
-            for name in sorted(set(durable) | set(current)):
-                if durable.get(name, None) is None or current.get(name) is None \
-                        or durable[name].key != current[name].key or durable[name].link != current[name].link:
-                    base = folder if folder is not None else "?"
-                    undone.append(self.printer_path(Path(base, name)))
-        for key in self._dd_old:
-            if key in by_key:
-                partitions.append(self.printer_path(Path(by_key[key])))
-        return {"empty": sorted(set(empty)), "undone": sorted(set(undone)), "partitions": sorted(set(partitions))}
-
     def _current_paths(self) -> dict[tuple[int, int], str]:
         found: dict[tuple[int, int], str] = {}
         root = os.fspath(self.root)
@@ -619,24 +616,66 @@ class CrashRecorder(Recorder):
         return found
 
     def power_cut(self) -> dict[str, list[str]]:
-        """Make `root` what the disk holds after a power cut now (see the module docstring). Returns what was lost
-        (`lost`)."""
+        """Make `root` what the disk holds after a power cut now (see the module docstring). Returns what was lost,
+        as printer paths: `empty`, files that came back empty; `undone`, names whose change was undone (back, gone,
+        or another kind or link); `reverted`, files that came back with earlier data; `partitions`, partitions dd
+        wrote into that kept their old bytes."""
         was_running = self._running
         if was_running:
             self.stop()
         busy, self._busy = self._busy, True
         try:
-            lost = self.lost()
+            self._resolve_opened()
             by_key = self._current_paths()
             root = os.fspath(self.root)
+            before = self._shape(root)
+            partitions = sorted(self.printer_path(Path(by_key[key])) for key in self._dd_old if key in by_key)
             after = root + ".after-cut"
             self._build(_key(os.stat(root)), root, after, by_key, visited=set())
             os.chmod(after, stat.S_IMODE(os.stat(root).st_mode))
+            later = self._shape(after)
             _remove_tree(root)
             os.rename(after, root)
         finally:
             self._busy = busy
-        return lost
+        empty, undone, reverted = [], [], []
+        for name in sorted(set(before) | set(later)):
+            old, new = before.get(name), later.get(name)
+            printer = "/" + name
+            if old is None or new is None or old[0] != new[0] or (old[0] == "link" and old[1] != new[1]):
+                undone.append(printer)
+            elif old[0] == "file" and old[1] != new[1]:
+                if new[1][0] == 0 and printer not in partitions:
+                    empty.append(printer)
+                elif printer not in partitions:
+                    reverted.append(printer)
+        return {"empty": empty, "undone": undone, "reverted": reverted, "partitions": partitions}
+
+    def _shape(self, root: str) -> dict[str, tuple]:
+        """Each entry under `root` but the stand-ins' own state: ("file", (size, sha256)), ("link", text), ("dir",)."""
+        import hashlib
+
+        shape: dict[str, tuple] = {}
+        skip = {os.path.join(root, name) for name in STAND_IN_STATE}
+        for directory, dirnames, filenames in os.walk(root):
+            dirnames[:] = [name for name in dirnames if os.path.join(directory, name) not in skip]
+            for name in dirnames + filenames:
+                path = os.path.join(directory, name)
+                if path in skip:
+                    continue
+                relative = os.path.relpath(path, root).replace(os.sep, "/")
+                if os.path.islink(path):
+                    shape[relative] = ("link", os.readlink(path))
+                elif os.path.isdir(path):
+                    shape[relative] = ("dir",)
+                else:
+                    try:
+                        with open(path, "rb") as handle:
+                            data = handle.read()
+                    except OSError:
+                        data = b""
+                    shape[relative] = ("file", (len(data), hashlib.sha256(data).digest()))
+        return shape
 
     def _build(self, key, source: str | None, into: str, by_key, *, visited: set) -> None:
         os.mkdir(into)

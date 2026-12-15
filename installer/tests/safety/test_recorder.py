@@ -223,7 +223,7 @@ class RecorderTests(unittest.TestCase):
                     (self.root / name).unlink(missing_ok=True)
                 shutil.rmtree(self.root / "var", ignore_errors=True)
                 cuts = []
-                recorder = self.recorder(cut_at=cut_at, on_cut=lambda rec: cuts.append(rec.lost()))
+                recorder = self.recorder(cut_at=cut_at, on_cut=lambda rec: cuts.append(rec.cut_lost))
                 with self.assertRaises(PowerCut), recorder:
                     run()
                 self.assertEqual(len(recorder.events), cut_at)
