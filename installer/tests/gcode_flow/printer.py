@@ -232,17 +232,25 @@ class FlowPrinter:
     command_error = klipper_gcode.CommandError
 
     def __init__(self, printer_id: str, *, box: qidi.BoxSetup, variables: dict | None = None,
-                 filament_detected: bool = True, slow_ready: float = 0., saved_meshes: tuple[str, ...] = ()):
+                 filament_detected: bool = True, slow_ready: float = 0., saved_meshes: tuple[str, ...] = (),
+                 printer_data: Path | None = None, klipper_root: Path | None = None,
+                 firmware: str | None = None):
+        """printer_data: load this printer_data as it is (a copy of it), instead of a fresh install's, without writing
+        the Box setup or saved variables into it. klipper_root: the Klipper folder whose klippy/extras holds Valve
+        Oil's installed modules, when it isn't printer_data's own klipper folder (the safety checks' printers keep it
+        beside printer_data, as the printer does). firmware: the stock firmware the printer runs."""
         self.printer_id = printer_id
         # The stock firmware installed into, and its QIDI module builds, which pick the stand-ins' behaviour.
-        self.firmware = {**FIRMWARE, "q2": Q2_FIRMWARE}[printer_id]
+        self.firmware = firmware or {**FIRMWARE, "q2": Q2_FIRMWARE}[printer_id]
         self.qidi_builds = qidi_module_builds(self.firmware)
         hardware.GAPS.clear()
         self.root = temp_path(f"gcode-flow-{printer_id}-") / "printer_data"
-        shutil.copytree(installed_printer_data(printer_id), self.root, symlinks=True)
+        shutil.copytree(printer_data or installed_printer_data(printer_id), self.root, symlinks=True)
+        self.extras = (klipper_root or self.root / "klipper") / "klippy/extras"
         self.config_root = self.root / "config"
-        box.write_config(self.config_root)
-        qidi.write_saved_variables(self.config_root / "saved_variables.cfg", box, variables or {})
+        if printer_data is None:
+            box.write_config(self.config_root)
+            qidi.write_saved_variables(self.config_root / "saved_variables.cfg", box, variables or {})
         # Bed meshes saved by name, where SAVE_CONFIG writes them.
         if saved_meshes:
             printer_cfg = self.config_root / "printer.cfg"
@@ -530,15 +538,15 @@ class FlowPrinter:
         # imported for another printer is imported again when this printer's copy differs.
         import extras
         global _INSTALLED_EXTRAS
-        installed = str(self.root / "klipper/klippy/extras")
+        installed = str(self.extras)
         if _INSTALLED_EXTRAS in extras.__path__:
             extras.__path__.remove(_INSTALLED_EXTRAS)
         extras.__path__.insert(0, installed)
         _INSTALLED_EXTRAS = installed
         name = "extras." + section.split()[0]
         module = importlib.import_module(name)
-        mine = Path(installed, Path(module.__file__).name)
-        if Path(module.__file__) != mine and mine.read_bytes() != Path(module.__file__).read_bytes():
+        imported, mine = Path(module.__file__), Path(installed, Path(module.__file__).name)
+        if imported != mine and (not imported.exists() or mine.read_bytes() != imported.read_bytes()):
             del sys.modules[name]
             module = importlib.import_module(name)
         return module

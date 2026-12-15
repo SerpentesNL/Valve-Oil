@@ -582,11 +582,14 @@ def moonraker_urlopen(
     process = {"pid": 100}
 
     def saved_variables():
-        if saved_variables_path is None or not saved_variables_path.exists():
-            return {"box_count": 0, "enable_box": 0}
         from installer.runtime import klipper_cfg
 
-        text = saved_variables_path.read_text(encoding="utf-8")
+        text = saved_variables_path.read_text(encoding="utf-8") if (
+            saved_variables_path is not None and saved_variables_path.exists()) else ""
+        if not klipper_cfg.has_section(text, "Variables"):
+            # Klipper's save_variables reads a file without [Variables], such as one a power cut emptied, as no
+            # variables, as it does a missing file.
+            return {"box_count": 0, "enable_box": 0}
         section = klipper_cfg.resolve_unique_section(text, "Variables")
         values = {}
         for line in text.splitlines(keepends=True)[section.header_index + 1 : section.end_index]:
@@ -609,9 +612,12 @@ def moonraker_urlopen(
             raise AssertionError(f"Unexpected G-code: {script}")
         name, raw_value = match.groups()
         value = repr(ast.literal_eval(shlex.split(raw_value)[0]))
-        text = saved_variables_path.read_text(encoding="utf-8")
+        text = saved_variables_path.read_text(encoding="utf-8") if saved_variables_path.exists() else ""
         from installer.runtime import klipper_cfg
 
+        if not klipper_cfg.has_section(text, "Variables"):
+            # Klipper writes the whole file with its section, whatever was there.
+            text = "[Variables]\n"
         try:
             text = klipper_cfg.set_option_value(text, "Variables", name, value)
         except klipper_cfg.TargetResolutionError as exc:
