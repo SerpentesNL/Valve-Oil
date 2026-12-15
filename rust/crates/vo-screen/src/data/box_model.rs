@@ -961,6 +961,39 @@ pub fn gnum(v: f64) -> String {
     }
 }
 
+/// What a spool tag write puts on the tag: QIDI's block, or an OpenSpool record (`state/box-model.ts` `TagFormat`). The
+/// last one written is kept in Moonraker's database as `box.tag_format` in `valve_oil_ui`, which VO UI shares.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TagFormat {
+    #[default]
+    Qidi,
+    OpenSpool,
+}
+
+impl TagFormat {
+    /// A stored format: anything but `"openspool"` reads as QIDI.
+    pub fn from_value(v: &Value) -> TagFormat {
+        match v.as_str() {
+            Some("openspool") => TagFormat::OpenSpool,
+            _ => TagFormat::Qidi,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            TagFormat::Qidi => "qidi",
+            TagFormat::OpenSpool => "openspool",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TagFormat::Qidi => "QIDI",
+            TagFormat::OpenSpool => "OpenSpool",
+        }
+    }
+}
+
 /// The Box card's commands (`boxCommands`).
 pub mod cmd {
     use super::*;
@@ -1000,10 +1033,12 @@ pub mod cmd {
         }
     }
 
-    /// `writeTag`: the database filament and up to four colors, as `RRGGBB` without the `#`.
-    pub fn write_tag(slot: usize, filament: &str, colors: &[crate::gfx::color::Color]) -> String {
+    /// `writeTag`: the database filament and up to four colors, as `RRGGBB` without the `#`, and `FORMAT=OPENSPOOL`
+    /// for an OpenSpool tag.
+    pub fn write_tag(slot: usize, filament: &str, colors: &[crate::gfx::color::Color], format: TagFormat) -> String {
         let colors: Vec<String> = colors.iter().map(|c| format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b)).collect();
-        format!("VO_BOX_RFID_WRITE SLOT={slot} FILAMENT={filament} COLORS={}", colors.join(","))
+        let format = if format == TagFormat::OpenSpool { " FORMAT=OPENSPOOL" } else { "" };
+        format!("VO_BOX_RFID_WRITE SLOT={slot} FILAMENT={filament} COLORS={}{format}", colors.join(","))
     }
 
     pub fn rfid(b: &BoxModel, slot: usize) -> String {

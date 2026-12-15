@@ -536,6 +536,15 @@ pub fn text(language: Language, source: &str) -> &str {
         "Set from the spool’s tag" => "Задано по метке катушки",
         "Tag not written." => "Метка не записана.",
         "Tag written and checked." => "Метка записана и проверена.",
+        "Tag format" => "Формат метки",
+        "Write" => "Записать",
+        "OpenSpool needs an NTAG215 or NTAG216 tag." => "Для OpenSpool нужна метка NTAG215 или NTAG216.",
+        "This tag can’t hold an OpenSpool record. Use an NTAG215 or NTAG216 tag, or write it as QIDI." => {
+            "На эту метку не помещается запись OpenSpool. Используйте метку NTAG215 или NTAG216 либо запишите её в формате QIDI."
+        }
+        "No filament in the library matches it, so the Box doesn’t set the slot from this tag." => {
+            "Ни один филамент из библиотеки ей не соответствует, поэтому Box не задаёт ячейку по этой метке."
+        }
         "Temp step" => "Шаг температуры",
         "The Box couldn't reload" => "Box не смог перезагрузить филамент",
         "The Box reads a tag only on the side of the spool facing the reader. If the tag is on the other side, turn the spool over and try again." => {

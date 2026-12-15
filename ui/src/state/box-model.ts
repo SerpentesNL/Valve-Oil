@@ -427,12 +427,30 @@ const cold = (box: BoxState) => (box.canCold && box.printState !== 'paused' ? ' 
 
 const heaterCommand = (heater: string, target: number) => gcode`SET_HEATER_TEMPERATURE HEATER=${heater.replace(/^heater_generic /, '')} TARGET=${target}`
 
+/** What a spool tag write puts on the tag: QIDI's block, or an OpenSpool record (box_rfid.py `FORMAT`). */
+export type TagFormat = 'qidi' | 'openspool'
+/** The format last written, in Valve Oil UI's database namespace, which the VO screen shares; the next write starts on it. */
+export const TAG_FORMAT_KEY = 'box.tag_format'
+
+/** A stored tag format: anything but `openspool` reads as QIDI. */
+export function tagFormat(value: unknown): TagFormat {
+  return value === 'openspool' ? 'openspool' : 'qidi'
+}
+
+/** The filament the Box sets a slot to from a written tag: the one written, or for an OpenSpool tag the library's match
+ * (`reads_as`, null when none matches). Until the printer reports the result, the one written. */
+export function tagSets(format: TagFormat, written: string, result?: { reads_as?: string | null } | null): string | null {
+  if (format !== 'openspool' || !result) return written
+  return result.reads_as ?? null
+}
+
 export const boxCommands = {
   load: (box: BoxState, slot: number) => (box.hasController ? gcode`LOAD_FILAMENT_CONTROL SLOT=${slot}` : gcode`E_LOAD slot=${slot}`),
   unload: (box: BoxState, slot: number) => (box.hasController ? gcode`UNLOAD_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_UNLOAD slot=${slot}`),
   eject: (box: BoxState, slot: number) => (box.spareSlots.includes(slot) ? gcode`VO_BOX_SLOT_EJECT SLOT=${slot}` : box.hasController ? gcode`EJECT_FILAMENT_CONTROL SLOT=${slot}${cold(box)}` : gcode`E_BOX slot=${slot}`),
   rfid: (box: BoxState, slot: number) => (box.hasController ? gcode`READ_RFID SLOT=${slot}` : gcode`RFID_READ SLOT=slot${slot}`),
-  writeTag: (slot: number, filamentId: string, colors: string[]) => gcode`VO_BOX_RFID_WRITE SLOT=${slot} FILAMENT=${filamentId} COLORS=${colors.map((c) => c.replace('#', '').toUpperCase()).join(',')}`,
+  writeTag: (slot: number, filamentId: string, colors: string[], format: TagFormat = 'qidi') =>
+    gcode`VO_BOX_RFID_WRITE SLOT=${slot} FILAMENT=${filamentId} COLORS=${colors.map((c) => c.replace('#', '').toUpperCase()).join(',')}` + (format === 'openspool' ? ' FORMAT=OPENSPOOL' : ''),
   cut: () => 'VO_CUT_FILAMENT',
   jog: (slot: number, mm: number) => gcode`VO_BOX_SLOT_JOG SLOT=${slot} DISTANCE=${mm}`,
   retry: () => 'FLOW_RETRY',

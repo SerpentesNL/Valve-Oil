@@ -81,11 +81,36 @@ BAMBU_BLOCKS = {
 }
 
 
+def openspool(**fields):
+    """An OpenSpool NDEF message from page 4, as SpoolPainter writes it: one application/json record."""
+    payload, mime = json.dumps(fields).encode(), b"application/json"
+    if len(payload) < 256:
+        record = bytes([0xD2, len(mime), len(payload)]) + mime + payload
+    else:
+        record = bytes([0xC2, len(mime)]) + len(payload).to_bytes(4, "big") + mime + payload
+    length = bytes([len(record)]) if len(record) < 255 else b"\xff" + len(record).to_bytes(2, "big")
+    return b"\x03" + length + record + b"\xfe"
+
+
+# SpoolPainter's basic OpenSpool record, the seven fields of the base spec (openspool.io): 147 bytes with its TLV.
+OPENSPOOL_BASIC = openspool(protocol="openspool", version="1.0", type="PLA", color_hex="FFAABB", brand="Generic",
+                            min_temp="220", max_temp="240")
+
+
+def ntag215(user=bytes.fromhex("0300fe00")):
+    """An NTAG215, pages 0-134: a capability container for 496 bytes, USER from page 4, AUTH0 = 0xff."""
+    memory = bytearray(540)
+    memory[0:16] = bytes.fromhex("04a1b2c3d4e5f60708480000e1103e00")
+    memory[16:16 + len(user)] = user
+    memory[0x83 * 4:0x84 * 4] = bytes.fromhex("040000ff")
+    return bytes(memory)
+
+
 class Tag:
     def __init__(self, kind, memory=b"", key=b"\xff" * 6, block4=bytes(16), blocks=None, bambu=False, uid=None):
         self.kind, self.key = kind, key
         self.uid = uid or (bytes.fromhex("04a1b2c3d4e5f6") if kind == "ntag" else bytes.fromhex("c0ffee42"))
-        self.memory = bytearray(memory.ljust(180, b"\0"))
+        self.memory = bytearray(memory.ljust(180, b"\0"))  # an NTAG213's 45 pages, or an NTAG215's 135
         self.blocks = {4: bytearray(block4), **(blocks or {})}
         self.sector_keys = box_rfid.bambu_keys(self.uid) if bambu else [key] * 16
 
@@ -136,14 +161,17 @@ class Reader:
             self.pending = frame[1]
             return ack
         if tag.kind == "ntag":
+            size = len(tag.memory)
+            if frame[0] in (0xA2, 0x30) and frame[1] * 4 >= size:
+                return reply(ok=False)  # past the last page: a NAK
             if frame[0] == 0xA2:
                 tag.memory[frame[1] * 4:frame[1] * 4 + 4] = frame[2:6]
                 return ack
             if frame == b"\x60":
-                return reply(bytes.fromhex("0053040201000f03"))
+                return reply(bytes.fromhex("0053040201000f03" if size == 180 else "0053040201001103"))
             if frame[0] == 0x30:
                 start = frame[1] * 4
-                return reply(bytes(tag.memory[(start + i) % 180] for i in range(16)))
+                return reply(bytes(tag.memory[(start + i) % size] for i in range(16)))
         elif self.crypto and frame[0] == 0x30:
             return reply(bytes(tag.blocks.get(frame[1], bytes(16))))
         return reply(ok=False)
@@ -706,6 +734,117 @@ class BoxRfidTests(unittest.TestCase):
         self.module(Tag("ntag", opentag3d("Bambu Lab", "PLA", "Silk", ["112233", "445566"])))
         self.assertEqual(self.qidi_read()["data"][:9], b"L" + bytes([33, 0x12]) + bytes.fromhex("112233445566"))
         self.assertEqual(self.reports(), [])
+
+    def read_pages(self):
+        return [frame[1] for frame in self.reader.log if frame[:1] == b"\x30"]
+
+    def test_openspool_tags_set_their_filaments(self):
+        """Issue #717: OpenSpool records run past the 128 bytes a slot read took, so the read goes on to the end of a
+        JSON NDEF message, and only then; every other tag reads the pages it did."""
+        self.module(Tag("ntag", ntag215(OPENSPOOL_BASIC)))
+        self.assertEqual(self.qidi_read()["data"][:6], b"A" + bytes([90, 0x11]) + bytes.fromhex("ffaabb"))
+        self.assertEqual(self.read_pages(), list(range(4, 44, 4)))  # 147 bytes from page 4 end on page 40
+        for tag in (Tag("ntag", ANYCUBIC), Tag("ntag", opentag3d("Bambu Lab", "PLA", "Silk", ["112233"])),
+                    Tag("ntag", BLANK_NTAG), Tag("ntag", ntag215(box_rfid.qidi_block("QFA00", ["FFFFFF"])))):
+            self.module(tag)
+            self.qidi_read()
+            self.assertEqual(self.read_pages(), list(range(4, 36, 4)))
+        for path in self.reports():  # the blank tag's
+            path.unlink()
+        # The Snapmaker U1 extension: a subtype, more colors, with or without "#", and numbers for strings.
+        self.module(Tag("ntag", ntag215(openspool(
+            protocol="openspool", version="1.0", brand="Bambu", type="PLA", subtype="Silk", color_hex="#EC008C",
+            additional_color_hexes=["FF4D0A", "#112233", "445566", "778899"], alpha=255, min_temp=200,
+            max_temp=220, bed_min_temp=55, bed_max_temp=60, diameter=1.75, weight=1000))))
+        self.assertEqual(self.qidi_read()["data"][:15],
+                         b"Z" + bytes([27, 0x14]) + bytes.fromhex("ec008cff4d0a112233445566"))
+        # A subtype naming a filament of the brand's, and a tag without a brand, which is Generic's.
+        self.add_to_library(**{"QIDI WOOD Rapido": entry("QFA06")})
+        self.module(Tag("ntag", ntag215(openspool(protocol="openspool", type="PLA", subtype="WOOD Rapido",
+                                                  brand="QIDI", color_hex="8B5A2B"))))
+        self.assertEqual(self.qidi_read()["data"][:2], b"A" + bytes([6]))
+        self.module(Tag("ntag", ntag215(openspool(protocol="openspool", type="PLA", color_hex="000000"))))
+        self.assertEqual(self.qidi_read()["data"][:2], b"A" + bytes([90]))
+        self.read_slot()
+        self.assertEqual(self.printer.events[-1][4], {"name": "PLA", "vendor": "Generic", "material": "PLA",
+                                                     "colors": ["000000"], "format": "openspool"})
+        self.assertEqual(self.reports(), [])
+        # A tag that leaves mid-read reads as no tag; JSON of another protocol is unknown data.
+        self.module(Tag("ntag", ntag215(OPENSPOOL_BASIC)))
+        self.reader.lost_after = 9
+        self.assertEqual(self.qidi_read(), {"oid": 21, "status": 0, "data": b""})
+        self.module(Tag("ntag", ntag215(openspool(protocol="spoolease", type="PLA", color_hex="000000"))))
+        self.assertEqual(self.qidi_read()["data"], bytes(16))
+        self.assertEqual([json.loads(path.read_text())["reason"] for path in self.reports()], ["unknown"])
+        # A report reads the whole tag and decodes it.
+        self.module(Tag("ntag", ntag215(OPENSPOOL_BASIC)))
+        self.printer.commands["VO_BOX_RFID_REPORT"](Gcmd(SLOT=7))
+        report = json.loads(max(self.reports(), key=lambda p: p.stat().st_mtime_ns).read_text())
+        self.assertEqual(report["read"]["decoded"], {"format": "openspool", "brand": "Generic", "material": "PLA",
+                                                     "colors": ["FFAABB"]})
+
+    def test_openspool_tags_are_written_to_ntags_with_room_and_read_back(self):
+        test = lambda **params: self.printer.commands["VO_BOX_RFID_TEST"](Gcmd(SLOT=7, **params))
+        spool = Tag("ntag", ntag215())
+        module = self.module(spool)
+        gcmd = Gcmd(SLOT=7, FILAMENT="QFZ27", COLORS="ec008c,FF4D0A", FORMAT="OPENSPOOL")
+        self.printer.commands["VO_BOX_RFID_WRITE"](gcmd)
+        result = module.get_status(0)["job"]["result"]
+        self.assertTrue(result["verified"])
+        self.assertEqual((module.get_status(0)["job"]["format"], result["reads_as"]), ("openspool", "Bambu PLA Silk"))
+        self.assertIn("as OpenSpool", gcmd.messages[-1])
+        (_, record_type, payload), = box_rfid.ndef_records(bytes(spool.memory[16:]))
+        self.assertEqual(record_type, b"application/json")
+        self.assertEqual(json.loads(payload), {
+            "protocol": "openspool", "version": "1.0", "type": "PLA", "color_hex": "EC008C", "brand": "Bambu",
+            "min_temp": "190", "max_temp": "240", "subtype": "Silk", "additional_color_hexes": ["FF4D0A"]})
+        self.assertEqual(self.qidi_read()["data"][:9], b"Z" + bytes([27, 0x12]) + bytes.fromhex("ec008cff4d0a"))
+        # An OpenSpool tag is written over in either format.
+        test(ACTION="SCAN", SECONDS=1)
+        seen, = module.get_status(0)["job"]["tags"]
+        self.assertEqual((seen["type"], seen["layout"], seen["writable"]), ("ntag215", "openspool", True))
+        test(ACTION="WRITE", FILAMENT="QFA00", COLORS="0000FF", NAME=1)
+        self.assertEqual(self.qidi_read()["data"], box_rfid.qidi_block("QFA00", ["0000FF"]))
+        # And a QIDI-layout tag in OpenSpool; a filament no entry matches says so.
+        self.add_to_library(**{"Mine": {**entry("QFX00", "Mine"), "type": "PEEK"}})
+        test(ACTION="WRITE", FILAMENT="QFX00", COLORS="0000FF", FORMAT="OPENSPOOL")
+        self.assertIsNone(module.get_status(0)["job"]["result"]["reads_as"])
+        self.assertEqual(json.loads(box_rfid.ndef_records(bytes(spool.memory[16:]))[0][2])["brand"], "Mine")
+        # A tag that leaves mid-write reads as blank until the write ends, so the next try writes it.
+        self.reader.lost_after = len(self.reader.log) + 30
+        with self.assertRaises(CommandError):
+            test(ACTION="WRITE", FILAMENT="QFA90", COLORS="FFFFFF", FORMAT="OPENSPOOL", SECONDS=1)
+        self.assertEqual(bytes(spool.memory[16:20]), box_rfid.NDEF_EMPTY)
+        self.reader.lost_after = None
+        test(ACTION="SCAN", SECONDS=1)
+        self.assertEqual(module.get_status(0)["job"]["tags"][0]["layout"], "blank")
+        test(ACTION="WRITE", FILAMENT="QFA90", COLORS="FFFFFF", FORMAT="OPENSPOOL")
+        self.assertEqual(self.qidi_read()["data"][:2], b"A" + bytes([90]))
+        # An NTAG213 has no room, a MIFARE Classic tag holds no NDEF, and lock bits past page 15 stop the write;
+        # a QIDI-layout write still fits each of them.
+        locked = ntag215()[:0x82 * 4] + b"\x01" + ntag215()[0x82 * 4 + 1:]
+        for tag in (Tag("ntag", BLANK_NTAG), Tag("classic"), Tag("ntag", locked)):
+            before = (bytes(tag.memory), {b: bytes(v) for b, v in tag.blocks.items()})
+            module = self.module(tag)
+            with self.assertRaises(CommandError):
+                test(ACTION="WRITE", FILAMENT="QFA90", COLORS="FFFFFF", FORMAT="OPENSPOOL")
+            self.assertEqual(before, (bytes(tag.memory), {b: bytes(v) for b, v in tag.blocks.items()}))
+            refusal = module.get_status(0)["job"]["result"].get("refusal")
+            self.assertEqual(refusal, None if tag.memory == bytearray(locked) else "openspool_tag")
+            test(ACTION="WRITE", FILAMENT="QFA90", COLORS="FFFFFF")
+            self.assertTrue(module.get_status(0)["job"]["result"]["verified"])
+
+    def test_openspool_records_read_back_to_every_shipped_filament(self):
+        """The writer puts the rest of a filament's name after its brand and type in subtype, and the reader looks
+        for it there, so each filament Valve Oil ships reads back as itself, with room on an NTAG215."""
+        library = json.loads((Path(__file__).parents[3] / "installer/filaments/library.json").read_text())
+        entries = {f["name"]: f["entry"] for f in library["filaments"]}
+        database = box_rfid.FilamentDatabase(types.SimpleNamespace(
+            lookup_object=lambda name, default=None: Library(entries)), str(self.database), box_rfid.CATALOG)
+        for name, value in entries.items():
+            area = box_rfid.openspool_area(name, value, ["FFFFFF"] * 4)
+            self.assertLessEqual(len(area), 0x3E * 8, name)
+            self.assertEqual(database.match(box_rfid.decode_openspool(area))[1], value["filament_id"], name)
 
 
 def fips197_aes128_ecb(key, data, decrypt=False):

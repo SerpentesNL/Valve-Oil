@@ -1,4 +1,5 @@
 use super::*;
+use crate::data::box_model::TagFormat;
 use crate::fixture;
 use crate::gfx::color::Theme;
 use crate::gfx::text::Fonts;
@@ -308,27 +309,93 @@ fn slots_show_only_the_buttons_that_fit_where_the_filament_is() {
     assert!(act(&mut v, &mut s, BoxAction::Eject(3)).is_empty(), "nothing to eject from an empty slot");
 }
 
+fn tag_write(effects: &[Effect]) -> Option<String> {
+    effects.iter().find_map(|e| match e {
+        Effect::TagWrite(c) => c.params["script"].as_str().map(String::from),
+        _ => None,
+    })
+}
+
 #[test]
 fn write_tag_saves_the_slot_then_writes_its_tag() {
     let (mut s, mut v) = load("box-slot-edit.json");
     assert!(targets(&s, &v).contains(&BoxAction::WriteTag.into()));
     act(&mut v, &mut s, BoxAction::Color(Color::hex(0xE5484D)));
-    let effects = act(&mut v, &mut s, BoxAction::WriteTag);
+    // Write tag opens the card on the format last written, and reads it again; nothing is saved or written yet.
+    assert_eq!(act(&mut v, &mut s, BoxAction::WriteTag), vec![Effect::ReadTagFormat]);
     let Page::Edit(e) = &v.qbox.page else { panic!() };
-    let run = e.tag.as_ref().expect("the tag card opens");
+    assert_eq!(e.tag.as_ref().map(|r| &r.phase), Some(&tag::Phase::Ready));
+    let offered = targets(&s, &v);
+    for a in [BoxAction::TagFormat(TagFormat::Qidi), BoxAction::TagFormat(TagFormat::OpenSpool), BoxAction::TagStart] {
+        assert!(offered.contains(&a.clone().into()), "{a:?}");
+    }
+    // Cancel goes back to the filament page.
+    act(&mut v, &mut s, BoxAction::TagClose);
+    let Page::Edit(e) = &v.qbox.page else { panic!("still on the filament page") };
+    assert!(e.tag.is_none());
+    act(&mut v, &mut s, BoxAction::WriteTag);
+    let effects = act(&mut v, &mut s, BoxAction::TagStart);
+    let Page::Edit(e) = &v.qbox.page else { panic!() };
+    let run = e.tag.as_ref().expect("the tag card stays");
     assert_eq!(run.phase, tag::Phase::Running);
+    assert_eq!(run.format, Some(TagFormat::Qidi));
     assert_eq!(scripts(&effects), vec!["SAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['E5484D']\""], "saved first");
-    let write = effects.iter().find_map(|e| match e {
-        Effect::TagWrite(c) => c.params["script"].as_str().map(String::from),
-        _ => None,
-    });
-    let write = write.expect("then the tag is written");
+    assert!(effects.contains(&Effect::SaveTagFormat(TagFormat::Qidi)));
+    let write = tag_write(&effects).expect("then the tag is written");
     assert!(write.starts_with("VO_BOX_RFID_WRITE SLOT=1 FILAMENT="), "{write}");
     assert!(write.ends_with("COLORS=E5484D"), "{write}");
     // A second tap while it writes sends nothing; closing the card leaves the write running.
     assert!(act(&mut v, &mut s, BoxAction::WriteTag).is_empty());
+    assert!(act(&mut v, &mut s, BoxAction::TagStart).is_empty());
     act(&mut v, &mut s, BoxAction::TagClose);
     assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn tag_card_starts_on_the_last_format_written_and_writes_openspool() {
+    let (mut s, mut v) = load("box-slot-edit.json");
+    s.tag_format = TagFormat::OpenSpool;
+    act(&mut v, &mut s, BoxAction::WriteTag);
+    let Page::Edit(e) = &v.qbox.page else { panic!() };
+    assert_eq!(e.tag.as_ref().map(|r| r.format(s.tag_format)), Some(TagFormat::OpenSpool));
+    let effects = act(&mut v, &mut s, BoxAction::TagStart);
+    let write = tag_write(&effects).expect("written");
+    assert!(write.ends_with(" FORMAT=OPENSPOOL"), "{write}");
+    assert!(effects.contains(&Effect::SaveTagFormat(TagFormat::OpenSpool)));
+    // Picking QIDI on the card sends today's command.
+    let (mut s, mut v) = load("box-slot-edit.json");
+    s.tag_format = TagFormat::OpenSpool;
+    act(&mut v, &mut s, BoxAction::WriteTag);
+    act(&mut v, &mut s, BoxAction::TagFormat(TagFormat::Qidi));
+    let write = tag_write(&act(&mut v, &mut s, BoxAction::TagStart)).expect("written");
+    assert!(!write.contains("FORMAT"), "{write}");
+    assert_eq!(TagFormat::from_value(&json!("openspool")), TagFormat::OpenSpool);
+    assert_eq!(TagFormat::from_value(&json!("bogus")), TagFormat::Qidi);
+    assert_eq!(TagFormat::from_value(&serde_json::Value::Null), TagFormat::Qidi);
+}
+
+#[test]
+fn openspool_write_says_what_the_box_sets_the_slot_to() {
+    let (mut s, mut v) = load("box-slot-edit.json");
+    s.tag_format = TagFormat::OpenSpool;
+    act(&mut v, &mut s, BoxAction::WriteTag);
+    act(&mut v, &mut s, BoxAction::TagStart);
+    let Page::Edit(e) = &v.qbox.page else { panic!() };
+    let run = e.tag.clone().expect("running");
+    let job = |result: serde_json::Value| json!({"vo_box_rfid": {"job": {"run": run.after + 1, "action": "write", "test": false, "result": result}}});
+    s.printer.merge(&job(json!({"written": true, "verified": true, "layout": "blank", "reads_as": "Generic PLA"})));
+    assert_eq!(tag::sets(&s.printer, TagFormat::OpenSpool, &run.filament, run.after).as_deref(), Some("Generic PLA"));
+    s.printer.merge(&job(json!({"written": true, "verified": true, "layout": "blank", "reads_as": null})));
+    assert_eq!(tag::sets(&s.printer, TagFormat::OpenSpool, &run.filament, run.after), None);
+    assert_eq!(
+        tag::sets(&s.printer, TagFormat::Qidi, &run.filament, run.after).as_deref(),
+        Some(run.filament.as_str())
+    );
+    let english = crate::data::i18n::Language::English;
+    assert_eq!(
+        tag::ended_toast(1, None, true, english),
+        "1B’s spool tag was written, but no filament in the library matches it."
+    );
 }
 
 fn set_vars(s: &mut State, patch: &[(&str, serde_json::Value)]) {
@@ -384,16 +451,13 @@ fn empty_slot_writes_a_tag_saves_the_slot_and_can_write_again() {
     assert!(targets(&s, &v).contains(&BoxAction::WriteTag.into()));
 
     // Writing on an empty slot saves the slot first and lets the Box turn the spool when _slot_empty holds.
-    let effects = act(&mut v, &mut s, BoxAction::WriteTag);
+    act(&mut v, &mut s, BoxAction::WriteTag);
+    let effects = act(&mut v, &mut s, BoxAction::TagStart);
     let saved = scripts(&effects);
     assert_eq!(saved.len(), 1, "empty slot saves its filament and color first");
     assert!(saved[0].contains("SAVE_VARIABLE VARIABLE=filament_slot3"), "{}", saved[0]);
     assert!(saved[0].contains("SAVE_VARIABLE VARIABLE=color_slot3 VALUE=\"['E5484D']\""), "{}", saved[0]);
-    let write = effects.iter().find_map(|e| match e {
-        Effect::TagWrite(c) => c.params["script"].as_str().map(String::from),
-        _ => None,
-    });
-    let write = write.expect("tag write command sent");
+    let write = tag_write(&effects).expect("tag write command sent");
     assert!(write.starts_with("VO_BOX_RFID_WRITE SLOT=3 FILAMENT="), "{write}");
     assert!(write.ends_with("COLORS=E5484D"), "{write}");
     {

@@ -122,6 +122,8 @@ pub struct State {
     pub saver: super::saver::SaverData,
     /// The time screens draw at, seconds since the epoch.
     pub now: f64,
+    /// The spool tag format last written, read as a tag write's card opens; its card starts on it.
+    pub tag_format: super::box_model::TagFormat,
 }
 
 impl State {
