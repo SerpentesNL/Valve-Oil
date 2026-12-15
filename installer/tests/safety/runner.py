@@ -2,7 +2,8 @@
 
 - crash (crash.py): power cuts and command failures through each lifecycle operation (rank 1);
 - ordering (the ordering package): events injected into the print, Box, and calibration flows (rank 2);
-- regressions (ordering/regressions.py): shipped bugs put back, each of which must fail its property;
+- regressions (crash_regressions.py for rank 1, ordering/regressions.py for rank 2): shipped bugs put back, each of
+  which must fail its property;
 - unreached (unreached.py): installer call sites that can change the printer and that no crash run reached;
 - compat (compat.py): earlier releases' updaters over this bundle.
 
@@ -54,7 +55,8 @@ def run(*, parts=PARTS, deep: bool = False, printer: str | None = None, jobs: in
         if part == "ordering":
             result = _ordering(part, _ordering_argv(options))
         elif part == "regressions":
-            result = _ordering(part, ["--regressions"])
+            result = importlib.import_module("installer.tests.safety.crash_regressions").run(options)
+            result.add(_ordering(part, ["--regressions"]))
         elif part == "unreached":
             # From this run's crash runs when they ran, else from the last crash run's record.
             module = importlib.import_module("installer.tests.safety.unreached")
