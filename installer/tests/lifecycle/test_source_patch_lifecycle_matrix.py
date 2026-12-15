@@ -2538,18 +2538,27 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                                       installed_release=None, pending=())
         enrolled_at_removal = []
         remove = auto_update.remove_auto_update_units
+        from installer.runtime import uninstall as uninstall_module
+        restore = uninstall_module.restore_system_optimizations
 
         def removing_units(**kwargs):
             enrolled_at_removal.append(enrollment_path(paths).exists())
             return remove(**kwargs)
 
-        with mock.patch("installer.runtime.uninstall.remove_auto_update_units", side_effect=removing_units):
+        def restoring_host(**kwargs):
+            # The units are Valve Oil's host changes, which the host restore removes when it finds them.
+            enrolled_at_removal.append(enrollment_path(paths).exists())
+            return restore(**kwargs)
+
+        with mock.patch("installer.runtime.uninstall.remove_auto_update_units", side_effect=removing_units), \
+                mock.patch("installer.runtime.uninstall.restore_system_optimizations", side_effect=restoring_host):
             result = run_uninstall(paths, self.manifest, self.compatibility, PlainReporter(io.StringIO()),
                                    urlopen=moonraker_urlopen(), environ=environ,
                                    run=fake_host_run(printer_root.parent / "system"))
 
         self.assertIsNone(result.backup_label)
-        self.assertEqual(enrolled_at_removal, [False])
+        self.assertTrue(enrolled_at_removal)
+        self.assertNotIn(True, enrolled_at_removal)
         self.assertEqual(list(units.iterdir()), [])
         self.assertFalse(valve_oil_status.status_path(paths).exists())
 

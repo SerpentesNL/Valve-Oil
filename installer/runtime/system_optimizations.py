@@ -901,7 +901,7 @@ def maybe_apply_system_optimizations(
         reporter.debug(event="system_optimizations.skipped", reason="non-default-system-root")
         updated = _replace_system_ledger(state, ledger)
         write_installed_state(state_path, updated)
-        keep_system_ledger_copy(paths, updated.system_ledger, environ=environ)
+        keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
         return updated
     # A failure raises, after this transaction put back what it changed on the host; the install then puts its
     # configuration back too (runner._execute_install), so the printer stays on one release. The transaction commits
@@ -927,7 +927,7 @@ def maybe_apply_system_optimizations(
         commit=commit,
     )
     updated = _replace_system_ledger(state, ledger)
-    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ)
+    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
     return updated
 
 
@@ -940,7 +940,8 @@ def record_unfinished_host_rollback(paths: RuntimePaths, *, state_path: Path, pr
         return
     if prior_state is not None:
         write_installed_state(state_path, _replace_system_ledger(prior_state, ledger))
-    keep_system_ledger_copy(paths, ledger, environ=environ)
+    keep_system_ledger_copy(paths, ledger, environ=environ,
+                            patch_ledger=prior_state.patch_ledger if prior_state is not None else None)
 
 
 def recover_pending_system_optimization(
@@ -1055,7 +1056,7 @@ def maybe_reconcile_system_optimizations(
     # Unchanged, as on most hourly reconciles, neither is written again.
     if not committed:
         write_installed_state(state_path, updated)
-    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ)
+    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
 
 
 
@@ -2117,13 +2118,18 @@ KEPT_LEDGER_FILE = ".vo_system_ledger.json"
 _DEFAULT_POLICY = {"system_optimizations": "enabled", "ai_detection": "keep_enabled"}
 
 
-def keep_system_ledger_copy(paths: RuntimePaths, ledger: dict[str, Any] | None, *, environ: dict[str, str]) -> None:
-    """Keep a copy of the ledger just written to the installed state beside it in printer_data."""
+def keep_system_ledger_copy(paths: RuntimePaths, ledger: dict[str, Any] | None, *, environ: dict[str, str],
+                            patch_ledger=None) -> None:
+    """Keep a copy of the ledger just written to the installed state beside it in printer_data, with the installed
+    state's config patches (`patch_ledger`), which QIDI's package leaves in the config files it keeps."""
     if not _system_root_allowed(paths=paths, environ=environ):
         return
     with suppress(OSError, TypeError, ValueError):
         if isinstance(ledger, dict) and ledger.get("restore_preimages"):
-            path, text = paths.printer_data_root / KEPT_LEDGER_FILE, json.dumps({"system_ledger": ledger}) + "\n"
+            kept: dict[str, Any] = {"system_ledger": ledger}
+            if patch_ledger:
+                kept["patch_ledger"] = [dict(entry.__dict__) for entry in patch_ledger]
+            path, text = paths.printer_data_root / KEPT_LEDGER_FILE, json.dumps(kept) + "\n"
             if path.is_symlink() or not path.is_file() or path.read_bytes() != text.encode("utf-8"):
                 atomic_write_text(path, text, mode=0o600)
         else:
@@ -2431,14 +2437,12 @@ def restore_system_optimizations(
     ledger = state.system_ledger or {}
     validate_system_ledger(ledger, manifest=manifest, paths=paths)
     preimages = ledger.get("restore_preimages")
-    if not isinstance(preimages, dict):
-        return
     preimages = {
         operation_id: preimage
         for operation_id, preimage in preimages.items()
         if include_optional or not _is_optional_operation(operation_id)
-    }
-    if not preimages:
+    } if isinstance(preimages, dict) else {}
+    if not preimages and not host_leftovers_present(manifest, paths=paths, environ=environ):
         return
     if not _system_root_allowed(paths=paths, environ=environ):
         reporter.debug(event="system_optimizations.restore.skipped", reason="non-default-system-root")
@@ -2461,8 +2465,11 @@ def restore_system_optimizations(
         order.remove(unit)
         order.insert(order.index(dropin), unit)
     restarts = _ServiceRestarts(paths=paths, root=root, sudo_password=sudo_password, run=run, urlopen=urlopen, reporter=reporter)
-    # What a failed `rm -f` of an install's left, before the folders that hold it go.
+    # What a failed `rm -f` of an install's left, before the folders that hold it go, and what an earlier run cut
+    # or stopped by a failed command left of the changes it had already undone.
     _remove_staged_leftovers(order, spec=manifest.system_optimizations, root=root, sudo_password=sudo_password, run=run)
+    _remove_host_leftovers(_host_leftovers(manifest.system_optimizations, root), root=root, sudo_password=sudo_password,
+                           run=run)
     try:
         for operation_id in order:
             preimage = preimages[operation_id]
@@ -2474,6 +2481,9 @@ def restore_system_optimizations(
             decision, why = _restore_decision(operation_id, preimage=preimage, outcome=outcome, manifest=manifest,
                                               paths=paths, root=root, run=run)
             if decision == _UNCHANGED:
+                # The host already matches what it was, such as after a run a power cut or a failed check stopped
+                # once the remount was done; no reboot is owed for it any more.
+                rockchip_restored |= operation_id == ROCKCHIP_ROOT_SYNC_OPERATION
                 continue
             if operation_id in STATIC_BUILDS and _nginx_serves_static_build(operation_id, root):
                 reporter.line(f"{STATIC_BUILDS[operation_id].destination} was kept because nginx still serves it.")
@@ -2539,6 +2549,8 @@ def restore_system_optimizations(
             restarts.flush()
         raise
     _remove_staged_leftovers(order, spec=manifest.system_optimizations, root=root, sudo_password=sudo_password, run=run)
+    _remove_host_leftovers(_host_leftovers(manifest.system_optimizations, root), root=root, sudo_password=sudo_password,
+                           run=run)
     restarts.flush()
     if rockchip_restored:
         clear_host_reboot_marker(paths)
@@ -2591,6 +2603,9 @@ def apply_system_optimizations(
     # Requested first, so the restarts after a failed host change run them too: the install's data changes stay.
     for unit in restart_units:
         restarts.request(unit)
+    # What an uninstall a power cut or a failed command stopped left of the changes it had already undone.
+    if _system_root_allowed(paths=paths, environ=environ):
+        _remove_host_leftovers(_host_leftovers(spec, root), root=root, sudo_password=sudo_password, run=run)
     actions = list(ledger.get("actions", [])) if isinstance(ledger.get("actions"), list) else []
     prior_action_count = len(actions)
     restore_preimages = dict(ledger.get("restore_preimages", {})) if isinstance(ledger.get("restore_preimages"), dict) else {}
@@ -4079,6 +4094,22 @@ def _restore_guarded_file(guarded: _GuardedFilePatch, preimage: dict[str, Any], 
         restarts.reload_units()
 
 
+def _dropin_folder(directory: str) -> bool:
+    """Whether `directory` is a systemd unit's drop-in folder, /etc/systemd/system/<unit>.d."""
+    folder = PurePosixPath(directory)
+    return folder.parent == PurePosixPath("/etc/systemd/system") and folder.suffix == ".d"
+
+
+def _empty_directory(path: Path) -> bool:
+    try:
+        if not path.is_dir() or path.is_symlink():
+            return False
+        with os.scandir(path) as entries:
+            return not any(entries)
+    except OSError:
+        return False
+
+
 def _remove_empty_directory(directory: str, *, root: Path, sudo_password: str | None, run) -> None:
     """Remove a directory the package created once nothing is left in it."""
     mapped = _map_path(root, directory)
@@ -4119,6 +4150,65 @@ def _remove_staged_leftovers(operation_ids, *, spec: SystemOptimizationsSpec, ro
         for entry in entries:
             if any(entry.startswith(name) and STAGED_SUFFIX.fullmatch(entry[len(name):]) for name in files):
                 run_sudo_ignore_failure(["rm", "-f", f"{folder}/{entry}"], run=run, password=sudo_password or "")
+
+
+def _host_leftovers(spec: SystemOptimizationsSpec | None, root: Path) -> list[tuple[str, str]]:
+    """What a host change already undone can leave when a power cut or a failed command stops its last steps, as
+    (kind, path): the zram modules' moved-aside folder ("tree"), a folder of Valve Oil's or a unit's drop-in folder
+    left empty ("folder"), and the link `systemctl enable` made for a unit of Valve Oil's whose file is gone ("link").
+    The ledger that named them may already be gone, so this reads only the host."""
+    if spec is None:
+        return []
+    found: list[tuple[str, str]] = []
+    removing = _map_path(root, zram_swap.REMOVING)
+    if os.path.lexists(removing) and not _path_has_symlink_component(removing, root=root):
+        found.append(("tree", zram_swap.REMOVING))
+    files: list[tuple[str, _GuardedFilePatch | None]] = []
+    for guarded in GUARDED_FILE_PATCHES.values():
+        try:
+            files.append((guarded.file(spec), guarded))
+        except (AttributeError, KeyError, TypeError, InstallerError):
+            continue
+    if spec.rockchip_root_sync is not None:
+        files.append((spec.rockchip_root_sync.dropin, None))
+    for file, guarded in files:
+        mapped = _map_path(root, file)
+        if _path_has_symlink_component(mapped, root=root) or os.path.lexists(mapped):
+            continue
+        path = PurePosixPath(file)
+        folders = [str(path.parent)] if _dropin_folder(str(path.parent)) else []
+        if guarded is not None and guarded.directory:
+            folders.append(guarded.directory)
+        for folder in folders:
+            if ("folder", folder) not in found and _empty_directory(_map_path(root, folder)):
+                found.append(("folder", folder))
+        if guarded is not None and guarded.service_unit and path == PurePosixPath("/etc/systemd/system", guarded.service_unit):
+            found.extend(("link", f"{folder}/{guarded.service_unit}")
+                         for folder in _unit_link_folders(guarded.service_unit, root))
+    return found
+
+
+def host_leftovers_present(manifest: Manifest, *, paths: RuntimePaths, environ: dict[str, str]) -> bool:
+    """Whether an undone host change left something behind that an uninstall still removes (_host_leftovers)."""
+    if not _system_root_allowed(paths=paths, environ=environ):
+        return False
+    return bool(_host_leftovers(manifest.system_optimizations, _system_root(environ)))
+
+
+def _remove_host_leftovers(leftovers: list[tuple[str, str]], *, root: Path, sudo_password: str | None, run) -> None:
+    for kind, path in leftovers:
+        if kind == "tree":
+            _remove_root_tree(path, root=root, sudo_password=sudo_password, run=run)
+        elif kind == "folder":
+            _remove_empty_directory(path, root=root, sudo_password=sudo_password, run=run)
+        else:
+            run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+            folder = str(PurePosixPath(path).parent)
+            # systemd removes a .wants folder its disable empties, and the unit stays disabled after a power cut.
+            if _empty_directory(_map_path(root, folder)):
+                _remove_empty_directory(folder, root=root, sudo_password=sudo_password, run=run)
+            else:
+                _sync_host_path(folder, root=root, sudo_password=sudo_password, run=run)
 
 
 def _file_matches_preimage(preimage: dict[str, Any], *, root: Path) -> bool:
@@ -4220,6 +4310,9 @@ def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, roo
         parent = str(PurePosixPath(path).parent)
         if _map_path(root, parent).is_dir():
             _sync_host_path(parent, root=root, sudo_password=sudo_password, run=run)
+        if _dropin_folder(parent) and _empty_directory(_map_path(root, parent)):
+            # A unit's drop-in folder the package's drop-in needed goes once nothing is left in it.
+            _remove_empty_directory(parent, root=root, sudo_password=sudo_password, run=run)
         return
     if preimage.get("type") == "symlink":
         target = preimage["target"]
@@ -4272,6 +4365,7 @@ def _restore_gifs(preimage: dict[str, Any], *, root: Path, sudo_password: str | 
     destination = _map_path(root, preimage["destination"])
     metadata = preimage.get("files", {}) if isinstance(preimage.get("files"), dict) else {}
     lost = set(_lost_gif_backups(preimage))
+    written: list[str] = []
     for relative in preimage.get("replaced", []):
         backup = backup_dir / relative
         target = destination / relative
@@ -4284,10 +4378,23 @@ def _restore_gifs(preimage: dict[str, Any], *, root: Path, sudo_password: str | 
         run_sudo_or_raise(["install", "-D", "-m", mode, str(backup), restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
         if "uid" in file_metadata and "gid" in file_metadata:
             run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        written.append(restore_target)
     for relative in preimage.get("created", []):
         target = destination / relative
         _reject_parent_symlink_path(target, root=root)
-        run_sudo_or_raise(["rm", "-f", f"{preimage['destination'].rstrip('/')}/{relative}"], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        removed = f"{preimage['destination'].rstrip('/')}/{relative}"
+        run_sudo_or_raise(["rm", "-f", removed], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        folder = str(PurePosixPath(removed).parent)
+        if folder not in written and _map_path(root, folder).is_dir():
+            written.append(folder)
+    if written:
+        # `install` puts each of QIDI's animations in place of the still image as a new file. The files and their
+        # folders reach storage before the record of the change goes, or a power cut brings the still images back
+        # with nothing left that knows them.
+        folders = [folder for folder in dict.fromkeys(str(PurePosixPath(path).parent) for path in written)
+                   if folder not in written and _map_path(root, folder).is_dir()]
+        run_sudo_or_raise(["sync", *written, *folders], messages.SYSTEM_RESTORE_FAILED, run=run,
+                          password=sudo_password or "")
     if preimage.get("restart_service"):
         restarts.request(str(preimage["restart_service"]))
 

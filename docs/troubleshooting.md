@@ -153,6 +153,8 @@ Restore refuses while a print is running or paused, or a heater is on. It stops 
 
 A backup made by an update holds the configuration of the release before it. Restore can't put that release's Klipper and programs back, so after restoring such a backup it installs the release the printer has over it, as an update would. Klipper then starts, with your settings from the backup.
 
+A `vo-before-install-...zip` backup puts back the configuration from before Valve Oil, but Valve Oil's changes outside the config folder stay. Run [Uninstall](install.md#uninstall) afterwards to undo them.
+
 If restore completed and the recovery sentinel is still present, clear it with:
 
 ```bash
