@@ -481,6 +481,9 @@ class Printer:
         if name == "systemd-run":
             self.event("systemd-run", *command[1:])
             return self.done(command)
+        if name == "sync":
+            self.event("sync", firmware_update.record_path(self.paths).exists(), *command[1:])
+            return self.done(command)
         if "bootstrap.py" in " ".join(command):
             env = kwargs["env"]
             assert env[safety.FIRMWARE_UPDATE_RUN_ENV] == firmware_update.load_record(self.paths)["id"]
@@ -1106,6 +1109,15 @@ class FirmwareUpdateTests(unittest.TestCase):
                     self.assertEqual(list(qidi_package.cache_dir(printer.paths).iterdir()), [])
                 self.assertEqual(sorted(path.name for path in root.rglob("*") if path.is_file()),
                                  [] if data is None else [printer.printer.target_firmware.archive])
+
+    def test_the_unit_and_its_link_reach_disk_before_the_record_they_run(self):
+        # A record whose unit a power loss took away would be run by nothing at boot.
+        printer = Printer()
+        self.assertEqual(printer.start().state, firmware_update.SUCCEEDED, printer.output.getvalue())
+        synced = [event for event in printer.events if event[0] == "sync"]
+        self.assertEqual(len(synced), 1)
+        self.assertFalse(synced[0][1])  # before the record was written
+        self.assertEqual(synced[0][2:4], (str(printer.systemd / firmware_update.UNIT), str(printer.systemd)))
 
     def test_power_loss_while_qidi_update_folder_is_replaced_leaves_a_readable_manifest(self):
         printer = Printer()

@@ -607,6 +607,9 @@ def install_update_folder(paths, target, *, remove_tree) -> None:
     for leftover in (root, previous):
         if leftover.exists() or leftover.is_symlink():
             remove_tree(leftover)
+    # Their removal to disk before the step counts as done: a power loss would otherwise bring them back, and no later
+    # step removes them.
+    fsync_directory(update.parent)
     try:
         version = json.loads((update / MANIFEST_NAME).read_text(encoding="utf-8"))["SOC"]["version"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
