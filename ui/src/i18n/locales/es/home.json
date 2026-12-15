@@ -45,8 +45,9 @@
   "runout": {
     "title": "{{slot}} se quedó sin filamento",
     "title_external": "La bobina externa se quedó sin filamento",
-    "hint": "Continúa desde una ranura de {{family}} de cualquier color, desde la bobina externa o desde una bobina nueva en {{slot}}. Reanudar vuelve a intentar {{slot}}.",
-    "hint_any": "El filamento de {{slot}} no tiene material asignado, así que se ofrecen todas las ranuras cargadas. Reanudar vuelve a intentar {{slot}}.",
+    "hint": "Continúa desde una ranura de {{family}} de cualquier color, desde la bobina externa o desde una bobina nueva en {{slot}}.",
+    "hint_any": "El filamento de {{slot}} no tiene material asignado, así que se ofrecen todas las ranuras cargadas.",
+    "retry": "Reanudar vuelve a intentar {{slot}}.",
     "hint_external": "Continúa desde una ranura del Box de {{family}}, o carga la bobina externa y reanuda.",
     "hint_external_any": "La bobina externa no tiene filamento asignado, así que se ofrecen todas las ranuras cargadas del Box. O carga la bobina externa y reanuda.",
     "hub_note": "Una ranura del Box carga a través del hub del Box, así que su tubo tiene que llegar al cabezal.",

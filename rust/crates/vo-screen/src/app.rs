@@ -1201,6 +1201,8 @@ impl App {
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
     fn klippy_lost(&mut self) {
+        self.view.print.recovery.disconnected = true;
+        self.view.print.recovery.frame_at = None;
         self.listing = false;
         self.listing_ready = false;
         self.subscribed = None;
@@ -1313,6 +1315,21 @@ impl App {
                 self.request("printer.objects.subscribe", sub, Req::Subscribe);
             }
             Req::Subscribe => {
+                if self.view.print.recovery.disconnected {
+                    // A request still waiting on Moonraker keeps blocking another. A refused resubscribe drops
+                    // nothing Klipper is running.
+                    let sent = self.view.print.recovery.pending.filter(|q| {
+                        q.answered.is_some()
+                            || self
+                                .pending
+                                .values()
+                                .any(|r| matches!(r, Req::Print(print_flow::Reply::Runout(at)) if *at == q.at))
+                    });
+                    self.view.print.recovery =
+                        crate::screens::print_flow::runout::Recovery { pending: sent, ..Default::default() };
+                    self.state.printer.status.remove("vo_box_runout_continue");
+                    self.state.printer.status.remove("vo_pause_timeout");
+                }
                 let status = v.get_mut("status").map(Value::take).unwrap_or_default();
                 // Klipper's state is in the answer: a subscription Moonraker answered while Klipper starts doesn't
                 // make it ready.
@@ -1449,7 +1466,7 @@ impl App {
             Req::Calibration(_) => {}
             Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
             Req::Files(r) => self.files_reply(r, v),
-            Req::Print(why) => self.print_reply(why),
+            Req::Print(why) => self.print_reply(why, None),
             Req::Move => self.move_done(),
             Req::ProbeNotice => self.probe_notice_answered(None),
             Req::RecordedLayer(job) => self.power_loss_layer(job, Some(&v)),
@@ -1572,7 +1589,7 @@ impl App {
             }
             Req::Print(why) => {
                 self.note(format_args!("refused: {message}"));
-                self.print_reply(why);
+                self.print_reply(why, Some(message));
             }
             Req::RecordedLayer(job) => self.power_loss_layer(job, None),
             Req::PowerLossResume(job) => {
@@ -1707,10 +1724,12 @@ impl App {
         self.dirty |= self.view.control.settle(&self.state.printer, now);
         let name = self.state.printer.text("print_stats", "filename");
         if name != self.job_file {
+            self.view.print.recovery = Default::default();
             self.job_file = name.to_string();
             self.meta_refused.clear();
             self.keep_job_files();
         }
+        self.view.print.recovery.reported(&self.state.printer);
         let name = &self.job_file;
         if name.is_empty()
             || self.state.meta.contains_key(name)

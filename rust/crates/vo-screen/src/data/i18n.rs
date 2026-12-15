@@ -463,9 +463,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Automatic updates are off" => "Автообновления выключены",
         "Check again" => "Проверить снова",
         "Switch" => "Переключить",
-        "A Box slot loads through the Box hub, so its tube has to reach the toolhead." => {
-            "Филамент из ячейки Box проходит через разветвитель, поэтому трубка должна доходить до печатающей головки."
-        }
         "A motor slipped" => "Двигатель пропустил шаги",
         "A print is running. Start this one after it finishes." => {
             "Идёт печать. Запустите это задание после её завершения."
@@ -524,6 +521,16 @@ pub fn text(language: Language, source: &str) -> &str {
         "Retry runs the step again; Stop ends the operation." => {
             "«Повторить» снова выполняет шаг, «Стоп» завершает операцию."
         }
+        "Choose a spool" => "Выберите катушку",
+        "Load and resume" => "Загрузить и продолжить",
+        "Spool selected" => "Выбрана катушка",
+        "Waiting for the printer" => "Ждём ответа принтера",
+        "Resuming print" => "Возобновление печати",
+        "The printer hasn't confirmed the request" => "Принтер не подтвердил запрос",
+        "Check the material first" => "Проверьте материал",
+        "Feed through the Box hub" => "Подача через хаб Box",
+        "Preparing to resume" => "Подготовка к продолжению печати",
+        "The printer refused the request" => "Принтер отклонил запрос",
         "Suggested" => "Рекомендуется",
         "Set from the spool’s tag" => "Задано по метке катушки",
         "Tag not written." => "Метка не записана.",
