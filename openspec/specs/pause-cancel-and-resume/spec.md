@@ -216,6 +216,28 @@ When the resume record holds the toolhead's position, the vendor power-loss resu
 - **WHEN** the print stopped while printing with a Z offset applied
 - **THEN** the first move after the resume is at the height the print stopped at, with the vendor's restored offset
 
+### Requirement: Power-loss resume restores the printer before other commands run
+While the vendor power-loss resume restores the printer, other G-code commands SHALL wait for the restore to finish, as they wait between a print's lines, on every printer. A command that holds the G-code lock while it waits for the print to stop, such as a pause or cancel, SHALL get the restore as the vendor runs it. A restore that fails SHALL end the print as a print line that fails does, with the heaters off.
+
+#### Scenario: A command sent during the restore
+- **WHEN** the operator sends a command, such as a home or park, while the resume homes, heats, or moves the toolhead back
+- **THEN** the command runs once the restore has finished, and the print carries on
+
+#### Scenario: The restore fails
+- **WHEN** a command in the restore fails
+- **THEN** the print ends with the nozzle and bed heaters off
+
+### Requirement: Power-loss resume doesn't run the start G-code over the part
+When the resume record is past the print file's first layer-change line, the `SET_PRINT_STATS_INFO CURRENT_LAYER` line both slicers write before each layer, the resume SHALL restart the file no earlier than that line, on every printer. A record before it, or a file without one, SHALL restart where the vendor resume does.
+
+#### Scenario: Power lost early in the first layer
+- **WHEN** power is lost while the first layer prints and the vendor's restart would fall inside the start G-code
+- **THEN** the print carries on from the first layer's start without homing, probing, or priming again
+
+#### Scenario: Power lost during the start G-code
+- **WHEN** the record is still inside the start G-code
+- **THEN** the resume runs the start G-code again, as the vendor resume does
+
 ### Requirement: Power-loss resume waits for filament at the toolhead
 The vendor power-loss resume SHALL NOT start while the toolhead's filament switch reports no filament, from any app or command, and the touchscreen and VO UI SHALL say to load filament first instead of offering to resume. A printer without the switch SHALL resume as before.
 

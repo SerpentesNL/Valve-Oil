@@ -152,6 +152,139 @@ class PowerLossResumeTests(checks.FlowTestCase):
                 _, height = self.resumed_height(printer_id, vo_toolhead_position="[45.0,80.0,2.09,0.0]")
                 self.assertAlmostEqual(height, 2.09, places=3)
 
+    def resume(self, printer_id, lines, state, *, at=None, command=None):
+        """Resume `lines` from `state` as QIDI's Moonraker sends it, with `command` sent from the console `at` seconds
+        in. Returns the console's errors."""
+        printer = FlowPrinter(printer_id, box=BoxSetup())
+        (printer.root / ".cache/job.gcode").write_text("\n".join(lines), encoding="utf-8")
+        printer.job_lines = lines
+        printer.toolhead.moves.clear()
+        printer.trace.clear()
+        errors = []
+        if command is not None:
+            def send(eventtime):
+                try:
+                    printer.lookup_object("gcode").run_script(command)
+                except printer.command_error as error:
+                    errors.append(str(error))
+                return printer.reactor.NEVER
+            printer.reactor.register_timer(send, printer.reactor.monotonic() + at)
+        printer.command("SDCARD_POWER_OFF_CONTINUES_PINT_FILE STATE=%s" % (state,))
+        return printer, errors
+
+    def test_a_command_sent_during_the_restore_waits_for_it(self):
+        """The ordering check, max4/power_loss_resume/no_box/C.0.1/command:G28: QIDI's restore ran without the G-code
+        lock, so the operator's G28 sent while it homed X and Y failed it with "Macro G28 called recursively", and
+        QIDI's error path left the nozzle at 220. Sent at any time during the restore, a command now waits for it, as
+        it waits between a print's lines, and the print carries on."""
+        lines = two_parts()
+        lost_at = sum(len(line) + 1 for line in lines[:5 + 100])
+        restart = "\n".join(lines)[lost_at - 4096:].split("\n")[0]
+        for printer_id, (command, at) in itertools.product(
+                (*FIRMWARE, "q2"), (("G28", .5), ("G28", 2.), ("G28", 30.), ("PARK", 2.), ("M400", 30.))):
+            if printer_id == "q2" and command == "PARK":
+                continue  # the Q2's QIDI macros have no PARK
+            with self.subTest(printer=printer_id, command=command, at=at):
+                sent = command + " ; from the console"
+                printer, errors = self.resume(printer_id, lines, saved_state(lost_at, []), at=at, command=sent)
+                printer.unknown_commands = [c for c in printer.unknown_commands if c != restart]
+                self.assertEqual(errors, [])
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                trace = [c.line for c in printer.trace]
+                # QIDI's restore ends by setting the extrusion mode, the extruder, and the coordinates, and waiting
+                # for its moves.
+                restored = next(i for i in range(len(trace)) if trace[i:i + 4] == ["M83", "G92 E0", "G90", "M400"])
+                self.assertGreater(trace.index(sent), restored + 3)
+
+    def test_a_pause_or_cancel_waiting_for_the_print_gets_the_restore(self):
+        """PAUSE and CANCEL_PRINT hold the G-code lock and wait for the print loop to stop. One sent as the resume
+        starts, which has the lock first, would wait for the restore while the restore waited for the lock. The
+        restore then runs without the lock, as QIDI's does, and the pause or cancel ends the print as usual."""
+        lines = two_parts()
+        lost_at = sum(len(line) + 1 for line in lines[:5 + 100])
+        for printer_id, command in itertools.product((*FIRMWARE, "q2"), ("PAUSE", "CANCEL_PRINT")):
+            with self.subTest(printer=printer_id, command=command):
+                printer, errors = self.resume(printer_id, lines, saved_state(lost_at, []), at=0., command=command)
+                self.assertEqual(errors, [])
+                self.assertEqual(printer.status("print_stats")["state"],
+                                 "paused" if command == "PAUSE" else "cancelled")
+                trace = [c.line for c in printer.trace]
+                restored = next(i for i in range(len(trace)) if trace[i:i + 4] == ["M83", "G92 E0", "G90", "M400"])
+                self.assertLess(trace.index(command), restored)
+                self.assertEqual(printer.lookup_object("virtual_sdcard").recorder.lines, [])
+
+    def test_a_failed_restore_turns_the_heaters_off(self):
+        """QIDI's restore error path skips on_error_gcode, so a restore that failed after it set the heaters, here on
+        a move outside the bed, left the nozzle at 220 and the bed at 60 with the print stopped. It now ends as a print
+        line that fails does."""
+        self.expect_errors("Move out of range", "the restore's move outside the bed, which this test makes fail")
+        lines = two_parts()
+        lost_at = sum(len(line) + 1 for line in lines[:5 + 100])
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest(printer=printer_id):
+                printer, _ = self.resume(printer_id, lines, saved_state(lost_at, [], gcode_position=[9999, 80, 2., 0]))
+                self.assertIn(printer.status("print_stats")["state"], ("cancelled", "error"))
+                heaters = printer.lookup_object("heaters")
+                for name in ("extruder", "heater_bed"):
+                    self.assertEqual(heaters.lookup_heater(name).target_temp, 0., name)
+                sdcard = printer.lookup_object("virtual_sdcard")
+                self.assertFalse(sdcard.is_active())
+                self.assertEqual(sdcard.recorder.lines, [])
+
+    def start_and_first_layer(self, slicer_name, printer_id):
+        """A whole print as the slicer writes it: the pack's start G-code, its layer-change G-code before the first
+        layer, and the first layer's moves. Returns the lines and the index of the layer-change line."""
+        job = slicer.print_from_start(slicer_name, printer_id, filaments=[slicer.Filament()], tool=0)
+        lines = job.text.split("\n")
+        layer = slicer.layer_change(slicer_name, printer_id, 0)
+        lines[job.change_lines:job.change_lines] = layer
+        at = job.change_lines + next(i for i, line in enumerate(layer) if line.startswith("SET_PRINT_STATS_INFO"))
+        lines[-1:-1] = ["G1 X%.1f Y%.1f E0.05 F3000" % (150 + i % 10, 150 + i % 10) for i in range(40)]
+        return lines, at
+
+    def test_the_start_g_code_doesnt_run_again_over_the_first_layer(self):
+        """The ordering check (S2.8, S2.9): a record early in the first layer put QIDI's restart, 4 KiB back, inside the
+        start G-code, which homed, probed, and primed again over the part and moved the print's Z. The restart is now
+        no earlier than the first layer's layer-change line. A record still inside the start G-code restarts as
+        QIDI's, which runs the start G-code again as a print start does."""
+        for printer_id, slicer_name in itertools.product((*FIRMWARE, "q2"), slicer.PACKS):
+            with self.subTest(printer=printer_id, slicer=slicer_name):
+                lines, layer = self.start_and_first_layer(slicer_name, printer_id)
+                offsets = list(itertools.accumulate((len(line.encode()) + 1 for line in lines), initial=0))
+                self.assertLess(offsets[-1] - 4096, offsets[layer])
+                # Recorded partway through the first layer.
+                state = saved_state(offsets[len(lines) - 11], [], gcode_position=[160., 160., .2, 0.])
+                printer, _ = self.resume(printer_id, lines, state)
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                sent = [position for position, _ in printer.lookup_object("virtual_sdcard").recorder.lines]
+                self.assertEqual(sent[0], offsets[layer])
+                trace = [c.name for c in printer.trace]
+                # From the first line of the file the print sent, after QIDI's restore.
+                trace = trace[trace.index("SET_PRINT_STATS_INFO"):]
+                for command in ("OPTIMIZED_PRINT_START_HOME", "OPTIMIZED_START_PRINT_FILAMENT_PREP", "G28",
+                                "Z_TILT_ADJUST", "BED_MESH_CALIBRATE", "_VO_PRIME_LINE_DRAW"):
+                    self.assertNotIn(command, trace)
+
+    def test_a_record_inside_the_start_g_code_restarts_as_qidis(self):
+        """Recorded before the first layer's layer-change line, or in a file without one, the restart is QIDI's, 4 KiB
+        before the record."""
+        for printer_id, without_layer_line in itertools.product((*FIRMWARE, "q2"), (False, True)):
+            with self.subTest(printer=printer_id, without_layer_line=without_layer_line):
+                lines, layer = self.start_and_first_layer("orca", printer_id)
+                if without_layer_line:
+                    del lines[layer]
+                offsets = list(itertools.accumulate((len(line.encode()) + 1 for line in lines), initial=0))
+                recorded = offsets[layer - 2] if not without_layer_line else offsets[len(lines) - 11]
+                # The part the file defines, as exclude_object lists it.
+                part = {"name": "PART_1", "center": [150., 150.],
+                        "polygon": [[140., 140.], [160., 140.], [160., 160.], [140., 160.]]}
+                printer, _ = self.resume(printer_id, lines, saved_state(recorded, [], gcode_position=[150., 150., 1., 0],
+                                                                        all_objects=[part]))
+                sent = [position for position, _ in printer.lookup_object("virtual_sdcard").recorder.lines]
+                self.assertEqual(sent[0], max(recorded - 4096, 0))
+
     def test_a_record_without_a_usable_toolhead_position_resumes_as_qidis(self):
         for printer_id, extra in itertools.product(FIRMWARE, ({}, {"vo_toolhead_position": "[45.0,80.0,9999.0,0]"},
                                                               {"vo_toolhead_position": "nonsense"})):
