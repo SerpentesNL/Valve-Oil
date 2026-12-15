@@ -1071,6 +1071,85 @@ class PrimeHandoffTest(unittest.TestCase):
         self.assertIs(handlers["G1"], klipper["G1"])
 
 
+class _LineCommand:
+    """A _VO_PRIME_LINE_* command line with Klipper's parameter reads."""
+
+    def __init__(self, line):
+        self.params = dict(word.split("=", 1) for word in line.split()[1:])
+
+    def get_float(self, name, default=None, minval=None, maxval=None, above=None):
+        if name not in self.params:
+            if default is None:
+                raise CommandError("missing %s" % name)
+            return default
+        value = float(self.params[name])
+        if (minval is not None and value < minval) or (above is not None and value <= above):
+            raise CommandError("%s out of range" % name)
+        return value
+
+
+class PrimeLineTest(unittest.TestCase):
+    """The prime line ends in front of where the print first extrudes after the start G-code (issue #719), and where
+    the slicer put it when the print file doesn't say."""
+
+    START = "_VO_PRIME_LINE_START X=40 Y=90 MIN_X=0 MAX_X=390 LENGTH=45 F=20000"
+
+    def draw(self, body, *, state="printing", start=START):
+        root = temp_path("prime-line-")
+        path = root / "job.gcode"
+        # The start G-code's prime line, its retract, and the print.
+        path.write_text("\n".join([start, "_VO_PRIME_LINE_DRAW LENGTH=40 E=20", "G1 X400 E5",
+                                   "_VO_PRIME_RETRACT", *body]) + "\n")
+        handle = open(path, encoding="utf-8")
+        self.addCleanup(handle.close)
+        ran, handlers = [], {}
+        objects = {
+            "gcode": types.SimpleNamespace(register_command=lambda name, func, desc=None: handlers.__setitem__(
+                name, func), run_script_from_command=ran.append),
+            "gcode_move": types.SimpleNamespace(),
+            "print_stats": _PrintStats(state),
+            "virtual_sdcard": types.SimpleNamespace(current_file=handle, file_position=0),
+        }
+        events, reactor = {}, Reactor()
+        reactor.on_pause = lambda waketime: None
+        printer = types.SimpleNamespace(
+            get_reactor=lambda: reactor, lookup_object=lambda name, default=None: objects.get(name, default),
+            register_event_handler=events.__setitem__)
+        prime_handoff.load_config(types.SimpleNamespace(get_printer=lambda: printer))
+        events["klippy:connect"]()
+        for line in (start, "_VO_PRIME_LINE_DRAW LENGTH=40 E=20", "_VO_PRIME_LINE_DRAW LENGTH=5 E=0.8"):
+            handlers[line.split()[0]](_LineCommand(line))
+        return ran
+
+    def test_the_line_ends_at_orcaslicers_first_part(self) -> None:
+        # OrcaSlicer in relative extrusion: its retract, the travel to the first part, the unretract, the first wall.
+        ran = self.draw(["G1 Z1 F1200", "G92 E0", "M83", "; FEATURE: Outer wall", "G1 E-.8 F1800",
+                         "G1 X265.573 Y209.566 F30000", "G1 Z.2", "G1 E.8 F1800", "G1 X242.427 Y232.712 E1.18189"])
+        self.assertEqual(ran, ["G1 X310.573 Y90.000 F20000", "G1 X270.573 E20.0000", "G1 X265.573 E0.8000"])
+
+    def test_a_first_part_with_no_room_on_its_right_is_reached_from_the_left(self) -> None:
+        ran = self.draw(["G92 E0", "M82", "G1 X380 Y200 F30000", "G1 X390 Y200 E.5"])
+        self.assertEqual(ran, ["G1 X335.000 Y90.000 F20000", "G1 X375.000 E20.0000", "G1 X380.000 E0.8000"])
+
+    def test_the_line_stays_inside_its_limits(self) -> None:
+        # The Smart 5 keeps the line left of its cutter at X160.
+        ran = self.draw(["G1 X170 Y100 F30000", "G1 X175 Y100 E.5"],
+                        start="_VO_PRIME_LINE_START X=40 Y=90 MIN_X=0 MAX_X=160 LENGTH=45 F=20000")
+        self.assertEqual(ran, ["G1 X115.000 Y90.000 F20000", "G1 X155.000 E20.0000", "G1 X160.000 E0.8000"])
+
+    def test_without_a_first_part_the_line_ends_at_the_first_layers_edge(self) -> None:
+        edge = ["G1 X85.000 Y90.000 F20000", "G1 X45.000 E20.0000", "G1 X40.000 E0.8000"]
+        cases = {
+            "not printing": dict(body=["G1 X265 Y209 F30000", "G1 E.8"], state="standby"),
+            "nothing extrudes": dict(body=["G1 X265 Y209 F30000", "G1 E-.8", "M84"]),
+            "past the read-ahead": dict(body=["G4 P0"] * (prime_handoff.SCAN_LIMIT // 5)
+                                        + ["G1 X265 Y209 F30000", "G1 E.8"]),
+        }
+        for name, case in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.draw(**case), edge)
+
+
 print_choice = load_extra("print_choice")
 
 
