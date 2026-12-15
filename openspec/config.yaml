@@ -13,7 +13,8 @@ context: |
   openspec/specs/ hold desired repository behavior: behavioral requirements and testable scenarios. Manifests, tests,
   and code own exhaustive data operators don't see. openspec/contracts/ hold machine-checked invariants (see its
   README). openspec/observations/ describe vendor behavior with the qualifiers in its README; harness or static
-  inference is not a requirement or confirmed vendor behavior. Keep all three current rather than append-only, state
+  inference is not a requirement or confirmed vendor behavior. openspec/contracts/safety/ ranks the risks (a printer
+  that can't start or recover, then a failed print) and holds the properties the safety checks hold the code to. Keep all three current rather than append-only, state
   each rule once, describe behavior rather than diffs, and give paths only where they help traceability.
 
 # Per-artifact rules (optional)
