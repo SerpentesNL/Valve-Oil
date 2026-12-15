@@ -617,6 +617,8 @@ class Webhooks:
     def __init__(self, printer):
         self.printer = printer
         self._endpoints = {}
+        # Each call_remote_method sent to Moonraker: (method, its parameters).
+        self.remote_calls = []
         # Klipper's GCodeHelper: Moonraker sends the operator's G-code here, from Valve Oil UI, the VO screen, QIDI's
         # touchscreen, and Fluidd's console.
         self.register_endpoint("gcode/script",
@@ -628,6 +630,18 @@ class Webhooks:
     def call(self, path, **params):
         """An endpoint called as Klipper calls it for a request from Moonraker, raising its error."""
         return self._endpoints[path](WebRequest(params))
+
+    # The methods QIDI's Moonraker registers with Klipper, which macros call with action_call_remote_method: its
+    # timelapse component, which config/moonraker.conf's [timelapse] loads (QIDI's open-source Q2 Moonraker,
+    # github.com/QIDITECH/QIDI_Q2 3f6bcc8, moonraker/components/timelapse.py, register_remote_method).
+    REMOTE_METHODS = ("timelapse_newframe", "timelapse_saveFrames", "timelapse_render")
+
+    def call_remote_method(self, method, **kwargs):
+        """Klipper's webhooks.call_remote_method with Moonraker connected: sends the call on to Moonraker, which runs
+        it on its own, and raises Klipper's error for a method Moonraker didn't register."""
+        if method not in self.REMOTE_METHODS:
+            raise self.printer.command_error("Remote method '%s' not registered" % (method,))
+        self.remote_calls.append((method, kwargs))
 
     def get_status(self, eventtime):
         message, state = self.printer.get_state_message()
@@ -1368,6 +1382,11 @@ class BedMesh:
         self.mesh_min = config.getfloatlist("mesh_min", count=2)
         self.mesh_max = config.getfloatlist("mesh_max", count=2)
         self.probe_count = config.getintlist("probe_count", (3, 3), count=2)
+        self.algorithm = config.get("algorithm", "lagrange").strip().lower()
+        self.tension = config.getfloat("bicubic_tension", .2)
+        self.mesh_pps = config.getintlist("mesh_pps", (2, 2), count=2)
+        # The mesh in use: Klipper's ZMesh, which the toolhead's moves don't follow here.
+        self.z_mesh = None
         # bed_mesh's BedMeshCalibrate, whose config mesh area vo_bed_soak reads.
         self.bmc = types.SimpleNamespace(orig_config={"mesh_min": tuple(self.mesh_min),
                                                        "mesh_max": tuple(self.mesh_max)})
@@ -1379,6 +1398,14 @@ class BedMesh:
 
     def cmd_BED_MESH_CLEAR(self, gcmd):
         self.profile_name = ""
+        self.z_mesh = None
+
+    def get_mesh(self):
+        return self.z_mesh
+
+    def set_mesh(self, mesh):
+        self.z_mesh = mesh
+        self.profile_name = mesh.get_profile_name() if mesh is not None else ""
 
     def cmd_BED_MESH_PROFILE(self, gcmd):
         self.profile_name = gcmd.get("LOAD", gcmd.get("PROFILE", "default"))
@@ -1408,9 +1435,19 @@ class BedMesh:
         count = pair("PROBE_COUNT", self.probe_count, int)
         if len(count) == 1:
             count = count * 2
-        probe_points(self.printer, self.grid(mesh_min, mesh_max, count), self.speed,
-                     gcmd.get_float("HORIZONTAL_MOVE_Z", self.horizontal_move_z))
-        self.profile_name = gcmd.get("PROFILE", "default")
+        points = self.grid(mesh_min, mesh_max, count)
+        probe_points(self.printer, points, self.speed, gcmd.get_float("HORIZONTAL_MOVE_Z", self.horizontal_move_z))
+        # bed_mesh's probe_finalize: the probed heights, row by row from the front, into Klipper's ZMesh, which
+        # becomes the mesh in use before it's saved. The probe stand-in touches the bed at Z 0 everywhere.
+        from extras import bed_mesh  # noqa: E402, Klipper's own, from klippy/ on sys.path
+        algorithm = self.algorithm if self.algorithm != "bicubic" or min(count) > 3 else "lagrange"
+        params = {"min_x": min(x for x, _ in points), "max_x": max(x for x, _ in points), "min_y": mesh_min[1],
+                  "max_y": points[-1][1], "x_count": count[0], "y_count": count[1], "mesh_x_pps": self.mesh_pps[0],
+                  "mesh_y_pps": self.mesh_pps[1], "algo": algorithm, "tension": self.tension}
+        z = self.printer.lookup_object("probe_air").last_z_result
+        mesh = bed_mesh.ZMesh(params, gcmd.get("PROFILE", "default"))
+        mesh.build_mesh([[z] * count[0] for _ in range(count[1])])
+        self.set_mesh(mesh)
         self.save_profile(self.profile_name)
 
     def get_status(self, eventtime):
@@ -1520,9 +1557,26 @@ class Probe:
         self.printer = printer
         self.lift_speed = config.getfloat("lift_speed", config.getfloat("speed", 5.))
         self.last_z_result = 0.
-        gcode = printer.lookup_object("gcode")
+        self.gcode = gcode = printer.lookup_object("gcode")
         for command in ("PROBE", "PROBE_ACCURACY", "QUERY_PROBE", "PROBE_CALIBRATE"):
             gcode.register_command(command, self.cmd_PROBE)
+        gcode.register_command("WEIGHTING_DEBUG_QUERY", self.cmd_WEIGHTING_DEBUG_QUERY)
+
+    # The load cell's raw reading with nothing touching the nozzle, counts: a Max 4 01.01.07.01's sat near it
+    # (observations/qidi-platform.md, cs1237).
+    UNLOADED_COUNTS = -939000
+
+    def cmd_WEIGHTING_DEBUG_QUERY(self, gcmd):
+        """cs1237.so's WEIGHTING_DEBUG_QUERY, which [probe_air]'s c_sensor loads: it reads the CS1237 once and reports
+        one respond_info line, `传感器数据(-): <unsigned> / <signed> / <mV>(mV)`, or `(+)` for a reading that isn't
+        negative, and moves and heats nothing (cs1237.so 7beb5641..., the same on the Max 4, Plus 5 and Smart 5, and
+        6463ca7e... in QIDI's Q2 source github.com/QIDITECH/QIDI_Q2 3f6bcc8, static-recovered; one line per query,
+        runtime-confirmed on a Max 4 01.01.07.01). The unsigned count is the 24-bit reading, and the millivolts are
+        as installer/tests/klipper/test_probe_signal_test.py's vendor_line has them, which gives the Max 4's
+        `16091627 / -685589 / -1.596261(mV)`."""
+        signed = self.UNLOADED_COUNTS
+        self.gcode.respond_info("传感器数据(%s): %d / %d / %.6f(mV)" % (
+            "-" if signed < 0 else "+", signed % (1 << 24), signed, signed * 2.5 / 128 / ((1 << 23) - 1) * 1000))
 
     def cmd_PROBE(self, gcmd):
         toolhead = self.printer.lookup_object("toolhead")

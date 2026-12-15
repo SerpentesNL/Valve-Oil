@@ -1202,6 +1202,16 @@ patches:
                       "01.01.02.02", "smart5-01.01.02.01"]
           expected_normalized_sha256: "278cbbd9ac0a193ca8a33ca0ecdb1d8a2467d8b009830147ce6026104a883c43"
 
+    # QIDI's timelapse helper sweeps X across the bed's full width at the toolhead's Y. From the chute that went
+    # behind the bed outside the rear window. Valve Oil's (vo-macros/motion.cfg) comes forward out of it first.
+    - id: timelapse_test_stream_delay
+      file: "config/timelapse.cfg"
+      section: "gcode_macro TEST_STREAM_DELAY"
+      variants:
+        - firmwares: ["01.01.06.03", "01.01.06.04", "01.01.06.05", "01.01.07.01", "01.01.07.02", "01.01.02.01",
+                      "01.01.02.02", "smart5-01.01.02.01", "q2-01.01.03.04", "q2c-01.01.03.04"]
+          expected_normalized_sha256: "2d0a946ee43320bb94a2bf40fa3b913163cd3b5bd2c101a4ec1d7565b789cdce"
+
 postflight:
   verify_lines:
     - file: "config/printer.cfg"

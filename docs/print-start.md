@@ -211,6 +211,7 @@ Also refused while a print runs or is paused:
 
 - `SDCARD_RESET_FILE`, which would end the print without the cancel and leave the heaters on. Cancel the print instead. **Done** after a print still clears it.
 - QIDI's `TRY_INTO_EXTRUDER` and `FILAMENT_IN_OUT_HOTEND`, which push filament out where the toolhead is, over the part.
+- QIDI's `TOOL_CHANGE_START`, which the print file sends to start a filament change. Sent from the console, the printer skipped the print's moves after it.
 - A tool change to a tool whose slot is on no connected QIDI Box, such as `T4` with one Box. The console says `T4 not run: it uses 2A, which is on no connected QIDI Box.`
 - `RESUME_PRINT` while the toolhead's filament sensor sees no filament, as **Resume** does. The console says `Load filament before resuming the print. The toolhead's filament sensor sees none.`
 

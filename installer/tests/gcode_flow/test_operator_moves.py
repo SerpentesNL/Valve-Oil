@@ -8,14 +8,14 @@ from installer.tests.gcode_flow import checks, slicer
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup
 from installer.tests.gcode_flow.test_box_flows import LOADED
-from installer.tests.printer_geometry import TRAVEL
+from installer.tests.printer_geometry import REAR_LIMITS, TRAVEL
 
 PRINTERS = (*FIRMWARE, "q2")
 # Refused while a print runs or is paused: QIDI's touchscreen, Fluidd, and the console send each of these.
 MOVES = ("G28", "G28 X Y", "g28 z", "G29", "BED_MESH_CALIBRATE", "Z_TILT_ADJUST", "MOVE_SCREW1", "move_screw4",
          "M4029", "M4030", "M4031", "M4032", "N12 G28", "M901", "OPTIMIZED_PRINT_START_HOME", "PREPARE_FILAMENT_DRY",
          "RESTORE_FACTORY_SETTINGS", "VO_PROBE_ACCURACY_CENTER", "VO_WIPE_AND_SCRAPE_NOZZLE", "TRY_INTO_EXTRUDER",
-         "FILAMENT_IN_OUT_HOTEND T=1")
+         "FILAMENT_IN_OUT_HOTEND T=1", "TOOL_CHANGE_START F=0 T=1")
 # Refused while a print runs, and not while it is paused, where RESUME goes back to the print and puts its frame back.
 FRAME = ("G91", "G92", "G92 X0 Y0", "G92 Z5", "G91\nG1 X10 F6000\nG90", "PARK", "G27", "CLEAR_NOZZLE",
          "CUT_FILAMENT_1")
@@ -197,10 +197,11 @@ class OperatorMoveTests(checks.FlowTestCase):
 
     def test_the_chute_wipe_sent_from_over_the_bed_wipes_at_the_chute(self):
         """The Smart 5's wipe runs along Y at the toolhead's X, so VO_WIPE_NOZZLE_DROP and the end G-code's staged
-        wipe, sent from over the bed, drove behind the bed outside the chute's window. The wipe moves to the chute
-        first on every printer."""
+        wipe, sent from over the bed, drove behind the bed outside the chute's window, and the Max 4 01.01.07.02's
+        WIPE_NOZZLE_DROP, from the cutter, drove into its left motor mount. The wipe moves to the chute first on every
+        printer."""
         for printer_id in PRINTERS:
-            for script in ("VO_WIPE_NOZZLE_DROP", "VO_WIPE_NOZZLE_DROP PATTERN=MIXED",
+            for script in ("VO_WIPE_NOZZLE_DROP", "VO_WIPE_NOZZLE_DROP PATTERN=MIXED", "WIPE_NOZZLE_DROP",
                            "OPTIMIZED_END_STAGED_NOZZLE_WIPE START_TEMP=0 FINAL_TEMP=300"):
                 for at in ((20., 20., 20.), (150., 150., 20.)):
                     with self.subTest(printer=printer_id, script=script, at=at):
@@ -210,6 +211,99 @@ class OperatorMoveTests(checks.FlowTestCase):
                         checks.assert_no_errors(self, printer)
                         self.assert_in_travel(printer)
                         self.assertIn(checks.chute(printer), [tuple(move.end[:2]) for move in printer.toolhead.moves])
+
+    def test_qidis_wipe_sent_at_the_chute_wipes_where_it_is(self):
+        """QIDI's Box flows send WIPE_NOZZLE_DROP at the chute, where it runs as QIDI's, with no move first."""
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup(**LOADED))
+                printer.idle(at=(*checks.chute(printer), 20.))
+                printer.operator("WIPE_NOZZLE_DROP")
+                checks.assert_no_errors(self, printer)
+                self.assert_in_travel(printer)
+                self.assertNotIn("_VO_CHUTE_APPROACH", [command.name for command in printer.trace])
+
+    def test_the_stream_delay_sweep_from_the_chute_comes_forward_first(self):
+        """QIDI's TEST_STREAM_DELAY sweeps X across the full travel at the toolhead's Y, which from the chute ran into
+        the rear frame. Behind the rear windows it first comes straight forward to chute_leave_y. Over the bed it
+        sweeps as QIDI's does, and below Z5 it refuses as QIDI's does."""
+        for printer_id in PRINTERS:
+            for at in ("chute", (150., 150., 20.)):
+                with self.subTest(printer=printer_id, at=at):
+                    printer = FlowPrinter(printer_id, box=BoxSetup())
+                    profile = printer.lookup_object("gcode_macro _vo_printer").variables
+                    start = (*checks.chute(printer), 20.) if at == "chute" else at
+                    printer.idle(at=start)
+                    printer.operator("TEST_STREAM_DELAY")
+                    checks.assert_no_errors(self, printer)
+                    self.assert_in_travel(printer)
+                    toolhead = printer.status("toolhead")
+                    low, high = toolhead["axis_minimum"][0], toolhead["axis_maximum"][0]
+                    y = start[1]
+                    ends = [tuple(move.end[:3]) for move in printer.toolhead.moves]
+                    if at == "chute":
+                        y = float(profile["chute_leave_y"])
+                        self.assertEqual(ends[0], (start[0], y, 20.))
+                        ends = ends[1:]
+                    self.assertEqual(ends, [(low + 5., y, 20.), ((high - low) / 2, y, 20.), (high - 5., y, 20.)])
+                    self.assertEqual([method for method, _ in printer.lookup_object("webhooks").remote_calls],
+                                     ["timelapse_newframe"])
+            with self.subTest(printer=printer_id, at="low"):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                printer.idle(at=(*checks.chute(printer), 2.))
+                self.assertRegex(operator(printer, "TEST_STREAM_DELAY") or "", "Toolhead z 2.000 to low")
+                self.assertEqual(printer.toolhead.moves, [])
+
+    def test_the_rear_window_y_is_where_the_rear_limits_start(self):
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                profile = printer.lookup_object("gcode_macro _vo_printer").variables
+                self.assertEqual(float(profile["rear_window_y"]), min(y for y, _, _ in REAR_LIMITS[printer_id]))
+                self.assertLessEqual(float(profile["chute_leave_y"]), float(profile["rear_window_y"]))
+
+    def test_a_tool_change_left_without_its_end_drops_none_of_the_next_prints_moves(self):
+        """QIDI's TOOL_CHANGE_START for two tools on one Box slot drops every move until TOOL_CHANGE_END. Sent by the
+        operator between prints, or left by a print that ended or was cancelled inside the change, it dropped the next
+        print's moves, so its levelling probed from the chute. A new print ends the change first."""
+        tools = dict(LOADED, tools={0: "slot0", 1: "slot0"})
+        for printer_id in FIRMWARE:
+            alone = FlowPrinter(printer_id, box=BoxSetup(**tools))
+            alone.set_filament_detected(True)
+            alone.start_print(LONG_PRINT)
+            for before in ("operator", "print"):
+                with self.subTest(printer=printer_id, before=before):
+                    printer = FlowPrinter(printer_id, box=BoxSetup(**tools))
+                    printer.set_filament_detected(True)
+                    if before == "operator":
+                        printer.idle()
+                        self.assertIsNone(operator(printer, "TOOL_CHANGE_START F=0 T=1"))
+                    else:
+                        printer.start_print("TOOL_CHANGE_START F=0 T=1\nG1 X120 Y120 F3000")
+                    printer.start_print(LONG_PRINT)
+                    checks.assert_no_errors(self, printer)
+                    self.assertEqual(printer.status("print_stats")["state"], "complete")
+                    self.assertEqual([move.end[:3] for move in printer.toolhead.moves],
+                                     [move.end[:3] for move in alone.toolhead.moves])
+
+    def test_the_probe_test_reads_the_load_cell_and_moves_nothing(self):
+        """VO_TEST_PROBE reads QIDI's WEIGHTING_DEBUG_QUERY 36 times on an idle, cold printer, keeps the readings out
+        of the console, and neither moves nor heats. With nobody pressing the nozzle it can't tell."""
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                printer.idle()
+                printer.responses.lines.clear()
+                printer.operator("VO_TEST_PROBE CONFIRM=1")
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.toolhead.moves, [])
+                self.assertFalse([line for line in printer.responses.lines if "传感器数据" in line])
+                self.assertEqual(printer.status("vo_probe_test")["result"], "INCONCLUSIVE")
+                self.assertIn("No pressure change clearly above baseline noise was detected.",
+                              "\n".join(printer.responses.lines))
+                self.assertEqual(printer.status("vo_probe_test")["metrics"]["noise"], 0.)
+                self.assertEqual(printer.status("extruder")["target"], 0.)
+                self.assertEqual(printer.status("heater_bed")["target"], 0.)
 
     def test_homing_and_leveling_run_between_prints_and_inside_the_print(self):
         """The guard holds only during a print: between prints the operator homes and levels as before, and the print

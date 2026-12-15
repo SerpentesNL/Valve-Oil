@@ -224,6 +224,14 @@
 # EXCLUDE_OBJECT_END, or a new print, ends a filament change that never sent
 # TOOL_CHANGE_END.
 #
+# QIDI's TOOL_CHANGE_START for a change between two tools on one Box slot
+# drops every G1 until its TOOL_CHANGE_END. One that never got its end, sent
+# from the console or left by a print cancelled mid-change, dropped the next
+# print's moves too, and its levelling then probed from wherever the toolhead
+# was, on the Plus 5 from the chute across the rear window's corner. A new
+# print or a cancel now sends QIDI's TOOL_CHANGE_END for a TOOL_CHANGE_START
+# that had none.
+#
 # Power-loss resume: QIDI's resume (SDCARD_POWER_OFF_CONTINUES_PINT_FILE)
 # cancels the saved cancelled parts again and restarts the file 4 KiB before
 # where power was lost, without the EXCLUDE_OBJECT_START of the part it
@@ -299,6 +307,15 @@
 # status says whether a wipe has started, so the Box card can tell the purge
 # from the wipe, which QIDI reports as one BOX_WIPE step.
 #
+# QIDI's WIPE_NOZZLE_DROP wipes from where the toolhead is. On the Max 4
+# 01.01.07.02 and Plus 5 01.01.02.02 it no longer starts with MOVE_TO_TRASH,
+# and the Max 4's first move is G1 Y403 at the toolhead's X, which from the
+# cutter at X15 drove into the left motor mount behind the bed. QIDI's Box
+# flows and its CHECK_HOTEND_AND_FLUSH send it at the chute, after
+# MOVE_TO_TRASH or a purge there. Sent from anywhere else with X and Y homed,
+# the toolhead now moves to the chute first, the way Valve Oil's moves to the
+# chute go. At the chute it runs as QIDI's.
+#
 # Park clear of the chute: a flow that finishes between prints, a load,
 # unload, or eject, leaves the toolhead where QIDI's completion parked it, at
 # the chute. It then runs _VO_PARK_CLEAR_OF_CHUTE, which on a printer whose
@@ -348,6 +365,12 @@ UNLOAD_BED_DROP = 10.
 BED_DROP_SPEED = 8.
 # QIDI's chute wipes in its Box flows, run with the part fan at full speed.
 CHUTE_WIPES = ("DROP_TRASH", "WIPE_NOZZLE_DROP")
+# The wipe that starts with a move to the chute when the toolhead isn't
+# there, how far from _km_globals' park position still counts as there, mm,
+# and the move.
+WIPE_FROM_CHUTE = "WIPE_NOZZLE_DROP"
+CHUTE_TOLERANCE = .5
+CHUTE_APPROACH = "_VO_CHUTE_APPROACH"
 PART_FAN = "cooling_fan"
 # The part fan stays at full after a Box flow between prints until the nozzle
 # is below this, °C; the cancel cooldown's fan_off_below in cancel.cfg.
@@ -780,8 +803,10 @@ class BoxFlowRecovery:
         self._autofeed = None
         self._arms = {}
         self.printer.register_event_handler("klippy:ready", self._handle_ready)
+        # A TOOL_CHANGE_START with no TOOL_CHANGE_END since.
+        self._qidi_tool_change = False
         self.printer.register_event_handler("virtual_sdcard:reset_file",
-                                            self._end_filament_change)
+                                            self._handle_reset_file)
 
     # ----------------------------------------------------------------- setup
     def _handle_ready(self):
@@ -1735,13 +1760,32 @@ class BoxFlowRecovery:
     def cmd_TOOL_CHANGE_START(self, gcmd):
         if self._print_state() in ("printing", "paused"):
             self._start_moving("_filament_change")
+        self._qidi_tool_change = True
         return self.originals["TOOL_CHANGE_START"](gcmd)
 
     def cmd_TOOL_CHANGE_END(self, gcmd):
+        self._qidi_tool_change = False
         try:
             return self.originals["TOOL_CHANGE_END"](gcmd)
         finally:
             self._end_filament_change()
+
+    def _handle_reset_file(self):
+        """A print starting or a cancel ends a QIDI tool change that never
+        got its TOOL_CHANGE_END, with QIDI's own TOOL_CHANGE_END."""
+        self._end_filament_change()
+        if not self._qidi_tool_change \
+                or "TOOL_CHANGE_END" not in self.originals:
+            return
+        self._qidi_tool_change = False
+        logging.info("vo_box_flow_recovery: ending a tool change that had "
+                     "no TOOL_CHANGE_END")
+        try:
+            self.originals["TOOL_CHANGE_END"](self.gcode.create_gcode_command(
+                "TOOL_CHANGE_END", "TOOL_CHANGE_END", {}))
+        except Exception:
+            logging.exception("vo_box_flow_recovery: ending the tool change "
+                              "failed")
 
     # ------------------------------------------------------------- cold flows
     def _cold_flow(self, flow_id, asked=True):
@@ -2088,6 +2132,8 @@ class BoxFlowRecovery:
         def wipe(gcmd):
             fan = self.printer.lookup_object("fan_generic " + PART_FAN, None)
             if fan is None:
+                if name == WIPE_FROM_CHUTE:
+                    self._to_chute_first()
                 return self.originals[name](gcmd)
             self._take_over_cooldown()
             if self._fan_restore is None:
@@ -2099,12 +2145,35 @@ class BoxFlowRecovery:
             self._wiping = True
             self._set_part_fan(1.)
             try:
+                if name == WIPE_FROM_CHUTE:
+                    self._to_chute_first()
                 return self.originals[name](gcmd)
             finally:
                 if not self._fan_scopes:
                     self._wiping = False
                     self._restore_fan()
         return wipe
+
+    def _to_chute_first(self):
+        """Moves a homed toolhead that isn't at the chute there before
+        QIDI's WIPE_NOZZLE_DROP, which wipes from where the toolhead is."""
+        toolhead = self.printer.lookup_object("toolhead")
+        homed = toolhead.get_status(self.reactor.monotonic())["homed_axes"]
+        km = self.printer.lookup_object("gcode_macro _km_globals", None)
+        if "x" not in homed or "y" not in homed or km is None:
+            return
+        try:
+            park = (float(km.variables["park_x"]),
+                    float(km.variables["park_y"]))
+        except (KeyError, TypeError, ValueError):
+            return
+        x, y = toolhead.get_position()[:2]
+        if abs(x - park[0]) <= CHUTE_TOLERANCE \
+                and abs(y - park[1]) <= CHUTE_TOLERANCE:
+            return
+        logging.info("vo_box_flow_recovery: WIPE_NOZZLE_DROP from X%.1f "
+                     "Y%.1f, moving to the chute first", x, y)
+        self.gcode.run_script_from_command(CHUTE_APPROACH)
 
     def _ran_out_slot(self, error):
         """The slot that ran out when QIDI's tool change hit its auto-reload
