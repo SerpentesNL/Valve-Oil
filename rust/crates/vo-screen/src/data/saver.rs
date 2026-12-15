@@ -1,7 +1,7 @@
 //! What the screensavers show beyond the printer's status: recent finished prints with their pictures (Gallery), the
-//! printer's history in numbers (Stats), and lines of the last print's G-code (Rain). Each is read when the VO screen
-//! goes to sleep with the screensaver that shows it, or Settings draws it, from Moonraker's history and the printer's
-//! own files.
+//! printer's history in numbers (Stats), lines of the last print's G-code (Rain), and the operator's own picture
+//! (Image). Each is read when the VO screen goes to sleep with the screensaver that shows it, or Settings draws it, from
+//! Moonraker's history and the printer's own files.
 
 use super::format;
 use super::i18n::Language;
@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 /// The most recent finished prints the Gallery goes through.
 pub const GALLERY_JOBS: usize = 12;
@@ -32,6 +33,20 @@ pub const RAIN_CHARS: usize = 24;
 const TIMELAPSE_AFTER: f64 = 3.0 * 3600.0;
 /// Larger pictures are refused rather than decoded.
 const MAX_PICTURE: u64 = 8 * 1024 * 1024;
+/// The Image screensaver's picture, in Moonraker's config root. VO UI crops it to the screen's shape, scales it to
+/// [`IMAGE_BOX`], and saves it there as a JPEG.
+pub const IMAGE_FILE: &str = "vo_screensaver.jpg";
+/// The Image screensaver fills the screen, and a picture of another shape is fitted inside it.
+pub const IMAGE_BOX: (usize, usize) = (800, 480);
+
+/// A file's size and modified time, which tell whether a picture decoded from it is still the file's.
+pub type Stamp = (u64, Option<SystemTime>);
+
+/// The file's [`Stamp`], or None when there's no file.
+pub fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    Some((meta.len(), meta.modified().ok()))
+}
 
 /// A finished print for the Gallery.
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +101,24 @@ pub struct SaverData {
     pub waiting: [u8; Part::COUNT],
     /// Each Gallery print's timelapse picture, found once for the list rather than with each slide.
     pub photos: Option<Photos>,
+    /// The Image screensaver's file as last looked at, None when there's none.
+    pub image_file: Option<Stamp>,
+    /// The Image screensaver's picture and the file it was decoded from, with None for a file that didn't decode. It's
+    /// 1.5 MB, so it's held only while it shows or Settings draws it.
+    pub image: Option<(Stamp, Option<Rc<Image>>)>,
+}
+
+impl SaverData {
+    /// The Image screensaver's picture, when it's decoded from the file there now.
+    pub fn image(&self) -> Option<&Rc<Image>> {
+        self.image.as_ref().filter(|(stamp, _)| Some(*stamp) == self.image_file).and_then(|(_, img)| img.as_ref())
+    }
+
+    /// Whether the Image screensaver has nothing to show: no file, or one that didn't decode.
+    pub fn image_missing(&self) -> bool {
+        self.image_file.is_none()
+            || self.image.as_ref().is_some_and(|(stamp, img)| Some(*stamp) == self.image_file && img.is_none())
+    }
 }
 
 /// Each Gallery print's timelapse picture (or None), by file name and end time.
@@ -366,11 +399,22 @@ pub fn fit(w: usize, h: usize, bw: usize, bh: usize) -> (usize, usize) {
     (((w as f64 * k).round() as usize).max(1), ((h as f64 * k).round() as usize).max(1))
 }
 
-/// A timelapse JPEG decoded and fitted inside [`PHOTO_BOX`]. libjpeg-turbo decodes it already scaled down, to the
-/// smallest of its eighths that leaves at least [`PHOTO_OVERSAMPLE`] source pixels across each pixel drawn, straight
-/// into the canvas's byte order, and that is averaged down to the box as a full-size decode was. A 1080p frame takes
-/// about 2 MB on the way instead of 17.
+/// A timelapse JPEG decoded and fitted inside [`PHOTO_BOX`] ([`decode_jpeg`]).
 pub fn decode_photo(path: &Path) -> Option<Image> {
+    decode_jpeg(path, PHOTO_BOX)
+}
+
+/// The Image screensaver's picture decoded and fitted inside [`IMAGE_BOX`] ([`decode_jpeg`]). VO UI saves it at that
+/// size, so it's normally used as it comes.
+pub fn decode_image(path: &Path) -> Option<Image> {
+    decode_jpeg(path, IMAGE_BOX)
+}
+
+/// A JPEG decoded and fitted inside `bounds`. libjpeg-turbo decodes it already scaled down, to the smallest of its
+/// eighths that leaves at least [`PHOTO_OVERSAMPLE`] source pixels across each pixel drawn, straight into the canvas's
+/// byte order, and that is averaged down to the box as a full-size decode was. A 1080p frame takes about 2 MB on the
+/// way instead of 17.
+fn decode_jpeg(path: &Path, bounds: (usize, usize)) -> Option<Image> {
     let meta = std::fs::metadata(path).ok()?;
     if meta.len() > MAX_PICTURE {
         return None;
@@ -378,7 +422,7 @@ pub fn decode_photo(path: &Path) -> Option<Image> {
     let data = std::fs::read(path).ok()?;
     let mut decoder = turbojpeg::Decompressor::new().ok()?;
     let header = decoder.read_header(&data).ok()?;
-    let (fw, fh) = fit(header.width, header.height, PHOTO_BOX.0, PHOTO_BOX.1);
+    let (fw, fh) = fit(header.width, header.height, bounds.0, bounds.1);
     let factor = photo_scale(header.width, header.height, fw, fh);
     decoder.set_scaling_factor(factor).ok()?;
     let (w, h) = (factor.scale(header.width), factor.scale(header.height));
@@ -394,7 +438,7 @@ pub fn decode_photo(path: &Path) -> Option<Image> {
     drop(data);
     let id = image_id(&(path, meta.len(), meta.modified().ok()));
     let decoded = Image::from_bgra(id, w, h, bgra);
-    Some(decoded.resized(fw, fh))
+    Some(if (w, h) == (fw, fh) { decoded } else { decoded.resized(fw, fh) })
 }
 
 /// Source pixels a decoded photo keeps across each pixel it's drawn at, at least.
@@ -559,6 +603,49 @@ mod tests {
         assert_eq!(totals(&json!({"job_totals": {"total_jobs": -1.0}})), None);
         assert_eq!(fit(1920, 1080, 440, 330), (440, 248));
         assert_eq!(fit(640, 480, 440, 330), (440, 330));
+    }
+
+    #[test]
+    fn the_image_screensavers_picture_fits_the_screen() {
+        let dir = std::env::temp_dir().join(format!("vo-saver-image-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(IMAGE_FILE);
+        assert_eq!(stamp(&path), None);
+        // A square picture put there by hand is fitted inside the screen, not stretched across it.
+        let (w, h) = (960, 960);
+        let pixels = vec![200u8; w * h * 3];
+        let image = turbojpeg::Image {
+            pixels: pixels.as_slice(),
+            width: w,
+            pitch: w * 3,
+            height: h,
+            format: turbojpeg::PixelFormat::RGB,
+        };
+        std::fs::write(&path, &turbojpeg::compress(image, 80, turbojpeg::Subsamp::Sub2x2).unwrap()[..]).unwrap();
+        let img = decode_image(&path).unwrap();
+        assert_eq!((img.width, img.height), (480, 480));
+        // A file that isn't a JPEG doesn't decode.
+        std::fs::write(&path, b"not a picture").unwrap();
+        assert!(decode_image(&path).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+        // The fixture is the size VO UI saves.
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/saver-image.jpg");
+        let img = decode_image(&fixture).unwrap();
+        assert_eq!((img.width, img.height), IMAGE_BOX);
+    }
+
+    #[test]
+    fn the_image_is_the_files_only_while_the_file_is_the_same() {
+        let old: Stamp = (100, None);
+        let new: Stamp = (200, None);
+        let img = Rc::new(Image::from_bgra(1, 1, 1, vec![0, 0, 0, 255]));
+        let mut d = SaverData { image_file: Some(new), image: Some((old, Some(img))), ..SaverData::default() };
+        assert!(d.image().is_none(), "a picture of the file before isn't shown");
+        assert!(!d.image_missing(), "the new file is still to be read");
+        d.image = Some((new, None));
+        assert!(d.image_missing(), "the new file didn't decode");
+        d.image_file = None;
+        assert!(d.image_missing());
     }
 
     #[test]

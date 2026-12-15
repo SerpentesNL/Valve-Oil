@@ -22,10 +22,18 @@ use std::rc::Rc;
 const COLUMNS: usize = 4;
 const GAP: f32 = 12.0;
 
-/// The screensavers offered: Spools only with a Box.
+/// The screensavers offered: Spools only with a Box, and Image only once VO UI has saved a picture for it.
 pub fn offered(s: &State) -> Vec<Saver> {
     let boxes = crate::data::qbox::box_count(&s.printer) > 0;
-    Saver::ALL.into_iter().filter(|sv| *sv != Saver::Spools || boxes).collect()
+    let image = s.saver.image_file.is_some();
+    Saver::ALL
+        .into_iter()
+        .filter(|sv| match sv {
+            Saver::Spools => boxes,
+            Saver::Image => image,
+            _ => true,
+        })
+        .collect()
 }
 
 /// The size a picker card's drawing is made at.

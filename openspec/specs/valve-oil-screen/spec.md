@@ -20,7 +20,7 @@ VO UI and the VO screen SHALL each set the VO screen's brightness (50% to 100%),
 
 #### Scenario: Screensaver set in VO UI
 - **WHEN** an operator chooses Rain in VO UI
-- **THEN** the VO screen's Settings shows Rain, and the VO screen shows Rain the next time it sleeps
+- **THEN** the VO screen's Settings shows Rain, and the VO screen shows Rain the next time it sleeps, or at once if it's asleep
 
 #### Scenario: Preferences reset
 - **WHEN** an operator resets VO UI's preferences in a browser
@@ -347,7 +347,7 @@ The VO screen's Files SHALL list the gcodes root's files, its folders, and the U
 - **THEN** Files offers no USB tab
 
 ### Requirement: Nothing stays lit in one place
-Every screensaver but Off SHALL move or drift across the panel, so that no part of it stays in one place for more than a few minutes, and SHALL stay within the VO screen's CPU limits while it moves. Clock SHALL move its existing localized content diagonally with DVD-style reflections at the available area's edges, in steps of a few pixels at 4 frames per second, without increasing printer polling.
+Every screensaver but Off and Custom image SHALL move or drift across the panel, so that no part of it stays in one place for more than a few minutes, and SHALL stay within the VO screen's CPU limits while it moves. Custom image SHALL stand still, as the operator chose it. Clock SHALL move its existing localized content diagonally with DVD-style reflections at the available area's edges, in steps of a few pixels at 4 frames per second, without increasing printer polling.
 
 #### Scenario: Hours idle
 - **WHEN** the clock shows for hours on an idle printer
@@ -536,3 +536,18 @@ Settings → Printer on the VO screen SHALL offer `vo_chamber_heat_aux_fan` as a
 #### Scenario: Choosing a speed
 - **WHEN** an operator picks 75% for the auxiliary fan while the chamber heats on the VO screen
 - **THEN** the printer saves the same variable as from VO UI, and VO UI shows 75%
+
+### Requirement: The Custom image screensaver
+The Custom image screensaver SHALL show a picture the operator chose in VO UI across the whole VO screen, with nothing over it. VO UI SHALL let the operator crop any picture the browser opens to the screen's shape and SHALL save it on the printer at the screen's size, where restarts and updates keep it. The VO screen SHALL offer Custom image once a picture is saved, and SHALL show the clock in its place when the picture is missing or unreadable.
+
+#### Scenario: Choosing a picture
+- **WHEN** an operator with no picture saved chooses Custom image in VO UI, picks a picture, and crops it
+- **THEN** VO UI saves the cropped picture on the printer and chooses Custom image, and the VO screen offers Custom image on its screensaver page
+
+#### Scenario: Sleeping on Custom image
+- **WHEN** the screensaver is Custom image and the VO screen sleeps
+- **THEN** it shows the operator's picture across the screen with nothing over it, and a picture replaced in VO UI meanwhile shows in its place
+
+#### Scenario: The picture is gone
+- **WHEN** the screensaver is Custom image and its picture has been deleted or can't be read
+- **THEN** the VO screen shows the clock

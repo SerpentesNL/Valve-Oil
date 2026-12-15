@@ -1,5 +1,6 @@
 //! The app's side of the screensavers: reading what they show when the screen goes to sleep or the screensaver page
-//! opens (Moonraker's history and totals, the prints' pictures, and the last print's G-code), turning the backlight
+//! opens (Moonraker's history and totals, the prints' pictures, the last print's G-code, and the operator's picture for
+//! Image), turning the backlight
 //! off for Off, and drawing each one small for the screensaver page. Clock has its own animation deadline; the other
 //! moving screensavers draw with the once-a-second sample.
 
@@ -34,6 +35,8 @@ pub enum Loaded {
     Rain(Option<Rain>),
     /// The Gallery's prints' timelapse pictures, found for the whole list at once.
     Photos(Photos),
+    /// The Image screensaver's picture, None when it didn't decode, and the file it was read from.
+    Image(saver::Stamp, Option<Image>),
 }
 
 impl SaverReq {
@@ -64,6 +67,7 @@ impl App {
     /// Reads what the chosen screensaver shows, or with `all` what every one does (the screensaver page draws them
     /// all), unless it was read in the last [`REFRESH`] or is being read.
     pub(super) fn saver_load(&mut self, all: bool) {
+        self.saver_image_look();
         let now = self.state.now;
         let chosen = Part::of(self.state.system.prefs.screensaver);
         for part in Part::ALL {
@@ -157,8 +161,56 @@ impl App {
                 self.state.saver.photos.get_or_insert_with(Photos::new).extend(photos);
                 return;
             }
+            Loaded::Image(stamp, image) => {
+                self.loading.remove("saver-image");
+                // Kept only while wanted and still the file's; a file replaced meanwhile is read again.
+                if !self.image_wanted() || self.state.saver.image_file != Some(stamp) {
+                    return;
+                }
+                self.state.saver.image = Some((stamp, image.map(Rc::new)));
+            }
         }
         self.saver_changed();
+    }
+
+    /// Looks at the Image screensaver's file again: when the screen sleeps or Settings → Screen opens, and when
+    /// Moonraker says it changed.
+    pub(super) fn saver_image_look(&mut self) {
+        let Some(config) = self.roots.get("config") else { return };
+        let file = saver::stamp(&config.join(saver::IMAGE_FILE));
+        if file != self.state.saver.image_file {
+            self.state.saver.image_file = file;
+            self.saver_changed();
+        }
+    }
+
+    /// Whether the Image screensaver's picture is wanted: while it shows, and while Settings draws it small.
+    fn image_wanted(&self) -> bool {
+        let chosen = self.state.system.prefs.screensaver == Saver::Image;
+        (self.view.standby && chosen) || (self.previews_shown() && (self.view.settings.picker || chosen))
+    }
+
+    /// Reads the Image screensaver's picture on a thread of its own when it's wanted and not yet read from the file
+    /// there now, and drops it when it isn't wanted.
+    pub(super) fn saver_image(&mut self) {
+        let wanted = self.image_wanted();
+        let data = &mut self.state.saver;
+        let Some(file) = data.image_file.filter(|_| wanted) else {
+            data.image = None;
+            return;
+        };
+        if data.image.as_ref().is_some_and(|(stamp, _)| *stamp == file) || self.loading.contains("saver-image") {
+            return;
+        }
+        let Some(path) = self.roots.get("config").map(|c| c.join(saver::IMAGE_FILE)) else { return };
+        self.loading.insert("saver-image".into());
+        let tx = self.tx.clone();
+        let spawned = std::thread::Builder::new().name("saver-image".into()).stack_size(256 * 1024).spawn(move || {
+            let _ = tx.send(Event::Saver(Loaded::Image(file, saver::decode_image(&path))));
+        });
+        if spawned.is_err() {
+            self.loading.remove("saver-image");
+        }
     }
 
     /// Whether Settings shows screensavers drawn small: the Screensaver row on Settings → Screen, or their page.
@@ -500,6 +552,43 @@ mod tests {
         // A picture that comes after the screen woke isn't kept.
         app.saver_loaded(Loaded::Picture(wanted[1].clone(), Some(Image::from_bgra(2, 1, 1, vec![0, 0, 0, 255]))));
         assert!(app.state.saver.pictures.is_empty());
+    }
+
+    #[test]
+    fn the_image_is_read_while_it_shows_and_goes_on_waking() {
+        let mut app = app("tests/fixtures/saver-image.json");
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let dir = std::env::temp_dir().join(format!("vo-saver-app-image-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        app.roots.insert("config".into(), dir.clone());
+        app.state.saver = Default::default();
+        // No picture: nothing to read, the clock shows, and the page doesn't offer it.
+        app.saver_load(false);
+        assert_eq!(app.state.saver.image_file, None);
+        assert_eq!(draw::shown(&app.state), Saver::Clock);
+        assert!(!page::offered(&app.state).contains(&Saver::Image));
+        // VO UI saves one: Moonraker's notice has the screen look again, and it's read while it shows.
+        std::fs::copy(fixtures.join("saver-image.jpg"), dir.join(saver::IMAGE_FILE)).unwrap();
+        app.notify(
+            "notify_filelist_changed",
+            json!([{"action": "create_file", "item": {"root": "config", "path": saver::IMAGE_FILE}}]),
+        );
+        let file = app.state.saver.image_file.expect("the file is seen");
+        assert!(page::offered(&app.state).contains(&Saver::Image));
+        app.saver_image();
+        assert!(app.loading.contains("saver-image"));
+        // A picture read from the file before it was replaced isn't kept.
+        let stale = (file.0 + 1, file.1);
+        app.saver_loaded(Loaded::Image(stale, Some(Image::from_bgra(3, 1, 1, vec![0, 0, 0, 255]))));
+        assert!(app.state.saver.image.is_none());
+        app.saver_loaded(Loaded::Image(file, saver::decode_image(&dir.join(saver::IMAGE_FILE))));
+        assert!(app.state.saver.image().is_some());
+        assert_eq!(draw::shown(&app.state), Saver::Image);
+        // Awake, it's dropped.
+        app.view.standby = false;
+        app.saver_image();
+        assert!(app.state.saver.image.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
