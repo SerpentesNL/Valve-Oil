@@ -1993,7 +1993,8 @@ mod tests {
     #[test]
     fn lights_tab_drives_caselight_and_rgb_effects() {
         let mut s = State::default();
-        s.printer.set_objects(&json!({"objects": ["output_pin caselight", "gcode_macro VO_LIGHT_EFFECT"]}));
+        s.printer
+            .set_objects(&json!({"objects": ["output_pin caselight", "neopixel RGB", "gcode_macro VO_LIGHT_EFFECT"]}));
         s.printer.set_settings(&json!({"output_pin caselight": {"scale": 1.0}}));
         s.printer.merge(&json!({
             "output_pin caselight": {"value": 1.0},

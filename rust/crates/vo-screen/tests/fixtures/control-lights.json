@@ -30,6 +30,7 @@
   "gcode_macro M106",
   "gcode_macro _CLIENT_LINEAR_MOVE",
   "output_pin caselight",
+  "neopixel RGB",
   "gcode_macro VO_LIGHT_EFFECT"
  ],
  "settings": {
