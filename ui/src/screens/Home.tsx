@@ -14,7 +14,7 @@ import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
 import { DryRunning } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
 import { client, runGcode, usePrinter } from '../state/printer'
-import { jobProgress, remainingSeconds, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
+import { jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
@@ -243,6 +243,7 @@ export function JobCard() {
 // ---- between prints ----
 export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
+  const autoCancelled = useAutoCancelled(last)
   // While filament dries on the bed, the dry stands in for the last print and the interrupted one, which can't start.
   const drying = useBedDry() != null
   return (
@@ -260,7 +261,16 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
                 {displayName(last.filename)}
               </div>
               <div className="text-[12.5px] text-ink-3">
-                {t(last.status === 'completed' ? 'home.ready.last_finished' : last.status === 'cancelled' ? 'home.ready.last_cancelled' : 'home.ready.last_failed', { ago: last.end_time ? fmtAgo(last.end_time) : '' })}
+                {t(
+                  last.status === 'completed'
+                    ? 'home.ready.last_finished'
+                    : autoCancelled
+                      ? 'home.ready.last_auto_cancelled'
+                      : last.status === 'cancelled'
+                        ? 'home.ready.last_cancelled'
+                        : 'home.ready.last_failed',
+                  { ago: last.end_time ? fmtAgo(last.end_time) : '' },
+                )}
               </div>
             </div>
             <ReprintButton filename={last.filename} started={last.start_time} small />

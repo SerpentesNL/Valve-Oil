@@ -8,6 +8,7 @@ use super::control::{self, Sub};
 use super::dry;
 use super::frame::CONTENT;
 use super::preheat;
+use super::print_flow::finished::Slip;
 use super::qbox::BoxAction;
 use super::Action;
 use crate::data::bed_dry;
@@ -220,6 +221,7 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     };
     let (status, tone) = match job.status.as_str() {
         "completed" => ("Completed", Tone::Good),
+        "cancelled" if Slip::read(s).is_some_and(|slip| slip.matches(job)) => ("Auto-cancelled", Tone::Bad),
         "cancelled" => ("Cancelled", Tone::Warn),
         "error" | "klippy_shutdown" | "klippy_disconnect" | "server_exit" | "interrupted" => ("Failed", Tone::Bad),
         "in_progress" => ("Printing", Tone::Accent),

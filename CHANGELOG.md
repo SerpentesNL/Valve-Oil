@@ -1,5 +1,8 @@
 # Changelog
 
+## 26.12.15.1
+- When a motor [loses steps](docs/tools.md#xy-step-loss-monitor) during print start, the VO screen now explains why the printer cancelled the job and what to check before moving the toolhead. Home on the VO screen and in Valve Oil UI then shows the last print as auto-cancelled.
+
 ## 26.12.14.1
 - The QIDI Box now reads [OpenSpool](https://openspool.io) spool tags, including the Snapmaker U1 extension's subtype and extra colors, and sets the slot to the tag's brand and filament as it does for TigerTag and OpenTag3D. Valve Oil UI and the VO screen can also write a spool tag as OpenSpool, on an NTAG215 or NTAG216, so the same sticker works on other printers that read OpenSpool. Pick **QIDI** or **OpenSpool** when you write a tag. The next write starts on the format you used last. OpenSpool tags you wrote yourself can be written over in either format. Needs the [Valve Oil Box firmware](docs/firmware.md#qidi-box-firmware). See [Writing spool tags](docs/qidi-box.md#writing-spool-tags) and [issue #717](https://github.com/thelegendtubaguy/valve-oil/issues/717).
 - After a runout the VO screen shows four Box slots at a time and marks the suggested spool. When you tap a spool, the screen shows your choice right away and tells you when the printer starts loading it. If the printer doesn't confirm the request, the choices come back with a warning. After a Box slot runout, **Resume** in Valve Oil UI and **Try again** on the VO screen show only while that slot has filament that isn't already listed as a new spool, and Valve Oil UI's runout choices no longer run past their buttons.

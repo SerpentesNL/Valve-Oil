@@ -37,6 +37,7 @@
 # false. On printers without QIDI's closed-loop drivers it does nothing.
 
 import logging
+import time
 
 ENABLE_VARIABLE = "vo_step_loss_monitor"
 RECOVERY_VARIABLE = "vo_step_loss_recovery"
@@ -142,6 +143,9 @@ class StepLossMonitor:
         self.timer = None
         # The pause, cancel, or recovery queued for a slip, until it has run.
         self.action = None
+        self.cancellation = None
+        self.printer.register_event_handler(
+            "print_stats:printer_stats_changed", self._print_changed)
         self.recoveries = 0
         # Reads of each motor sent since fresh_since, while a correction waits.
         self.fresh_since = None
@@ -457,13 +461,31 @@ class StepLossMonitor:
                      self.first_over.get(name, sent),
                      self.last_within.get(name))
 
+    def _print_changed(self, old, new):
+        # The SD reset clears the file, not the reason it stopped.
+        if new in ("extracting", "printing", "complete", "error"):
+            self.cancellation = None
+        elif new in ("cancelled", "standby"):
+            # QIDI's do_cancel ends in cancelled. Without a loaded file it
+            # doesn't, and CANCEL_PRINT's SD reset goes on to standby.
+            self._cancelled()
+
+    def _cancelled(self):
+        if self.cancellation is not None \
+                and "cancelled" not in self.cancellation:
+            self.cancellation = dict(self.cancellation, cancelled=time.time())
+
+    def _belt_mm(self, name, cycles):
+        distance = self.rotation_distance.get(name)
+        if distance:
+            return abs(cycles) * CYCLE * distance / COUNTS_PER_TURN
+
     def _size(self, name, cycles):
         size = "%d step cycle%s" % (abs(cycles), "" if abs(cycles) == 1
                                     else "s")
-        distance = self.rotation_distance.get(name)
+        distance = self._belt_mm(name, cycles)
         if distance:
-            size += " (%.1f mm of belt)" % (
-                abs(cycles) * CYCLE * distance / COUNTS_PER_TURN,)
+            size += " (%.1f mm of belt)" % (distance,)
         return size
 
     def _summary(self):
@@ -556,8 +578,18 @@ class StepLossMonitor:
                         " " + context if context else "")
         action = self.action
         if printing and action is None:
+            started = getattr(self.print_stats, "print_start_time", None)
+            cancellation = None
             if self._print_starting(eventtime):
                 action = "cancel"
+                now = time.time()
+                cancellation = {
+                    "filename": getattr(self.print_stats, "filename", ""),
+                    "motor": name, "cycles": abs(cycles),
+                    "belt_mm": self._belt_mm(name, cycles), "slipped": now,
+                    "started": (now - (eventtime - started)
+                                if started is not None else None),
+                }
             elif self._recovery_enabled() \
                     and self.recoveries < RECOVERIES_PER_PRINT:
                 action = "recover"
@@ -565,7 +597,7 @@ class StepLossMonitor:
                 action = "pause"
             self.action = action
             self.reactor.register_callback(
-                lambda e, action=action: self._run_action(action))
+                lambda e: self._run_action(action, started, cancellation))
         if action == "cancel":
             event += " The print is cancelled."
         elif action == "recover":
@@ -578,15 +610,24 @@ class StepLossMonitor:
             event += " " + context
         self.gcode.respond_raw("!! " + event)
 
-    def _run_action(self, action):
+    def _run_action(self, action, started, cancellation):
         try:
             if action == "cancel":
-                self._cancel()
+                if started == getattr(self.print_stats, "print_start_time", None):
+                    self._cancel(cancellation)
             elif action == "recover":
                 self._recover()
             else:
                 self._pause()
         finally:
+            # A print still running wasn't cancelled, so there is nothing to
+            # report. One that stopped keeps its report.
+            if cancellation is not None and self.cancellation is cancellation:
+                if getattr(self.print_stats, "state", None) in (
+                        "cancelled", "standby"):
+                    self._cancelled()
+                else:
+                    self.cancellation = None
             self.action = None
 
     def _pause(self):
@@ -597,12 +638,13 @@ class StepLossMonitor:
         except Exception:
             logging.exception("vo_step_loss_monitor: PAUSE failed")
 
-    def _cancel(self):
+    def _cancel(self, cancellation):
         # As Fluidd's and the screen's cancel: QIDI's virtual_sdcard cancel
         # also breaks heater waits and the running G-code, so the cancel
         # doesn't wait for the rest of the start sequence.
         if not self._printing(self.reactor.monotonic()):
             return
+        self.cancellation = cancellation
         try:
             if self.sdcard is not None and self.sdcard.is_active():
                 self.sdcard.do_cancel()
@@ -695,6 +737,7 @@ class StepLossMonitor:
         return {
             "monitoring": bool(self.baseline),
             "slipped_cycles": dict(self.slipped),
+            "cancellation": self.cancellation,
             "message": self.message,
         }
 

@@ -244,6 +244,14 @@ impl App {
             PrintAction::Continue(slot) => self.recover_print(Some(slot), now),
             PrintAction::RetryRunout => self.recover_print(None, now),
             PrintAction::SpoolPage(page) => self.view.print.recovery.page = page,
+            PrintAction::Slip(at, page) => {
+                self.view.print.slip = Some((at, page));
+                // Home stands in for Done, so QIDI's cancel doesn't leave the file loaded behind it.
+                if page == pf::SlipPage::Home && pf::file_loaded(&Job::read(&self.state.printer)) {
+                    self.view.print.leave();
+                    self.send(Call::gcode(cmd::RESET_FILE.to_string()));
+                }
+            }
             PrintAction::Done => {
                 self.view.print.leave();
                 self.send(Call::gcode(cmd::RESET_FILE.to_string()));
