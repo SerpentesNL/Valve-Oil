@@ -23,15 +23,15 @@ Ordered invariants:
 - `G90`
 - `G1 Z10 F600`
 - `{if first_layer_print_min[1] - 10 >= print_bed_min[1] + 16}`
-- `G1 X{first_layer_print_min[0]+45} Y{first_layer_print_min[1]-10} F20000`
+- `_VO_PRIME_LINE_START X={first_layer_print_min[0]} Y={first_layer_print_min[1]-10} MIN_X={print_bed_min[0]} MAX_X={print_bed_max[0]} LENGTH=45 F=20000`
 - `G1 X108 Y1 F20000`
 - `M109 S[nozzle_temperature_initial_layer]`
 - `G1 F{min(300, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60)}`
 - `G1 E6`
 - `G1 F{min(1200, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*2)}`
-- `G1 X{first_layer_print_min[0]+5} E20`
+- `_VO_PRIME_LINE_DRAW LENGTH=40 E=20`
 - `G1 F{min(6000, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*6.25)}`
-- `G1 X{first_layer_print_min[0]} E0.8`
+- `_VO_PRIME_LINE_DRAW LENGTH=5 E=0.8`
 - `G1 X153 E20`
 - `G1 X158 E0.8`
 - `_VO_PRIME_RETRACT`
@@ -40,6 +40,7 @@ Ordered invariants:
 
 Forbidden patterns:
 
+- `first_layer_print_min[0]+`
 - `HOTENDTEMP=`
 - `LOADTEMP=`
 - `PURGETEMP=[nozzle_temperature_initial_layer]`
@@ -76,15 +77,15 @@ Ordered invariants:
 - `G90`
 - `G1 Z10 F600`
 - `{if first_layer_print_min[1] - 10 >= print_bed_min[1] + 16}`
-- `G1 X{first_layer_print_min[0]+45} Y{first_layer_print_min[1]-10} F20000`
+- `_VO_PRIME_LINE_START X={first_layer_print_min[0]} Y={first_layer_print_min[1]-10} MIN_X={print_bed_min[0]} MAX_X={print_bed_max[0]} LENGTH=45 F=20000`
 - `G1 X108 Y1 F20000`
 - `M109 S[nozzle_temperature_initial_layer]`
 - `G1 F{min(300, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60)}`
 - `G1 E6`
 - `G1 F{min(1200, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*2)}`
-- `G1 X{first_layer_print_min[0]+5} E20`
+- `_VO_PRIME_LINE_DRAW LENGTH=40 E=20`
 - `G1 F{min(6000, filament_max_volumetric_speed[initial_tool]/(filament_diameter[initial_tool]*filament_diameter[initial_tool]*3.14159/4)*60*6.25)}`
-- `G1 X{first_layer_print_min[0]} E0.8`
+- `_VO_PRIME_LINE_DRAW LENGTH=5 E=0.8`
 - `G1 X153 E20`
 - `G1 X158 E0.8`
 - `_VO_PRIME_RETRACT`
@@ -92,6 +93,7 @@ Ordered invariants:
 
 Forbidden patterns:
 
+- `first_layer_print_min[0]+`
 - `HOTENDTEMP=`
 - `LOADTEMP=`
 - `PURGETEMP=[nozzle_temperature_initial_layer]`
@@ -280,7 +282,7 @@ Forbidden patterns:
 
 Condition: `all Valve Oil starts`
 
-Source: `installer/klipper/macros/filament.cfg:250-349`
+Source: `installer/klipper/macros/filament.cfg:246-345`
 
 Direct visible macro calls in branch slice:
 
@@ -305,7 +307,7 @@ Forbidden patterns:
 
 Condition: `Box enabled and either no Box attached (prints from the external spool and leaves the Box off), the USB Box stack loaded with the start tool's slot on no connected USB Box, or filament at the toolhead with the Box hub clear (the external spool's; a print with no tool changes prints from it, others pause to ask before any Box motion, and RESUME prints every filament from it); a later start on a Box slot or normal end turns the Box back on`
 
-Source: `installer/klipper/macros/filament.cfg:281-344`
+Source: `installer/klipper/macros/filament.cfg:277-340`
 
 Direct visible macro calls in branch slice:
 
@@ -349,7 +351,7 @@ Forbidden patterns:
 
 Condition: `vo_keep_loaded_between_prints == 1 and retained physical state is proven`
 
-Source: `installer/klipper/macros/filament.cfg:350-398`
+Source: `installer/klipper/macros/filament.cfg:346-394`
 
 Direct visible macro calls in branch slice:
 
@@ -401,7 +403,7 @@ Forbidden patterns:
 
 Condition: `box_enabled and retention is disabled or retained physical state is not proven`
 
-Source: `installer/klipper/macros/filament.cfg:399-453`
+Source: `installer/klipper/macros/filament.cfg:395-449`
 
 Direct visible macro calls in branch slice:
 
@@ -457,7 +459,7 @@ Forbidden patterns:
 
 Condition: `!box_available || !enable_box || start tool on no connected USB Box`
 
-Source: `installer/klipper/macros/filament.cfg:454-507`
+Source: `installer/klipper/macros/filament.cfg:450-503`
 
 Direct visible macro calls in branch slice:
 
@@ -632,7 +634,7 @@ Forbidden patterns:
 
 Condition: `PATTERN=MIXED selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop`
 
-Source: `installer/klipper/macros/filament.cfg:200-206`
+Source: `installer/klipper/macros/filament.cfg:196-202`
 
 Direct visible macro calls in branch slice:
 
@@ -736,7 +738,7 @@ Forbidden patterns:
 
 Condition: `external-spool start, with optional vendor chute cleanup guarded by Box object availability`
 
-Source: `installer/klipper/macros/filament.cfg:231-246`
+Source: `installer/klipper/macros/filament.cfg:227-242`
 
 Direct visible macro calls in branch slice:
 
@@ -771,7 +773,7 @@ Forbidden patterns:
 
 Condition: `fresh Box or external-spool scrape complete and vendor chute cleanup object available`
 
-Source: `installer/klipper/macros/filament.cfg:210-215`
+Source: `installer/klipper/macros/filament.cfg:206-211`
 
 Direct visible macro calls in branch slice:
 
@@ -796,7 +798,7 @@ Forbidden patterns:
 
 Condition: `PRE_SCRAPE=1 selects mixed-speed start wiping; omitted or zero retains fast non-start cleanup`
 
-Source: `installer/klipper/macros/filament.cfg:697-743`
+Source: `installer/klipper/macros/filament.cfg:693-739`
 
 Direct visible macro calls in branch slice:
 

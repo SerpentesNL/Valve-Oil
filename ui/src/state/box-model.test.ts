@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from './printer'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../qidi/qidi-box'
-import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, shownButtons, slotActions, slotByIndex, slotOverline, type BoxState, type Lists, type SlotActions } from './box-model'
+import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, type BoxState, type Lists, type SlotActions } from './box-model'
 
 type Status = PrinterState['status']
 
@@ -147,7 +147,7 @@ describe('Box tag, jog, tool, setting, and heater commands', () => {
 
   it('saves a Box setting as 1 or 0', () => {
     expect(boxCommands.setting('enable_box', true)).toBe('SAVE_VARIABLE VARIABLE=enable_box VALUE=1')
-    expect(boxCommands.setting('auto_reload_detect', false)).toBe('SAVE_VARIABLE VARIABLE=auto_reload_detect VALUE=0')
+    expect(boxCommands.setting('auto_init_detect', false)).toBe('SAVE_VARIABLE VARIABLE=auto_init_detect VALUE=0')
   })
 
   it("sends detection on insertion through QIDI's command, which also reaches RS-485 Boxes, only where box485 is configured", () => {
@@ -156,7 +156,6 @@ describe('Box tag, jog, tool, setting, and heater commands', () => {
     expect(boxCommands.setting('auto_read_rfid', false, rs485)).toBe('SET_ENABLE_RFID_READ ENABLE=0')
     // QIDI's commands for the other toggles only save the variable.
     expect(boxCommands.setting('auto_init_detect', true, rs485)).toBe('SAVE_VARIABLE VARIABLE=auto_init_detect VALUE=1')
-    expect(boxCommands.setting('auto_reload_detect', false, rs485)).toBe('SAVE_VARIABLE VARIABLE=auto_reload_detect VALUE=0')
     // Without box485, QIDI's command would stop Klipper looking it up; before 01.01.07.01 there is no such command.
     for (const b of [
       box({ commands: ['SET_ENABLE_RFID_READ'], objects: ['multi_color_controller'] }),
@@ -667,5 +666,55 @@ describe('slots a printing print doesn’t use', () => {
     const b = at(printing({}, {}, 'standby'))
     expect(b.spareSlots).toEqual([])
     expect(boxCommands.eject(b, SLOT_2A)).toBe('EJECT_FILAMENT_CONTROL SLOT=4 COLD=1')
+  })
+})
+
+describe('what a Box slot runout does', () => {
+  // 1A and 1C PLA in green, 1B PLA in red, 1D PLA in green with no filament at its inlet, 2A " petg " and 2B PETG in two
+  // colors and brands, 2C PETG with no color, 2D with no type.
+  const info = (index: number, type: string, color: string, vendor = 'Generic') => ({ index, filament_id: 'QFA90', filament_str: type, filament_type: type, vendor_str: vendor, color_rgb_str: [color] })
+  const status = (mode?: string): Status => ({
+    ...inlets(0, 1, 2, SLOT_2A, SLOT_2B, 6, 7),
+    box_extras: {
+      boxes: [
+        { filament_info: [info(0, 'PLA', '#228332'), info(1, 'PLA', '#FF362D'), info(2, 'PLA', '228332', 'QIDI'), info(3, 'PLA', '#228332')] },
+        { filament_info: [info(0, ' petg ', '#000000'), info(1, 'PETG', '#FFFFFF', 'Polymaker'), info(2, 'PETG', ''), info(3, '', '#000000')] },
+      ],
+    },
+    ...(mode === undefined ? {} : { vo_box_runout_continue: { mode } }),
+  })
+  const text = (b: BoxState, slot: number) => runoutText(b, slotByIndex(b, slot)!)
+
+  it('pauses with no groups and no line under a slot', () => {
+    const b = box({ status: status('pause') })
+    expect([b.runoutMode, b.runoutGroups]).toEqual(['pause', {}])
+    expect(text(b, 0)).toBeNull()
+  })
+
+  it('continues from a loaded slot of the same type, in any case and spacing, in any color', () => {
+    const b = box({ status: status('type') })
+    expect(b.runoutMode).toBe('type')
+    expect(b.runoutGroups).toStrictEqual({
+      0: { letter: 'A', members: [0, 1, 2] },
+      1: { letter: 'A', members: [0, 1, 2] },
+      2: { letter: 'A', members: [0, 1, 2] },
+      4: { letter: 'B', members: [4, 5, 6] },
+      5: { letter: 'B', members: [4, 5, 6] },
+      6: { letter: 'B', members: [4, 5, 6] },
+    })
+    expect(text(b, 1)).toBe('Continues from 1A, 1C')
+    expect(text(b, 7)).toBe('No backup slot')
+  })
+
+  it('continues from a loaded slot of the same type and color, in any brand', () => {
+    const b = box({ status: status('type_color') })
+    expect(b.runoutGroups).toStrictEqual({ 0: { letter: 'A', members: [0, 2] }, 2: { letter: 'A', members: [0, 2] } })
+    expect(text(b, 2)).toBe('Continues from 1A')
+    expect(text(b, 1)).toBe('No backup slot')
+    expect(text(b, SLOT_2A)).toBe('No backup slot')
+  })
+
+  it('follows Pause, the default, until Klipper reports a mode it knows', () => {
+    for (const mode of [undefined, '', 'reload']) expect(box({ status: status(mode) }).runoutMode).toBe('pause')
   })
 })

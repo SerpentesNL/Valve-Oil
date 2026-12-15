@@ -18,11 +18,43 @@ pub struct Task {
     pub paused: bool,
 }
 
-/// Loaded slots that reload into each other, lettered in slot order.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ReloadGroup {
-    pub letter: char,
-    pub members: Vec<usize>,
+/// What a Box slot runout does (`vo_box_runout`), unless the slot has saved backups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunoutMode {
+    /// The print pauses for the operator.
+    Pause,
+    /// The print continues from another loaded slot with the same filament type, in any color.
+    Type,
+    /// The print continues from another loaded slot with the same filament type and color, of any brand.
+    TypeColor,
+}
+
+impl RunoutMode {
+    pub const ALL: [RunoutMode; 3] = [RunoutMode::Pause, RunoutMode::Type, RunoutMode::TypeColor];
+
+    /// The value saved in `vo_box_runout` and reported as `vo_box_runout_continue.mode`.
+    pub fn id(self) -> &'static str {
+        match self {
+            RunoutMode::Pause => "pause",
+            RunoutMode::Type => "type",
+            RunoutMode::TypeColor => "type_color",
+        }
+    }
+
+    fn parse(v: &Value) -> Option<RunoutMode> {
+        let v = v.as_str()?.trim().to_lowercase();
+        RunoutMode::ALL.into_iter().find(|m| m.id() == v)
+    }
+}
+
+/// The runout setting Klipper reports in use (VO UI's `boxRunoutMode`), else same type and color, its default.
+pub fn runout_mode_in_use(p: &Printer) -> RunoutMode {
+    RunoutMode::parse(p.get("vo_box_runout_continue", "mode")).unwrap_or(RunoutMode::Pause)
+}
+
+/// The runout setting as VO UI's Settings → Printer reads it: the saved choice, else the one in use.
+pub fn runout_mode(p: &Printer) -> RunoutMode {
+    RunoutMode::parse(p.variable("vo_box_runout")).unwrap_or_else(|| runout_mode_in_use(p))
 }
 
 /// `BoxState` as VO UI derives it, with what Home's Box parts already read in `base`.
@@ -33,8 +65,11 @@ pub struct BoxModel {
     pub has_controller: bool,
     /// Use QIDI Box (`enabled`). Off, the Box loads nothing, so a slot has no Load.
     pub enabled: bool,
-    pub auto_reload: bool,
-    pub reload_groups: HashMap<usize, ReloadGroup>,
+    /// What a Box slot runout does without saved backups, as Klipper reports it in use.
+    pub runout_mode: RunoutMode,
+    /// Each loaded Box slot a runout would continue from another slot, with the slots it would take, in slot order.
+    /// Empty for Pause.
+    pub runout_groups: HashMap<usize, Vec<usize>>,
     /// Each source slot's saved backups in order (`vo_box_runout_continue`'s `backup_orders`).
     pub backup_orders: HashMap<usize, Vec<usize>>,
     pub last_load_slot: Option<usize>,
@@ -384,21 +419,38 @@ pub fn warnings(v: &Value) -> Vec<String> {
     out
 }
 
-/// `qidiBoxReloadGroups`: loaded slots with the same color, filament, and vendor.
-fn reload_groups(slots: &[Slot]) -> HashMap<usize, ReloadGroup> {
-    let mut keys: Vec<((Option<crate::gfx::color::Color>, Option<String>, Option<String>), Vec<usize>)> = Vec::new();
+/// A filament type as Klipper's `same_type` compares it: case and spacing ignored, None when there is none.
+fn filament_type(kind: Option<&str>) -> Option<String> {
+    let kind = kind?.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
+    (!kind.is_empty()).then_some(kind)
+}
+
+/// Loaded Box slots a runout continues between under `mode`: the same filament type, and for
+/// [`RunoutMode::TypeColor`] the same color.
+fn runout_groups(slots: &[Slot], mode: RunoutMode) -> HashMap<usize, Vec<usize>> {
+    if mode == RunoutMode::Pause {
+        return HashMap::new();
+    }
+    let mut keys: Vec<((String, Option<crate::gfx::color::Color>), Vec<usize>)> = Vec::new();
     for s in slots.iter().filter(|s| s.index != EXTERNAL_SLOT && s.present) {
-        let key = (s.color, s.name.clone(), s.vendor.clone());
+        let Some(kind) = filament_type(s.kind.as_deref()) else { continue };
+        let color = match mode {
+            RunoutMode::TypeColor => match s.color {
+                Some(c) => Some(c),
+                None => continue,
+            },
+            _ => None,
+        };
+        let key = (kind, color);
         match keys.iter_mut().find(|(k, _)| *k == key) {
             Some((_, m)) => m.push(s.index),
             None => keys.push((key, vec![s.index])),
         }
     }
     let mut groups = HashMap::new();
-    for (i, (_, members)) in keys.into_iter().filter(|(_, m)| m.len() > 1).enumerate() {
-        let g = ReloadGroup { letter: (b'A' + i as u8) as char, members: members.clone() };
-        for m in members {
-            groups.insert(m, g.clone());
+    for (_, members) in keys.into_iter().filter(|(_, m)| m.len() > 1) {
+        for m in &members {
+            groups.insert(*m, members.clone());
         }
     }
     groups
@@ -452,8 +504,6 @@ pub fn derive(s: &State) -> BoxModel {
             problems.push(w.clone());
         }
     }
-    let auto_reload = p.variable("auto_reload_detect").as_f64() == Some(1.0)
-        || p.variable("auto_reload_detect").as_str().and_then(|v| v.parse::<f64>().ok()) == Some(1.0);
     let mut from_tag = HashMap::new();
     for sl in base.slots.iter().filter(|s| s.present) {
         let info = qbox::resolved(p, sl.index);
@@ -507,8 +557,8 @@ pub fn derive(s: &State) -> BoxModel {
         ready,
         has_controller,
         enabled: qbox::box_enabled(p),
-        auto_reload,
-        reload_groups: if auto_reload { reload_groups(&base.slots) } else { HashMap::new() },
+        runout_mode: runout_mode_in_use(p),
+        runout_groups: runout_groups(&base.slots, runout_mode_in_use(p)),
         backup_orders: backup_orders(p),
         last_load_slot: slot_number(p.variable("last_load_slot")),
         hub_sensor: hub,
@@ -742,25 +792,26 @@ fn backup_orders(p: &Printer) -> HashMap<usize, Vec<usize>> {
         .collect()
 }
 
-/// `reloadText`, or the slot's saved backups when it has some.
-pub fn reload_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> String {
+/// What a slot's runout does (VO UI's `runoutText`): its saved backups, else the slots the runout setting continues
+/// from. None for Pause.
+pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> Option<String> {
     if let Some(order) = b.backup_orders.get(&slot.index) {
         let slots: Vec<String> = order.iter().map(|n| slot_label(*n)).collect();
-        return format!("{} · {}", crate::data::i18n::text(language, "Backups"), slots.join(" → "));
+        return Some(format!("{} · {}", crate::data::i18n::text(language, "Backups"), slots.join(" → ")));
     }
-    if !b.auto_reload {
-        return crate::data::i18n::text(language, "Automatic reload is off").into();
+    if b.runout_mode == RunoutMode::Pause {
+        return None;
     }
-    match b.reload_groups.get(&slot.index) {
-        None => crate::data::i18n::text(language, "No auto-reload backup").into(),
-        Some(g) => {
-            let others: Vec<String> = g.members.iter().filter(|m| **m != slot.index).map(|m| slot_label(*m)).collect();
+    Some(match b.runout_groups.get(&slot.index) {
+        None => crate::data::i18n::text(language, "No backup slot").into(),
+        Some(members) => {
+            let others: Vec<String> = members.iter().filter(|m| **m != slot.index).map(|m| slot_label(*m)).collect();
             match language {
-                crate::data::i18n::Language::English => format!("Auto-reload with {}", others.join(", ")),
-                crate::data::i18n::Language::Russian => format!("Автозагрузка из {}", others.join(", ")),
+                crate::data::i18n::Language::English => format!("Continues from {}", others.join(", ")),
+                crate::data::i18n::Language::Russian => format!("Продолжит с {}", others.join(", ")),
             }
         }
-    }
+    })
 }
 
 /// A slot tile's state (`slotStatus`).
@@ -799,7 +850,7 @@ pub fn filament_name(slot: &Slot, language: crate::data::i18n::Language) -> Opti
     })
 }
 
-/// Slot details under its name: nozzle range, Box heating limit, tag reading or read, and automatic reload.
+/// Slot details under its name: nozzle range, Box heating limit, tag reading or read, and what its runout does.
 pub fn details(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> Vec<String> {
     let mut out = Vec::new();
     if let (true, Some(min), Some(max)) = (slot.present, slot.min_temp, slot.max_temp) {
@@ -820,7 +871,7 @@ pub fn details(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language)
         out.push(crate::data::i18n::text(language, "Set from the spool’s tag").into());
     }
     if slot.present && slot.index != EXTERNAL_SLOT {
-        out.push(reload_text(b, slot, language));
+        out.extend(runout_text(b, slot, language));
     }
     out
 }
@@ -1004,6 +1055,64 @@ mod tests {
         s.printer.merge(&status);
         s.commands = commands.iter().map(|c| c.to_string()).collect();
         s
+    }
+
+    fn loaded(index: usize, kind: Option<&str>, color: Option<crate::gfx::color::Color>) -> Slot {
+        Slot { index, present: true, kind: kind.map(String::from), color, ..Slot::default() }
+    }
+
+    #[test]
+    fn runout_groups_follow_the_runout_setting() {
+        use crate::gfx::color::Color;
+        let (red, blue) = (Some(Color::rgb(255, 0, 0)), Some(Color::rgb(0, 0, 255)));
+        let slots = [
+            loaded(0, Some("PLA"), red),
+            loaded(1, Some(" pla "), blue),
+            loaded(2, Some("PLA"), red),
+            loaded(3, Some("PETG"), red),
+            Slot { index: 4, kind: Some("PLA".into()), color: red, ..Slot::default() },
+            loaded(5, None, red),
+            loaded(6, Some("PLA"), None),
+            loaded(EXTERNAL_SLOT, Some("PLA"), red),
+        ];
+        assert!(runout_groups(&slots, RunoutMode::Pause).is_empty());
+        let by_type = runout_groups(&slots, RunoutMode::Type);
+        assert_eq!(by_type.get(&1), Some(&vec![0, 1, 2, 6]), "any color, case and spacing ignored");
+        assert_eq!(by_type.get(&3), None, "no other PETG");
+        assert_eq!(by_type.get(&5), None, "no type");
+        let by_color = runout_groups(&slots, RunoutMode::TypeColor);
+        assert_eq!(by_color.get(&0), Some(&vec![0, 2]));
+        assert_eq!(by_color.get(&1), None, "no other blue PLA");
+        assert_eq!(by_color.get(&6), None, "no color");
+    }
+
+    #[test]
+    fn a_slot_says_what_its_runout_does() {
+        use crate::data::i18n::Language;
+        let s = state(one_box(json!({})), &[]);
+        let mut b = derive(&s);
+        assert_eq!(b.runout_mode, RunoutMode::Pause, "nothing saved or reported");
+        b.runout_mode = RunoutMode::TypeColor;
+        let slot = loaded(0, Some("PLA"), None);
+        b.runout_groups = HashMap::from([(0, vec![0, 2, 3]), (2, vec![0, 2, 3]), (3, vec![0, 2, 3])]);
+        assert_eq!(runout_text(&b, &slot, Language::English).as_deref(), Some("Continues from 1C, 1D"));
+        assert_eq!(runout_text(&b, &slot, Language::Russian).as_deref(), Some("Продолжит с 1C, 1D"));
+        b.runout_groups.clear();
+        assert_eq!(runout_text(&b, &slot, Language::English).as_deref(), Some("No backup slot"));
+        b.runout_mode = RunoutMode::Pause;
+        assert_eq!(runout_text(&b, &slot, Language::English), None, "no line for Pause");
+        b.backup_orders.insert(0, vec![3, 1]);
+        assert_eq!(runout_text(&b, &slot, Language::English).as_deref(), Some("Backups · 1D → 1B"), "backups override");
+    }
+
+    #[test]
+    fn the_model_reads_the_runout_mode_in_use() {
+        let s = state(one_box(json!({"vo_box_runout_continue": {"mode": "pause"}})), &[]);
+        let b = derive(&s);
+        assert_eq!(b.runout_mode, RunoutMode::Pause);
+        assert!(b.runout_groups.is_empty());
+        let s = state(one_box(json!({"vo_box_runout_continue": {"mode": "type"}})), &[]);
+        assert_eq!(derive(&s).runout_mode, RunoutMode::Type);
     }
 
     fn one_box(extra: Value) -> Value {

@@ -236,8 +236,9 @@ pub fn text(language: Language, source: &str) -> &str {
         "Auxiliary fan while the chamber heats" => "Вспомогательный вентилятор при нагреве камеры",
         "External spool load tune" => "Сигнал загрузки внешней катушки",
         "Light the RGB light while a load waits" => "Включать RGB-подсветку во время ожидания загрузки",
-        "Continue after a runout" => "Продолжать, когда закончился филамент",
-        "From another slot of the same filament type, in any color" => "С другого слота с тем же типом филамента, любого цвета",
+        "When a spool runs out" => "Когда катушка закончилась",
+        "Same type" => "Тот же тип",
+        "Same type and color" => "Тот же тип и цвет",
         "Play" => "Воспроизвести",
         "Fanfare" => "Фанфары",
         "Chime" => "Колокольчик",
@@ -459,7 +460,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "A print is running. Start this one after it finishes." => {
             "Идёт печать. Запустите это задание после её завершения."
         }
-        "Automatic reload is off" => "Автоматическая перезагрузка выключена",
         "Choose a Box slot or the external spool for every filament." => {
             "Для каждого филамента выберите ячейку Box или внешнюю катушку."
         }
@@ -489,7 +489,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "0 (catalog) to 100000 g" => "От 0 (каталог) до 100000 г",
         "Next layer" => "Следующий слой",
         "No QIDI Box is connected." => "QIDI Box не подключён.",
-        "No auto-reload backup" => "Без резерва автозагрузки",
+        "No backup slot" => "Нет резервного слота",
         "No filament is detected at the toolhead. Load the external spool before printing." => {
             "Печатающая головка не обнаруживает филамент. Загрузите внешнюю катушку перед печатью."
         }
@@ -514,7 +514,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Retry runs the step again; Stop ends the operation." => {
             "«Повторить» снова выполняет шаг, «Стоп» завершает операцию."
         }
-        "Same filament" => "Тот же филамент",
+        "Suggested" => "Рекомендуется",
         "Set from the spool’s tag" => "Задано по метке катушки",
         "Tag not written." => "Метка не записана.",
         "Tag written and checked." => "Метка записана и проверена.",

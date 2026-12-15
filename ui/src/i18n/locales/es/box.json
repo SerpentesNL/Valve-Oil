@@ -83,7 +83,7 @@
     "turning": "Girando su bobina",
     "unknown_type": "Desconocido",
     "empty_title": "{{slot}} · Vacía",
-    "reload_group": "Grupo de recarga automática {{group}}",
+    "runout_group": "Grupo de repuesto {{group}}",
     "not_set": "Sin definir",
     "heating_temp": "Calentando {{temp}} °C",
     "heating_temp_left": "Calentando {{temp}} °C · {{time}}",
@@ -95,10 +95,7 @@
     "auto_read_rfid": "Detección al insertar",
     "auto_read_rfid_help": "Al insertar filamento, el Box lee la información del filamento, lo que tarda unos 20 segundos.",
     "auto_init_detect": "Detección al arrancar",
-    "auto_init_detect_help": "En cada arranque, el Box lee la información del filamento de todas las ranuras, lo que tarda alrededor de 1 minuto.",
-    "auto_reload_detect": "Recarga automática",
-    "auto_reload_detect_help": "Cuando se acaba el filamento, el Box cambia a una ranura con el mismo filamento, fabricante y color.",
-    "no_reload_groups": "Ninguna ranura cargada comparte filamento, fabricante y color, así que ninguna puede sustituir a otra."
+    "auto_init_detect_help": "En cada arranque, el Box lee la información del filamento de todas las ranuras, lo que tarda alrededor de 1 minuto."
   },
   "motion": {
     "title": "Movimiento de carga/descarga",
@@ -201,9 +198,8 @@
     "from_tag": "Definido desde la etiqueta de la bobina",
     "loaded": "cargada",
     "not_loaded": "sin cargar",
-    "reload_off": "La recarga automática está desactivada",
-    "reload_none": "Sin respaldo de recarga automática",
-    "reload_with": "Recarga automática con {{slots}}",
+    "runout_none": "Sin ranura de repuesto",
+    "runout_with": "Continúa desde {{slots}}",
     "stranded": "El filamento está detenido entre el hub y el cabezal. Descargar lo devuelve al Box; Expulsar lo saca del Box.",
     "stranded_here": "El filamento de {{slot}} está detenido entre el hub y el cabezal. Descargar lo devuelve al Box; Expulsar lo saca del Box.",
     "stranded_elsewhere": "El filamento de {{slot}} está detenido entre el hub y el cabezal. Primero descarga o expulsa {{slot}}.",

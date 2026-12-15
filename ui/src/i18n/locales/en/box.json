@@ -83,7 +83,7 @@
     "turning": "Turning its spool",
     "unknown_type": "Unknown",
     "empty_title": "{{slot}} · Empty",
-    "reload_group": "Auto-reload group {{group}}",
+    "runout_group": "Backup group {{group}}",
     "not_set": "Not set",
     "heating_temp": "Heating {{temp}} °C",
     "heating_temp_left": "Heating {{temp}} °C · {{time}}",
@@ -95,10 +95,7 @@
     "auto_read_rfid": "Detection on insertion",
     "auto_read_rfid_help": "When filament is inserted, the Box reads its filament information, which takes about 20 seconds.",
     "auto_init_detect": "Detection on startup",
-    "auto_init_detect_help": "On every startup, the Box reads the filament information of every slot, which takes about 1 minute.",
-    "auto_reload_detect": "Automatic reload",
-    "auto_reload_detect_help": "When filament runs out, the Box switches to a slot with the same filament, vendor, and color.",
-    "no_reload_groups": "No loaded slots share the same filament, vendor, and color, so none can stand in for another."
+    "auto_init_detect_help": "On every startup, the Box reads the filament information of every slot, which takes about 1 minute."
   },
   "motion": {
     "title": "Load/unload motion",
@@ -201,9 +198,8 @@
     "from_tag": "Set from the spool’s tag",
     "loaded": "loaded",
     "not_loaded": "not loaded",
-    "reload_off": "Automatic reload is off",
-    "reload_none": "No auto-reload backup",
-    "reload_with": "Auto-reload with {{slots}}",
+    "runout_none": "No backup slot",
+    "runout_with": "Continues from {{slots}}",
     "stranded": "Filament is stopped between the hub and the toolhead. Unload pulls it back into the Box; Eject removes it from the Box.",
     "stranded_here": "{{slot}}'s filament is stopped between the hub and the toolhead. Unload pulls it back into the Box; Eject removes it from the Box.",
     "stranded_elsewhere": "{{slot}}'s filament is stopped between the hub and the toolhead. Unload or eject {{slot}} first.",

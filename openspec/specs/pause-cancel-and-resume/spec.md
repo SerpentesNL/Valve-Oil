@@ -266,8 +266,8 @@ When a print pauses without the operator asking, Valve Oil configuration SHALL p
 - **WHEN** the toolhead sensor runs out while printing from the external spool and the print pauses
 - **THEN** the tune plays and the light breathes amber, and the reason is `external_runout`
 
-#### Scenario: QIDI's automatic reload takes over
-- **WHEN** a Box slot runs out, the print pauses, and QIDI's automatic reload loads another slot and resumes inside the runout's command
+#### Scenario: A runout continues by itself
+- **WHEN** a Box slot runs out, the print pauses, and the printer loads another slot and resumes without the operator
 - **THEN** no tune plays and no reason is reported
 
 #### Scenario: The operator pauses
@@ -360,19 +360,34 @@ Valve Oil's cancel of a paused print SHALL restore the G-code state named by the
 - **AND** a lone X or Z home on another printer is unchanged
 
 ### Requirement: Continue a Box runout without the operator
-Without a saved order, `vo_box_runout_auto_continue` at `1` (default `0`) SHALL continue a Box runout that QIDI did not handle from the first offered slot of the same type in any color, as for a manual pick. It SHALL exclude the empty slot and external spool and suppress the pause alert on success. Valve Oil UI SHALL offer this setting under Settings → Printer with a Box.
+Without a saved order, `vo_box_runout` SHALL decide a Box slot runout: `pause` pauses, `type` continues from the first offered slot of the same type in any color, and `type_color` from the first of the same type and color, a slot with the same filament, vendor, and color first. It SHALL skip the empty slot and the external spool and suppress the pause alert on success. Valve Oil UI and the VO screen SHALL offer it in Settings → Printer with a Box.
 
-#### Scenario: Runout to another color of the same type
-- **WHEN** slot 1A with black PLA Matte runs out with the setting on, 1B holds white PLA Silk, and 1C holds PLA-CF
+#### Scenario: Same type in another color
+- **WHEN** slot 1A with black PLA Matte runs out with `type`, 1B holds white PLA Silk, and 1C holds PLA-CF
 - **THEN** the print continues from 1B at its temperature, the tool uses 1B for the rest of the print, and no pause alert plays
+
+#### Scenario: Same type and color
+- **WHEN** slot 1A with black PLA Matte runs out with `type_color`, 1B holds white PLA Silk, and 1C holds black PLA Basic
+- **THEN** the print continues from 1C
 
 #### Scenario: Several spools in turn
 - **WHEN** 1A runs out and the print continues from 1B, and later 1B runs out while 1C holds PLA
 - **THEN** the print continues from 1C
 
-#### Scenario: Off
-- **WHEN** a Box slot runs out without an order and with the setting unset
-- **THEN** the print pauses for the operator as before
+### Requirement: A Box runout waits for the toolhead sensor
+With a USB Box, Valve Oil SHALL ignore QIDI's distance-based runout (`AUTO_RELOAD_FUNC`), so a print uses the filament in the tube and the toolhead sensor takes the runout. It SHALL keep QIDI's `auto_reload_detect` on, so a tool change after a slot runs out purges the rest at the chute. Until saved, `vo_box_runout` SHALL follow the settings it replaced (`vo_box_runout_auto_continue` on is `type`, `auto_reload_detect` on is `type_color`, else `pause`), and Klipper's first start SHALL save it.
+
+#### Scenario: Pause
+- **WHEN** a Box slot's tail passes the hub without an order with `pause`
+- **THEN** the print carries on without a purge and pauses for the operator when the toolhead sensor runs out, with the pause alert and the slots offered
+
+#### Scenario: The toolhead sensor is off
+- **WHEN** a Box slot runs out with the toolhead filament sensor turned off
+- **THEN** the print carries on without pausing
+
+#### Scenario: Updating from QIDI's reload
+- **WHEN** Klipper starts with `auto_reload_detect` on and `vo_box_runout` unsaved
+- **THEN** `vo_box_runout` is saved as `type_color` and `auto_reload_detect` stays on
 
 ### Requirement: When a runout doesn't continue by itself
 A continue without the operator SHALL be tried once per runout. The print SHALL stay paused, with the pause alert and the slots offered, and `vo_box_runout_continue`'s error SHALL say why, when the filament that ran out has no type, no slot qualifies, or the picked slot doesn't load. After QIDI's own reload failed, or after an external spool runout, it SHALL NOT be tried.
@@ -401,18 +416,22 @@ Between prints, Valve Oil UI and the VO screen SHALL let the operator save, clea
 - **THEN** the saved order stays unchanged and the printer does not start a load
 
 ### Requirement: Follow a Box backup order during a print
-During a print, the order SHALL override both automatic settings for its source and for each backup the print moves on to. When the operator picks a spool after an ordered runout, the order SHALL carry on after the picked slot, and a pick that isn't in the order SHALL pause the print when it runs out. Each print SHALL start from the saved orders.
+The order SHALL override the runout setting for the source and each backup, whether the Box or the toolhead detects the runout first. When the operator picks a spool after an ordered runout, the order SHALL carry on after the picked slot, and a pick that isn't in the order SHALL pause the print when it runs out. Each print SHALL start from the saved orders.
 
 #### Scenario: Order across runouts
 - **WHEN** the operator saves 1D followed by 1B for 1A, all PETG, and 1A runs out while 1C holds an identical spool
-- **THEN** the print uses 1D first and then 1B if 1D runs out, even with both automatic settings on
+- **THEN** the print uses 1D first and then 1B if 1D runs out, whatever the runout setting
 - **AND** if 1B runs out, the print pauses for manual recovery instead of picking 1C
 
 #### Scenario: The operator picks after an ordered runout
 - **WHEN** 1A's order is 1B, 1C, then 1D, 1B fails to load, and the operator picks 1C
 - **THEN** the print continues from 1D when 1C runs out
-- **AND** had the operator picked a slot that isn't in the order, the print pauses when that slot runs out, even if QIDI's reload or the automatic continue could take another spool
+- **AND** had the operator picked a slot that isn't in the order, the print pauses when that slot runs out, even if the runout setting could take another spool
 
 #### Scenario: Changed or empty slots
 - **WHEN** a listed slot no longer has filament of the same type at runout
 - **THEN** the printer skips it before loading and pauses if none remain, without trying an unlisted slot or retrying a failed load
+
+#### Scenario: The USB Box detects the end of the spool first
+- **WHEN** 1A's tail passes the USB Box's hub with 1D listed as its backup and both hold PETG under different profiles
+- **THEN** the print uses the rest of 1A's filament and continues from 1D once the toolhead sensor runs out

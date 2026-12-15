@@ -12,7 +12,7 @@ Prints sliced with this project's [start G-code](install.md#slicer-start-g-code)
 - **Filament stays loaded** between prints, so the next print with the same slot skips the unload and reload. See [below](#end-of-print-filament).
 - **Filament changes** to a slot that's already loaded skip heating to the filament-change temperature and cooling back down, saving about 25 seconds per change.
 
-The start also cleans the nozzle at the rear chute and scrapes it on the rear of the bed before leveling, homes Z again after leveling on the Max 4 and Plus 5, and draws the front prime line just ahead of your print when there's room. The prime line's retract is put back right before the print first extrudes, so the first line starts where it should.
+The start also cleans the nozzle at the rear chute and scrapes it on the rear of the bed before leveling, homes Z again after leveling on the Max 4 and Plus 5, and draws the front prime line just ahead of your print when there's room, ending in front of the part the print starts on. The prime line's retract is put back right before the print first extrudes, so the first line starts where it should.
 
 ### No input shaper calibration
 
@@ -173,7 +173,7 @@ When a print pauses without you asking, the printer plays the [load alert](qidi-
 - A motor slipped. **Resume** homes X and Y first.
 - The print file or a macro paused, such as a filament change at a layer.
 
-Your own pause stays quiet: **Pause** in Valve Oil UI, the VO screen, Fluidd, or QIDI's app, and `PAUSE`, `M601`, or `M25` typed alone in a console. A pause that QIDI's automatic reload takes over from by itself doesn't sound either. The tune and the light are the load alert's, so turning them off under **Alerts** in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or on the VO screen's [Settings → Printer](vo-screen.md#printer-settings) silences both.
+Your own pause stays quiet: **Pause** in Valve Oil UI, the VO screen, Fluidd, or QIDI's app, and `PAUSE`, `M601`, or `M25` typed alone in a console. A runout that [carries on by itself](qidi-box.md#when-a-spool-runs-out) doesn't sound either. The tune and the light are the load alert's, so turning them off under **Alerts** in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or on the VO screen's [Settings → Printer](vo-screen.md#printer-settings) silences both.
 
 ## Long pauses
 

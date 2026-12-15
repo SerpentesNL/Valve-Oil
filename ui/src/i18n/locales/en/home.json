@@ -54,7 +54,7 @@
     "continuing_external": "Heating the nozzle. Push the external spool's filament into the toolhead, and the print resumes once it's loaded.",
     "external": "External spool",
     "external_sub": "Push its filament in when the nozzle is hot",
-    "same_filament": "Same filament",
+    "suggested": "Suggested",
     "refilled": "New spool",
     "unknown_filament": "Unknown filament",
     "none_family": "No loaded slot holds {{family}}. Load a spool to continue.",

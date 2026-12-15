@@ -393,6 +393,8 @@ async function gcode(script) {
       } catch {}
       if (typeof v === 'string') v = v.replace(/^["']+|["']+$/g, '')
       set('save_variables', { variables: { ...vars(), [p.VARIABLE]: v } })
+      // Valve Oil's vo_box_runout_continue reports the runout setting it follows.
+      if (p.VARIABLE === 'vo_box_runout' && state.status.vo_box_runout_continue) set('vo_box_runout_continue', { mode: v })
       if (p.VARIABLE.startsWith('filament_slot') || p.VARIABLE.startsWith('color_slot')) refreshBoxInfo()
     } else if (C === 'BOX_START_DRYING' || C === 'BOX_STOP_DRYING') {
       // Valve Oil's timed heat (vo_box_heat) in place of QIDI's drying: start sets the Box heater's target and when it

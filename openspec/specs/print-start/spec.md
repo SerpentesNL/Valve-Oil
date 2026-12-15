@@ -73,6 +73,8 @@ OrcaSlicer and QIDI Studio packs SHALL implement the same functional print-start
 #### Scenario: Prime line remains first-layer aware
 - **WHEN** common preparation completes
 - **THEN** the prime line uses available room ahead of first-layer bounds or a fixed safe fallback
+- **AND** ahead of the first-layer bounds, the line ends in front of where the print first extrudes after the start G-code, reached from the right, or from the left when there's no room on that point's right, and stays on the bed and clear of the printer's cutter
+- **AND** a print whose file Klipper can't read ahead in, or that doesn't extrude within the read-ahead, gets its line ending at the first layer's left edge
 - **AND** nozzle-temperature Z compensation is applied from a known absolute reference after mesh and offset application
 
 #### Scenario: Prime line retract is put back at the first part

@@ -19,6 +19,9 @@ describe('Valve Oil settings', () => {
     expect(voSettingCommand(setting('vo_load_alert_tune'), 'chime')).toBe(`SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"chime"'`)
     expect(voSettingCommand(setting('vo_hotend_fan_pin'), 'thr:pb10')).toBe(`SAVE_VARIABLE VARIABLE=vo_hotend_fan_pin VALUE='"thr:pb10"'`)
     expect(voSettingCommand(setting('vo_board_fan_speed'), 80)).toBe('SAVE_VARIABLE VARIABLE=vo_board_fan_speed VALUE=80')
+    expect(voSettingCommand(setting('vo_box_runout'), 'pause')).toBe(`SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"pause"'`)
+    expect(voSettingCommand(setting('vo_box_runout'), 'type')).toBe(`SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'`)
+    expect(voSettingCommand(setting('vo_box_runout'), 'type_color')).toBe(`SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type_color"'`)
   })
 
   it('reads an unsaved setting as its default, and saved ones as the modules do', () => {
@@ -66,6 +69,17 @@ describe('Valve Oil settings', () => {
     expect(voSettingValue(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA0' } })).toBe('thr:pa15')
     expect(voSettingInUse(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA0' } })).toBeUndefined()
     expect(voSettingInUse(pin, {}, {})).toBeUndefined()
+  })
+
+  it('shows the runout mode Klipper follows while none is saved, without offering to keep it', () => {
+    const runout = setting('vo_box_runout')
+    expect(runout.inUseMigrated).toBe(true)
+    expect(voSettingValue(runout, {})).toBe('pause')
+    expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type_color' } })).toBe('type_color')
+    expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type' } })).toBe('type')
+    expect(voSettingValue(runout, { vo_box_runout: 'type' }, { vo_box_runout_continue: { mode: 'pause' } })).toBe('type')
+    expect(voSettingValue(runout, { vo_box_runout: 'Type_Color' })).toBe('type_color')
+    expect(voSettingValue(runout, { vo_box_runout: 'reload' })).toBe('pause')
   })
 
   it("offers vo_max4_fans' pins", async () => {

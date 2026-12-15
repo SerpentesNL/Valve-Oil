@@ -10,7 +10,7 @@ import { t } from '../../i18n'
 /**
  * On a print paused because a Box slot or the external spool ran out: what ran out and the sources the printer offers,
  * each continuing the print from that source with VO_RUNOUT_CONTINUE. The printer picks them by the material family
- * that ran out, with the one QIDI's reload would pick first, and offers the external spool after a Box slot runout. A
+ * that ran out, with the one the runout setting would pick first, and offers the external spool after a Box slot runout. A
  * new spool in the slot that ran out shows up as a choice too. The print's Resume tries what ran out again.
  */
 export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; resuming: boolean }) {
@@ -49,7 +49,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
             <span className="min-w-0">
               <span className="font-semibold">{label(index)}</span>
               <span className="opacity-80"> · {index === runout.slot ? t('home.runout.refilled') : (s?.name ?? s?.type ?? t('home.runout.unknown_filament'))}</span>
-              {suggestion && <span className="block text-[11.5px] font-medium opacity-80">{t('home.runout.same_filament')}</span>}
+              {suggestion && <span className="block text-[11.5px] font-medium opacity-80">{t('home.runout.suggested')}</span>}
             </span>
           </>
         )}

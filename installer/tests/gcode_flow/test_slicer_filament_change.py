@@ -296,6 +296,27 @@ class FailedFilamentChangeTests(checks.FlowTestCase):
                     checks.assert_rear_moves_around_the_chute(self, printer)
                     self.assertEqual(printer.toolhead.moves[-1].end[:2], (job.resume_xy[0] + 5, job.resume_xy[1]))
 
+    def test_a_slot_that_ran_out_in_a_change_moves_its_tools_to_the_backup(self):
+        """QIDI's tool change purged 1A and stopped before its pick, so 1A's backup order picks 1C for T0 and the print
+        continues from it when it needs T0 again."""
+        filaments = [slicer.Filament(temperature=220), slicer.Filament(temperature=230, range_high=250)]
+        box = BoxSetup(boxes=1, enable_box=1, tools={0: "slot0", 1: "slot1"}, loaded_slot="slot0", current_tool=0,
+                       auto_reload_detect=1, inlets=frozenset({"slot1", "slot2"}))
+        # PLA Matte and PLA Basic in QIDI's filament list.
+        variables = {"filament_slot0": 2, "color_slot0": 2, "filament_slot2": 7, "color_slot2": 1,
+                     "vo_box_runout": "pause", "vo_box_backups": {"0": [2]}}
+        printer = FlowPrinter("max4", box=box, variables=variables)
+        job = slicer.print_with_change("orca", "max4", filaments=filaments, current=0, following=1)
+        printer.start_print(job.text)
+        self.assertEqual(printer.status("print_stats")["state"], "paused")
+        self.assertIn("Its tools now use 1C", printer.responses.errors[0])
+        self.assertEqual(printer.variables()["value_t0"], "slot2")
+        self.assertEqual(printer.variables()["value_t1"], "slot1")
+        printer.responses.lines.clear()
+        printer.command("RESUME")
+        checks.assert_no_errors(self, printer)
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+
     def test_a_change_that_wipes_puts_the_prints_fan_back(self):
         """QIDI's auto-reload purges the slot that ran out with the part fan at full and then off before each
         DROP_TRASH, so the print's fan went back to off rather than the print's own speed after the tool change.

@@ -534,8 +534,8 @@ class BoxSpareSlots:
         return number
 
     def _filaments(self, eventtime):
-        """(type, filament, vendor, color) for each slot, as QIDI's reload and
-        vo_box_runout_continue compare them."""
+        """(type, filament, vendor, color) for each slot, as
+        vo_box_runout_continue compares them."""
         runout = self.printer.lookup_object("vo_box_runout_continue", None)
         variables = self._variables()
         result = {}
@@ -571,21 +571,20 @@ class BoxSpareSlots:
             used |= set(slot for slot, obj in self.slots.items()
                         if obj.stepper.get_trapq() == extruder.get_trapq())
         used = set(slot for slot in used if slot in self.slots)
-        reload = _text(variables.get("auto_reload_detect")) == "1"
-        auto = _text(variables.get("vo_box_runout_auto_continue")) == "1"
-        if used and (reload or auto):
+        runout = self.printer.lookup_object("vo_box_runout_continue", None)
+        # A runout continues from a loaded slot of the same type, or of the
+        # same type and color, as vo_box_runout_continue's setting says.
+        mode = runout.mode() if hasattr(runout, "mode") else "pause"
+        if used and mode != "pause":
             filaments = self._filaments(eventtime)
             loaded = [slot for slot in self.slots if self._inlet(slot)]
             for slot in list(used):
                 mine = filaments[slot]
                 for other in loaded:
                     theirs = filaments[other]
-                    if reload and mine[1] and mine[3] \
-                            and (mine[1], mine[3]) == (theirs[1], theirs[3]):
+                    if _same(mine[0], theirs[0]) and (
+                            mode == "type" or (mine[3] and mine[3] == theirs[3])):
                         used.add(other)
-                    if auto and _same(mine[0], theirs[0]):
-                        used.add(other)
-        runout = self.printer.lookup_object("vo_box_runout_continue", None)
         if runout is not None:
             orders = runout.orders()
             for tool in tools:
@@ -610,6 +609,7 @@ class BoxSpareSlots:
                 tuple(repr(variables.get(name)) for name in (
                     "slot_sync", "last_load_slot", "vo_box_hub_slot",
                     "auto_reload_detect", "vo_box_runout_auto_continue",
+                    "vo_box_runout",
                     "box_count", "vo_box_backups")),
                 tuple(self._inlet(slot) for slot in sorted(self.slots)),
                 self._hub_clear(), getattr(autofeed, "bind_stepper", None))
