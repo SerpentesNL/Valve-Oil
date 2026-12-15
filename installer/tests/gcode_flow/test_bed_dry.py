@@ -21,6 +21,8 @@ HOUR = 3600.
 REFUSAL = "Filament is drying on the bed. Stop the dry first"
 AUX = "fan_generic auxiliary_cooling_fan"
 EXHAUST = "fan_generic chamber_circulation_fan"
+# Where the bed waits on printers whose chamber heater's outlet a lower bed blocks (Z max 342, 310, and 265).
+DRY_Z = {"max4": 302., "plus5": 142., "q2": 217.}
 
 
 class BedDryTests(checks.FlowTestCase):
@@ -36,10 +38,11 @@ class BedDryTests(checks.FlowTestCase):
 
     def park(self, printer):
         """Where the dry leaves the toolhead: X at the chute's entrance, Y at chute_clear_y or chute_leave_y, and the
-        bed 10 mm above the bottom of Z's travel."""
+        bed at DRY_Z, above the chamber heater's outlet, else 10 mm above the bottom of Z's travel."""
         p = self.profile(printer)
+        z_max = printer.status("toolhead")["axis_maximum"][2]
         return (float(p["chute_entrance_x"]), float(p.get("chute_clear_y", p["chute_leave_y"])),
-                printer.status("toolhead")["axis_maximum"][2] - 10.)
+                DRY_Z.get(printer.printer_id, z_max - 10.))
 
     def target(self, printer, name):
         obj = printer.lookup_object(name, None)

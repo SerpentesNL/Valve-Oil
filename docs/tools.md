@@ -269,7 +269,7 @@ VO_BED_DRY TEMP=50 HOURS=12
 
 **Dry** fills in the filament's bed drying temperature and time from the [filament library](qidi-box.md#the-filament-library), and you can change either before you start. Valve Oil's filaments dry at 50 °C for PLA, PVA, TPU, and PEBA, 65 °C for PETG, 80 °C for ABS and ASA, and 90 °C for nylons, PC, PET, and PPS. Change a filament's values on Valve Oil UI's **Filaments** page.
 
-Clear the bed before you start. The printer homes any axis that isn't homed, lowers the bed almost to the bottom, and parks the toolhead just in front of the waste chute. Once everything has stopped, it heats the bed, and you can put the spools on it.
+Clear the bed before you start. The printer homes any axis that isn't homed, lowers the bed, and parks the toolhead just in front of the waste chute. Once everything has stopped, it heats the bed, and you can put the spools on it. The bed stops just above the chamber heater's outlet, which a lower bed would block. That's Z 302 on the Max 4, Z 142 on the Plus 5, and Z 217 on the Q2. The Smart 5's bed goes almost to the bottom.
 
 On the Max 4, Plus 5, and Q2 the chamber heats to the same temperature, up to 65 °C. The auxiliary fan runs at the speed set for [heating the chamber at print start](print-start.md#auxiliary-fan-while-heating-the-chamber), and the exhaust fan stays off. The Smart 5 has no chamber heater, so only its bed heats, and a temperature above 82 °C heats its bed to 82 °C. The Q2C has no chamber, so it has no **Dry** and no `VO_BED_DRY`.
 

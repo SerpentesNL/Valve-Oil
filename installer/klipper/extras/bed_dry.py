@@ -4,7 +4,10 @@
 #   VO_BED_DRY_STOP
 #
 # Between prints, VO_BED_DRY homes the axes Klipper reports unhomed (X and Y
-# together, then Z), lowers the bed to 10 mm above the Z axis's maximum, and
+# together, then Z), lowers the bed to the profile's bed_dry_z where it sets
+# one (Max 4, Plus 5, and Q2, where a lower bed blocks the chamber heater's
+# outlet),
+# else to 10 mm above the Z axis's maximum, and
 # parks the toolhead just in front of the waste chute: X at the chute's
 # entrance, Y at the printer's chute_clear_y where its profile has one, else
 # at chute_leave_y, where every move to the chute leaves the area behind the
@@ -196,6 +199,17 @@ class BedDry:
         except (KeyError, TypeError, ValueError):
             return None
 
+    def _dry_z(self, z_max):
+        """Where the bed waits: the profile's bed_dry_z, above the chamber
+        heater's outlet, which a lower bed blocks, else Z_MARGIN above the
+        bottom of Z's travel."""
+        lowest = z_max - Z_MARGIN
+        try:
+            return min(lowest, float(
+                self._variables("_vo_printer").get("bed_dry_z", lowest)))
+        except (TypeError, ValueError):
+            return lowest
+
     def _prepare(self, park_x, park_y):
         """Homes what isn't homed, lowers the bed, and parks the toolhead just
         in front of the chute, and returns once the moves have finished."""
@@ -213,7 +227,7 @@ class BedDry:
         self.gcode.run_script_from_command("\n".join((
             "SAVE_GCODE_STATE NAME=vo_bed_dry",
             "G90",
-            "G1 Z%.3f F%g" % (status["axis_maximum"][2] - Z_MARGIN,
+            "G1 Z%.3f F%g" % (self._dry_z(status["axis_maximum"][2]),
                               km.get("travel_speed_z", 480.)),
             # Straight forward out of the area behind the bed first.
             "_VO_LEAVE_CHUTE",

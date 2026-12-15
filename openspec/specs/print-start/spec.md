@@ -326,11 +326,11 @@ While Valve Oil's print start waits for the chamber, on a printer with a chamber
 - **THEN** the cancel turns the auxiliary fan off as it does for any cancel, a restart leaves it off, and the next print start runs the fan again from its current speed
 
 ### Requirement: Filament drying on the bed
-Between prints, Valve Oil configuration SHALL dry filament on the bed at a temperature from 40 to 100 °C for 1 to 24 hours. It SHALL home what isn't homed, move the bed almost to the bottom and the toolhead just in front of the waste chute, then heat the bed and, where the printer has one, the chamber to the drying temperature. It SHALL hold the bed at least 3 °C below the bed heater's `max_temp`. The printer's status SHALL report the dry's temperature and when it ends.
+Between prints, Valve Oil configuration SHALL dry filament on the bed at a temperature from 40 to 100 °C for 1 to 24 hours. It SHALL home what isn't homed, lower the bed, move the toolhead just in front of the waste chute, then heat the bed and, where the printer has one, the chamber to the drying temperature. It SHALL hold the bed at least 3 °C below the bed heater's `max_temp`. The printer's status SHALL report the dry's temperature and when it ends.
 
 #### Scenario: A dry started
 - **WHEN** an operator starts a 70 °C dry for 12 hours on a Max 4 with X and Y homed and Z unhomed
-- **THEN** the printer homes Z, lowers the bed almost to the bottom, parks the toolhead just in front of the waste chute, heats the bed to 70 °C and the chamber to 65 °C, and reports that the dry ends 12 hours later
+- **THEN** the printer homes Z, lowers the bed to Z 302, just above the chamber heater's outlet, parks the toolhead just in front of the waste chute, heats the bed to 70 °C and the chamber to 65 °C, and reports that the dry ends 12 hours later
 
 #### Scenario: Asked for more than 24 hours or outside 40 to 100 °C
 - **WHEN** a dry is asked for 30 hours, or at 120 °C
@@ -347,6 +347,13 @@ Between prints, Valve Oil configuration SHALL dry filament on the bed at a tempe
 #### Scenario: A dry hotter than the bed allows
 - **WHEN** a 90 °C dry starts on a Smart 5, whose bed heater's `max_temp` is 85 °C
 - **THEN** the bed heats to 82 °C, and the console says the bed holds at most 82 °C for a dry
+
+### Requirement: Where the bed waits during a bed dry
+During a bed dry the bed SHALL wait as low as it can without blocking the chamber heater's outlet. That's Z 302 on the Max 4, Z 142 on the Plus 5, Z 217 on the Q2, and 10 mm above the bottom of Z's travel on the Smart 5.
+
+#### Scenario: Where the bed waits
+- **WHEN** a dry starts on a Plus 5, a Q2, or a Smart 5
+- **THEN** the bed goes to Z 142 on the Plus 5 and Z 217 on the Q2, just above the chamber heater's outlet, and 10 mm above the bottom of Z's travel on the Smart 5
 
 ### Requirement: No bed dry without a chamber
 A printer without an enclosed chamber SHALL NOT offer a bed dry.
