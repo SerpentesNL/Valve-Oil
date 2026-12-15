@@ -83,7 +83,9 @@ class Run:
         hardware.ERRORS.clear()
         self.printer_id, self.flow, self.start = printer_id, flow, start
         self.explorer = explorer
+        event_sources.follow_wall_clock(None)
         self.printer = flows.build(printer_id, start, slow_ready=slow_ready)
+        event_sources.follow_wall_clock(self)
         if setup is not None:
             setup(self)
         self.observer = observe.Observer(self.printer, part_on_bed=start.part_on_bed)
@@ -226,6 +228,10 @@ class Explorer:
 
     # Running flows
     def run_flow(self, printer_id, flow, start):
+        with event_sources.simulated_wall_clock():
+            self._run_flow(printer_id, flow, start)
+
+    def _run_flow(self, printer_id, flow, start):
         self.stats["flows"] += 1
         record = Run(printer_id, flow, start, None)
         record.explorer = _Recorder(record)
@@ -445,6 +451,10 @@ class Replayer(Explorer):
         self.printer_id, self.flow_name, self.start_name, self.point, self.event_key = replay.split("/", 4)
 
     def replay(self):
+        with event_sources.simulated_wall_clock():
+            return self._replay()
+
+    def _replay(self):
         flow, start = flows.FLOWS[self.flow_name], flows.START_STATES[self.start_name]
         record = Run(self.printer_id, flow, start, None)
         record.explorer = _Recorder(record)

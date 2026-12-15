@@ -13,6 +13,7 @@ Events at a point:
 from __future__ import annotations
 
 import ast
+import contextlib
 import gc
 import hashlib
 import inspect
@@ -22,6 +23,7 @@ import shutil
 import signal
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Callable
@@ -48,6 +50,35 @@ CHILD_SECONDS = 60
 # Simulated seconds after an operator command before its effect is read.
 COMMAND_SETTLE = 120.
 COMMAND_SECONDS = 20
+
+
+# time.time() while the ordering check runs a flow: this epoch plus the simulated clock of the run's printer. Modules
+# such as box_heat publish wall-clock times in their status, which the coarse state holds, so a real clock made a child
+# match the uninjected run's state or not by when each ran, and a case pass in one run and fail in the next.
+WALL_EPOCH = 1.8e9
+_clock_run = [None]
+
+
+def _wall_time():
+    run = _clock_run[0]
+    printer = getattr(run, "printer", None)
+    return WALL_EPOCH + (printer.reactor.monotonic() if printer is not None else 0.)
+
+
+def follow_wall_clock(run):
+    """Read time.time() from `run`'s printer from now on, or from the epoch alone with None, as a printer is built."""
+    _clock_run[0] = run
+
+
+@contextlib.contextmanager
+def simulated_wall_clock():
+    real = time.time
+    time.time = _wall_time
+    try:
+        yield
+    finally:
+        time.time = real
+        _clock_run[0] = None
 
 
 def _slot_number(slot):
@@ -652,7 +683,7 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
     path = CACHE / ("commands-%s-%s.json" % (printer_id, key))
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))["commands"]
-    started = __import__("time").monotonic()
+    started = time.monotonic()
     changed: dict = {}
     no_stand_in: set = set()
     effects: dict = {}
@@ -660,7 +691,8 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
         if phase == "box_flow" and printer_id == flows.Q2:
             # The Q2's Box is RS-485, which the Box flow stand-ins don't cover.
             continue
-        results = _try_commands(printer_id, phase, jobs)
+        with simulated_wall_clock():
+            results = _try_commands(printer_id, phase, jobs)
         if None not in results:
             raise RuntimeError("%s: the %s trial never reached a point to send commands at" % (printer_id, phase))
         base = results.pop(None)
@@ -688,7 +720,7 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
                                 "no_stand_in": sorted(no_stand_in)}, indent=1), encoding="utf-8")
     log("%s: %d operator commands change something, %d unlike each other (%d have no stand-in), found in %.0f s"
         % (printer_id, len(set(changed) - no_stand_in), len(commands), len(no_stand_in),
-           __import__("time").monotonic() - started))
+           time.monotonic() - started))
     return commands
 
 
