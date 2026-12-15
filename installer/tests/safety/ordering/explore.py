@@ -5,8 +5,8 @@ A flow runs twice in the parent. The first run records the coarse state at each 
 way and, at each injection point, forks one child per event not yet tried from the same coarse state. A child checks
 the properties at each boundary after it injects, and stops with a pass once its coarse state at a boundary matches the
 uninjected run's at the same boundary and its event has finished, since from there it runs as the uninjected run did.
-It also stops with a pass once it reaches a full state, positions included, at a point that another child reached first,
-which goes on from there in its place.
+A child's verdict is its own: it doesn't stop where another child's state matches its own, so a full run judges each
+case as its replay does, whatever order the children run in.
 The console's waits with the G-code lock free, such as a flow's wait for a cooldown, are kept and matched as boundaries
 are, so a child injected before a long wait stops there rather than running the wait out.
 
@@ -19,13 +19,11 @@ Points (hardware.py's Reactor.scheduler):
 from __future__ import annotations
 
 import gc
-import hashlib
 import json
 import os
-import shutil
+import random
 import signal
 import sys
-import tempfile
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -38,6 +36,7 @@ from installer.tests.safety.ordering import flows, observe, properties
 
 # A child's report, as JSON, must fit the pipe it writes to before the parent reads it.
 MAX_REPORT = 48 * 1024
+RANDOM_SEED = 0
 
 
 @dataclass
@@ -83,7 +82,12 @@ class Run:
         hardware.ERRORS.clear()
         self.printer_id, self.flow, self.start = printer_id, flow, start
         self.explorer = explorer
+        # Valve Oil's Z home picks a point near the bed's centre with Jinja's random filter (kinematics.cfg), so each
+        # run, and so each child and replay, draws the same points from here.
+        random.seed(RANDOM_SEED)
+        event_sources.follow_wall_clock(None)
         self.printer = flows.build(printer_id, start, slow_ready=slow_ready)
+        event_sources.follow_wall_clock(self)
         if setup is not None:
             setup(self)
         self.observer = observe.Observer(self.printer, part_on_bed=start.part_on_bed)
@@ -106,7 +110,10 @@ class Run:
         step = self.step_index
         if point.kind == "line":
             sdcard = self.printer.lookup_object("virtual_sdcard")
-            return ("L", step, self.observer.sessions, sdcard.file_position)
+            line = ("L", step, self.observer.sessions, sdcard.file_position)
+            # The print loop can pass one place in the file twice, and a replay injects at the one its id names.
+            self.counters[line] = self.counters.get(line, 0) + 1
+            return line if self.counters[line] == 1 else line + (self.counters[line],)
         key = (point.kind, step)
         self.counters[key] = self.counters.get(key, 0) + 1
         return ("W" if point.kind == "wait" else "C", step, self.counters[key])
@@ -174,12 +181,6 @@ class Run:
         baseline = self.baseline_states.get(point.id) if self.baseline_states is not None else None
         if baseline is not None and baseline == state:
             self._report("pass")
-        # Children differ in what the coarse state leaves out, such as where the toolhead is and the G-code offsets,
-        # and in what the properties carry from their past, so they share only both.
-        first = self.explorer.reached_before(self, point, (event_sources.full_state(self),
-                                                           properties.judging_state(self.checker)))
-        if first is not None:
-            self.explorer.child_report(self, "joined", detail=first)
 
     def _report(self, status):
         self.explorer.child_report(self, status)
@@ -217,15 +218,21 @@ class Explorer:
         self.child_result = None
         self.replay_target = None
         self.replay_result = None
-        # The full states children reached at each point, one empty file each, shared by every child.
-        self.reached_folder = None
         self.baseline_states = None
         self.operator_commands = {}
         # (the point, path_slots there) for the children forked at the point the parent is at.
         self._slots = None
+        # Pipes the children forked at this point close once they have their own files (_become_child).
+        self._isolating: list = []
+        # Set in a child: the pipe it closes then.
+        self._isolated_fd = None
 
     # Running flows
     def run_flow(self, printer_id, flow, start):
+        with event_sources.simulated_wall_clock():
+            self._run_flow(printer_id, flow, start)
+
+    def _run_flow(self, printer_id, flow, start):
         self.stats["flows"] += 1
         record = Run(printer_id, flow, start, None)
         record.explorer = _Recorder(record)
@@ -239,8 +246,6 @@ class Explorer:
                             violations=[describe_violation(v, record) for v in found], gaps=list(hardware.GAPS))
             self.results.append(result)
         self.baseline_states = states
-        if self.reached_folder is None:
-            self.reached_folder = tempfile.mkdtemp(prefix="vo-ordering-reached-")
         run = Run(printer_id, flow, start, self)
         try:
             run.drive()
@@ -251,53 +256,6 @@ class Explorer:
         if self.report_fd is not None:
             self.child_report(run, "crash", detail="the child left its flow without a report")
         self._slots = None
-
-    def reached_before(self, run, point, state) -> str | None:
-        """The replay id of the child that reached this state at this point of this flow first, or None, noting this
-        child as the first."""
-        if self.reached_folder is None:
-            return None
-        name = hashlib.sha1(repr((run.printer_id, run.flow.name, run.start.name, point.id, state)).encode()).hexdigest()
-        path = os.path.join(self.reached_folder, name)
-        own = replay_id(run.printer_id, run.flow.name, run.start.name, run.point_label, run.injected.key)
-        try:
-            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            # The first child writes its id just after it makes the file.
-            for _ in range(1000):
-                with open(path, encoding="utf-8") as file:
-                    first = file.read()
-                if first.endswith("\n"):
-                    return first[:-1]
-                time.sleep(.001)
-            return None
-        os.write(descriptor, (own + "\n").encode())
-        os.close(descriptor)
-        return None
-
-    def resolve_joined(self):
-        """A child that joined another's path is judged as that child is, so which of the two got there first doesn't
-        change what the check reports."""
-        by_id = {result.replay: result for result in self.results}
-
-        def outcome(result, depth=0):
-            if result.status != "joined" or depth > 50:
-                return result
-            first = by_id.get(result.detail)
-            return outcome(first, depth + 1) if first is not None else result
-
-        for result in self.results:
-            if result.status != "joined":
-                continue
-            first = outcome(result)
-            result.status = first.status if first.status != "joined" else "pass"
-            if first.status == "fail":
-                result.violations = result.violations + [v for v in first.violations if v not in result.violations]
-
-    def close(self):
-        if self.reached_folder is not None:
-            shutil.rmtree(self.reached_folder, ignore_errors=True)
-            self.reached_folder = None
 
     def at_point(self, run, point):
         self.stats["points"] += 1
@@ -321,6 +279,16 @@ class Explorer:
             if self.report_fd is not None:
                 # In the child: no more events here, and no more exploring.
                 return
+        self._wait_isolated()
+
+    def _wait_isolated(self):
+        """Wait until every child forked at this point has its own copy of printer_data. A child copies the parent's
+        files after the fork, so a parent that went on meanwhile could hand it a variable it saved later, or a save's
+        temporary file, which the child's own saves then wrote through to the parent's folder."""
+        for descriptor in self._isolating:
+            os.read(descriptor, 1)
+            os.close(descriptor)
+        self._isolating = []
 
     def _fork(self, run, point, event):
         self._reap(self.jobs - 1)
@@ -329,24 +297,33 @@ class Explorer:
         # most of the parent's memory.
         if self._slots is None or self._slots[0] is not point:
             self._slots = (point, event_sources.path_slots(run.printer))
+        offset = event_sources.print_file_offset(run.printer)
         sys.stdout.flush()
         sys.stderr.flush()
         read, write = os.pipe()
+        isolated_read, isolated_write = os.pipe()
         # The collector in a child would touch every object the parent made, copying the pages they sit on.
         gc.freeze()
         pid = os.fork()
         if pid:
             os.close(write)
+            os.close(isolated_write)
+            self._isolating.append(isolated_read)
             self.children[pid] = (read, run.printer_id, run.flow.name, run.start.name, point.label, event)
             self.stats["runs"] += 1
             return
         os.close(read)
+        os.close(isolated_read)
+        for descriptor in self._isolating:
+            os.close(descriptor)
+        self._isolating = []
+        self._isolated_fd = isolated_write
         self.report_fd = write
         self.children = {}
         self.roots_before = event_sources.temp_roots()
         event_sources.alarm_in_child(event_sources.CHILD_SECONDS, lambda: (self.child_files, self.roots_before))
         try:
-            self._become_child(run, point, event)
+            self._become_child(run, point, event, offset)
         except run.printer.command_error:
             # The injected Klipper error, raised into the command running.
             raise
@@ -354,8 +331,9 @@ class Explorer:
             self.child_report(run, "crash", detail=traceback.format_exc()[-4000:])
         # The child carries the flow on from here; it reports once it stops or the flow ends.
 
-    def _become_child(self, run, point, event):
-        self.child_files = event_sources.isolate_files(run, self._slots[1])
+    def _become_child(self, run, point, event, offset):
+        self.child_files = event_sources.isolate_files(run, self._slots[1], offset)
+        os.close(self._isolated_fd)
         run.injected = event
         run.baseline_states = self.baseline_states
         run.point_label = point.label
@@ -441,10 +419,15 @@ class Replayer(Explorer):
     """Runs one case in this process: the flow, and the one event at the one point the replay id names."""
 
     def __init__(self, replay):
-        super().__init__(jobs=1)
+        # Every event a point offers, as the deep run tries them, so an id from either depth replays.
+        super().__init__(deep=True, jobs=1)
         self.printer_id, self.flow_name, self.start_name, self.point, self.event_key = replay.split("/", 4)
 
     def replay(self):
+        with event_sources.simulated_wall_clock():
+            return self._replay()
+
+    def _replay(self):
         flow, start = flows.FLOWS[self.flow_name], flows.START_STATES[self.start_name]
         record = Run(self.printer_id, flow, start, None)
         record.explorer = _Recorder(record)

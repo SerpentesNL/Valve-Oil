@@ -1,15 +1,17 @@
 """The ordering check (installer/tests/safety/ordering/): it finds a background actor that moves the toolhead while a
-probe runs and names its source line, it offers events at every point of a flow, and a counterexample it prints
-replays alone by its id."""
+probe runs and names its source line, it offers events at every point of a flow, a counterexample it prints replays
+alone by its id, and a run judges every case the same with any number of jobs and as its replay does."""
 from __future__ import annotations
 
 import inspect
 import io
 import logging
+import random
+import time
 import unittest
 from contextlib import redirect_stdout
 
-from installer.tests.safety.ordering import cli, explore, flows, observe
+from installer.tests.safety.ordering import cli, events, explore, flows, observe
 
 PRINTER = "max4"
 
@@ -45,7 +47,6 @@ class OrderingCheckTests(unittest.TestCase):
 
     def explore(self, flow, start):
         explorer = explore.Explorer(jobs=4)
-        self.addCleanup(explorer.close)
         explorer.operator_commands[PRINTER] = []
         explorer.run_flow(PRINTER, flow, start)
         explorer._reap(0)
@@ -100,6 +101,90 @@ class OrderingCheckTests(unittest.TestCase):
                 self.assertGreater(counted["points"], 0)
                 self.assertGreaterEqual(counted["events"], counted["points"])
                 self.assertFalse(run.checker.found, [v.message for v in run.checker.found])
+
+    def test_a_run_judges_each_case_the_same_with_any_number_of_jobs_and_as_its_replay_does(self):
+        """A print the operator cancels, with G92, M104, and LAZY_HOME for operator commands: the children it forks,
+        their verdicts, and the properties each breaks are the same with one job and with four, and each case's
+        verdict is its replay's. LAZY_HOME after the cancel homes Z onto the part, so some cases fail."""
+        flow, start = flows.FLOWS["cancel"], flows.START_STATES["no_box"]
+        commands = ["G92", "M104", "LAZY_HOME"]
+
+        def run(jobs):
+            explorer = explore.Explorer(jobs=jobs)
+            explorer.operator_commands[PRINTER] = commands
+            explorer.run_flow(PRINTER, flow, start)
+            explorer._reap(0)
+            return {result.replay: (result.status, sorted((v["property"], v["message"]) for v in result.violations))
+                    for result in explorer.results}
+
+        one, four = run(1), run(4)
+        self.assertEqual(one, four)
+        self.assertIn("fail", {status for status, _ in one.values()})
+        # Every failure, and the first passes and gaps by id, replay alone to the same verdict.
+        cases = sorted(replay for replay, (status, _) in one.items() if status == "fail")
+        for status in ("pass", "gap"):
+            cases += sorted(replay for replay, (other, _) in one.items() if other == status)[:4]
+        for replay in cases:
+            with self.subTest(replay=replay):
+                replayer = explore.Replayer(replay)
+                replayer.operator_commands[PRINTER] = commands
+                result = replayer.replay()
+                self.assertEqual((result.status, sorted((v["property"], v["message"]) for v in result.violations)),
+                                 one[replay])
+
+    def test_a_deep_case_replays_with_a_command_the_pr_depth_phases_leave_out(self):
+        """The deep run sends every operator command at every boundary, not only in the phases it changes something
+        in, and its cases replay alone to the same verdict."""
+        flow = flows.Flow("two lines", lambda run: [
+            ("start position", flows._ready_to_print),
+            flows.print_text("two lines", "G1 X155 Y150 E0.5 F3000\nG1 X160 Y150 E0.5 F3000\n")], ("no_box",))
+        flows.FLOWS[flow.name] = flow
+        self.addCleanup(flows.FLOWS.pop, flow.name)
+        # M104 changes something only on an idle printer, so PR depth wouldn't send it during the print.
+        commands = {"M104": ["idle"]}
+        explorer = explore.Explorer(deep=True, jobs=4)
+        explorer.operator_commands[PRINTER] = commands
+        explorer.run_flow(PRINTER, flow, flows.START_STATES["no_box"])
+        explorer._reap(0)
+        printing = sorted((result.replay, result.status) for result in explorer.results
+                          if result.event == "operator sends M104" and result.point.startswith("L."))
+        self.assertTrue(printing)
+        for replay, status in printing[:3]:
+            with self.subTest(replay=replay):
+                replayer = explore.Replayer(replay)
+                replayer.operator_commands[PRINTER] = commands
+                self.assertEqual(replayer.replay().status, status)
+
+    def test_the_wall_clock_runs_on_the_simulated_clock(self):
+        """While the check runs a flow, time.time() is a fixed epoch plus the printer's clock, so a module that reads
+        it, such as box_heat for its end times, reads the same in every run."""
+        start = flows.START_STATES["box"]
+        real = time.time
+        ends = []
+        for _ in range(2):
+            with events.simulated_wall_clock():
+                run = explore.Run(PRINTER, None, start)
+                printer = run.printer
+                self.assertEqual(time.time(), events.WALL_EPOCH + printer.reactor.monotonic())
+                printer.reactor.advance(printer.reactor.monotonic() + 1.5)
+                now = printer.reactor.monotonic()
+                self.assertEqual(time.time(), events.WALL_EPOCH + now)
+                printer.command("BOX_START_DRYING BOX=1 TEMP=50 TIME=1")
+                ends.append((printer.status("vo_box_heat")["end_times"][0], round(events.WALL_EPOCH + now + 3600.)))
+            self.assertIs(time.time, real)
+            # Long enough that the real clock's whole second would differ.
+            time.sleep(1.1)
+        self.assertEqual(ends[0], ends[1])
+        self.assertEqual(ends[0][0], ends[0][1])
+
+    def test_each_run_draws_the_same_random_numbers(self):
+        """Valve Oil's Z home draws its point with Jinja's random filter, so each run starts the random numbers
+        afresh, and a child and its replay draw the same."""
+        draws = []
+        for _ in range(2):
+            explore.Run(PRINTER, None, flows.START_STATES["no_box"])
+            draws.append(random.random())
+        self.assertEqual(draws[0], draws[1])
 
     def test_background_actor_names(self):
         self.assertTrue(observe.is_background("vo_box_rfid"))

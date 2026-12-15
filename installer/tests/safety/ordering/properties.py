@@ -377,15 +377,4 @@ def S2_9(checker, acts, final):
     return found
 
 
-def judging_state(checker) -> tuple:
-    """What the properties carry from the past into later judgements: the observer's resume, print, offset, homing,
-    and part records, the extruder debt, and which heaters the operator owns. Two runs alike in this and in the
-    printer's full state are judged alike from there on."""
-    observer = checker.observer
-    heaters = sorted(checker.printer.lookup_object("heaters").heaters)
-    return (tuple(round(v, 3) for v in observer.offset), observer.print_z, observer.last_print_position,
-            repr(observer.resume_pending), observer.part_on_bed, tuple(sorted(observer.real_homed)), observer.sessions,
-            tuple(sorted(observer.resumed_sessions)), round(checker.debt, 3),
-            tuple(name for name in heaters if _operator_heat(observer.acts, name)), checker.run.expect_shutdown)
-
 PROPERTIES = (S2_1, S2_2, S2_3, S2_4, S2_5, S2_6, S2_7, S2_8, S2_9)

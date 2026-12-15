@@ -149,6 +149,28 @@ class ReactorOrderTests(unittest.TestCase):
         self.assertEqual([entry[0] for entry in self.assert_same(script)],
                          ["command", "actor", "command done", "actor locked"])
 
+    def test_a_timer_that_lets_go_of_the_lock_and_takes_it_again_waits_its_turn(self):
+        # QIDI's print loop does this when a line fails: the line's run_script() lets go of the lock, and the loop's
+        # on_error run_script() takes it again. A waiter is handed the lock first, and the loop waits behind it.
+        def script(r, log):
+            mutex = r.mutex()
+
+            def print_loop(eventtime):
+                with mutex:
+                    log("line")
+                    r.pause(eventtime + 2.)
+                with mutex:
+                    log("on_error")
+                return NEVER
+
+            def actor(eventtime):
+                with mutex:
+                    log("actor locked")
+                return NEVER
+            r.register_timer(print_loop, 1000.5)
+            r.register_timer(actor, 1001.)
+        self.assertEqual([entry[0] for entry in self.assert_same(script)], ["line", "actor locked", "on_error"])
+
 
 class ConsoleTests(unittest.TestCase):
     """The test's own code is the console: its commands wait as a paused command does."""

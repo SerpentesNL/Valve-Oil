@@ -97,28 +97,24 @@ def run(argv=None) -> int:
     explorer = explore.Explorer(deep=options.deep, jobs=options.jobs)
     print("Ordering check on %d cores%s%s" % (explorer.jobs, ", deep" if options.deep else "",
                                                ", shard %s" % (options.shard,) if options.shard else ""))
-    try:
-        totals = []
-        for printer_id in printers:
-            mine = [(flow, start) for runs_printer, flow, start in runs if runs_printer == printer_id]
-            if not mine:
-                continue
-            started = time.monotonic()
-            before = dict(explorer.stats)
-            explorer.operator_commands[printer_id] = events.operator_commands(printer_id, explorer.jobs)
-            for flow, start in mine:
-                explorer.run_flow(printer_id, flow, start)
-            explorer._reap(0)
-            explorer.resolve_joined()
-            explorer.seen.clear()
-            spent = time.monotonic() - started
-            counts = {key: explorer.stats[key] - before.get(key, 0) for key in explorer.stats}
-            totals.append((printer_id, spent, counts))
-            print("%s: %.0f s, %d flow runs, %d points, %d events, %d pruned, %d children"
-                  % (printer_id, spent, counts["flows"], counts["points"], counts["events"], counts["pruned"],
-                     counts["runs"]))
-    finally:
-        explorer.close()
+    for printer_id in printers:
+        mine = [(flow, start) for runs_printer, flow, start in runs if runs_printer == printer_id]
+        if not mine:
+            continue
+        started = time.monotonic()
+        before = dict(explorer.stats)
+        explorer.operator_commands[printer_id] = events.operator_commands(printer_id, explorer.jobs)
+        for flow, start in mine:
+            explorer.run_flow(printer_id, flow, start)
+        explorer._reap(0)
+        explorer.seen.clear()
+        spent = time.monotonic() - started
+        counts = {key: explorer.stats[key] - before.get(key, 0) for key in explorer.stats}
+        print("%s: %.0f s, %d flow runs, %d points, %d events, %d pruned, %d children"
+              % (printer_id, spent, counts["flows"], counts["points"], counts["events"], counts["pruned"],
+                 counts["runs"]))
+    # Children report as they finish, so the report goes by id, the same whatever order they ran in.
+    explorer.results.sort(key=lambda result: result.replay)
     return _report(explorer, known, printers, options, runs)
 
 

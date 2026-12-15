@@ -13,6 +13,7 @@ Events at a point:
 from __future__ import annotations
 
 import ast
+import contextlib
 import gc
 import hashlib
 import inspect
@@ -22,6 +23,7 @@ import shutil
 import signal
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Callable
@@ -48,6 +50,35 @@ CHILD_SECONDS = 60
 # Simulated seconds after an operator command before its effect is read.
 COMMAND_SETTLE = 120.
 COMMAND_SECONDS = 20
+
+
+# time.time() while the ordering check runs a flow: this epoch plus the simulated clock of the run's printer. Modules
+# such as box_heat publish wall-clock times in their status, which the coarse state holds, so a real clock made a child
+# match the uninjected run's state or not by when each ran, and a case pass in one run and fail in the next.
+WALL_EPOCH = 1.8e9
+_clock_run = [None]
+
+
+def _wall_time():
+    run = _clock_run[0]
+    printer = getattr(run, "printer", None)
+    return WALL_EPOCH + (printer.reactor.monotonic() if printer is not None else 0.)
+
+
+def follow_wall_clock(run):
+    """Read time.time() from `run`'s printer from now on, or from the epoch alone with None, as a printer is built."""
+    _clock_run[0] = run
+
+
+@contextlib.contextmanager
+def simulated_wall_clock():
+    real = time.time
+    time.time = _wall_time
+    try:
+        yield
+    finally:
+        time.time = real
+        _clock_run[0] = None
 
 
 def _slot_number(slot):
@@ -91,7 +122,12 @@ def _coarse(value, deep):
 
 def coarse_state(run, deep=False):
     """The flow phase, homed axes, heater targets, print and pause state, the Box's state, saved variables, the
-    observer's part and resume, and each Valve Oil module's own status. The deep state adds positions."""
+    observer's part and resume, the G-code coordinate frame, and each Valve Oil module's own status. The deep state
+    adds positions.
+
+    The frame (G92's and SET_GCODE_OFFSET's offsets, absolute or relative moves, the speed and flow factors) is in
+    even the coarse state: unlike a position, which the print's next absolute move sets again, it stays and moves
+    everything the print does after it."""
     printer = run.printer
     now = printer.reactor.monotonic()
     owner = printer.gcode.get_mutex().owner
@@ -116,6 +152,7 @@ def coarse_state(run, deep=False):
          sensor.get_status(now)["filament_detected"] if sensor is not None else None),
         _coarse(printer.variables(), deep),
         (run.observer.part_on_bed, run.observer.resume_pending is not None),
+        _frame(printer.lookup_object("gcode_move")),
     ]
     for name, obj in sorted(printer.objects.items()):
         if name.startswith("vo_") and hasattr(obj, "get_status"):
@@ -127,6 +164,13 @@ def coarse_state(run, deep=False):
         state.append(tuple(round(v, 2) for v in printer.toolhead.commanded_pos))
         state.append(printer.lookup_object("virtual_sdcard").file_position)
     return hashlib.sha1(repr(state).encode()).hexdigest()
+
+
+def _frame(gcode_move):
+    """The G-code coordinate frame, without the extruder's offset, which a print's G92 E0 sets line by line."""
+    return (tuple(round(v, 2) for v in gcode_move.base_position[:3]),
+            tuple(round(v, 3) for v in gcode_move.homing_position[:3]), gcode_move.absolute_coord,
+            gcode_move.allow_absolute_extrude, round(gcode_move.speed_factor, 6), round(gcode_move.extrude_factor, 4))
 
 
 def event_context(run):
@@ -467,11 +511,22 @@ def _restart(run, *, slow_ready=0., boxes=None, label="a Klipper restart"):
     run.checker.check(final=True)
 
 
-def isolate_files(run, slots=None):
+def print_file_offset(printer):
+    """The open print file's offset, which a parent reads just before it forks: parent and child share the open file,
+    so once the parent's print reads on, the child would find the offset the parent moved it to and skip lines."""
+    current = getattr(printer.lookup_object("virtual_sdcard"), "current_file", None)
+    try:
+        return os.lseek(current.fileno(), 0, os.SEEK_CUR) if current is not None else None
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def isolate_files(run, slots=None, offset=None):
     """A forked child shares its printer's files with the parent and every other child: Klipper's save_variables
     reads its file back after each save, and a print reads its file as it goes. Give the child a copy of
     printer_data of its own, point the printer's objects at it, and move the open print file's descriptor to the
-    copy under the same number and offset. Returns the copy's folder, for child_exit to remove.
+    copy under the same number, at `offset`, what print_file_offset gave in the parent before the fork. Returns the
+    copy's folder, for child_exit to remove.
 
     `slots` is what path_slots(run.printer) gave in the parent just before the fork, which saves the child walking
     the printer's objects again; without it the child walks them."""
@@ -491,9 +546,9 @@ def isolate_files(run, slots=None):
             descriptor = current.fileno()
         except (OSError, ValueError):
             descriptor = None
-        if descriptor is not None:
+        if descriptor is not None and offset is not None:
             private = os.open(new_text + name[len(old_text):], os.O_RDONLY)
-            os.lseek(private, os.lseek(descriptor, 0, os.SEEK_CUR), os.SEEK_SET)
+            os.lseek(private, offset, os.SEEK_SET)
             os.dup2(private, descriptor)
             os.close(private)
     return new_base
@@ -652,7 +707,7 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
     path = CACHE / ("commands-%s-%s.json" % (printer_id, key))
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))["commands"]
-    started = __import__("time").monotonic()
+    started = time.monotonic()
     changed: dict = {}
     no_stand_in: set = set()
     effects: dict = {}
@@ -660,7 +715,8 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
         if phase == "box_flow" and printer_id == flows.Q2:
             # The Q2's Box is RS-485, which the Box flow stand-ins don't cover.
             continue
-        results = _try_commands(printer_id, phase, jobs)
+        with simulated_wall_clock():
+            results = _try_commands(printer_id, phase, jobs)
         if None not in results:
             raise RuntimeError("%s: the %s trial never reached a point to send commands at" % (printer_id, phase))
         base = results.pop(None)
@@ -688,7 +744,7 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
                                 "no_stand_in": sorted(no_stand_in)}, indent=1), encoding="utf-8")
     log("%s: %d operator commands change something, %d unlike each other (%d have no stand-in), found in %.0f s"
         % (printer_id, len(set(changed) - no_stand_in), len(commands), len(no_stand_in),
-           __import__("time").monotonic() - started))
+           time.monotonic() - started))
     return commands
 
 
@@ -814,6 +870,7 @@ def _fork_commands(run, commands, results, jobs, console, carry_on=False):
         reap(jobs - 1)
         sys.stdout.flush()
         sys.stderr.flush()
+        offset = print_file_offset(run.printer)
         read, write = os.pipe()
         gc.freeze()
         pid = os.fork()
@@ -825,7 +882,7 @@ def _fork_commands(run, commands, results, jobs, console, carry_on=False):
         roots_before, child_files = temp_roots(), None
         alarm_in_child(COMMAND_SECONDS, lambda: (child_files, roots_before))
         try:
-            child_files = isolate_files(run)
+            child_files = isolate_files(run, offset=offset)
             run.printer.reactor.scheduler = None
             hardware.GAPS.clear()
             # The baseline goes the same way with nothing to run, so only the command's own effect differs.
