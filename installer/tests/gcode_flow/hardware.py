@@ -3,8 +3,10 @@
 Each stand-in keeps the commands, status, and errors of the Klipper object it replaces (klipper/klippy, the code
 Valve Oil's Klipper and QIDI's share for these), with time and temperature simulated:
 
-- The reactor's clock moves only when something waits: a dwell or M400 for queued moves, a heater wait, or a test
-  moving it. Each timer callback runs in its own greenlet, as on the printer. When one waits, every other timer that
+- The reactor's clock moves only when something waits: a dwell or M400 for queued moves, a heater wait, the toolhead
+  when its queue runs too far ahead of the clock, or a test moving it. As Klipper's toolhead does (_check_pause), a
+  move or dwell that leaves the queued print time more than BUFFER_TIME_HIGH ahead of the clock waits until it isn't,
+  so a print's moves move the clock and the timers that come due meanwhile run between them. Each timer callback runs in its own greenlet, as on the printer. When one waits, every other timer that
   comes due during the wait runs, and the one waiting carries on when its wait ends, in the order Klipper's reactor
   runs them (the klipper spec's "Valve Oil's Klipper keeps Klipper's timer order"):
   - A pass runs the timers due at its time in registration order, each at most once, judged by its waketime when the
@@ -57,6 +59,11 @@ LONGEST_WAIT = 3600.
 LONGEST_SETTLE = 48 * 3600.
 # Passes at one clock time before the harness reports timers that make each other due for ever.
 MOST_PASSES = 100000
+# Klipper's toolhead (toolhead.py): how far its queued moves may run ahead of the clock, in seconds, before a move
+# waits for them. The stand-in's print time is Klipper's flushed print time; its lookahead isn't modelled.
+BUFFER_TIME_HIGH = 2.5
+# How far Klipper's main loop has moved on when a callback asks again to run at a time already passed.
+WAKE_LATENCY = 1e-9
 
 
 # Every HarnessGap raised since the last FlowPrinter was built, so a test fails on one even when the code under test
@@ -110,6 +117,8 @@ class Timer:
         self.running = False
         # For the resume timer of a waiting greenlet, the greenlet (the console's is its main greenlet).
         self.greenlet = None
+        # The clock time its callback last returned at.
+        self.last_run = None
 
     def __repr__(self):
         name = "the console" if self.callback is None else getattr(self.callback, "__qualname__", None) \
@@ -461,6 +470,12 @@ class Reactor:
             # The callback returned: its timer wakes when it says, and a resume timer goes.
             self._waiting.discard(waiting)
             origin.running = False
+            if origin.last_run == eventtime and 0. < result <= eventtime:
+                # A second time at one clock time, the callback asks to run again by then, as one that computes
+                # its next time from the clock can when float rounding leaves it a hair early. Klipper's main loop
+                # would have moved on by its next pass, so the callback doesn't see the same clock for ever.
+                result = eventtime + WAKE_LATENCY
+            origin.last_run = eventtime
             origin.waketime = result
             if waiting.resume is not None:
                 self.unregister_timer(waiting.resume)
@@ -990,6 +1005,7 @@ class Toolhead:
         self.moves.append(Move(tuple(start), tuple(end), speed, self.print_time, duration, self.stack_source(),
                                check.axes_d))
         self.commanded_pos[:] = end
+        self._check_pause()
 
     def manual_move(self, coord, speed):
         pos = self.get_position()
@@ -1002,6 +1018,16 @@ class Toolhead:
     def dwell(self, delay):
         self._sync_print_time()
         self.print_time = max(self.print_time, self.reactor.monotonic()) + max(0., delay)
+        self._check_pause()
+
+    def _check_pause(self):
+        """Klipper's _check_pause: while the queue runs more than BUFFER_TIME_HIGH ahead of the clock, wait for it, a
+        second at most at a time. Klipper stops pausing once it has shut down."""
+        while not self.printer.is_shutdown():
+            pause_time = self.print_time - self.reactor.monotonic() - BUFFER_TIME_HIGH
+            if pause_time <= 0.:
+                return
+            self.reactor.pause(self.reactor.monotonic() + max(.005, min(1., pause_time)))
 
     def wait_moves(self):
         self.reactor.advance(self.print_time)
