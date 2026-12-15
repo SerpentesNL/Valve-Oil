@@ -40,8 +40,8 @@ NOT_EXPRESSIBLE = {
     "#390 (a rollback of a host file patched under the tltg names)": "the tltg-era start state has this release's "
     "host patches under the current names; an earlier release's patched spoolman.py or print_stats_manager.py would "
     "need that release's patcher",
-    "#445 (unmarked earlier update-check units)": "S1.6 compares an uninstall with the uncut run's, which the bug "
-    "leaves the same units in, and the boot skips units the start state had as they were",
+    "#445 (unmarked earlier update-check units)": "the tltg-era start state has the units, but the boot runs only "
+    "this release's update check, so the check can't see the two run together",
     "PR #439 (host changes left after QIDI's update deleted the state)": "S1.6 compares an uninstall with the uncut "
     "run's, which the bug leaves the same changes in",
     "PR #527 (Klipper config committed before the system changes)": "a failed system change puts back the Valve Oil "

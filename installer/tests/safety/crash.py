@@ -220,7 +220,8 @@ class _Context:
         self.fix = fix
         self.template = start_states.template(fix, scenario.start)
         start = start_states.Printer(self.template, fix.printer, fix.firmware, fix.manifest)
-        reference = start_states.reference(fix, scenario.start, restored=scenario.operation == "restore")
+        reference = start_states.reference(fix, scenario.start, restored=scenario.operation == "restore",
+                                           updated=scenario.operation in scenario_module.STARTS_ON)
         self.baseline = properties.Baseline(start=properties.index_tree(self.template),
                                             start_operator=_start_operator(start), reference=reference,
                                             promised=properties.index_tree(reference))
