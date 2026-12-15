@@ -290,6 +290,17 @@ While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_c
 - **WHEN** no reason is reported
 - **THEN** no card shows
 
+### Requirement: Home marks a print the step-loss monitor cancelled
+Between prints, Valve Oil UI's Home SHALL say the last print was auto-cancelled when the step-loss monitor cancelled it at its start, as the VO screen's Home does, until another print starts.
+
+#### Scenario: Last print cancelled for lost steps
+- **WHEN** a motor loses steps during preparation, the printer cancels the job, and Valve Oil UI's Home shows it as the last print
+- **THEN** Home says the last print was auto-cancelled
+
+#### Scenario: Operator's cancel
+- **WHEN** the last print was cancelled by the operator
+- **THEN** Home says it was cancelled
+
 ### Requirement: Runout choices on Home
 Valve Oil UI's Home SHALL list the sources a runout can continue from, as `VO_RUNOUT_CONTINUE` accepts them: the matching Box slots, the one the runout setting would pick first and marked Suggested, and the external spool after a Box slot runout. It SHALL show for an external spool runout when a Box is connected, and say before a Box slot is chosen that it loads through the hub.
 

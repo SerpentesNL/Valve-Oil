@@ -106,7 +106,7 @@ The VO screen SHALL offer Valve Oil updates, update checks, uninstall, the touch
 - **THEN** the VO screen stops asking the status service for Valve Oil's status until the next touch, which asks at once
 
 ### Requirement: Prints run from the touchscreen
-The VO screen SHALL list print files with their time and filaments, start a chosen file, and show a running print's progress, time left, and feeding slot. It SHALL pause, resume, and tune a print, and SHALL cancel one only after a deliberate confirmation. During a print start it SHALL show the start's stages by name with the current one marked, whichever UI started the print.
+The VO screen SHALL list print files with their time and filaments, start a chosen file, and show a running print's progress, time left, and feeding slot. It SHALL pause, resume, and tune a print, and SHALL cancel one only after a deliberate confirmation. During a print start it SHALL show the start's stages by name with the current one marked, whichever UI started the print. It SHALL explain automatic cancellation for lost steps until acknowledged or another job starts.
 
 #### Scenario: Print started from the touchscreen
 - **WHEN** an operator starts a file from the VO screen
@@ -119,6 +119,21 @@ The VO screen SHALL list print files with their time and filaments, start a chos
 #### Scenario: Emergency stop only during a print
 - **WHEN** no print is running or paused
 - **THEN** the top bar offers no emergency stop, so a stray touch between prints can't shut Klipper down
+
+#### Scenario: The active file clears after a slip
+- **WHEN** a motor loses steps during preparation and the printer cancels the job and clears the file
+- **THEN** the operator sees the filename, motor, loss of position, why the print cannot resume and how to check the path and home X and Y before moving
+- **AND** after acknowledgement Home marks that job Auto-cancelled without repeating the details or adding a button
+- **AND** acknowledging it clears the file the printer's cancel left loaded, as Done does after a print
+
+#### Scenario: Returning to the printer
+- **WHEN** the screen wakes, restarts or reconnects while Klipper still reports the cancellation
+- **THEN** the result remains available without relying on the last job in history
+- **AND** starting another print, even of the same file, retires the result
+
+#### Scenario: Other outcomes
+- **WHEN** the operator cancels, the printer pauses for a slip or the print finishes normally
+- **THEN** the screen does not report an automatic cancellation
 
 ### Requirement: Print options on the touchscreen
 Before starting a file, the VO screen SHALL offer the same one-print choices as VO UI's print dialog, through the same Klipper command. While printing, Tune SHALL set the heater targets, speed, flow, Z offset, and the fans the printer has, stepping the heater targets by 5°, with the keypad for any other target, and the Z offset by VO UI's steps. Where the print dialog offers the polar cooler, Tune and Control → Fans SHALL each offer a switch that turns it on or off at once with VO UI's command.
