@@ -122,7 +122,12 @@ def _coarse(value, deep):
 
 def coarse_state(run, deep=False):
     """The flow phase, homed axes, heater targets, print and pause state, the Box's state, saved variables, the
-    observer's part and resume, and each Valve Oil module's own status. The deep state adds positions."""
+    observer's part and resume, the G-code coordinate frame, and each Valve Oil module's own status. The deep state
+    adds positions.
+
+    The frame (G92's and SET_GCODE_OFFSET's offsets, absolute or relative moves, the speed and flow factors) is in
+    even the coarse state: unlike a position, which the print's next absolute move sets again, it stays and moves
+    everything the print does after it."""
     printer = run.printer
     now = printer.reactor.monotonic()
     owner = printer.gcode.get_mutex().owner
@@ -147,6 +152,7 @@ def coarse_state(run, deep=False):
          sensor.get_status(now)["filament_detected"] if sensor is not None else None),
         _coarse(printer.variables(), deep),
         (run.observer.part_on_bed, run.observer.resume_pending is not None),
+        _frame(printer.lookup_object("gcode_move")),
     ]
     for name, obj in sorted(printer.objects.items()):
         if name.startswith("vo_") and hasattr(obj, "get_status"):
@@ -158,6 +164,13 @@ def coarse_state(run, deep=False):
         state.append(tuple(round(v, 2) for v in printer.toolhead.commanded_pos))
         state.append(printer.lookup_object("virtual_sdcard").file_position)
     return hashlib.sha1(repr(state).encode()).hexdigest()
+
+
+def _frame(gcode_move):
+    """The G-code coordinate frame, without the extruder's offset, which a print's G92 E0 sets line by line."""
+    return (tuple(round(v, 2) for v in gcode_move.base_position[:3]),
+            tuple(round(v, 3) for v in gcode_move.homing_position[:3]), gcode_move.absolute_coord,
+            gcode_move.allow_absolute_extrude, round(gcode_move.speed_factor, 6), round(gcode_move.extrude_factor, 4))
 
 
 def event_context(run):
