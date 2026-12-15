@@ -2,7 +2,9 @@ name: safety-deep
 
 # The deep safety run: every power-cut point, a second cut through each recovery, and two injected events per ordering
 # (openspec/contracts/safety/README.md). The release workflow calls it before it builds, and it can be started by hand
-# on any branch. It never publishes.
+# on any branch. It never publishes. Each printer's run is split into shares (`--shard`) so each job fits its hour. The
+# crash cuts and command failures and the ordering flow runs are shared out, and the parts that don't split run in the
+# first. The Q2's whole run takes a few minutes, so it runs in one job.
 
 on:
   workflow_call:
@@ -18,7 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        printer: [max4, plus5, smart5, q2]
+        printer: [max4, plus5, smart5]
+        shard: [1, 2, 3, 4, 5, 6]
+        shards: [6]
+        include:
+          - printer: q2
+            shard: 1
+            shards: 1
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -26,5 +34,12 @@ jobs:
           python-version: '3.11'
       - name: Install test requirements
         run: python3 -m pip install -r installer/tests/requirements.txt
+      # The ordering check's operator commands, as the safety job in check-changed.yml keeps them.
+      - name: Restore the ordering check's operator commands
+        uses: actions/cache/restore@v4
+        with:
+          path: build/safety-ordering
+          key: safety-ordering-${{ github.run_id }}
+          restore-keys: safety-ordering-
       - name: Run the deep safety check
-        run: python3 scripts/check_safety.py --deep --printer ${{ matrix.printer }}
+        run: python3 scripts/check_safety.py --deep --printer ${{ matrix.printer }} --shard ${{ matrix.shard }}/${{ matrix.shards }} --jobs 4

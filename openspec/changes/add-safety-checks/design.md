@@ -212,7 +212,7 @@ A bug the stand-ins can't express is listed in the contract README with the reas
 
 ### Checks and gates
 
-`scripts/check_safety.py` runs the crash-point check, the ordering check, the regressions, the unreached scan, and `test_installer_compatibility`. It takes `--deep`, `--replay <id>`, and `--printer`.
+`scripts/check_safety.py` runs the crash-point check, the ordering check, the regressions, the unreached scan, and `test_installer_compatibility`. It takes `--deep`, `--replay <id>`, `--printer`, and `--shard K/N`.
 
 `scripts/check_changed.py` adds two checks:
 - `safety` runs `check_safety.py` on its own runner. Its paths are `installer/`, `config/`, `klipper/`, `orcaslicer_gcode/`, `qidistudio_gcode/`, `openspec/contracts/safety/`, and the safety scripts.
@@ -220,7 +220,7 @@ A bug the stand-ins can't express is listed in the contract README with the reas
 
 The PR-depth `safety` job splits by printer if it passes 10 minutes.
 
-`.github/workflows/safety-deep.yml` runs `--deep` split by printer, on `workflow_dispatch` and when called by `publish-release-installer.yml` before it builds. The release stops when the deep run fails. The dispatch run never publishes.
+`.github/workflows/safety-deep.yml` runs `--deep` split by printer and into shares of each printer's crash cuts and command failures and its ordering flow runs (`--shard`), on `workflow_dispatch` and when called by `publish-release-installer.yml` before it builds. The release stops when the deep run fails. The dispatch run never publishes.
 
 CODEOWNERS covers:
 - `openspec/contracts/safety/**`;
