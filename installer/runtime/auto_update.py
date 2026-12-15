@@ -35,7 +35,7 @@ from .box_enablement import (
     maybe_repair_saved_variables,
     verify_pending_saved_variable_expectations,
 )
-from . import earlier_names, messages, printer_disruption, safety, update_folder, update_window
+from . import bundle_swap, earlier_names, messages, printer_disruption, safety, update_folder, update_window
 from .bootstrap import INSTALL_NICE_ENV, restore_install_priority
 from .errors import (
     ActivePrintError,
@@ -726,7 +726,7 @@ def run_latest_installer(
             _record_refused_build(paths, expected_checksum, staged_version)
             raise OlderReleaseError(messages.AUTO_UPDATE_OLDER_RELEASE.format(version=staged_version,
                                                                               installed=installed_version))
-        previous_bundle = _replace_bundle(staged_bundle, paths.bundle_root, previous=stage / "previous")
+        previous_bundle = _replace_bundle(staged_bundle, paths.bundle_root)
         archive_path.unlink()
         result = run_installer(
             ["/bin/sh", str(paths.bundle_root / "install.sh"), "--yes", "--plain"],
@@ -742,9 +742,11 @@ def run_latest_installer(
         # Only an installer that failed before it changed the installed state gets the previous bundle back; one that
         # failed after leaves the installed release's own bundle in place for the next check.
         if previous_bundle is not None and _installed_state_bytes(paths) == installed_state:
-            _restore_bundle(previous_bundle, paths.bundle_root, failed=stage / "failed")
+            _restore_bundle(previous_bundle, paths.bundle_root)
         raise
     finally:
+        if previous_bundle is not None:
+            bundle_swap.remove_tree(previous_bundle)
         shutil.rmtree(stage, ignore_errors=True)
 
 
@@ -813,39 +815,18 @@ def _new_stage(paths: RuntimePaths) -> Path:
         raise AutoUpdateError(messages.AUTO_UPDATE_INSTALLER_FAILED) from exc
 
 
-def _replace_bundle(staged: Path, bundle_root: Path, *, previous: Path) -> Path | None:
-    """Put the staged bundle in place of the installed one in one rename where the kernel can swap two directories;
-    otherwise move the old one aside first. The old bundle ends up under the run directory, which is removed."""
-    from .qidi_package import exchange_paths
-
-    try:
-        if bundle_root.exists() and not bundle_root.is_symlink() and exchange_paths(staged, bundle_root):
-            return staged  # the old bundle is at `staged` now
-    except OSError:
-        pass  # not on the same filesystem
-    if bundle_root.exists() or bundle_root.is_symlink():
-        shutil.move(str(bundle_root), previous)
-    try:
-        shutil.move(str(staged), bundle_root)
-    except OSError:
-        if previous.exists():
-            shutil.move(str(previous), bundle_root)
-        raise
-    return previous if previous.exists() else None
+def _replace_bundle(staged: Path, bundle_root: Path) -> Path | None:
+    """Put the staged bundle in place of the installed one (bundle_swap), and return where the installed one is kept
+    until the installer run ends."""
+    return bundle_swap.put_in_place(staged, bundle_root, keep_old=True)
 
 
-def _restore_bundle(previous: Path, bundle_root: Path, *, failed: Path) -> None:
+def _restore_bundle(previous: Path, bundle_root: Path) -> None:
     """A child installer failed before its caller records success; leave the working bundle in place for recovery."""
-    from .qidi_package import exchange_paths
-
-    try:
-        if bundle_root.exists() and not bundle_root.is_symlink() and exchange_paths(previous, bundle_root):
-            return
-    except OSError:
-        pass
-    if bundle_root.exists() or bundle_root.is_symlink():
-        shutil.move(str(bundle_root), failed)
-    shutil.move(str(previous), bundle_root)
+    bundle_swap.flush_tree(previous)
+    failed = bundle_swap.swap_in(previous, bundle_root, role="failed")
+    if failed is not None:
+        bundle_swap.remove_tree(failed)
 
 
 def _download_archive(archive_url: str, archive_path: Path, *, urlopen: UrlOpenFn) -> str:

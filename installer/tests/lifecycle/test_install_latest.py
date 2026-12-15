@@ -22,6 +22,7 @@ from installer.tests.helpers import REPO_ROOT, temp_path
 
 
 SCRIPT = REPO_ROOT / "installer/release/install-latest.sh"
+BUNDLE_SWAP = REPO_ROOT / "installer/runtime/bundle_swap.py"
 
 
 class CliArgumentTests(unittest.TestCase):
@@ -116,7 +117,7 @@ def _run_install_latest(home: Path, archive_path: Path, *, path: str | None = No
 def _path_without_checksum_tools(root: Path) -> str:
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    for tool in ("curl", "tar", "mktemp", "rm", "mkdir", "mv", "grep", "find"):
+    for tool in ("curl", "tar", "mktemp", "rm", "mkdir", "python3", "grep", "find"):
         target = shutil.which(tool)
         if target is None:
             raise AssertionError(f"missing required test tool: {tool}")
@@ -171,6 +172,7 @@ class InstallLatestTests(unittest.TestCase):
             {
                 "valve-oil/install.sh": b"#!/bin/sh\ntouch \"$HOME/installed\"\n",
                 "valve-oil/new.txt": b"new install\n",
+                "valve-oil/installer/runtime/bundle_swap.py": BUNDLE_SWAP.read_bytes(),
             },
         )
 
@@ -180,6 +182,8 @@ class InstallLatestTests(unittest.TestCase):
         self.assertTrue((home / "installed").exists())
         self.assertFalse((install_dir / "old.txt").exists())
         self.assertEqual((install_dir / "new.txt").read_text(encoding="utf-8"), "new install\n")
+        # Unpacked beside the bundle, and nothing of the swap left there.
+        self.assertEqual(sorted(path.name for path in home.iterdir()), ["installed", "valve-oil"])
 
 
 if __name__ == "__main__":

@@ -56,6 +56,17 @@ class UsbHandoffTests(unittest.TestCase):
         self.assertEqual(printer.status["set"], "01.01.06.04_20260612")
         self.assertEqual(printer.status["drive"], str(printer.drive))
         self.assertEqual(printer.cached_bundle.read_bytes(), (printer.drive / "valve-oil/valve-oil.tar.gz").read_bytes())
+        # QIDI's app restarts once dpkg returns; what the postinst copied is on disk by then, and QIDI's files before
+        # the bundle's copy starts.
+        restored = [str((printer.update / name).relative_to(printer.root)) for name in SETS[1][1]]
+        bundle = str(printer.cached_bundle.relative_to(printer.root))
+        self.assertTrue(any(all(name in sync for name in restored) and bundle not in sync for sync in printer.syncs()))
+        self.assertEqual(printer.unflushed(*(printer.update / name for name in SETS[1][1]), printer.cached_bundle,
+                                           printer.cached_bundle.with_name("restore")), [])
+        # An earlier run's bundle, and what a run that power cut stopped left beside it, which the launch removes.
+        (printer.home / "valve-oil").mkdir()
+        (printer.home / "valve-oil/install.sh").write_text("# an earlier release\n", encoding="utf-8")
+        (printer.home / ".valve-oil.swap-999999999-new").mkdir()
 
         with moonraker("ready") as url:
             launched = printer.launch(moonraker_url=url)
@@ -64,7 +75,8 @@ class UsbHandoffTests(unittest.TestCase):
         self.assertEqual(printer.exec_arguments(), [
             "-I", "-S", str(printer.home / "valve-oil/installer/runtime/bootstrap.py"), "usb", "--drive",
             str(printer.drive)])
-        self.assertTrue((printer.home / "valve-oil/install.sh").is_file())
+        self.assertEqual((printer.home / "valve-oil/install.sh").read_text(encoding="utf-8"), "#!/bin/sh\n")
+        self.assertEqual(sorted(path.name for path in printer.home.iterdir() if path.name.startswith(".valve-oil")), [])
         calls = printer.calls()
         self.assertIn(f"dpkg --purge {usb_drive_image.HANDOFF_PACKAGE}", calls)
         # Valve Oil's starting screen replaces the restarted app before anything else waits, and the installer finds
@@ -78,9 +90,16 @@ class UsbHandoffTests(unittest.TestCase):
         self.assertIn(f"{printer.printer_data.owner()} ALL=(ALL) NOPASSWD: ALL", sudoers)
         self.assertIn(f"r {printer.sudoers}/valve-oil-usb-install",
                       (printer.tmpfiles / "valve-oil-usb-install.conf").read_text())
+        # The rule that removes the grant at the next boot is on disk before the grant, and both are once it is given.
+        grant, rule = "etc/sudoers.d/valve-oil-usb-install", "etc/tmpfiles.d/valve-oil-usb-install.conf"
+        self.assertTrue(any(rule in sync and grant not in sync for sync in printer.syncs()))
+        self.assertEqual(printer.unflushed(printer.root / grant, printer.root / rule), [])
 
         # The unit's ExecStopPost, after an installer that never took the app over, starts it.
+        flushes = len(printer.syncs())
         printer.cleanup()
+        # The grant's removal is on disk before the rule goes.
+        self.assertTrue(any(rule in sync and grant not in sync for sync in printer.syncs()[flushes:]))
         self.assertFalse((printer.sudoers / "valve-oil-usb-install").exists())
         self.assertFalse((printer.tmpfiles / "valve-oil-usb-install.conf").exists())
         self.assertIn("systemctl start qidi-client.service", printer.calls())
@@ -128,6 +147,7 @@ class UsbHandoffTests(unittest.TestCase):
                                  [".valve-oil-no-restore-set", "qidi.deb"])
                 self.assertEqual(printer.status["result"], expected)
                 self.assertTrue(printer.cached_bundle.is_file())
+                self.assertEqual(printer.unflushed(printer.update / ".valve-oil-no-restore-set"), [])
 
     def test_a_drive_without_the_firmwares_files_restores_valve_oils_copy_when_it_matches(self):
         # Issue #565: a drive older than the printer's QIDI firmware emptied the folder for good. The copy an install
