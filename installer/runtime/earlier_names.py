@@ -439,7 +439,13 @@ def retire_earlier_host_files(
             _sudo(printer_disruption.systemctl(None, "stop", unit), root=root, run=run, password=sudo_password)
         if unit in EARLIER_PARENT_UNITS and _active(unit, root=root, run=run):
             continue
-        _sudo(["systemctl", "disable", unit], root=root, run=run, password=sudo_password)
+        if run_sudo(["systemctl", "disable", unit], run=run, password=sudo_password or "").returncode != 0:
+            # Its links go by hand, so none is left naming a unit that is gone, which nothing would remove later, and
+            # each folder that leaves empty goes too, as systemctl disable removes it.
+            for link in sorted(_map(root, SYSTEMD_DIR).glob(f"*.wants/{unit}")):
+                folder = f"{SYSTEMD_DIR}/{link.parent.name}"
+                _remove(f"{folder}/{unit}", root=root, run=run, password=sudo_password)
+                _sudo(["rmdir", "--ignore-fail-on-non-empty", folder], root=root, run=run, password=sudo_password)
         _remove(f"{SYSTEMD_DIR}/{unit}", root=root, run=run, password=sudo_password)
         removed.append(f"{SYSTEMD_DIR}/{unit}")
     rules = False
@@ -458,6 +464,10 @@ def retire_earlier_host_files(
         _sudo(["systemctl", "daemon-reload"], root=root, run=run, password=sudo_password)
     if rules:
         _sudo(["udevadm", "control", "--reload"], root=root, run=run, password=sudo_password)
+    # The removals to disk before the run goes on: an uninstall removes the state that would bring a later run here,
+    # and an earlier update check a power loss brought back would run again.
+    if removed and run_sudo(["sync"], run=run, password=sudo_password or "").returncode != 0:
+        raise EarlierNamesError("Could not write the removal of the earlier names' files to disk.")
     return removed
 
 
