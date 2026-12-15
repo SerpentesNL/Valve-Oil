@@ -323,6 +323,7 @@ install:
       - "printer_warnings.cfg"
       - "resonance_sweep.cfg"
       - "bed_soak.cfg"
+      - "bed_dry.cfg"
       - "shaketune.cfg"
       - "phase_correction.cfg"
       - "update_lights.cfg"
@@ -487,6 +488,9 @@ install:
     - id: bed_soak
       source: "klipper/extras/bed_soak.py"
       destination: "klippy/extras/vo_bed_soak.py"
+    - id: bed_dry
+      source: "klipper/extras/bed_dry.py"
+      destination: "klippy/extras/vo_bed_dry.py"
     - id: renamed_commands
       source: "klipper/extras/renamed_commands.py"
       destination: "klippy/extras/vo_renamed_commands.py"

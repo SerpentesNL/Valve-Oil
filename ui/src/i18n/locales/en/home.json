@@ -278,7 +278,6 @@
     "selected": "Selected — {{count}}",
     "edit_title": "Edit Home",
     "panels_short": "Panels",
-
     "move": "Move {{name}}",
     "resize": "Resize {{name}}",
     "panel_actions": "Actions for {{name}}",
@@ -303,7 +302,6 @@
     "remove_body": "Display options and printer data are kept.",
     "catalog_empty": "All available widgets are already on Home.",
     "not_available": "Equipment unavailable",
-
     "reset_settings": "Reset settings",
     "widget_settings": "{{name}} settings",
     "rows": "Visible files",
@@ -364,5 +362,20 @@
       "tablet": "Used when Home is 600 to 1099px wide",
       "phone": "Used when Home is narrower than 600px"
     }
+  },
+  "dry": {
+    "dry": "Dry",
+    "title": "Dry filament",
+    "filament": "Filament",
+    "temperature": "Temperature",
+    "time": "Time",
+    "hours_unit": "h",
+    "start": "Start",
+    "empty_bed": "Make sure the bed is empty.",
+    "getting_ready": "Getting ready…",
+    "spools": "Put the spools on the bed.",
+    "drying": "Drying filament",
+    "time_left": "Time left",
+    "stop": "Stop"
   }
 }

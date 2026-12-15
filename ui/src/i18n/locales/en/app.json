@@ -163,7 +163,8 @@
     "mesh_fresh": "Measure the print’s area",
     "mesh_load": "Load {{name}}",
     "mesh_missing": "Load {{name}} (not saved)",
-    "polar_cooler": "Polar cooler"
+    "polar_cooler": "Polar cooler",
+    "drying": "Filament is drying on the bed. Stop the dry to print."
   },
   "upload": {
     "progress": "Uploading {{pct}}%",
