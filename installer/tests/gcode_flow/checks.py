@@ -27,14 +27,46 @@ UNKNOWN_ON_THE_PRINTER = {
 CHUTE_REACH = 5.
 
 
+class _Exceptions(logging.Handler):
+    """Every exception logged inside a timer callback or event handler while a flow runs, such as one a Valve Oil
+    module's timer catches and logs. One logged by a command the test sent is the command's error."""
+
+    def __init__(self):
+        super().__init__(logging.ERROR)
+        self.found: list[str] = []
+
+    def emit(self, record):
+        if record.exc_info and record.exc_info[1] is not None and hardware.in_background():
+            error = record.exc_info[1]
+            self.found.append("%s: %s: %s" % (record.getMessage(), type(error).__name__, error))
+
+
 class FlowTestCase(unittest.TestCase):
-    """Klipper's modules log freely while a flow runs; a flow test keeps that out of its output."""
+    """Klipper's modules log freely while a flow runs; a flow test keeps that out of its output.
+
+    An exception out of a timer callback (hardware.ERRORS), or one a module's timer or event handler caught and
+    logged, fails the test unless the test expects it with expect_errors()."""
 
     def setUp(self):
         hardware.ERRORS.clear()
+        self.expected_errors: list[tuple[str, str]] = []
+        self.addCleanup(self._check_errors)
         self.addCleanup(close_printers)
-        logging.disable(logging.CRITICAL)
+        logging.disable(logging.WARNING)
         self.addCleanup(logging.disable, logging.NOTSET)
+        root = logging.getLogger()
+        self.exceptions = _Exceptions()
+        handlers, root.handlers = root.handlers, [self.exceptions]
+        self.addCleanup(setattr, root, "handlers", handlers)
+
+    def expect_errors(self, pattern: str, why: str):
+        """Let exceptions whose text contains `pattern` through; `why` names the known.yaml entry or the reason."""
+        self.expected_errors.append((pattern, why))
+
+    def _check_errors(self):
+        found = [text for text, _error in hardware.ERRORS] + self.exceptions.found
+        unexpected = [text for text in found if not any(pattern in text for pattern, _ in self.expected_errors)]
+        self.assertEqual(unexpected, [], "a timer or event handler raised")
 
 
 def close_printers():

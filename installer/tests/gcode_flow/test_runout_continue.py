@@ -643,6 +643,9 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         printer = FlowPrinter("max4", box=box(inlets=frozenset(inlets)),
                               variables={**AUTO, **slots, "auto_reload_detect": 1, "vo_box_backups": {"0": order}})
         printer.vendor.unload_error = "Communication timeout during homing"
+        # The automatic continue's callback logs the failed load it reports.
+        self.expect_errors("the automatic continue failed: CommandError: VO_RUNOUT_CONTINUE: 1B didn't load",
+                           "1B's load fails on purpose")
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 
         def trip(gcmd):
@@ -695,6 +698,8 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
             raise gcmd.error("a step after the resume failed")
 
         printer.gcode.register_command("RESUME", resume_then_fail)
+        self.expect_errors("the automatic continue failed: CommandError: a step after the resume failed",
+                           "the resume fails on purpose")
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 
         def trip(gcmd):
@@ -768,6 +773,8 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE), slot2=(PLA_BASIC, WHITE))
         printer = FlowPrinter("max4", box=box(), variables={**slots, **settings})
         printer.vendor.unload_error = "Communication timeout during homing"
+        self.expect_errors("the automatic continue failed: CommandError: VO_RUNOUT_CONTINUE: 1B didn't load",
+                           "1B's load fails on purpose")
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 
         def trip(gcmd):

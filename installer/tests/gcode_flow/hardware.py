@@ -18,7 +18,7 @@ Valve Oil's Klipper and QIDI's share for these), with time and temperature simul
   own resume timer's turn. At the top level, outside a command, advance() then lets work that is waiting part way
   finish, such as the print loop, so a test sees what a command it sent started.
 - An exception out of a timer callback is what Klipper's main loop would stop on: it is recorded in ERRORS, as
-  HarnessGap is in GAPS, and Klipper shuts down.
+  HarnessGap is in GAPS, and Klipper shuts down. checks.FlowTestCase fails a test with one it didn't expect.
 - The toolhead queues moves with their duration at the commanded speed and keeps every move, with the commands that
   were running when it was queued. Moves are checked as Klipper's kinematics and extruder check them: "Must home axis
   first", "Move out of range", "Extrude below minimum temp", and "Extrude only move too long".
@@ -65,6 +65,24 @@ GAPS: list[str] = []
 # Every exception out of a timer callback since checks.FlowTestCase started the test, as "<callback>: <exception>",
 # with the exception; on the printer each stops Klipper's main loop and Klipper shuts down.
 ERRORS: list[tuple[str, BaseException]] = []
+
+
+# How many event handlers are running, here and in the printer (FlowPrinter.send_event, Buttons.press).
+HANDLERS = [0]
+
+
+def in_background() -> bool:
+    """Whether a timer callback or an event handler is running, rather than only a command."""
+    return isinstance(greenlet.getcurrent(), _TimerGreenlet) or HANDLERS[0] > 0
+
+
+def handling(callback, *args):
+    """Run an event handler, noting that one runs."""
+    HANDLERS[0] += 1
+    try:
+        return callback(*args)
+    finally:
+        HANDLERS[0] -= 1
 
 
 class HarnessGap(AssertionError):
@@ -479,7 +497,7 @@ class Buttons:
     def press(self, pin, state, eventtime):
         """The button on PIN changes to STATE: its callback runs as a reactor callback runs it."""
         mcu = self.mcu_buttons[pin.partition(":")[0]]
-        mcu.callbacks[mcu.pins.index(pin)][2](eventtime, state)
+        handling(mcu.callbacks[mcu.pins.index(pin)][2], eventtime, state)
 
 
 class Trapq:
@@ -1327,7 +1345,9 @@ class InputShaper:
 
 
 class ClosedLoop:
-    """The Max 4's closed-loop X/Y drivers: their settings commands, which move nothing."""
+    """The Max 4's closed-loop X/Y drivers: their settings commands, which move nothing, and the status QIDI's
+    closed_loop module publishes for each as `closed_loop x` and `closed_loop y`, here of a driver that answers with
+    its firmware version, as installer/runtime/closed_loop_firmware.py reads it."""
 
     # SET_HOMING_STATE and SET_HOMING_MODE are what QIDI's homing.py sends them around a home.
     COMMANDS = ("SET_MOTOR_TEMP_PROTECT", "EXIT_ENFORCE_MODE", "SET_HOMING_MODE", "SET_HOMING_STATE")
@@ -1337,6 +1357,12 @@ class ClosedLoop:
         for command in self.COMMANDS:
             if command not in gcode.ready_gcode_handlers:
                 gcode.register_command(command, lambda gcmd: None)
+        self.status = {"stepper_version": "03.01.10.13", "stepper_hd_version": "9.1", "version_ok": True,
+                       "stepper_state": "idle",
+                       "upgrade_status": {"is_upgrading": False, "percentage": 0., "status": ""}}
+
+    def get_status(self, eventtime=None):
+        return dict(self.status)
 
 
 class StepperDriver:

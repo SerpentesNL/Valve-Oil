@@ -337,7 +337,7 @@ class FlowPrinter:
         self.event_handlers.setdefault(event, []).append(callback)
 
     def send_event(self, event, *params):
-        return [cb(*params) for cb in self.event_handlers.get(event, [])]
+        return [hardware.handling(cb, *params) for cb in self.event_handlers.get(event, [])]
 
     def invoke_shutdown(self, msg, details=None):
         if self.in_shutdown_state:
@@ -346,7 +346,7 @@ class FlowPrinter:
         self.state_message = self.shutdown_message = msg
         for cb in self.event_handlers.get("klippy:shutdown", []):
             try:
-                cb()
+                hardware.handling(cb)
             except Exception:
                 logging.exception("harness: shutdown handler failed")
 
@@ -405,10 +405,10 @@ class FlowPrinter:
         sensor = self.lookup_object("filament_switch_sensor filament_switch_sensor", None)
         self.send_event("klippy:mcu_identify")
         for cb in self.event_handlers.get("klippy:connect", []):
-            cb()
+            hardware.handling(cb)
         self.state_message = "Printer is ready"
         for cb in self.event_handlers.get("klippy:ready", []):
-            cb()
+            hardware.handling(cb)
         if sensor is not None:
             self.set_filament_detected(filament_detected)
         # delayed_gcode and the macros' startup work (INIT_GLOBALS and the like) run in Klipper's first seconds.
@@ -616,7 +616,7 @@ class FlowPrinter:
     def set_filament_detected(self, detected: bool):
         sensor = self.lookup_object("filament_switch_sensor filament_switch_sensor")
         handler = self.lookup_object("buttons").handlers["filament_switch_sensor filament_switch_sensor"]
-        handler(self.reactor.monotonic(), detected)
+        hardware.handling(handler, self.reactor.monotonic(), detected)
         if self.reactor.at_top_level():
             self.reactor.advance(self.reactor.monotonic())
         return sensor
