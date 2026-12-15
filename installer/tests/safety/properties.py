@@ -210,10 +210,14 @@ def S1_2(checked: Checked) -> list[str]:
         problems += _changed_python(checked, "home/qidi/vo-klipper")
     printer_cfg = checked.printer.printer_data / "config/printer.cfg"
     text = printer_cfg.read_text(encoding="utf-8", errors="replace") if printer_cfg.exists() else ""
+    # Each include is a glob, which Klipper takes with no files; while the name migration moves the folder, printer.cfg
+    # includes both names (earlier_names._move_macros), and the macros load when either folder is whole.
+    missing: list[list[str]] = []
     for include, folder in ((earlier_names.INCLUDE, earlier_names.MACROS),
                             (earlier_names.EARLIER_INCLUDE, earlier_names.EARLIER_MACROS)):
         if include not in text.splitlines():
             continue
+        missing.append([])
         prefix = f"{PRINTER_DATA}/{folder}/"
         shipped = {name: entry for name, entry in checked.baseline.after_op.items()
                    if name.startswith(prefix) and entry[0] == "file"}
@@ -225,8 +229,10 @@ def S1_2(checked: Checked) -> list[str]:
         for name, entry in sorted(shipped.items()):
             path = checked.printer.root / name
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != entry[1]:
-                problems.append(f"printer.cfg includes {folder}, and /{name} is "
-                                + ("missing" if not path.is_file() else "not Valve Oil's"))
+                missing[-1].append(f"printer.cfg includes {folder}, and /{name} is "
+                                   + ("missing" if not path.is_file() else "not Valve Oil's"))
+    if missing and all(missing):
+        problems += [line for lines in missing for line in lines]
     return problems
 
 
