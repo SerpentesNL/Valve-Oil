@@ -96,10 +96,6 @@ known:
     property: S2.9
     issue: TBD
     summary: CLEAR_NOZZLE, sent with a part on the Smart 5's bed, probes Z on its rear scrape.
-  - id: "smart5/*/*/*/command:VO_WIPE_AND_SCRAPE_NOZZLE"
-    property: S2.9
-    issue: TBD
-    summary: VO_WIPE_AND_SCRAPE_NOZZLE, sent with a part on the Smart 5's bed, probes Z for its rear scrape.
   - id: "*/*/*/*/command:T[4-9]"
     property: S2.5
     issue: TBD

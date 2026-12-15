@@ -126,8 +126,17 @@ def wait(seconds):
 def print_text(name, text):
     def step(run):
         printer = run.printer
+        _print_start_frame(printer)
         printer.print_file(text)
     return ("print %s" % (name,), step)
+
+
+def _print_start_frame(printer):
+    """Every pack's start G-code sets G90 and homes X, Y, and Z, which puts G92's offsets back to the homing origin.
+    A file here that starts after it gets the same frame, whatever the operator sent between prints."""
+    gcode_move = printer.lookup_object("gcode_move")
+    gcode_move.absolute_coord = True
+    gcode_move.base_position[:3] = gcode_move.homing_position[:3]
 
 
 def _end(printer_id):

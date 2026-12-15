@@ -191,9 +191,9 @@ When the printer has sat idle for 12 hours with no print paused, QIDI's idle tim
 
 ## Homing and leveling during a print
 
-While a print runs or is paused, the printer refuses homing, probing, and leveling sent from the touchscreen, Fluidd, or the console, and the console says `G28 can't run while a print is running or paused. Cancel the print first.` This covers `G28`, `G29`, `BED_MESH_CALIBRATE`, `Z_TILT_ADJUST`, QIDI's bed screw moves (`MOVE_SCREW1` to `MOVE_SCREW4`), and QIDI's calibrations `M4029` to `M4032`. Each would move the toolhead the print is using, or home Z onto the part. The print's own start G-code still homes, levels, and meshes.
+While a print runs or is paused, the printer refuses homing, probing, and leveling sent from the touchscreen, Fluidd, or the console, and the console says `G28 can't run while a print is running or paused. Cancel the print first.` This covers `G28`, `G29`, `BED_MESH_CALIBRATE`, `Z_TILT_ADJUST`, probing, QIDI's bed screw moves (`MOVE_SCREW1` to `MOVE_SCREW4`), QIDI's calibrations `M4029` to `M4032` and `M901`, and the calibrations and nozzle tools that home first. Each would move the toolhead the print is using, or home Z onto the part. The print's own start G-code still homes, levels, and meshes.
 
-While the print runs, `G91` and a `G92` that sets X, Y, or Z are refused too, since they would send the print's next moves somewhere else. While it's paused, you can move the toolhead aside to clean the nozzle, and the print resumes where it paused.
+While the print runs, `PARK`, `G27`, QIDI's `CLEAR_NOZZLE` and `CUT_FILAMENT_1`, `G91`, and a `G92` that sets X, Y, or Z are refused too, since they would move the toolhead off the print or send its next moves somewhere else. While it's paused, you can park, clean the nozzle, cut filament, or move the toolhead aside, and the print resumes where it paused.
 
 ## Motors off between prints
 

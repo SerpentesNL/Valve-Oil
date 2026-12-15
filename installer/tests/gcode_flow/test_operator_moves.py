@@ -13,9 +13,11 @@ from installer.tests.printer_geometry import TRAVEL
 PRINTERS = (*FIRMWARE, "q2")
 # Refused while a print runs or is paused: QIDI's touchscreen, Fluidd, and the console send each of these.
 MOVES = ("G28", "G28 X Y", "g28 z", "G29", "BED_MESH_CALIBRATE", "Z_TILT_ADJUST", "MOVE_SCREW1", "move_screw4",
-         "M4029", "M4030", "M4031", "M4032", "N12 G28")
-# Refused while a print runs, and not while it is paused, where RESUME puts the print's frame back.
-FRAME = ("G91", "G92", "G92 X0 Y0", "G92 Z5", "G91\nG1 X10 F6000\nG90")
+         "M4029", "M4030", "M4031", "M4032", "N12 G28", "M901", "OPTIMIZED_PRINT_START_HOME", "PREPARE_FILAMENT_DRY",
+         "RESTORE_FACTORY_SETTINGS", "VO_PROBE_ACCURACY_CENTER", "VO_WIPE_AND_SCRAPE_NOZZLE")
+# Refused while a print runs, and not while it is paused, where RESUME goes back to the print and puts its frame back.
+FRAME = ("G91", "G92", "G92 X0 Y0", "G92 Z5", "G91\nG1 X10 F6000\nG90", "PARK", "G27", "CLEAR_NOZZLE",
+         "CUT_FILAMENT_1")
 # Never refused.
 ALLOWED = ("G92 E0", "M117 hello", "SET_GCODE_OFFSET Z_ADJUST=0.01", "; G28 in a comment")
 # Long moves, so the print loop waits on the toolhead's queue as a real print does and a command gets the lock.
@@ -88,9 +90,11 @@ class OperatorMoveTests(checks.FlowTestCase):
         back to the print go where they should. Homing, probing, and QIDI's Z moves stay refused."""
         for printer_id in PRINTERS:
             for case, box in (("no Box", BoxSetup()), ("Box", BoxSetup(**LOADED))):
-                for left in ("G91\nG1 X-20 Y-20 F6000\nG90", "G92 X0 Y0 Z0", "G91"):
+                for left in ("G91\nG1 X-20 Y-20 F6000\nG90", "G92 X0 Y0 Z0", "G91", "PARK", "CUT_FILAMENT_1"):
                     with self.subTest(printer=printer_id, box=case, left=left):
                         printer = FlowPrinter(printer_id, box=box)
+                        if left.split()[0] not in printer.gcode.ready_gcode_handlers:
+                            continue  # the Q2 has no PARK
                         job = slicer.print_with_pause("orca", printer_id)
                         printer.start_print(job.text, nozzle=220.)
                         self.assertTrue(printer.status("pause_resume")["is_paused"])

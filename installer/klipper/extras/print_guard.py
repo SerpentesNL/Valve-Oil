@@ -28,13 +28,15 @@
 # start while the toolhead's filament switch sees no filament.
 #
 # While a print runs or is paused, the operator's homing, probing, mesh, tilt,
-# and Z-moving commands are refused: G28, G29, BED_MESH_CALIBRATE,
-# Z_TILT_ADJUST, QIDI's MOVE_SCREW1 to 4 and M4029 to M4032. Each moves the
-# toolhead the print is using, homes Z onto the part, or leaves Z where the
+# and Z-moving commands are refused (OPERATOR_MOVES): G28, G29,
+# BED_MESH_CALIBRATE, Z_TILT_ADJUST, QIDI's MOVE_SCREW1 to 4 and M4029 to
+# M4032, and the calibrations and nozzle tools that home or probe. Each moves
+# the toolhead the print is using, homes Z onto the part, or leaves Z where the
 # print's next line doesn't expect it. While the print runs, and not while it
-# is paused, so is a G91 or a G92 that sets X, Y, or Z, which move or relabel
-# the frame the print's next moves go to. A paused print's RESUME puts its frame
-# back, so jogging the toolhead aside while paused still works.
+# is paused, so are a park, QIDI's nozzle cleaning and cut, a G91, and a G92
+# that sets X, Y, or Z. A paused print's RESUME goes back to the print and puts
+# its frame back, so parking, cleaning the nozzle, cutting filament, and
+# jogging the toolhead aside while paused still work.
 #
 # The operator's commands are the scripts Klipper's gcode/script endpoint gets
 # from Moonraker: Valve Oil UI, the VO screen, QIDI's touchscreen, and Fluidd's
@@ -57,11 +59,21 @@ RESUME_COMMAND = "SDCARD_POWER_OFF_CONTINUES_PINT_FILE"
 TOOLHEAD_SENSOR = "filament_switch_sensor filament_switch_sensor"
 INSTALLER_LOCK = ".vo_installer.lock"
 FIRMWARE_UPDATE_RECORD = ".vo_firmware_update_pending.json"
-# The operator's commands refused while a print runs or is paused, and those
-# refused only while it runs. MOVE_SCREW is QIDI's move_screw1 to 4.
+# The operator's commands refused while a print runs or is paused: homing,
+# probing, leveling, and calibrations that home. MOVE_SCREW is QIDI's
+# move_screw1 to 4.
 OPERATOR_MOVES = ("G28", "G29", "BED_MESH_CALIBRATE", "Z_TILT_ADJUST",
-                  "M4029", "M4030", "M4031", "M4032")
+                  "M4029", "M4030", "M4031", "M4032", "M901", "PROBE",
+                  "PROBE_ACCURACY", "OPTIMIZED_PRINT_START_HOME",
+                  "PREPARE_FILAMENT_DRY", "RESTORE_FACTORY_SETTINGS",
+                  "SCREWS_TILT_CALCULATE", "VO_PROBE_ACCURACY_CENTER",
+                  "VO_CORNER_BED_SCREW_CHECK", "VO_WIPE_AND_SCRAPE_NOZZLE")
 OPERATOR_MOVE_PREFIXES = ("MOVE_SCREW",)
+# Refused only while the print runs: they move the toolhead the print is
+# using, or change where its next moves go. Paused, the operator may park,
+# clean the nozzle, cut filament, and jog, and RESUME goes back to the print.
+OPERATOR_RUNNING_MOVES = ("PARK", "G27", "CLEAR_NOZZLE", "CLEAR_NOZZLE_PLR",
+                          "CUT_FILAMENT_1")
 OPERATOR_FRAME = ("G91", "G92")
 # Klipper's own split of a line into its command and parameters (gcode.py).
 ARGS = re.compile('([A-Z_]+|[A-Z*])')
@@ -140,6 +152,9 @@ class PrintGuard:
                     or command.startswith(OPERATOR_MOVE_PREFIXES):
                 return command, ("%s can't run while a print is running or "
                                  "paused. Cancel the print first." % (command,))
+            if running and command in OPERATOR_RUNNING_MOVES:
+                return command, ("%s can't run while a print is running. "
+                                 "Pause the print first." % (command,))
             # A bare G92 sets every axis, and G92 E0 sets only the extruder.
             letters = set(parts[3::2])
             if running and command in OPERATOR_FRAME and (
