@@ -12,7 +12,6 @@ import shlex
 import shutil
 import socket
 import subprocess
-import sys
 import tarfile
 import time
 import types
@@ -88,7 +87,6 @@ from installer.tests.helpers import (
     stock_printer_data,
     temp_path,
 )
-from installer.tests.klipper_fakes import EXTRAS_ROOT, load_extra
 
 
 DESIRED_HOMING_SHA256 = "b6542c5a288fa159ff0b9ed80dacae8264964da9a65fd5c9fe0aa4c4ac43b76e"
@@ -132,15 +130,6 @@ def _section_hashes(data: bytes) -> dict[str, str]:
         name: klipper_cfg.normalized_section_sha256(klipper_cfg.resolve_unique_section(text, name).text)
         for name in names
     }
-
-
-def _box_rfid():
-    """Valve Oil's vo_box_rfid Klipper module, which imports its filament catalog from beside itself."""
-    sys.path.insert(0, str(EXTRAS_ROOT))
-    try:
-        return load_extra("box_rfid")
-    finally:
-        sys.path.remove(str(EXTRAS_ROOT))
 
 
 class SourcePatchLifecycleMatrixTests(unittest.TestCase):
@@ -377,22 +366,23 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             hashlib.sha256((paths.managed_klipper_root / "klippy/extras/homing.py").read_bytes()).hexdigest(),
             "9121c7218f2860ab4ffd731b4aeaac77a68bb7b2be067cab91c2c183fd1eb37f",
         )
-        # Issue #414: Klipper moves QIDI's filaments above the Smart 5's 315 C out of QIDI's list, and uninstall puts
-        # them back where they were.
+        # Issue #414: Klipper of earlier releases moved QIDI's filaments above the Smart 5's 315 C out of QIDI's list,
+        # recording each with the entry before it, and uninstall puts them back where they were.
         database = printer_root.parent / "filament_config"
         database.mkdir()
-        qidi_list = json.dumps({"QIDI PLA Basic": {"filament_id": "QFA00", "nozzle_temperature": [190, 240]},
-                                "QIDI PPS-CF": {"filament_id": "QFP01", "nozzle_temperature": [300, 350]},
-                                "QIDI PET-CF": {"filament_id": "QFT01", "nozzle_temperature": [280, 320]},
-                                "Generic PLA": {"filament_id": "QFA90", "nozzle_temperature": [190, 240]}}, indent=2) + "\n"
+        qidi = {"QIDI PLA Basic": {"filament_id": "QFA00", "nozzle_temperature": [190, 240]},
+                "QIDI PPS-CF": {"filament_id": "QFP01", "nozzle_temperature": [300, 350]},
+                "QIDI PET-CF": {"filament_id": "QFT01", "nozzle_temperature": [280, 320]},
+                "Generic PLA": {"filament_id": "QFA90", "nozzle_temperature": [190, 240]}}
+        qidi_list = json.dumps(qidi, indent=2) + "\n"
+        moved = {name: qidi[name] for name in ("QIDI PLA Basic", "Generic PLA")}
+        record = [{"name": "QIDI PPS-CF", "after": "QIDI PLA Basic", "entry": qidi["QIDI PPS-CF"]},
+                  {"name": "QIDI PET-CF", "after": "QIDI PPS-CF", "entry": qidi["QIDI PET-CF"]}]
         for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            (database / f"filament-{nozzle}.json").write_text(qidi_list, encoding="utf-8")
-        box_rfid = _box_rfid()
-        box_rfid.FilamentDatabase(str(database), box_rfid.CATALOG, 315.,
-                                  str(printer_root / box_rfid.REMOVED_RECORD)).merge()
-        moved = json.loads((database / "filament-0.4.json").read_text(encoding="utf-8"))
-        self.assertNotIn("QIDI PPS-CF", moved)
-        self.assertNotIn("QIDI PET-CF", moved)
+            (database / f"filament-{nozzle}.json").write_text(json.dumps(moved, indent=2) + "\n", encoding="utf-8")
+        (printer_root / ".vo_removed_filaments.json").write_text(json.dumps(
+            {"schema": 1, "database_dir": str(database), "filaments": {nozzle: record for nozzle in ("0.2", "0.4", "0.6", "0.8")}}),
+            encoding="utf-8")
 
         run_uninstall(
             paths,
@@ -409,9 +399,9 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                 self.assertEqual(_section_hashes(restored), _section_hashes(data))
         self.assertFalse(installed.exists())
         restored = json.loads((database / "filament-0.4.json").read_text(encoding="utf-8"))
-        # QIDI's filaments are back in their places; the catalog's stay, as uninstall leaves them.
+        # QIDI's filaments are back in their places.
         self.assertEqual(list(restored)[:4], list(json.loads(qidi_list)))
-        self.assertFalse((printer_root / box_rfid.REMOVED_RECORD).exists())
+        self.assertFalse((printer_root / ".vo_removed_filaments.json").exists())
         self.assertEqual((paths.managed_klipper_root / "klippy/extras/homing.py").read_bytes(), stock_source)
 
     def test_plus5_install_uses_the_plus5_baseline_and_uninstall_restores_it(self):

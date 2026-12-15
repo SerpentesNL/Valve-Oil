@@ -29,6 +29,7 @@ import hashlib
 import io
 import json
 import shutil
+import sqlite3
 import time
 import types
 import unittest
@@ -38,8 +39,8 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from unittest import mock
 
-from installer.runtime import (auto_update, host_file_versions, klipper_tree, moonraker_file_manager, safety,
-                               status_service, system_optimizations, vo_services)
+from installer.runtime import (auto_update, filament_library, host_file_versions, klipper_tree, moonraker_file_manager,
+                               safety, status_service, system_optimizations, vo_services)
 from installer.runtime.auto_update import LOCK_HELD_ENV
 from installer.runtime.backup import list_installer_backups
 from installer.runtime.cli import resolve_runtime_paths
@@ -241,11 +242,18 @@ class FailedRunOneReleaseTests(unittest.TestCase):
                         run=run or fake_host_run(root))
 
     def _release(self, paths, root) -> dict[str, str]:
-        """Every file of the printer an install or update may change, by its hash, less the records of its runs."""
+        """Every file of the printer an install or update may change, by its hash, less the records of its runs. The
+        filament library by its rows: a failed run puts them back, and SQLite's own bookkeeping in the file changes."""
         files = {}
         for name, base in (("printer_data", paths.printer_data_root), ("system", root)):
             for relative, data in snapshot_tree(base).items():
                 if not relative.startswith(RUN_RECORDS):
+                    if (base / relative) == filament_library.database_path(paths.printer_data_root):
+                        connection = sqlite3.connect(f"{(base / relative).as_uri()}?immutable=1", uri=True)
+                        try:
+                            data = "\n".join(connection.iterdump()).encode()
+                        finally:
+                            connection.close()
                     files[f"{name}/{relative}"] = hashlib.sha256(data).hexdigest()
         return files
 

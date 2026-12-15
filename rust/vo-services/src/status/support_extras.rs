@@ -1,6 +1,6 @@
 //! What the support bundle holds beside the logs and records [`super::support`] adds: the board firmware tools' reports
-//! from their newest runs, the printer's Klipper config, the last print's slicer settings, and the printer's services,
-//! uptime, and free disk space. Each part that can't be read is left out and logged; none stops the bundle.
+//! from their newest runs, the printer's Klipper config, Valve Oil's filament library, the last print's slicer
+//! settings, and the printer's services, uptime, and free disk space. Each part that can't be read is left out and logged; none stops the bundle.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -8,6 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+use rusqlite::{Connection, OpenFlags};
 use vo_common::{command, pyjson};
 
 use super::support::add_capped;
@@ -16,6 +17,12 @@ use super::zip::ZipWriter;
 use crate::qidi_agent::files::zip::Archive;
 
 const PRINTER_DATA: &str = "/home/qidi/printer_data";
+
+/// Valve Oil's filament library, and the copy of it in QIDI's format that QIDI's touchscreen app reads.
+const FILAMENT_LIBRARY: &str = "/home/qidi/printer_data/valve_oil/filaments.db";
+const FILAMENT_COPY: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
+/// A library is a few hundred kilobytes; one far past that is left out rather than held in memory.
+const FILAMENT_LIBRARY_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Each board firmware tool's folder of runs, one folder per run (`thr-vnsg3qzf`), in the printer's data folder.
 const BOARD_RUNS: [&str; 3] = [
@@ -59,6 +66,7 @@ const SYSTEMCTL_TIME: Duration = Duration::from_secs(5);
 pub fn add(archive: &mut ZipWriter) -> io::Result<()> {
     board_runs(archive);
     config(archive);
+    filament_library(archive, &host(FILAMENT_LIBRARY), &host(FILAMENT_COPY))?;
     last_print(archive)?;
     archive.add_bytes("system.txt", system().as_bytes())
 }
@@ -163,6 +171,63 @@ fn config(archive: &mut ZipWriter) {
     }
     for (relative, path) in files {
         add_or_log(archive, &format!("config/{relative}"), &path, CONFIG_FILE_BYTES);
+    }
+}
+
+/// Valve Oil's filament library as `valve-oil/filaments.db`, a copy SQLite makes with what its write-ahead log holds,
+/// and the touchscreen copy's size and modified time as `valve-oil/filament-copy.txt`. Without a library, as before an
+/// install that brings it, both are left out, as missing files are.
+fn filament_library(archive: &mut ZipWriter, database: &Path, copy: &Path) -> io::Result<()> {
+    if !plain_file(database) {
+        return Ok(());
+    }
+    match library_snapshot(database, &host(super::jobs::STATE_DIR)) {
+        Ok(bytes) => archive.add_bytes("valve-oil/filaments.db", &bytes)?,
+        Err(error) => log(&format!("Support bundle left out valve-oil/filaments.db: {error}")),
+    }
+    archive.add_bytes("valve-oil/filament-copy.txt", copy_details(copy).as_bytes())
+}
+
+/// The library's bytes as one file, through `VACUUM INTO` a temporary file in `dir`, read-only on the library, so
+/// changes still in its write-ahead log are in it and a write while the bundle is made doesn't tear it.
+fn library_snapshot(database: &Path, dir: &Path) -> Result<Vec<u8>, String> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(database, flags).map_err(|error| error.to_string())?;
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .map_err(|error| error.to_string())?;
+    fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let path = dir.join(format!(
+        "tmp-filaments-{}-{}.db",
+        std::process::id(),
+        super::jobs::uuid4()
+    ));
+    let target = path.to_str().ok_or("the temporary path isn't text")?;
+    let made = connection
+        .execute("VACUUM INTO ?1", [target])
+        .map_err(|error| error.to_string());
+    let bytes = made.and_then(|_| {
+        let size = fs::metadata(&path).map_err(|error| error.to_string())?.len();
+        if size > FILAMENT_LIBRARY_BYTES {
+            return Err(format!("it is {size} bytes"));
+        }
+        fs::read(&path).map_err(|error| error.to_string())
+    });
+    let _ = fs::remove_file(&path);
+    bytes
+}
+
+/// The touchscreen copy's path, size, and modified time, or why they can't be read.
+fn copy_details(copy: &Path) -> String {
+    match copy.metadata() {
+        Ok(info) => format!(
+            "{}: {} bytes, modified {}\n",
+            copy.display(),
+            info.len(),
+            vo_common::jobs::utc(info.mtime())
+        ),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => format!("{}: missing\n", copy.display()),
+        Err(error) => format!("{}: {}\n", copy.display(), vo_common::device::strerror(&error)),
     }
 }
 
@@ -332,6 +397,46 @@ mod tests {
         assert!(!saved_config_backup("printer.cfg"));
         assert!(!saved_config_backup("printer-old.cfg"));
         assert!(!saved_config_backup("printer-20261211-132924.cfg"));
+    }
+
+    #[test]
+    fn the_filament_library_goes_in_whole_with_what_its_log_holds() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("vo-bundle-filaments-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let database = dir.join("filaments.db");
+        let writer = Connection::open(&database).unwrap();
+        writer
+            .execute_batch(include_str!("../../../../installer/filaments/schema.sql"))
+            .unwrap();
+        writer
+            .execute(
+                "INSERT INTO operator (id, origin, position, name, entry) VALUES ('QFJ00', 'own', 0, 'Acme PLA', '{}')",
+                [],
+            )
+            .unwrap();
+        // The writer stays open, so the row is still in the write-ahead log.
+        assert!(dir.join("filaments.db-wal").exists());
+        let bytes = library_snapshot(&database, &dir.join("state")).unwrap();
+        let snapshot = dir.join("snapshot.db");
+        fs::write(&snapshot, &bytes).unwrap();
+        let read = Connection::open(&snapshot).unwrap();
+        let name: String = read
+            .query_row("SELECT name FROM merged WHERE id = 'QFJ00'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(name, "Acme PLA");
+        // The temporary copy is gone.
+        assert_eq!(fs::read_dir(dir.join("state")).unwrap().count(), 0);
+        drop(writer);
+        // A missing library is left out, and the copy's details say it's missing.
+        assert!(library_snapshot(&dir.join("missing.db"), &dir.join("state")).is_err());
+        let copy = dir.join("qidi-filaments.json");
+        assert_eq!(copy_details(&copy), format!("{}: missing\n", copy.display()));
+        fs::write(&copy, "{}\n").unwrap();
+        assert!(copy_details(&copy).starts_with(&format!("{}: 3 bytes, modified 20", copy.display())));
     }
 
     #[test]

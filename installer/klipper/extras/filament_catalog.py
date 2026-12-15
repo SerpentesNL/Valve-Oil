@@ -6,7 +6,7 @@ import json
 
 class _Catalog(dict):
     """The catalog. Its filaments, most of it, are parsed each time CATALOG["filaments"] is read and not
-    kept. Only the filament database merge at Klipper's start reads them."""
+    kept. scripts/generate_filament_catalog.py builds installer/filaments/library.json from them."""
 
     def __missing__(self, key):
         if key == "filaments":

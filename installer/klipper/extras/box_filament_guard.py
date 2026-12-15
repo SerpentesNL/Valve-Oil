@@ -2,16 +2,19 @@
 #
 # Before a Box load, QIDI's controller compares the nozzle temperatures of the
 # target slot's saved filament ID and the last-loaded slot's. Its material
-# lookup raises when either ID is missing from filament-0.4.json, and the
+# lookup raises when either ID is missing from its filament database, and the
 # command handler lets that through as an internal error that shuts Klipper
 # down. QIDI already uses QIDI PLA Basic (QFA00) for saved IDs that aren't
 # strings; the comparison now uses it for any ID the database doesn't know,
 # such as the string 'None'.
 #
-# Setting the external spool's filament to a name and vendor missing from
-# filament-0.4.json saved filament_slot16 = 'None', then raised. QIDI refuses
-# the same request for a Box slot and saves nothing; the external spool now
-# does too.
+# Setting the external spool's filament to a name and vendor missing from the
+# database saved filament_slot16 = 'None', then raised. QIDI refuses the same
+# request for a Box slot and saves nothing; the external spool now does too.
+#
+# The database is QIDI's in-memory one, which vo_filament_library fills with
+# Valve Oil's filament library, or QIDI's own list when the library can't be
+# read. The console names whichever it holds.
 
 import logging
 
@@ -59,6 +62,12 @@ class BoxFilamentGuard:
         self._reported.add(message)
         self.gcode.respond_info(message)
 
+    def _list_name(self):
+        library = self.printer.lookup_object("vo_filament_library", None)
+        if getattr(library, "serving_qidi", False):
+            return "the filament library"
+        return "QIDI's filament list"
+
     def _known(self, filament_id):
         database = self.database
         if isinstance(filament_id, str) \
@@ -66,9 +75,9 @@ class BoxFilamentGuard:
             return filament_id
         if not database.get_filament_info_by_id(FALLBACK_ID):
             return filament_id
-        self._report("Box: saved filament ID %r is not in QIDI's filament "
-                     "list, so %s temperatures are used. Set the slot's "
-                     "filament to fix this." % (filament_id, FALLBACK_NAME))
+        self._report("Box: saved filament ID %r is not in %s, so %s "
+                     "temperatures are used. Set the slot's filament to fix "
+                     "this." % (filament_id, self._list_name(), FALLBACK_NAME))
         return FALLBACK_ID
 
     def _wrap_max_temp(self, original):
@@ -90,9 +99,9 @@ class BoxFilamentGuard:
                 if not kwargs and len(args) == 4:
                     _slot, _color, filament, vendor = args
                     if not find_id(filament, vendor):
-                        message = ("External spool filament not changed: %s "
-                                   "%s is not in QIDI's filament list"
-                                   % (vendor, filament))
+                        message = ("The external spool's filament wasn't "
+                                   "changed because %s %s is not in %s."
+                                   % (vendor, filament, self._list_name()))
                         logging.info("vo_box_filament_guard: %s", message)
                         self.gcode.respond_info(message)
                         return None

@@ -12,7 +12,8 @@
 # firmware with QIDI's multi-color controller (Max 4 01.01.07.01 on, Plus 5,
 # Smart 5), and the external spool on earlier Max 4 firmware, where it isn't
 # checked. If the slot's filament type takes up moisture (SENSITIVE_TYPES, by
-# the type QIDI's filament list gives it) and its Box's humidity is at or
+# the type the filament library gives the slot's saved filament, or by QIDI's
+# own data while the library can't be read) and its Box's humidity is at or
 # above the warning level, the console says so and a printer warning names
 # the Box, the slot, the filament, and the humidity. Klipper never sees the
 # file's filament list (Moonraker reads that from the file), so slots are
@@ -244,7 +245,14 @@ class BoxHumidity:
         return self.list_sections
 
     def _filament(self, slot, eventtime):
-        """{"type", "name"} of the filament QIDI has for a slot, or None."""
+        """{"type", "name"} of a slot's filament, or None: the filament
+        library's entry for the ID QIDI saved, else what QIDI has."""
+        library = self.printer.lookup_object("vo_filament_library", None)
+        found = library.by_id(_text(self._variables().get(
+            "filament_slot%d" % slot))) if library is not None else None
+        if found and _text(found["entry"].get("type")):
+            return {"type": _text(found["entry"]["type"]),
+                    "name": found["name"]}
         boxes = self._status("box_extras", eventtime).get("boxes")
         box = slot // SLOTS_PER_BOX
         infos = boxes[box].get("filament_info") if isinstance(boxes, list) \

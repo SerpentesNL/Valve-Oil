@@ -18,7 +18,8 @@ pub struct Slot {
     pub kind: Option<String>,
     pub vendor: Option<String>,
     pub color: Option<Color>,
-    /// The saved filament ID: a QF ID from the firmware database on 01.01.07.01, a number from QIDI's list before.
+    /// The saved filament ID: a QF ID from the filament library, or whatever an earlier firmware saved, such as a
+    /// number from QIDI's numbered list, which the library doesn't have.
     pub filament_id: Option<String>,
     /// The filament's nozzle range and Box heating limit.
     pub min_temp: Option<f64>,
@@ -142,36 +143,22 @@ pub(crate) fn resolved(p: &Printer, index: usize) -> Option<Resolved<'_>> {
         .map(Resolved::Whole)
 }
 
-/// Earlier firmware's numeric IDs resolved through QIDI's `officiall_filas_list.cfg` (`list`, by section).
-fn legacy(p: &Printer, list: Option<&FilamentList>, index: usize) -> Info {
-    let id = id_text(p.variable(&format!("filament_slot{index}")));
-    let section = id.as_ref().and_then(|id| list?.get(&format!("fila{id}")));
-    let vendor = p.variable(&format!("vendor_slot{index}"));
-    let vendor = vendor.as_u64().map(|v| v.to_string()).or_else(|| vendor.as_str().map(String::from));
-    let color_id = p.variable(&format!("color_slot{index}"));
-    let color_value = match color_id {
-        Value::Number(n) => {
-            list.and_then(|l| l.get("colordict")).and_then(|d| d.get(&n.to_string())).map(|s| Value::String(s.clone()))
-        }
-        Value::String(s) if s.chars().all(|c| c.is_ascii_digit()) => {
-            list.and_then(|l| l.get("colordict")).and_then(|d| d.get(s)).map(|s| Value::String(s.clone()))
-        }
-        other => Some(other.clone()),
-    };
-    let num = |key: &str| section.and_then(|s| s.get(key)).and_then(|v| v.trim().parse::<f64>().ok());
+/// What a slot's saved variables say without the firmware's resolved filament: the saved ID and a color saved as one.
+/// Nothing names the filament, so the slot shows as not in the library.
+fn saved(p: &Printer, index: usize) -> Info {
     Info {
-        name: section.and_then(|s| s.get("filament")).cloned(),
-        kind: section.and_then(|s| s.get("type")).cloned(),
-        vendor: vendor.and_then(|v| list?.get("vendor_list")?.get(&v).cloned()),
-        color: color_value.as_ref().and_then(color),
-        filament_id: id,
-        min_temp: num("min_temp"),
-        max_temp: num("max_temp"),
-        box_max_temp: num("box_max_temp"),
+        name: None,
+        kind: None,
+        vendor: None,
+        color: color(p.variable(&format!("color_slot{index}"))),
+        filament_id: id_text(p.variable(&format!("filament_slot{index}"))),
+        min_temp: None,
+        max_temp: None,
+        box_max_temp: None,
     }
 }
 
-/// What a slot holds, from the firmware's resolved filament or QIDI's list.
+/// What a slot holds, from the firmware's resolved filament or the saved variables.
 struct Info {
     name: Option<String>,
     kind: Option<String>,
@@ -202,32 +189,6 @@ fn number(v: &Value) -> Option<f64> {
     .filter(|v: &f64| v.is_finite())
 }
 
-/// QIDI's filament list file: section name to its keys.
-pub type FilamentList = HashMap<String, HashMap<String, String>>;
-
-/// `parseQidiFilamentList`.
-pub fn parse_filament_list(text: &str) -> FilamentList {
-    let mut list = FilamentList::new();
-    let mut section: Option<String> = None;
-    for raw in text.lines() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            let name = name.trim().to_string();
-            list.entry(name.clone()).or_default();
-            section = Some(name);
-        } else if let (Some(name), Some(eq)) = (&section, line.find('=')) {
-            if eq > 0 {
-                let value = line[eq + 1..].trim().replace(['\'', '"'], "");
-                list.entry(name.clone()).or_default().insert(line[..eq].trim().to_string(), value);
-            }
-        }
-    }
-    list
-}
-
 /// How many Boxes are connected, as [`derive`] counts them (`save_variables.box_count`, at most 4).
 pub fn box_count(p: &Printer) -> usize {
     p.variable("box_count")
@@ -237,8 +198,8 @@ pub fn box_count(p: &Printer) -> usize {
         .clamp(0.0, 4.0) as usize
 }
 
-/// The Box as VO UI shows it, from Klipper's status and, on firmware before 01.01.07.01, QIDI's filament list.
-pub fn derive(p: &Printer, list: Option<&FilamentList>) -> BoxState {
+/// The Box as VO UI shows it, from Klipper's status.
+pub fn derive(p: &Printer) -> BoxState {
     let box_count = box_count(p);
     let indexes = (0..box_count * 4).chain(std::iter::once(EXTERNAL_SLOT));
     let slots: Vec<Slot> = indexes
@@ -256,7 +217,7 @@ pub fn derive(p: &Printer, list: Option<&FilamentList>) -> BoxState {
                     max_temp: number(info.get("max_temp")),
                     box_max_temp: number(info.get("box_max_temp")),
                 },
-                None => legacy(p, list, index),
+                None => saved(p, index),
             };
             Slot {
                 index,
@@ -371,7 +332,7 @@ mod tests {
             "heater_generic heater_box1": {"temperature": 55.0, "target": 55.0},
             "vo_box_heat": {"end_times": [1796595720.0, null]}
         }));
-        let b = derive(&p, None);
+        let b = derive(&p);
         assert_eq!(b.box_count, 1);
         assert_eq!(b.slots.len(), 5);
         assert_eq!(b.slots[1].label, "1B");
@@ -402,27 +363,24 @@ mod tests {
             "filament_switch_sensor filament_switch_sensor": {"filament_detected": true},
             "box_extras": {"b_endstop_state": 0}
         });
-        assert_eq!(derive(&printer(base.clone()), None).loaded, Some(2));
+        assert_eq!(derive(&printer(base.clone())).loaded, Some(2));
         let mut ext = base.clone();
         ext["box_extras"]["b_endstop_state"] = json!(1);
-        assert_eq!(derive(&printer(ext), None).loaded, Some(EXTERNAL_SLOT));
+        assert_eq!(derive(&printer(ext)).loaded, Some(EXTERNAL_SLOT));
         let none = json!({"save_variables": {"variables": {"box_count": 0}}, "filament_switch_sensor filament_switch_sensor": {"filament_detected": false}});
-        assert_eq!(derive(&printer(none), None).loaded, None);
+        assert_eq!(derive(&printer(none)).loaded, None);
     }
 
     #[test]
-    fn legacy_list() {
-        let list = parse_filament_list(
-            "[fila3]\nfilament = PLA Matte\ntype = PLA\n[colordict]\n5 = #FF8000\n[vendor_list]\n1 = 'QIDI'\n",
-        );
-        let p = printer(
-            json!({"save_variables": {"variables": {"box_count": 1, "filament_slot0": 3, "color_slot0": 5, "vendor_slot0": 1}}}),
-        );
-        let s = &derive(&p, Some(&list)).slots[0];
-        assert_eq!(
-            (s.name.as_deref(), s.kind.as_deref(), s.vendor.as_deref()),
-            (Some("PLA Matte"), Some("PLA"), Some("QIDI"))
-        );
-        assert_eq!(s.color, Some(Color::hex(0xff8000)));
+    fn a_numeric_saved_id_has_no_name_and_keeps_a_saved_color() {
+        let p = printer(json!({"save_variables": {"variables": {
+            "box_count": 1, "filament_slot0": 3, "color_slot0": 5, "vendor_slot0": 1,
+            "filament_slot1": "QFA00", "color_slot1": ["FF8000"]
+        }}}));
+        let b = derive(&p);
+        let s = &b.slots[0];
+        assert_eq!((s.name.as_deref(), s.kind.as_deref(), s.vendor.as_deref()), (None, None, None));
+        assert_eq!((s.filament_id.as_deref(), s.color), (Some("3"), None));
+        assert_eq!((b.slots[1].filament_id.as_deref(), b.slots[1].color), (Some("QFA00"), Some(Color::hex(0xff8000))));
     }
 }

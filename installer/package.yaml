@@ -7,7 +7,7 @@ package:
   # moves to this id (earlier_names).
   id: valve-oil
   display_name: Valve Oil
-  version: "26.12.06.1"
+  version: "26.12.14.1"
 # Each firmware version belongs to exactly one printer; patch variants are keyed by firmware version.
 # target_firmware is the QIDI firmware this release brings the printer to: its newest listed firmware, downloaded only
 # from this project's mirror release and checked against the archive's size and SHA-256. Every other listed firmware
@@ -266,6 +266,7 @@ install:
       - "save_variables_fast.cfg"
       - "box_feed_motion.cfg"
       - "box_eject.cfg"
+      - "filament_library.cfg"
       - "box_filament_guard.cfg"
       - "box_loaded_slot.cfg"
       - "box_slot_jog.cfg"
@@ -338,6 +339,9 @@ install:
     - id: box_eject
       source: "klipper/extras/box_eject.py"
       destination: "klippy/extras/vo_box_eject.py"
+    - id: filament_library
+      source: "klipper/extras/filament_library.py"
+      destination: "klippy/extras/vo_filament_library.py"
     - id: box_filament_guard
       source: "klipper/extras/box_filament_guard.py"
       destination: "klippy/extras/vo_box_filament_guard.py"
@@ -1197,10 +1201,10 @@ system_optimizations:
     service_worker: /home/qidi/fluidd/sw.js
   # The project's Fluidd fork release; the bundle builder downloads and verifies it.
   fluidd_build:
-    version: v1.37.7-vo-96b7980
-    url: https://github.com/thelegendtubaguy/fluidd/releases/download/v1.37.7-vo-96b7980/fluidd.zip
+    version: v1.37.7-vo-f236cf7
+    url: https://github.com/thelegendtubaguy/fluidd/releases/download/v1.37.7-vo-f236cf7/fluidd.zip
     archive: system/fluidd.zip
-    sha256: fa281cf697d1114f55a10d62615188f2d1084000be4771f7599113311d218db8
+    sha256: 54b79c4686666c3c9a4a900f73f36fe68a3a04b8b93aabcaf2f6709c6c0880b7
   # Valve Oil UI; the bundle builder builds it from source and adds the archive's sha256 to the bundled manifest.
   valve_oil_ui:
     source: ui

@@ -38,7 +38,7 @@ pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Opti
     let t = ui.theme;
     let (ink, ink_2) = (t.ink, t.ink_2);
     let meta = s.meta.get(&job.filename);
-    let b = qbox::derive(&s.printer, s.filament_list.as_ref());
+    let b = qbox::derive(&s.printer);
     let slot = b.loaded.and_then(|i| b.slot(i));
     let text_w = inner.w - 12.0 - right.unwrap_or(46.0);
     widgets::text_fit(

@@ -529,8 +529,8 @@ pub fn text(language: Language, source: &str) -> &str {
         "The QIDI Box is off. Turn it on from the Box tab." => "QIDI Box выключен. Включите его на вкладке Box.",
         "The QIDI Box stopped" => "QIDI Box остановился",
         "The external spool ran out" => "Филамент на внешней катушке закончился",
-        "The filament list qidi_filament_config/filament-0.4.json lists no filaments. Check it is valid JSON, then restart the printer." => {
-            "В списке qidi_filament_config/filament-0.4.json нет филаментов. Проверьте правильность JSON и перезапустите принтер."
+        "The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays." => {
+            "Не удалось прочитать библиотеку филаментов. Перезапустите принтер, а если сообщение останется, переустановите Valve Oil."
         }
         "The print paused itself" => "Печать приостановлена автоматически",
         "The tag didn’t read back as written; it may have moved away mid-write." => {

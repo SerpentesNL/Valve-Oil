@@ -335,7 +335,7 @@ fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
         out.push((ui.tr("Loading and unloading are unavailable while printing.").into(), t.ink_3));
     }
     if !b.can_edit_filament && b.filament_database_invalid {
-        out.push((ui.tr("The filament list qidi_filament_config/filament-0.4.json lists no filaments. Check it is valid JSON, then restart the printer.").into(), t.bad));
+        out.push((ui.tr("The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.").into(), t.bad));
     }
     out
 }

@@ -277,28 +277,35 @@ Select a slot on the Box card in [Valve Oil UI](valve-oil-ui.md) and use the pen
 - **In use** shows the colors already in the slots, each once with the slots holding it, before the palette.
 - A color you pick with **+**, or one a spool tag set, shows its hex code. A slot keeps its color until you pick another, even one the palette no longer has.
 
-On firmware without QIDI's filament files, the dialog offers QIDI's numbered filaments, vendors, and colors instead, with **Same as** and **In use**. **In use** then shows only QIDI's colors, since the printer saves no other.
+<a id="editing-qidis-filament-list"></a>
 
-## Editing QIDI's filament list
+## The filament library
 
-On Max 4 firmware `01.01.07.01` and later, the Vendor and Filament lists on the touchscreen and in Fluidd come from QIDI's filament files. Fluidd's **Filaments** page edits the list for the 0.4 mm nozzle, `filament-0.4.json`, the one Klipper and the touchscreen read:
+Valve Oil keeps its own filament library on the printer. Every filament list you pick from uses it: the Box and external spool pickers in Valve Oil UI and on the VO screen, QIDI's touchscreen, Fluidd's QIDI Box card, and spool tags. QIDI firmware updates don't change it.
 
-- **Add** or **Duplicate** a filament, then set its vendor, name, type, nozzle temperatures, Box heating limit, chamber temperature, and whether it's a support material. A new vendor name adds that vendor. The new filament takes its other settings from the filament you duplicated, or from Generic's filament of the same type.
-- **Edit** changes the same fields of any filament. Its ID stays, because Box slots refer to filaments by ID. **Remove** names any Box slot set to the filament before deleting it.
-- The maximum nozzle temperature can't be above the printer's nozzle limit, the `max_temp` of its `[extruder]` (375 °C on the Max 4 and Plus 5). QIDI's Box loads and unloads, and on newer firmware QIDI's print start flush, heat to the filament's maximum, so a higher one would stop them with an error.
-- Changes are saved straight away. Klipper, the Box, and the touchscreen use them after **Restart Klipper and touchscreen** on the page, or a reboot.
-- **Export** downloads the list, and **Import** puts filaments from an exported file back.
+Edit it on Valve Oil UI's **Filaments** page, with or without a Box. Each filament has its brand, name, type, nozzle temperatures, Box heating limit, Box drying temperature and time, bed drying temperature and time, chamber temperature, and whether it's a support material.
 
-The installer adds a `qidi_filament_config` folder to Fluidd's configuration files, linked to QIDI's filament files. The other nozzle sizes' files are there too and can be edited by hand. Keep them valid JSON, as a missing comma or bracket can break the touchscreen's filament list. If you made your own link to the same folder, install and update remove it, since Moonraker warns when two links in the configuration files reach one folder. Uninstall removes the installer's link, puts yours back, and never undoes your edits.
+- **Valve Oil's filaments** are QIDI's list plus the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). A Valve Oil update can change them, adding QIDI's changes in each QIDI firmware Valve Oil brings your printer to.
+- **Edited** filaments are Valve Oil's filaments you changed. Updates keep your values. The page shows each value that differs from Valve Oil's, says when Valve Oil's has changed since you edited it, and has **Reset** to go back to Valve Oil's.
+- **Your own** filaments are the ones you add. Updates never change them. A new filament gets an ID starting `QFJ`, `QFK`, or `QFM`, which Valve Oil's filaments never use.
+- A filament Valve Oil no longer ships stays while a Box slot or the external spool uses it.
+- The page won't delete a filament a Box slot or the external spool uses, and names the slot.
 
-> [!WARNING]
-> These are QIDI's own files, not copies. Firmware updates replace them and remove your changes, so **Export** the list before updating and **Import** it afterwards. They aren't part of the installer's backups. The [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments) come back by themselves.
+QIDI's touchscreen restarts to show a change once no print is running. Klipper and the VO screen pick it up straight away.
+
+### Moving to the library
+
+The first install with the library brings over what you had in QIDI's filament files. That means the filaments you added, the ones you edited, and any Valve Oil had taken out because the nozzle can't reach them. Every Box slot and the external spool keep their filament. QIDI's files then go back to how QIDI ships them, and a copy of them as they were goes into the install's [backup](troubleshooting.md#restore-a-backup). The **Filaments** page says how many filaments were brought over and lists any it couldn't, with the reason, until you dismiss it.
+
+A firmware update before this release replaced QIDI's files and removed what you had added. Those filaments can't be brought back, so add them again on the **Filaments** page.
+
+If you go back to an earlier Valve Oil release, it uses QIDI's list again. A slot set to one of your own filaments then loads at QIDI PLA Basic temperatures and warns that it isn't in the list. Updating again brings the library back as you left it.
+
+When you uninstall, the filaments your Box slots and external spool use are added to QIDI's filament list, so QIDI's firmware still knows them. The library stays on the printer for a later install.
 
 ### Filaments the nozzle can't reach
 
-When Klipper starts, it takes out of every nozzle size's list each filament whose maximum is above the printer's nozzle limit, since loading it would stop with an error. On the Smart 5, at 315 °C, that's QIDI's PAHT-CF, PAHT-GF, UltraPA-CF25, PET-CF, PET-GF, PPS-CF, and PPS-GF, and 7 of the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). The Max 4 and Plus 5 lose none. The touchscreen shows the change after the next restart.
-
-The filaments taken out are kept in `~/printer_data/.vo_removed_filaments.json` and go back when you uninstall.
+The pickers and spool tags leave out filaments whose maximum nozzle temperature is above the printer's nozzle limit, the `max_temp` of its `[extruder]`, since loading one would stop with an error. On the Smart 5, at 315 °C, that's QIDI's PAHT-CF, PAHT-GF, UltraPA-CF25, PET-CF, PET-GF, PPS-CF, and PPS-GF, and 7 of the spool brands' filaments. The Max 4 and Plus 5 lose none. The **Filaments** page still lists them, marked as beyond the nozzle.
 
 ## Spool tags
 
@@ -314,11 +321,11 @@ With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the inst
 
 ### Anycubic, Elegoo, Bambu Lab, and Creality filaments
 
-Klipper adds 30 Anycubic, 32 Elegoo, 49 Bambu Lab, and 34 Creality filaments to [QIDI's filament list](#editing-qidis-filament-list) when it starts, if they're missing, so you can pick them with or without tags. Their names and nozzle temperatures come from the vendors' slicer profiles, and their Box and drying settings from QIDI's filament of the same type. QIDI's filaments and yours are never changed. The touchscreen offers them for a print by their type, so an Anycubic PLA+ slot can print a PLA file (see [Touchscreen greying out filament of the right type](fixes.md#touchscreen-greying-out-filament-of-the-right-type)). After a firmware update replaces QIDI's list, they're added again once Valve Oil is reinstalled.
+The [filament library](#the-filament-library) has 30 Anycubic, 32 Elegoo, 49 Bambu Lab, and 34 Creality filaments, so you can pick them with or without tags. Their names and nozzle temperatures come from the vendors' slicer profiles, and their Box and drying settings from QIDI's filament of the same type. The touchscreen offers them for a print by their type, so an Anycubic PLA+ slot can print a PLA file (see [Touchscreen greying out filament of the right type](fixes.md#touchscreen-greying-out-filament-of-the-right-type)).
 
-Bambu Lab's are listed under QIDI's **Bambu** vendor. Their IDs start with `QFX` (Anycubic), `QFY` (Elegoo), `QFZ` (Bambu Lab), and `QFW` (Creality). Uninstall leaves them in the list, since Box slots may use them.
+Bambu Lab's are listed under QIDI's **Bambu** vendor. Their IDs start with `QFX` (Anycubic), `QFY` (Elegoo), `QFZ` (Bambu Lab), and `QFW` (Creality).
 
-It also adds Polymaker ASA under QIDI's own ID for it, `QFL23`, which QIDI's list on the printer leaves out. Without it, a slot holding it shows as Unknown.
+The library also has Polymaker ASA under QIDI's own ID for it, `QFL23`, which QIDI's own list leaves out. Without it, a slot holding it would show as Unknown.
 
 When a Box slot or the external spool holds a filament whose ID isn't in the printer's list, a printer warning names the slot and the ID. Choose the slot's filament again to clear it.
 

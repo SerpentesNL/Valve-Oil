@@ -1,5 +1,8 @@
 # Changelog
 
+## 26.12.14.1
+- Valve Oil now keeps its own [filament library](docs/qidi-box.md#the-filament-library) on the printer, and QIDI firmware updates no longer remove the filaments you added or edited. Valve Oil UI and the VO screen pickers, spool tags, QIDI's touchscreen, and Fluidd's QIDI Box card all use it. Edit it on Valve Oil UI's **Filaments** page, which now opens on every printer, with or without a Box. Each filament has Box drying and bed drying values. Updates keep your values for a filament you edited, and the page shows what differs from Valve Oil's and offers **Reset**. The first install with the library brings over the filaments you had added or edited in QIDI's list, keeps every slot's filament, and puts QIDI's files back as QIDI ships them, with a copy in the install's backup. Fluidd's own **Filaments** page is gone, since the library is edited in Valve Oil UI. QIDI's touchscreen restarts once no print is running to show a change.
+
 ## 26.12.06.1
 - The VO screen takes less CPU to scroll Files, Spoolman's spool list, and Settings → Printer, since it redraws only the rows that show. On a Smart 5 a scrolled frame takes 7 to 14% less, and with 500 spools in Spoolman the spool list takes a fifth of what it did. While the printer is busy, a list you drag now follows your finger's latest position.
 - Valve Oil UI's ten screens now share a responsive layout. Home offers Normal and Compact views and an editor for moving, sizing, grouping, and choosing cards at each screen width. Each view's layout is saved separately in this browser; print and filament actions remain available when a print needs attention. See [Arrange Home](docs/valve-oil-ui.md#arrange-home).

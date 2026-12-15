@@ -1,0 +1,254 @@
+"""vo_filament_library: QIDI's Box code gets Valve Oil's filament library in memory, and keeps its own list when the
+library can't be read or QIDI's database isn't the one Valve Oil knows. QIDI's database is the stand-in in
+gcode_flow/qidi.py, recorded from each printer's real modules on the arm64 harness."""
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+from installer.tests.gcode_flow.qidi import MaterialDatabaseJosn
+from installer.tests.helpers import REPO_ROOT
+from installer.tests.klipper_fakes import Reactor, load_extra
+
+library_module = load_extra("filament_library")
+guard_module = load_extra("box_filament_guard")
+
+SCHEMA = (REPO_ROOT / "installer/filaments/schema.sql").read_text(encoding="utf-8")
+
+
+def entry(filament_id, vendor, kind, nozzle):
+    return {"filament_id": filament_id, "filament_vendor": vendor, "type": kind, "nozzle_temperature": list(nozzle)}
+
+
+# QIDI's own list, as filament-0.4.json holds it.
+QIDI = {"QIDI PLA Basic": entry("QFA00", "QIDI", "PLA", (190, 240)),
+        "QIDI PETG Basic": entry("QFG00", "QIDI", "PETG", (220, 260)),
+        "Generic PLA": entry("QFA90", "Generic", "PLA", (190, 240))}
+OWN = ("QFJ00", "MyBrand PETG HT", entry("QFJ00", "MyBrand", "PETG", (245, 285)))
+
+
+class GCode:
+    def __init__(self):
+        self.responses = []
+
+    def respond_info(self, message):
+        self.responses.append(message)
+
+
+class Printer:
+    def __init__(self, root, database):
+        self.reactor = Reactor()
+        self.gcode = GCode()
+        self.handlers = {}
+        self.controller = types.SimpleNamespace(fila_json=database)
+        self.controller.extre = types.SimpleNamespace(material_db=database, saved={})
+        self.controller.extre.set_filament_information = self._set_external
+        self.objects = {"gcode": self.gcode, "multi_color_controller": self.controller}
+        self.config_file = str(root / "printer_data/config/printer.cfg")
+
+    def _set_external(self, slot, color, filament, vendor):
+        # QIDI's external spool update: it saves the ID it finds, as the guard's own tests record.
+        self.controller.extre.saved["filament_" + str(slot)] = str(self.controller.fila_json.get_fila_id(filament,
+                                                                                                        vendor))
+
+    def get_reactor(self):
+        return self.reactor
+
+    def get_start_args(self):
+        return {"config_file": self.config_file}
+
+    def lookup_object(self, name, default=None):
+        return self.objects.get(name, default)
+
+    def register_event_handler(self, event, handler):
+        self.handlers.setdefault(event, []).append(handler)
+
+    def send_event(self, event):
+        for handler in self.handlers.get(event, []):
+            handler()
+
+    def tick(self, seconds):
+        """Move the clock, running the timers that come due."""
+        end = self.reactor.now + seconds
+        while True:
+            due = [timer for timer in self.reactor.timers if timer.waketime <= end]
+            if not due:
+                break
+            timer = min(due, key=lambda t: t.waketime)
+            self.reactor.now = max(self.reactor.now, timer.waketime)
+            timer.waketime = timer.callback(self.reactor.now)
+        self.reactor.now = end
+
+
+class FilamentLibraryTests(unittest.TestCase):
+    def setUp(self):
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "printer_data/valve_oil").mkdir(parents=True)
+        self.path = self.root / "printer_data/valve_oil/filaments.db"
+        qidi_file = self.root / "filament-0.4.json"
+        qidi_file.write_text(json.dumps(QIDI), encoding="utf-8")
+        self.qidi_file = qidi_file
+
+    def database(self, own=(OWN,)):
+        """The library the installer creates: QIDI's list shipped, and the operator's own filaments."""
+        writer = sqlite3.connect(str(self.path))
+        self.addCleanup(writer.close)
+        writer.executescript(SCHEMA)
+        for position, (name, value) in enumerate(QIDI.items()):
+            writer.execute("INSERT INTO shipped VALUES (?, ?, ?, ?, '')",
+                           (value["filament_id"], position, name, json.dumps(value)))
+        for position, (filament_id, name, value) in enumerate(own):
+            writer.execute("INSERT INTO operator VALUES (?, 'own', ?, ?, ?, NULL)",
+                           (filament_id, position, name, json.dumps(value)))
+        writer.commit()
+        return writer
+
+    def start(self, database=None):
+        qidi = database or MaterialDatabaseJosn(self.qidi_file)
+        printer = Printer(self.root, qidi)
+        library = library_module.load_config(types.SimpleNamespace(get_printer=lambda: printer))
+        guard = guard_module.load_config(types.SimpleNamespace(get_printer=lambda: printer))
+        printer.objects.update(vo_filament_library=library, vo_box_filament_guard=guard)
+        self.addCleanup(library._close)
+        printer.send_event("klippy:ready")
+        return printer, library, qidi
+
+    def test_a_box_load_of_an_operator_filament_heats_to_its_temperatures(self):
+        """QIDI's Box load compares the nozzle maximums of the target slot's filament and the loaded one, and its
+        lookup raised on an ID filament-0.4.json lacked; the guard then used PLA temperatures, which can't melt a
+        filament the operator added at 245-285 C. With the library in QIDI's database, the load uses the operator's
+        own temperatures, and the external spool takes the filament too."""
+        self.database()
+        printer, library, qidi = self.start()
+        self.assertEqual(library.get_status(0), {"available": True})
+        self.assertEqual(qidi.get_max_temp_id("QFJ00", "QFA00"), 285)
+        self.assertEqual(qidi.get_max_temp_id("QFA00", "QFJ00"), 285)
+        self.assertEqual(printer.gcode.responses, [])
+        printer.controller.extre.set_filament_information(16, "FFFFFF", "PETG HT", "MyBrand")
+        self.assertEqual(printer.controller.extre.saved, {"filament_16": "QFJ00"})
+        self.assertEqual(library.by_id("QFJ00"), {"id": "QFJ00", "name": "MyBrand PETG HT", "entry": OWN[2]})
+        # An ID the library lacks is still compared as PLA, and the console names the library.
+        self.assertEqual(qidi.get_max_temp_id("QFZ99", "QFJ00"), 285)
+        self.assertEqual(len(printer.gcode.responses), 1)
+        self.assertIn("filament library", printer.gcode.responses[0])
+
+    def test_slot_status_names_the_library_filament(self):
+        """QIDI's touchscreen labels a Box slot from the slot status, and Valve Oil UI and the VO screen read it too.
+        A slot holding an operator filament named nothing before, and an edited filament showed QIDI's values."""
+        writer = self.database()
+        writer.execute("INSERT INTO operator VALUES ('QFG00', 'edited', 0, 'QIDI PETG Basic', ?, '')",
+                       (json.dumps(entry("QFG00", "QIDI", "PETG", (230, 250))),))
+        writer.commit()
+        _printer, _library, qidi = self.start()
+        self.assertEqual(qidi.slot_filament_info("QFJ00"), {
+            "filament_id": "QFJ00", "filament_str": "PETG HT", "vendor_str": "MyBrand", "filament_type": "PETG",
+            "min_temp": 245, "max_temp": 285})
+        self.assertEqual((qidi.slot_filament_info("QFG00")["min_temp"], qidi.slot_filament_info("QFG00")["max_temp"]),
+                         (230, 250))
+        self.assertEqual(json.loads(self.qidi_file.read_text(encoding="utf-8")), QIDI)
+
+    def test_a_missing_or_damaged_library_leaves_qidis_list(self):
+        """Klipper has to start and the Box has to load with or without the library. When it can't be read, QIDI's
+        own list stays, the console says so once however often it's checked, and the library is taken up once it
+        can be read."""
+        cases = {"missing": lambda: None,
+                 "damaged": lambda: self.path.write_bytes(b"not a database" * 100),
+                 "without the view": lambda: self.path.write_bytes(b""),
+                 "empty": lambda: self.database(own=()).execute("DELETE FROM shipped").connection.commit()}
+        for name, make in cases.items():
+            with self.subTest(name):
+                for suffix in ("", "-wal", "-shm"):
+                    Path(str(self.path) + suffix).unlink(missing_ok=True)
+                make()
+                printer, library, qidi = self.start()
+                data, ids = qidi.material_data, qidi._id_to_name_map
+                printer.tick(10.)
+                self.assertEqual(library.get_status(0), {"available": False})
+                self.assertIsNone(library.entries())
+                self.assertIsNone(library.by_id("QFA00"))
+                self.assertIs(qidi.material_data, data)
+                self.assertIs(qidi._id_to_name_map, ids)
+                self.assertEqual(qidi.get_max_temp_id("QFG00", "QFA00"), 260)
+                self.assertEqual(printer.gcode.responses,
+                                 ["Valve Oil's filament library can't be read, so the Box uses QIDI's filament list."])
+                if name == "missing":
+                    self.database()
+                    printer.tick(2.)
+                    self.assertEqual(library.get_status(0), {"available": True})
+                    self.assertEqual(qidi.get_max_temp_id("QFJ00", "QFA00"), 285)
+                    self.assertEqual(len(printer.gcode.responses), 2)
+
+    def test_a_changed_qidi_database_keeps_qidis_list(self):
+        """A QIDI firmware that keeps its filament list some other way would be left with a half-replaced list.
+        Valve Oil leaves QIDI's alone and says so, and its own Box features still read the library."""
+
+        class Renamed(MaterialDatabaseJosn):
+            # The ID map under another name.
+            def __init__(self, path):
+                super().__init__(path)
+                self.id_map = self.__dict__.pop("_id_to_name_map")
+
+            def get_filament_info_by_id(self, filament_id):
+                return self.material_data.get(self.id_map.get(filament_id))
+
+        class Cached(MaterialDatabaseJosn):
+            # Lookups through a copy taken at start.
+            def __init__(self, path):
+                super().__init__(path)
+                self.by_id = {value["filament_id"]: value for value in self.material_data.values()}
+
+            def get_filament_info_by_id(self, filament_id):
+                return self.by_id.get(filament_id)
+
+        class Listed(MaterialDatabaseJosn):
+            # Entries as a list.
+            def __init__(self, path):
+                super().__init__(path)
+                self.material_data = list(self.material_data.values())
+
+        self.database()
+        for kind in (Renamed, Cached, Listed):
+            with self.subTest(kind.__name__):
+                qidi = kind(self.qidi_file)
+                before = (qidi.material_data, getattr(qidi, "_id_to_name_map", None))
+                printer, library, _ = self.start(qidi)
+                printer.tick(10.)
+                self.assertEqual((qidi.material_data, getattr(qidi, "_id_to_name_map", None)), before)
+                self.assertFalse(library.serving_qidi)
+                self.assertEqual(library.get_status(0), {"available": True})
+                self.assertEqual(library.by_id("QFJ00")["name"], "MyBrand PETG HT")
+                self.assertEqual(len(printer.gcode.responses), 1)
+                self.assertIn("QIDI's filament list", printer.gcode.responses[0])
+
+    def test_a_library_change_reaches_qidi_at_the_next_check(self):
+        """An operator edits filaments in Valve Oil UI while Klipper runs. QIDI's Box code takes the change within
+        a check, without a restart, and the library isn't read again while nothing changes."""
+        writer = self.database()
+        printer, library, qidi = self.start()
+        entries = library.entries()
+        printer.tick(10.)
+        self.assertIs(library.entries(), entries)
+        writer.execute("INSERT INTO operator VALUES ('QFJ01', 'own', 1, 'MyBrand PA', ?, NULL)",
+                       (json.dumps(entry("QFJ01", "MyBrand", "PA", (260, 300))),))
+        writer.execute("UPDATE operator SET entry = ? WHERE id = 'QFJ00'",
+                       (json.dumps(entry("QFJ00", "MyBrand", "PETG", (240, 270))),))
+        writer.commit()
+        self.assertIsNone(qidi.get_filament_info_by_id("QFJ01"))
+        printer.tick(library_module.CHECK_TIME)
+        self.assertEqual(qidi.get_max_temp_by_single_id("QFJ01"), 300)
+        self.assertEqual(qidi.get_max_temp_by_single_id("QFJ00"), 270)
+        self.assertEqual(list(qidi.material_data)[-2:], ["MyBrand PETG HT", "MyBrand PA"])
+        self.assertEqual(printer.gcode.responses, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

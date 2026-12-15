@@ -404,10 +404,11 @@ fn reload_groups(slots: &[Slot]) -> HashMap<usize, ReloadGroup> {
     groups
 }
 
-/// Whether a filament list was read: the firmware database (`Some(empty)` when it lists none) and QIDI's list.
+/// The Box as the screens show it. A slot's filament can be edited once the filament library was read and lists
+/// filaments.
 pub fn derive(s: &State) -> BoxModel {
     let p = &s.printer;
-    let base = qbox::derive(p, s.filament_list.as_ref());
+    let base = qbox::derive(p);
     let ready = p.klippy == Klippy::Ready;
     let has_controller = p.status.contains_key("multi_color_controller") || p.has("multi_color_controller");
     let print_state = match p.text("print_stats", "state") {
@@ -527,7 +528,7 @@ pub fn derive(s: &State) -> BoxModel {
         can_cut: has("VO_CUT_FILAMENT"),
         can_write_tag: has("VO_BOX_RFID_WRITE") && has_controller && database_ok,
         from_tag,
-        can_edit_filament: if has_controller { database_ok } else { s.filament_list.is_some() },
+        can_edit_filament: has_controller && database_ok,
         filament_database_invalid: has_controller && s.filament_db_error,
         flow_paused,
         waiting_for_filament: waiting,
@@ -1121,6 +1122,7 @@ mod tests {
             name: "PLA Basic".into(),
             kind: "PLA".into(),
             vendor: "QIDI".into(),
+            nozzle_max: Some(230),
         }]);
         derive(&s)
     }

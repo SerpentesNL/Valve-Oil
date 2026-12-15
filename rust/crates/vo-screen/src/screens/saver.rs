@@ -361,7 +361,7 @@ fn shelf_spool<A: Clone + PartialEq>(ui: &mut Ui<A>, cx: f32, cy: f32, r: f32, s
 
 fn spools<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State) {
     // Only the slots and climates show, which the Box state has without the rest of the Box model.
-    let b = crate::data::qbox::derive(&s.printer, s.filament_list.as_ref());
+    let b = crate::data::qbox::derive(&s.printer);
     let n = b.box_count;
     if n == 0 {
         return;

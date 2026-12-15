@@ -543,7 +543,7 @@ impl App {
             let meta = self.state.files.meta(&setup.filename).cloned();
             if let (false, Some(meta)) = (setup.matched, meta) {
                 if !self.loading.contains("filament-list") {
-                    let b = qbox::derive(&self.state.printer, self.state.filament_list.as_ref());
+                    let b = qbox::derive(&self.state.printer);
                     let mapping = if b.box_count > 0 {
                         match_slots(&files::file_tools(&meta).0, &b.slots)
                     } else {
