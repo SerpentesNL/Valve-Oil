@@ -168,6 +168,16 @@ class CounterexampleTests(unittest.TestCase):
                    if step.kind == "write" and step.paths[0].endswith("/config/saved_variables.cfg"))
         self._holds(self._index(lambda step: step.kind != "flush", last + 1), ("S1.4",))
 
+    def test_saved_variables_survive_a_cut_before_the_flush_after_a_save(self):
+        # QIDI's SAVE_VARIABLE writes saved_variables.cfg in place without fsync, and a cut before the install's flush
+        # left the operator's file empty.
+        flushes = [step.seq for step in self.steps if step.kind == "flush"
+                   and step.paths == ("/home/qidi/printer_data/config/saved_variables.cfg",)]
+        self.assertTrue(flushes)
+        for index in flushes:
+            with self.subTest(cut=index):
+                self._holds(index, ("S1.4", "S1.6"))
+
     def test_a_guarded_patch_is_whole_once_a_later_flush_of_its_folder_keeps_its_name(self):
         # moonraker.asvc came back empty once the journal's flush of printer_data kept the rename.
         renamed = self._index(lambda step: step.kind == "rename"

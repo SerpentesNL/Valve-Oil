@@ -55,15 +55,3 @@ known:
     property: S2.9
     issue: TBD
     summary: CLEAR_NOZZLE, sent with a part on the Smart 5's bed, probes Z on its rear scrape.
-  - id: crash/install-max4-stock/cut-22
-    property: S1.4
-    found: "^saved variables differ from what the run leaves without a cut: missing \\['box_count', 'enable_box'\\]$"
-    issue: TBD
-    summary: >-
-      Klipper's SAVE_VARIABLE rewrites saved_variables.cfg in place without fsync. The install flushes the file right
-      after the Box variables it saves, and a power cut between Klipper's write and that flush leaves the file empty.
-  - id: crash/install-max4-stock/cut-22
-    property: S1.6
-    found: "^/home/qidi/printer_data/config/saved_variables\\.cfg is different after uninstall$"
-    issue: TBD
-    summary: The same emptied saved_variables.cfg, which uninstall can't put back.
