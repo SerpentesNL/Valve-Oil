@@ -60,7 +60,7 @@ use crate::data::job::{FileMeta, PastJob};
 use crate::data::state::{Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
 use crate::screens::files::{FilesView, Layout};
-use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView};
+use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView, SlipPage};
 use crate::screens::print_setup::{self, Setup};
 use crate::screens::{Dialog, Tab, View};
 use crate::ui::toast::{Toast, Tone};
@@ -341,9 +341,19 @@ fn print_view(v: &Value) -> PrintView {
                 .collect()
         })
         .unwrap_or_default();
+    // `slip`: `[slipped, "result" | "details" | "home"]`, the step-loss result's page for the report slipped then.
+    let slip = v["slip"].as_array().and_then(|a| {
+        let page = match a.get(1)?.as_str()? {
+            "details" => SlipPage::Details,
+            "home" => SlipPage::Home,
+            _ => SlipPage::Result,
+        };
+        Some((a.first()?.as_f64()?, page))
+    });
     PrintView {
         page,
         overlay,
+        slip,
         z_step: v["z_step"].as_u64().unwrap_or(0) as usize,
         pending,
         list_top: v["list_top"].as_u64().unwrap_or(0) as usize,
