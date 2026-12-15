@@ -109,6 +109,7 @@ def run(argv=None) -> int:
                         continue
                     explorer.run_flow(printer_id, flow, start)
             explorer._reap(0)
+            explorer.resolve_joined()
             explorer.seen.clear()
             spent = time.monotonic() - started
             counts = {key: explorer.stats[key] - before.get(key, 0) for key in explorer.stats}

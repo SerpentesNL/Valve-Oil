@@ -140,6 +140,11 @@ class Run:
                 self.step_errors.append("%s: %s" % (label, str(error).split("\n")[0]))
             except hardware.HarnessGap:
                 pass
+            except Exception as error:
+                # Klipper shuts down on an internal error in a command, and S2.5 judges that.
+                if not self.printer.is_shutdown():
+                    raise
+                self.step_errors.append("%s: %s" % (label, str(error).split("\n")[0]))
             if self.injected is not None and self.printer.is_shutdown():
                 break
         self.step_index, self.step_label = len(self.steps), "the clock running on after the flow"
@@ -171,9 +176,10 @@ class Run:
             self._report("pass")
         # Children differ in what the coarse state leaves out, such as where the toolhead is and the G-code offsets,
         # and in what the properties carry from their past, so they share only both.
-        if self.explorer.reached_before(self, point, (event_sources.full_state(self),
-                                                      properties.judging_state(self.checker))):
-            self._report("pass")
+        first = self.explorer.reached_before(self, point, (event_sources.full_state(self),
+                                                           properties.judging_state(self.checker)))
+        if first is not None:
+            self.explorer.child_report(self, "joined", detail=first)
 
     def _report(self, status):
         self.explorer.child_report(self, status)
@@ -243,16 +249,47 @@ class Explorer:
         if self.report_fd is not None:
             self.child_report(run, "crash", detail="the child left its flow without a report")
 
-    def reached_before(self, run, point, state) -> bool:
-        """Whether another child reached this state at this point of this flow first; notes it if not."""
+    def reached_before(self, run, point, state) -> str | None:
+        """The replay id of the child that reached this state at this point of this flow first, or None, noting this
+        child as the first."""
         if self.reached_folder is None:
-            return False
+            return None
         name = hashlib.sha1(repr((run.printer_id, run.flow.name, run.start.name, point.id, state)).encode()).hexdigest()
+        path = os.path.join(self.reached_folder, name)
+        own = replay_id(run.printer_id, run.flow.name, run.start.name, run.point_label, run.injected.key)
         try:
-            os.close(os.open(os.path.join(self.reached_folder, name), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            return True
-        return False
+            # The first child writes its id just after it makes the file.
+            for _ in range(1000):
+                with open(path, encoding="utf-8") as file:
+                    first = file.read()
+                if first.endswith("\n"):
+                    return first[:-1]
+                time.sleep(.001)
+            return None
+        os.write(descriptor, (own + "\n").encode())
+        os.close(descriptor)
+        return None
+
+    def resolve_joined(self):
+        """A child that joined another's path is judged as that child is, so which of the two got there first doesn't
+        change what the check reports."""
+        by_id = {result.replay: result for result in self.results}
+
+        def outcome(result, depth=0):
+            if result.status != "joined" or depth > 50:
+                return result
+            first = by_id.get(result.detail)
+            return outcome(first, depth + 1) if first is not None else result
+
+        for result in self.results:
+            if result.status != "joined":
+                continue
+            first = outcome(result)
+            result.status = first.status if first.status != "joined" else "pass"
+            if first.status == "fail":
+                result.violations = result.violations + [v for v in first.violations if v not in result.violations]
 
     def close(self):
         if self.reached_folder is not None:
@@ -262,9 +299,8 @@ class Explorer:
     def at_point(self, run, point):
         self.stats["points"] += 1
         # At PR depth an event is injected once for each context it meets, in any flow: the print, pause, homing,
-        # Box, and heater state it depends on, the command holding the G-code lock, and the actor waiting here. The
-        # deep run injects it at every point of every flow.
-        # The actor waiting here matters only to an event that runs a background actor's code.
+        # Box, and heater state it depends on, and the command holding the G-code lock, and for an event that runs a
+        # background actor's code, the actor waiting here. The deep run injects it at every point of every flow.
         context = None if self.deep else (event_sources.event_context(run), point.boundary)
         for event in event_sources.events_at(self, run, point):
             self.stats["events"] += 1
