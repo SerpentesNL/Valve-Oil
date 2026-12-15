@@ -1,0 +1,43 @@
+# The start states operators reach, which every lifecycle operation in installer/tests/safety/scenarios.py runs from.
+# Each names its builder in installer/tests/safety/start_states.py and the printers it is on. scripts/check_safety.py
+# fails while this list and the builders disagree, so a new start state needs a builder. The code owner reviews every
+# change to this file. See README.md.
+#
+# An update is `install` from a state with Valve Oil installed. A tltg-era install and an operator's link are states
+# here; the name migration and the USB drive are operations.
+start_states:
+  - name: stock
+    builder: build_stock
+    printers: [max4, plus5, smart5]
+    text: QIDI's firmware as shipped, without Valve Oil.
+  - name: no_sudo
+    builder: build_stock
+    printers: [q2]
+    text: >-
+      A Q2 as QIDI ships it. qidi may not run sudo, and the installer reaches root through QIDI's mks account
+      (openspec/observations/qidi-platform.md). Every Q2 state has these accounts.
+  - name: installed
+    builder: build_installed
+    printers: [max4, plus5, smart5, q2]
+    text: This release installed, with ~/valve-oil holding it.
+  - name: tltg_era
+    builder: build_tltg_era
+    printers: [max4, plus5, smart5, q2]
+    text: >-
+      A release before 26.11.22.3: printer_data's files, printer.cfg's include, the macros folder, and the installed
+      state under the earlier tltg names, as installer/tests/lifecycle/test_earlier_names.py ages a printer.
+  - name: qidi_update
+    builder: build_qidi_update
+    printers: [max4, plus5, smart5, q2]
+    text: >-
+      QIDI's firmware package installed over Valve Oil, as QIDI's offline update runs it: the config folder replaced
+      with QIDI's but for the files its preinst keeps, saved variables the printer lacks added, and Klipper, Moonraker,
+      Fluidd, and the touchscreen app put back. Valve Oil's units and files outside QIDI's folders stay.
+  - name: operator_link
+    builder: build_operator_link
+    printers: [max4, plus5, smart5, q2]
+    text: This release installed, with the operator's macros linked into the config folder and included from printer.cfg.
+  - name: changed_password
+    builder: build_changed_password
+    printers: [max4, plus5, smart5, q2]
+    text: This release installed, after the operator changed the qidi password, or on the Q2 the mks password.

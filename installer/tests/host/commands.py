@@ -14,8 +14,9 @@ Owners. The test's user can't give a file to root. `chown`, and `install -o/-g`,
 `Recorder.owners` and in a `chown` change with `applied` False; they apply it only when it is the test user's own.
 
 What the stand-ins keep besides files, under the fake root: `systemd/<unit>.json` holds a unit's enabled and active
-state, `mounts/root.options` the root file system's mount options, and `sshd.reject` what `sshd -t` says when a test
-makes it refuse its config. These aren't printer files.
+state, `mounts/root.options` the root file system's mount options, `sshd.reject` what `sshd -t` says when a test
+makes it refuse its config, and `sudo.json` the accounts sudo and su check, when a test gives them (`SudoAccounts`).
+These aren't printer files. Without `sudo.json`, sudo takes any password.
 
 The recorder
 ------------
@@ -327,13 +328,22 @@ class HostCommands:
     def __call__(self, command, **kwargs):
         argv = [os.fspath(part) for part in command]
         sudo = False
+        account = None
         if argv[:1] == ["su"] and len(argv) == 4 and argv[2] == "-c":
-            argv = shlex.split(argv[3])
+            account, argv = argv[1], shlex.split(argv[3])
         if argv[:4] == ["sudo", "-S", "-p", ""]:
             argv, sudo = argv[4:], True
         site = call_site()
         binary = "text" in kwargs and not kwargs["text"] and not kwargs.get("universal_newlines") \
             and not kwargs.get("encoding")
+        refused = self._sudo_refusal(account, sudo, kwargs.get("input"))
+        if refused is not None:
+            self.recorder.commands.append(Ran(tuple(argv), sudo, site[0], site[1], refused.returncode))
+            result = _result(argv, returncode=refused.returncode, stderr=refused.message, binary=binary)
+            if kwargs.get("check"):
+                from subprocess import CalledProcessError
+                raise CalledProcessError(result.returncode, argv, result.stdout, result.stderr)
+            return result
         previous_command, previous_site = self.recorder._command, self.recorder._site
         self.recorder._command, self.recorder._site = tuple(argv), site
         try:
@@ -350,6 +360,35 @@ class HostCommands:
             from subprocess import CalledProcessError
             raise CalledProcessError(result.returncode, argv, result.stdout, result.stderr)
         return result
+
+    # Set while the run being tested started as root, as through systemd-run, so sudo asks for no password.
+    as_root = False
+
+    def _sudo_refusal(self, account: str | None, sudo: bool, input) -> "_Failed | None":
+        """What sudo, or su then sudo, says when `sudo.json` doesn't let the command through, else None.
+
+        `sudo.json` is {"<account>": {"password": "...", "sudo": true}}: the account's password, and whether sudoers
+        lets it run sudo. The printer's own user is "qidi"; `su <account>` reads that account's password first."""
+        if not sudo and account is None:
+            return None
+        path = self.root / "sudo.json"
+        if self.as_root or not path.exists():
+            return None
+        accounts = json.loads(path.read_text(encoding="utf-8"))
+        lines = (input.decode("utf-8") if isinstance(input, bytes) else input or "").split("\n")
+        user = account or "qidi"
+        entry = accounts.get(user)
+        if account is not None:
+            if entry is None or lines[0] != entry.get("password"):
+                return _Failed("su: Authentication failure\n", 1)
+            lines = lines[1:]
+        if not sudo:
+            return None
+        if entry is None or not entry.get("sudo", True):
+            return _Failed(f"Sorry, user {user} may not run sudo on qidi.\n", 1)
+        if lines[0] != entry.get("password"):
+            return _Failed("Sorry, try again.\nsudo: 1 incorrect password attempt\n", 1)
+        return None
 
     def run(self, argv: list[str], *, sudo: bool, input=None, binary: bool = False) -> CompletedProcess:
         """One command, without sudo. Returns its result, or raises _Failed or OSError for a failure."""
@@ -705,16 +744,21 @@ class HostCommands:
             return f"{self.service_state(units[0])['active']}\n"
         if verb == "show":
             state = self.service_state(units[0])
-            prop = next((item.split("=", 1)[1] for item in options if item.startswith("--property=")), "")
-            if prop == "ExecStart":
+            props = [name for item in options if item.startswith("--property=")
+                     for name in item.split("=", 1)[1].split(",")]
+            if props == ["ExecStart"]:
                 dropin = self.root / "etc/systemd/system/rockchip.service.d/override.conf"
                 source = dropin if dropin.is_file() else self.root / "lib/systemd/system/rockchip.service"
                 values = [line.split("=", 1)[1].strip() for line in source.read_text(encoding="utf-8").splitlines()
                           if line.strip().startswith("ExecStart=")]
                 return (values[-1] if values else "") + "\n"
             values = {"ActiveState": state.get("active", "unknown"), "SubState": state.get("sub", "dead"),
-                      "Result": state.get("result", "success"), "ExecMainStatus": str(state.get("exec_main_status", 0))}
-            return values[prop] + "\n"
+                      "Result": state.get("result", "success"), "ExecMainStatus": str(state.get("exec_main_status", 0)),
+                      "LoadState": "loaded", "NRestarts": "0", "MainPID": "0"}
+            # systemctl prints NAME=VALUE for each property, and the value alone with --value.
+            if "--value" in options:
+                return "".join(values[prop] + "\n" for prop in props)
+            return "".join(f"{prop}={values[prop]}\n" for prop in props)
         modelled = {"disable", "enable", "start", "stop", "reload", "restart", "try-restart", "daemon-reload",
                     "reset-failed", "reboot"}
         if verb not in modelled or set(options) - {"--now", "--no-reload", "--quiet", "--no-block"}:
