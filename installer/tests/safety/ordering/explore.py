@@ -217,6 +217,10 @@ class Explorer:
         self.operator_commands = {}
         # (the point, path_slots there) for the children forked at the point the parent is at.
         self._slots = None
+        # Pipes the children forked at this point close once they have their own files (_become_child).
+        self._isolating: list = []
+        # Set in a child: the pipe it closes then.
+        self._isolated_fd = None
 
     # Running flows
     def run_flow(self, printer_id, flow, start):
@@ -270,6 +274,16 @@ class Explorer:
             if self.report_fd is not None:
                 # In the child: no more events here, and no more exploring.
                 return
+        self._wait_isolated()
+
+    def _wait_isolated(self):
+        """Wait until every child forked at this point has its own copy of printer_data. A child copies the parent's
+        files after the fork, so a parent that went on meanwhile could hand it a variable it saved later, or a save's
+        temporary file, which the child's own saves then wrote through to the parent's folder."""
+        for descriptor in self._isolating:
+            os.read(descriptor, 1)
+            os.close(descriptor)
+        self._isolating = []
 
     def _fork(self, run, point, event):
         self._reap(self.jobs - 1)
@@ -282,15 +296,23 @@ class Explorer:
         sys.stdout.flush()
         sys.stderr.flush()
         read, write = os.pipe()
+        isolated_read, isolated_write = os.pipe()
         # The collector in a child would touch every object the parent made, copying the pages they sit on.
         gc.freeze()
         pid = os.fork()
         if pid:
             os.close(write)
+            os.close(isolated_write)
+            self._isolating.append(isolated_read)
             self.children[pid] = (read, run.printer_id, run.flow.name, run.start.name, point.label, event)
             self.stats["runs"] += 1
             return
         os.close(read)
+        os.close(isolated_read)
+        for descriptor in self._isolating:
+            os.close(descriptor)
+        self._isolating = []
+        self._isolated_fd = isolated_write
         self.report_fd = write
         self.children = {}
         self.roots_before = event_sources.temp_roots()
@@ -306,6 +328,7 @@ class Explorer:
 
     def _become_child(self, run, point, event, offset):
         self.child_files = event_sources.isolate_files(run, self._slots[1], offset)
+        os.close(self._isolated_fd)
         run.injected = event
         run.baseline_states = self.baseline_states
         run.point_label = point.label
