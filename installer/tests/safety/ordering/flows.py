@@ -146,9 +146,12 @@ def _end(printer_id):
 
 
 def whole_print(printer_id, *, middle=(), tool=0, filaments=2):
-    """A whole print from the QIDI Studio pack: its start G-code, one part's moves, and its end G-code."""
+    """A whole print from the QIDI Studio pack: its start G-code, the layer-change G-code the slicer writes before the
+    first layer (here without a timelapse frame), one part's moves, and its end G-code."""
     start = slicer.print_from_start("qidistudio", printer_id, filaments=[slicer.Filament()] * filaments, tool=tool)
-    lines = start.text.split("\n") + [
+    lines = start.text.split("\n")
+    lines[start.change_lines:start.change_lines] = slicer.layer_change("qidistudio", printer_id, 0, timelapse_type=-1)
+    lines += [
         "EXCLUDE_OBJECT_START NAME=part_1", "G1 X150 Y150 F12000", "G1 X155 Y150 E0.5 F3000", *middle,
         "G1 X160 Y150 E0.5 F3000", "EXCLUDE_OBJECT_END NAME=part_1"]
     return "\n".join(lines + _end(printer_id)) + "\n"

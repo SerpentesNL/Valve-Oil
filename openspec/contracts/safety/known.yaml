@@ -7,28 +7,6 @@
 # failure of that property in the id's scenario whose finding it matches is the counterexample. An entry must show at
 # PR depth, or a PR-depth run fails it as gone.
 known:
-  - id: "*/*/*/*/power_cut:*"
-    property: S2.9
-    issue: TBD
-    summary: >-
-      QIDI's power-loss resume restarts the print file up to 4 KiB before where it stopped, so a power cut early in
-      the first layer runs the start G-code's Z_TILT_ADJUST again over the part.
-  - id: "*/*/*/*/restart:*"
-    property: S2.9
-    issue: TBD
-    summary: >-
-      As for the power cut, a Klipper restart or a Box reconnect followed by QIDI's power-loss resume early in the
-      first layer runs the start G-code's Z_TILT_ADJUST again over the part.
-  - id: "*/*/*/*/power_cut:*"
-    property: S2.8
-    issue: TBD
-    summary: >-
-      When QIDI's power-loss resume restarts the file inside the start G-code, the start G-code runs again over the
-      part, and the print's first move after it starts at the start G-code's height.
-  - id: "*/*/*/*/restart:*"
-    property: S2.8
-    issue: TBD
-    summary: As for the power cut, after a Klipper restart or a Box reconnect.
   - id: "*/*/*/*/command:TEST_STREAM_DELAY"
     property: S2.2
     issue: TBD
