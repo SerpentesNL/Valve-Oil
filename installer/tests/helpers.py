@@ -117,6 +117,14 @@ def temp_path(prefix: str) -> Path:
 
 
 
+def remove_temp_roots(since: int) -> None:
+    """Remove the temporary folders made after the first `since`: what a forked child made, which its os._exit would
+    leave behind, as it skips the removal at exit. The folders before stay for the parent."""
+    for root in reversed(_TEMP_ROOTS[since:]):
+        shutil.rmtree(root, ignore_errors=True)
+    del _TEMP_ROOTS[since:]
+
+
 def _cleanup_temp_roots() -> None:
     for root in reversed(_TEMP_ROOTS):
         shutil.rmtree(root, ignore_errors=True)

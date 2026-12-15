@@ -7,6 +7,7 @@ and earlier releases' updaters over this bundle.
     python3 scripts/check_safety.py --printer max4       one printer's scenarios
     python3 scripts/check_safety.py --only crash         one part: crash, ordering, regressions, unreached, compat
     python3 scripts/check_safety.py --replay <id>        one case, shown in full
+    python3 scripts/check_safety.py --deep --shard 2/3   the second of three shares, for one CI job
 
 installer/tests/safety/runner.py runs each part. Exits 1 on any failure.
 """
@@ -48,6 +49,16 @@ def ensure_requirements(argv: list[str]) -> None:
     os.execv(str(python), [str(python), str(Path(__file__).resolve()), *argv])
 
 
+def _shard(text: str) -> tuple[int, int]:
+    try:
+        index, count = (int(part) for part in text.split("/"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't K/N") from None
+    if not 1 <= index <= count:
+        raise argparse.ArgumentTypeError(f"{text!r}: K must be from 1 to N")
+    return index, count
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     ensure_requirements(argv)
@@ -57,6 +68,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", choices=PARTS, action="append", help="run only this part (repeatable)")
     parser.add_argument("--replay", metavar="ID", help="run one case by the id a failure printed")
     parser.add_argument("--jobs", type=int, default=None, help="children at once (default: one per core)")
+    parser.add_argument("--shard", type=_shard, metavar="K/N",
+                        help="run the K-th of N shares of the crash cuts and failures and the deep ordering flows (the "
+                             "other parts run in shard 1)")
     parser.add_argument("--gate", action="store_true",
                         help="fail on unreached call sites even before every scenario is in (unreached.yaml gate)")
     args = parser.parse_args(argv)
@@ -68,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         report = runner.replay(args.replay)
     else:
         report = runner.run(parts=args.only or PARTS, deep=args.deep, printer=args.printer, jobs=args.jobs,
-                            gate=args.gate)
+                            gate=args.gate, shard=args.shard)
     for line in report.lines:
         print(line)
     for warning in report.warnings:

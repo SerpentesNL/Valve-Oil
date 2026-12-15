@@ -13,7 +13,8 @@ changes land in its `events` as they always do. It adds Python's own changes, se
 
 `shutil`'s copies, moves, and removals are recorded as the calls above that they make. `os.fsync`, `os.fdatasync`,
 and `os.sync` are wrapped while a recorder runs and record a `flush` (of a path, or of everything), and `os.open`
-is wrapped so a flush knows which path its descriptor was opened by. The swap
+is wrapped so a flush knows which path its descriptor was opened by. A flush under the root, and `os.sync`, only
+record: the fake printer's files don't need to reach the disk. The swap
 `bundle_swap.exchange_paths` makes with renameat2 is recorded as one `rename` with `exchange` True, and carried out as
 renames the recorder doesn't record apart. Changes outside `root`, such as Python's caches or the repository, aren't
 recorded. Each change has the call site and installer stack the stand-ins give theirs.
@@ -32,9 +33,16 @@ Cutting. With `cut_at=k`, the recorder stops the process at the first point wher
 change k hasn't: before the Python call that makes change k, or just after a stand-in recorded change k-1. It applies
 the power-loss rule to `root` and calls `on_cut`, which ends the process with `os._exit`, so no `finally` or cleanup
 runs.
+
+Copying cuts out. With `points=[k, ...]` and `on_point`, the recorder calls `on_point(recorder, k)` at each of those
+points instead and the run carries on. `cut_copy(into)` builds what a power cut at that moment would leave into a new
+folder, as `power_cut` does, and leaves `root` and the model as they were, so one run gives every cut. It also returns
+a digest of the copy: each entry's name, kind, mode, and bytes or link text in the order the copy wrote them, with the
+root's own path left out, so two copies with the same digest are the same printer at the same place.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 import sys
@@ -122,7 +130,8 @@ class CrashRecorder(Recorder):
     docstring."""
 
     def __init__(self, root: Path, *, cut_at: int | None = None,
-                 on_cut: Callable[["CrashRecorder"], None] | None = None) -> None:
+                 on_cut: Callable[["CrashRecorder"], None] | None = None, points=(),
+                 on_point: Callable[["CrashRecorder", int], None] | None = None) -> None:
         super().__init__(Path(root))
         root_text = os.path.abspath(os.fspath(root))
         self._prefixes = tuple({root_text, os.path.realpath(root_text)})
@@ -132,6 +141,9 @@ class CrashRecorder(Recorder):
         self.on_cut = on_cut
         self.cut = False
         self.cut_lost: dict[str, list[str]] = {}
+        # Where the run is copied out (`on_point`), in order, and carries on.
+        self._points = sorted(set(points)) if on_point is not None else []
+        self.on_point = on_point
         self._busy = False
         self._running = False
         self._saved_os: dict[str, Any] = {}
@@ -158,6 +170,7 @@ class CrashRecorder(Recorder):
         if _ACTIVE is not None:
             raise RuntimeError("A crash recorder is already running in this process")
         _install_hook()
+        self._saved_exchange = []
         for name in ("fsync", "fdatasync", "sync", "open"):
             if hasattr(os, name):
                 self._saved_os[name] = getattr(os, name)
@@ -192,7 +205,8 @@ class CrashRecorder(Recorder):
         self.stop()
 
     def finish(self) -> None:
-        """The run ended. A cut at or past its last change happens now."""
+        """The run ended. A cut, or a point, at or past its last change happens now."""
+        self._at_points()
         if self.cut_at is not None and not self.cut and len(self.events) >= self.cut_at:
             self._cut()
         self.stop()
@@ -225,8 +239,19 @@ class CrashRecorder(Recorder):
         super().record(kind, *(Path(path) for path in paths), **detail)
 
     def _maybe_cut(self) -> None:
+        if self._points:
+            self._at_points()
         if self.cut_at is not None and not self.cut and len(self.events) >= self.cut_at:
             self._cut()
+
+    def _at_points(self) -> None:
+        while self._points and len(self.events) >= self._points[0]:
+            point = self._points.pop(0)
+            busy, self._busy = self._busy, True
+            try:
+                self.on_point(self, point)
+            finally:
+                self._busy = busy
 
     def _cut(self) -> None:
         self.cut = True
@@ -519,15 +544,21 @@ class CrashRecorder(Recorder):
         if self._busy or not self._running:
             return real(fd)
         self._busy = True
+        under = False
         try:
             fileno = fd if isinstance(fd, int) else fd.fileno()
             path = self._fd_name(fileno)
-            if path is not None and self._under_root(os.path.normpath(path)) and not self._in_command():
+            under = path is not None and self._under_root(os.path.normpath(path))
+            if under and not self._in_command():
                 self._resolve_opened()
                 self._python_change("flush", os.path.normpath(path))
                 self._flushed_fd(fileno)
         finally:
             self._busy = False
+        if under:
+            # The model above is the flush the checks judge; the fake printer's files needn't reach the disk.
+            os.fstat(fileno)
+            return None
         return real(fd)
 
     def _sync_all(self) -> None:
@@ -542,7 +573,8 @@ class CrashRecorder(Recorder):
                 self._flushed_everything()
         finally:
             self._busy = False
-        return real()
+        # As for a file's flush: the model is what counts, and a real sync of the whole disk takes long.
+        return None
 
     def _flushed_fd(self, fd: int) -> None:
         info = os.fstat(fd)
@@ -625,37 +657,60 @@ class CrashRecorder(Recorder):
             self.stop()
         busy, self._busy = self._busy, True
         try:
-            self._resolve_opened()
-            by_key = self._current_paths()
             root = os.fspath(self.root)
-            before = self._shape(root)
-            partitions = sorted(self.printer_path(Path(by_key[key])) for key in self._dd_old if key in by_key)
             after = root + ".after-cut"
-            self._build(_key(os.stat(root)), root, after, by_key, visited=set())
-            os.chmod(after, stat.S_IMODE(os.stat(root).st_mode))
-            later = self._shape(after)
+            lost, _ = self._cut_into(after)
             _remove_tree(root)
             os.rename(after, root)
         finally:
             self._busy = busy
+        return lost
+
+    def cut_copy(self, into: str) -> tuple[dict[str, list[str]], str]:
+        """What a power cut now would leave, built into the new folder `into`, with `root` and the model left as they
+        are so the run can go on: (what was lost, as `power_cut` returns it, and the copy's digest)."""
+        written, opened = dict(self._written), list(self._opened)
+        busy, self._busy = self._busy, True
+        try:
+            return self._cut_into(into, digest=hashlib.sha256())
+        finally:
+            self._written, self._opened = written, opened
+            self._busy = busy
+
+    def _cut_into(self, after: str, digest=None) -> tuple[dict[str, list[str]], str]:
+        self._resolve_opened()
+        by_key = self._current_paths()
+        root = os.fspath(self.root)
+        before = self._names(root)
+        partitions = sorted(self.printer_path(Path(by_key[key])) for key in self._dd_old if key in by_key)
+        built: dict[str, tuple] = {}
+        self._build(_key(os.stat(root)), root, after, by_key, visited=set(), digest=digest,
+                    own=tuple(sorted((os.fsencode(prefix) for prefix in self._prefixes), key=len, reverse=True)),
+                    built=built, relative="")
+        mode = stat.S_IMODE(os.stat(root).st_mode)
+        os.chmod(after, mode)
         empty, undone, reverted = [], [], []
-        for name in sorted(set(before) | set(later)):
-            old, new = before.get(name), later.get(name)
+        for name in sorted(set(before) | set(built)):
+            old, new = before.get(name), built.get(name)
             printer = "/" + name
             if old is None or new is None or old[0] != new[0] or (old[0] == "link" and old[1] != new[1]):
                 undone.append(printer)
-            elif old[0] == "file" and old[1] != new[1]:
-                if new[1][0] == 0 and printer not in partitions:
+            elif old[0] == "file" and new[1] != os.path.join(root, name) and _read(os.path.join(root, name),
+                                                                                   old[1]) != new[2]:
+                if not new[2] and printer not in partitions:
                     empty.append(printer)
                 elif printer not in partitions:
                     reverted.append(printer)
-        return {"empty": empty, "undone": undone, "reverted": reverted, "partitions": partitions}
+        lost = {"empty": empty, "undone": undone, "reverted": reverted, "partitions": partitions}
+        if digest is None:
+            return lost, ""
+        digest.update(b"root %o" % mode)
+        return lost, digest.hexdigest()
 
-    def _shape(self, root: str) -> dict[str, tuple]:
-        """Each entry under `root` but the stand-ins' own state: ("file", (size, sha256)), ("link", text), ("dir",)."""
-        import hashlib
-
-        shape: dict[str, tuple] = {}
+    def _names(self, root: str) -> dict[str, tuple]:
+        """Each entry under `root` but the stand-ins' own state: ("file", whether it's a regular file), ("link", text),
+        ("dir",). A file's bytes are read only where the cut's copy may differ."""
+        names: dict[str, tuple] = {}
         skip = {os.path.join(root, name) for name in STAND_IN_STATE}
         for directory, dirnames, filenames in os.walk(root):
             dirnames[:] = [name for name in dirnames if os.path.join(directory, name) not in skip]
@@ -665,21 +720,22 @@ class CrashRecorder(Recorder):
                     continue
                 relative = os.path.relpath(path, root).replace(os.sep, "/")
                 if os.path.islink(path):
-                    shape[relative] = ("link", os.readlink(path))
+                    names[relative] = ("link", os.readlink(path))
                 elif os.path.isdir(path):
-                    shape[relative] = ("dir",)
+                    names[relative] = ("dir",)
                 else:
-                    try:
-                        with open(path, "rb") as handle:
-                            data = handle.read()
-                    except OSError:
-                        data = b""
-                    shape[relative] = ("file", (len(data), hashlib.sha256(data).digest()))
-        return shape
+                    names[relative] = ("file", os.path.isfile(path))
+        return names
 
-    def _build(self, key, source: str | None, into: str, by_key, *, visited: set) -> None:
+    def _build(self, key, source: str | None, into: str, by_key, *, visited: set, digest=None, own=(),
+               built: dict | None = None, relative: str = "") -> None:
+        """Build the folder `key` as the disk holds it into `into`. `built` gets each entry but the stand-ins' own
+        state, as `_names` gives it, with a file's bytes and the path whose bytes they are now, if they are:
+        ("file", path or None, data)."""
         os.mkdir(into)
         if key in visited:
+            if digest is not None:
+                digest.update(b"seen\0")
             return
         visited.add(key)
         if key in self._folders:
@@ -691,19 +747,38 @@ class CrashRecorder(Recorder):
         for name, entry in entries.items():
             target = os.path.join(into, name)
             current = by_key.get(entry.key)
+            inner = f"{relative}/{name}" if relative else name
+            kept = built is not None and (relative or name not in STAND_IN_STATE)
+            if digest is not None:
+                digest.update(b"%s\0%s\0%o\0" % (os.fsencode(name), entry.kind.encode(), entry.mode))
             if entry.kind == "link":
                 os.symlink(entry.link, target)
+                if kept:
+                    built[inner] = ("link", entry.link)
+                if digest is not None:
+                    digest.update(_without_root(os.fsencode(entry.link), own) + b"\0")
             elif entry.kind == "dir":
-                self._build(entry.key, current, target, by_key, visited=visited)
+                if kept:
+                    built[inner] = ("dir",)
+                self._build(entry.key, current, target, by_key, visited=visited, digest=digest, own=own,
+                            built=built if kept else None, relative=inner)
                 os.chmod(target, entry.mode)
+                if digest is not None:
+                    digest.update(b"end\0")
             elif entry.kind == "file":
+                data, same = self._content(entry.key, current)
                 with open(target, "wb") as handle:
-                    handle.write(self._content(entry.key, current))
+                    handle.write(data)
                 os.chmod(target, entry.mode)
+                if kept:
+                    built[inner] = ("file", current if same else None, data)
+                if digest is not None:
+                    digest.update(hashlib.sha256(_without_root(data, own)).digest())
 
-    def _content(self, key, current: str | None) -> bytes:
+    def _content(self, key, current: str | None) -> tuple[bytes, bool]:
+        """What the file `key` holds after a cut, and whether that is what it holds now at `current`."""
         if key in self._dd_old:
-            return self._dd_old[key]
+            return self._dd_old[key], False
         if current is not None:
             try:
                 info = os.lstat(current)
@@ -711,10 +786,28 @@ class CrashRecorder(Recorder):
                 info = None
             if info is not None and stat.S_ISREG(info.st_mode):
                 if self._dirty(key, info):
-                    return b""
+                    return b"", False
                 with open(current, "rb") as handle:
-                    return handle.read()
-        return self._kept.get(key, b"")
+                    return handle.read(), True
+        return self._kept.get(key, b""), False
+
+
+def _read(path: str, regular: bool) -> bytes:
+    if not regular:
+        return b""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read()
+    except OSError:
+        return b""
+
+
+def _without_root(data: bytes, own: tuple[bytes, ...]) -> bytes:
+    """`data` with the root's own path, which the installer writes into some files, taken out."""
+    for prefix in own:
+        if prefix in data:
+            data = data.replace(prefix, b"\0root\0")
+    return data
 
 
 def _remove_tree(path: str) -> None:

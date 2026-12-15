@@ -1,5 +1,5 @@
 """The ordering check's command line: python3 -m installer.tests.safety.ordering [--deep] [--printer NAME]
-[--flow NAME] [--replay ID] [--jobs N].
+[--flow NAME] [--replay ID] [--jobs N] [--shard K/N].
 
 It runs every flow on every printer the harness covers from each start state the flow names, injects one event at
 each point, and checks the rank-2 properties. It exits 1 on a counterexample that known.yaml
@@ -34,6 +34,8 @@ def parse(argv):
     parser.add_argument("--start", action="append", help="a start state to run (default: each the flow names)")
     parser.add_argument("--replay", help="run one case alone, by the id a failure printed")
     parser.add_argument("--jobs", type=int, default=None, help="children at once (default: one per core)")
+    parser.add_argument("--shard", metavar="K/N",
+                        help="with --deep, run only the K-th of N shares of the flow runs")
     parser.add_argument("--expect", help="exit 0 only if this property fails (for a regression patch)")
     parser.add_argument("--regressions", nargs="*", metavar="NAME",
                         help="check that each rank-2 regression patch (or those named) breaks its property")
@@ -84,30 +86,28 @@ def run(argv=None) -> int:
         return regressions.run(options.regressions)
     if options.replay:
         return _replay(options)
+    if options.shard and not options.deep:
+        # At PR depth an event is tried once for each context it meets in any flow of a printer, so the flows of a
+        # printer run together.
+        print("--shard splits only the deep run")
+        return 2
     printers = options.printer or list(flows.PRINTERS) + [flows.Q2]
     known = known_entries()
+    runs = _flow_runs(printers, options)
     explorer = explore.Explorer(deep=options.deep, jobs=options.jobs)
-    print("Ordering check on %d cores%s" % (explorer.jobs, ", deep" if options.deep else ""))
+    print("Ordering check on %d cores%s%s" % (explorer.jobs, ", deep" if options.deep else "",
+                                               ", shard %s" % (options.shard,) if options.shard else ""))
     try:
         totals = []
         for printer_id in printers:
+            mine = [(flow, start) for runs_printer, flow, start in runs if runs_printer == printer_id]
+            if not mine:
+                continue
             started = time.monotonic()
             before = dict(explorer.stats)
             explorer.operator_commands[printer_id] = events.operator_commands(printer_id, explorer.jobs)
-            for flow in flows.FLOWS.values():
-                if options.flow and flow.name not in options.flow:
-                    continue
-                if flow.deep_only and not options.deep:
-                    continue
-                for start_name in flow.starts:
-                    start = flows.START_STATES[start_name]
-                    if options.start and start_name not in options.start:
-                        continue
-                    if not flows.applies(flow, start, printer_id):
-                        continue
-                    if start.needs_box and printer_id == flows.Q2:
-                        continue
-                    explorer.run_flow(printer_id, flow, start)
+            for flow, start in mine:
+                explorer.run_flow(printer_id, flow, start)
             explorer._reap(0)
             explorer.resolve_joined()
             explorer.seen.clear()
@@ -119,10 +119,34 @@ def run(argv=None) -> int:
                      counts["runs"]))
     finally:
         explorer.close()
-    return _report(explorer, known, printers, options)
+    return _report(explorer, known, printers, options, runs)
 
 
-def _report(explorer, known, printers, options) -> int:
+def _flow_runs(printers, options):
+    """(printer, flow, start state) for each flow run, in order, and with --shard K/N only every N-th from the K-th."""
+    runs = []
+    for printer_id in printers:
+        for flow in flows.FLOWS.values():
+            if options.flow and flow.name not in options.flow:
+                continue
+            if flow.deep_only and not options.deep:
+                continue
+            for start_name in flow.starts:
+                start = flows.START_STATES[start_name]
+                if options.start and start_name not in options.start:
+                    continue
+                if not flows.applies(flow, start, printer_id):
+                    continue
+                if start.needs_box and printer_id == flows.Q2:
+                    continue
+                runs.append((printer_id, flow, start))
+    if options.shard:
+        index, count = (int(part) for part in options.shard.split("/"))
+        runs = runs[index - 1::count]
+    return runs
+
+
+def _report(explorer, known, printers, options, runs) -> int:
     failed, warned, gaps, crashes = [], [], [], []
     seen_ids = set()
     for result in explorer.results:
@@ -150,10 +174,14 @@ def _report(explorer, known, printers, options) -> int:
     ran = ["%s/%s" % (p, f) for p in printers for f in flows.FLOWS if not options.flow or f in options.flow]
     # A pattern can stop matching in part of a run only because that part didn't run, so a pattern is held to the
     # whole run.
-    whole_run = not (options.flow or options.start or options.printer)
+    whole_run = not (options.flow or options.start or options.printer or options.shard)
+    if options.shard:
+        # A shard runs some of a flow's start states: an entry is held to its own flow run.
+        ran = ["%s/%s/%s" % (p, flow.name, start.name) for p, flow, start in runs]
     stopped = [entry for key, entry in known.items()
                if key not in seen_ids and not options.start
-               and (whole_run if _is_pattern(key[0]) else fnmatch.filter(ran, "/".join(key[0].split("/")[:2])))]
+               and (whole_run if _is_pattern(key[0]) else
+                    fnmatch.filter(ran, "/".join(key[0].split("/")[:3 if options.shard else 2])))]
     for entry in stopped:
         print("%s in known.yaml no longer happens: remove the entry with its fix (%s)" % (entry["id"],
                                                                                          entry.get("issue")))

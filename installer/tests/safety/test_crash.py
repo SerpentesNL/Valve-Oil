@@ -203,11 +203,40 @@ class CounterexampleTests(unittest.TestCase):
                 found = [(prop, text) for prop, text in result.problems if prop in ("S1.6", "S1.8", "harness")]
                 self.assertEqual(found, [])
 
+    def test_one_run_of_the_operation_cuts_as_a_run_for_each_cut_does(self):
+        # crash.run cuts every case from one run of the operation in each worker, copying each cut out and covering a
+        # cut whose copy is the same printer as an earlier one; each must judge as a run cut there alone does.
+        flush = self._index(lambda step: step.kind == "flush", 40)
+        indices = [0, 1, flush, flush + 1, len(self.steps)]
+        cases = [Case("cut", self.context.scenario.id, index) for index in indices]
+        alone = {result.case.index: result for result in crash._parallel(self.context, cases, 2)}
+        shared = Path(tempfile.mkdtemp(prefix="vo-crash-test-states-"))
+        self.addCleanup(__import__("shutil").rmtree, shared, ignore_errors=True)
+        self.context.shared, self.context.jobs = shared, 2
+        try:
+            together = crash._cut_cases(self.context, cases)
+            crash.share(together)
+        finally:
+            self.context.shared, self.context.jobs = None, 1
+        self.assertTrue(any(result.covered_by for result in together))
+        for result in together:
+            first = alone[result.case.index]
+            # Names with the time and a random part in them differ from run to run.
+            self.assertEqual({key: [crash._normalise(path) for path in paths] for key, paths in result.lost.items()},
+                             {key: [crash._normalise(path) for path in paths] for key, paths in first.lost.items()},
+                             result.case.id)
+            self.assertEqual(sorted(_normal(result.problems)), sorted(_normal(first.problems)), result.case.id)
+            self.assertEqual(result.next_run, first.next_run, result.case.id)
+
     def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
         # vo-zram-swap.service lasted while the folder it runs its script from was lost.
         enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()
                               and "verb=enable" in step.detail)
         self._holds(enabled + 1, ("S1.1",))
+
+
+def _normal(problems):
+    return [(prop, crash._normalise(text)) for prop, text in problems]
 
 
 if __name__ == "__main__":

@@ -457,7 +457,7 @@ def _restart(run, *, slow_ready=0., boxes=None, label="a Klipper restart"):
     run.step_label = "%s, then %s" % (label, "QIDI's power-loss resume" if offered else "the clock running on")
     run.steps = run.steps[:run.step_index + 1]
     printer = Starting(old.printer_id, box=box, variables=variables, filament_detected=filament,
-                       slow_ready=slow_ready)
+                       slow_ready=slow_ready, shared=SHARED_READ_ONLY)
     if not slow_ready:
         resumes(printer, printer.command)
     try:
@@ -467,16 +467,22 @@ def _restart(run, *, slow_ready=0., boxes=None, label="a Klipper restart"):
     run.checker.check(final=True)
 
 
-def isolate_files(run):
+def isolate_files(run, slots=None):
     """A forked child shares its printer's files with the parent and every other child: Klipper's save_variables
     reads its file back after each save, and a print reads its file as it goes. Give the child a copy of
     printer_data of its own, point the printer's objects at it, and move the open print file's descriptor to the
-    copy under the same number and offset. Returns the copy's folder, for child_exit to remove."""
+    copy under the same number and offset. Returns the copy's folder, for child_exit to remove.
+
+    `slots` is what path_slots(run.printer) gave in the parent just before the fork, which saves the child walking
+    the printer's objects again; without it the child walks them."""
     old_base = run.printer.root.parent
     new_base = Path(tempfile.mkdtemp(prefix=old_base.name[:24] + "-child-", dir=old_base.parent))
     old_text, new_text = str(old_base), str(new_base)
     _mirror(run.printer.root, new_base / run.printer.root.name)
-    _repoint(run.printer, old_text, new_text)
+    if slots is None:
+        slots = path_slots(run.printer)
+    for container, key in slots:
+        container[key] = _moved(container[key], old_text, new_text)
     sdcard = run.printer.lookup_object("virtual_sdcard")
     current = getattr(sdcard, "current_file", None)
     name = getattr(current, "name", None)
@@ -537,19 +543,28 @@ def remove_child_files(child_files, roots_before):
     """Remove what a child made: its printer_data copy and the printers it built, as Klipper restarts. os._exit
     skips the harness's own removal at exit, and the parent's folders stay for the parent."""
     from installer.tests import helpers
-    for root in [child_files, *helpers._TEMP_ROOTS[roots_before:]]:
-        if root is not None:
-            shutil.rmtree(root, ignore_errors=True)
+    if child_files is not None:
+        shutil.rmtree(child_files, ignore_errors=True)
+    helpers.remove_temp_roots(roots_before)
 
 
-def _repoint(printer, old_text, new_text):
-    """Point every path under old_text that the printer and its objects hold, two levels down, at new_text."""
-    def moved(value):
-        if isinstance(value, str) and value.startswith(old_text):
-            return new_text + value[len(old_text):]
-        if isinstance(value, PurePath) and str(value).startswith(old_text):
-            return type(value)(new_text + str(value)[len(old_text):])
-        return None
+def _moved(value, old_text, new_text):
+    if isinstance(value, str):
+        return new_text + value[len(old_text):]
+    return type(value)(new_text + str(value)[len(old_text):])
+
+
+def path_slots(printer):
+    """Where the printer and its objects hold a path under its printer_data's folder, two levels down: (container,
+    key) for each, with the objects' attributes as their __dict__. isolate_files points each at the child's copy.
+    The walk only reads, so a parent can make it before it forks and each child it forks there take the result."""
+    old_text = str(printer.root.parent)
+    found = []
+
+    def holds_path(value):
+        if isinstance(value, str):
+            return value.startswith(old_text)
+        return isinstance(value, PurePath) and str(value).startswith(old_text)
 
     def fix(container, depth):
         if id(container) in seen:
@@ -566,9 +581,8 @@ def _repoint(printer, old_text, new_text):
             items = list(attributes.items())
             container = attributes
         for key, value in items:
-            replacement = moved(value)
-            if replacement is not None:
-                container[key] = replacement
+            if holds_path(value):
+                found.append((container, key))
             elif depth and not isinstance(value, (str, bytes, int, float, bool, type(None))):
                 fix(value, depth - 1)
 
@@ -576,6 +590,7 @@ def _repoint(printer, old_text, new_text):
     fix(printer, 1)
     for obj in list(printer.objects.values()) + [printer.vendor]:
         fix(obj, 2)
+    return found
 
 
 # Operator commands

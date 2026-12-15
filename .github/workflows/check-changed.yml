@@ -139,6 +139,16 @@ jobs:
       - if: steps.plan.outputs.run == 'true'
         name: Install test requirements
         run: python3 -m pip install -r installer/tests/requirements.txt
+      # The operator commands the ordering check found on each printer, named by a hash of the code that decides them
+      # (installer/tests/safety/ordering/events.py operator_commands), so a run whose code matches skips trying every
+      # command again. Saved under a new key each run; a run restores the latest.
+      - if: steps.plan.outputs.run == 'true'
+        name: Restore the ordering check's operator commands
+        uses: actions/cache@v4
+        with:
+          path: build/safety-ordering
+          key: safety-ordering-${{ github.run_id }}
+          restore-keys: safety-ordering-
       - if: steps.plan.outputs.run == 'true'
         name: Run the safety check
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only safety

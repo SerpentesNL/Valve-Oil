@@ -45,6 +45,7 @@ class OrderingCheckTests(unittest.TestCase):
 
     def explore(self, flow, start):
         explorer = explore.Explorer(jobs=4)
+        self.addCleanup(explorer.close)
         explorer.operator_commands[PRINTER] = []
         explorer.run_flow(PRINTER, flow, start)
         explorer._reap(0)

@@ -8,7 +8,8 @@
 
 crash, unreached, and compat are modules with `run(options) -> Report`. The ordering package has its own command
 line, which prints as it goes and returns an exit status, so `_ordering` runs it with the options turned into its
-arguments. A new part is added to PARTS here and to scripts/check_safety.py's choices.
+arguments. With `shard`, crash runs its share of each scenario's cuts and command failures and the deep ordering check its
+share of the flow runs, and the other parts run only in the first shard. A new part is added to PARTS here and to scripts/check_safety.py's choices.
 """
 from __future__ import annotations
 
@@ -41,15 +42,25 @@ def _ordering_argv(options: Options) -> list[str]:
         argv += ["--printer", options.printer]
     if options.jobs:
         argv += ["--jobs", str(options.jobs)]
+    if options.shard and options.deep:
+        argv += ["--shard", "%d/%d" % options.shard]
     return argv
 
 
+def _sharded(part: str, options: Options) -> bool:
+    """Whether a part splits into shards; the others run whole in the first shard. The ordering check splits only
+    deep: at PR depth an event is tried once per context across every flow of a printer, so its flows don't split."""
+    return part == "crash" or (part == "ordering" and options.deep)
+
+
 def run(*, parts=PARTS, deep: bool = False, printer: str | None = None, jobs: int | None = None,
-        gate: bool = False) -> Report:
-    options = Options(deep=deep, printer=printer, jobs=jobs, gate=gate)
+        gate: bool = False, shard: tuple[int, int] | None = None) -> Report:
+    options = Options(deep=deep, printer=printer, jobs=jobs, gate=gate, shard=shard)
     report = Report()
     for part in PARTS:
         if part not in parts:
+            continue
+        if shard and shard[0] != 1 and not _sharded(part, options):
             continue
         if part == "ordering":
             result = _ordering(part, _ordering_argv(options))
