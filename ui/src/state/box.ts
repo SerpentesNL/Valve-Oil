@@ -6,10 +6,13 @@ import { usePrinter, type PrinterState } from './printer'
 import { ensureFilamentLists, filamentLists } from './filament-library'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament } from '../qidi/qidi-box'
 import { qidiBoxTask } from '../qidi/qidi-box-task'
-import { deriveBox, heatLeft, type BoxClimate, type BoxState, type Lists } from './box-model'
+import { deriveBox, heatLeft, TAG_FORMAT_KEY, tagFormat, type BoxClimate, type BoxState, type Lists, type TagFormat } from './box-model'
+import { useDbItem, VALVE_OIL_UI } from './database'
 
 export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
 export type { QidiBoxSlot, QidiFilament, QidiBoxToolButton }
+export { TAG_FORMAT_KEY, tagFormat, tagSets } from './box-model'
+export type { TagFormat } from './box-model'
 export { boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, deriveBox, externalIdle, externalSpoolLoads, externalSpoolUnloadsWithBox, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
 export type { BoxClimate, BoxSetting, BoxState, ShownButtons, SlotActions, SpoolRoll } from './box-model'
 
@@ -58,4 +61,10 @@ export function useHeatLeft(c: BoxClimate | undefined): number | null {
     return () => clearInterval(t)
   }, [timed])
   return heatLeft(c, Date.now() / 1000)
+}
+
+/** The spool tag format last written, from VO UI or the VO screen, and its setter; a write starts on it. */
+export function useTagFormat(): [TagFormat, (v: TagFormat) => Promise<void>, boolean] {
+  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, TAG_FORMAT_KEY, 'qidi')
+  return [tagFormat(stored), (v: TagFormat) => save(tagFormat(v)), loaded]
 }

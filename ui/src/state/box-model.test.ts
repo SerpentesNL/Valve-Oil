@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from './printer'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../qidi/qidi-box'
-import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, type BoxState, type Lists, type SlotActions } from './box-model'
+import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, tagFormat, tagSets, type BoxState, type Lists, type SlotActions } from './box-model'
 
 type Status = PrinterState['status']
 
@@ -129,9 +129,28 @@ describe('Box commands on firmware before 01.01.07.01', () => {
   })
 })
 
+describe('spool tag format', () => {
+  it('starts on the format last written, and reads anything else as QIDI', () => {
+    expect(tagFormat('openspool')).toBe('openspool')
+    expect(tagFormat('qidi')).toBe('qidi')
+    for (const v of [undefined, null, 'OpenSpool', 1, {}]) expect(tagFormat(v)).toBe('qidi')
+  })
+
+  it('says what the Box sets the slot to from the written tag', () => {
+    expect(tagSets('qidi', 'Generic PLA', { reads_as: 'Other' })).toBe('Generic PLA')
+    expect(tagSets('openspool', 'Bambu PLA Basic', null)).toBe('Bambu PLA Basic')
+    expect(tagSets('openspool', 'Bambu PLA Basic', { reads_as: 'Bambu PLA' })).toBe('Bambu PLA')
+    expect(tagSets('openspool', 'Mine', { reads_as: null })).toBeNull()
+    expect(tagSets('openspool', 'Mine', {})).toBeNull()
+  })
+})
+
 describe('Box tag, jog, tool, setting, and heater commands', () => {
   it('writes a tag with the slot number, the filament ID, and each color as bare upper-case hex', () => {
     expect(boxCommands.writeTag(3, 'QF001', ['#ff8800'])).toBe('VO_BOX_RFID_WRITE SLOT=3 FILAMENT=QF001 COLORS=FF8800')
+    // QIDI's format sends the command as before; OpenSpool asks for it.
+    expect(boxCommands.writeTag(3, 'QF001', ['#ff8800'], 'qidi')).toBe('VO_BOX_RFID_WRITE SLOT=3 FILAMENT=QF001 COLORS=FF8800')
+    expect(boxCommands.writeTag(3, 'QF001', ['#ff8800', '#00aa00'], 'openspool')).toBe('VO_BOX_RFID_WRITE SLOT=3 FILAMENT=QF001 COLORS=FF8800,00AA00 FORMAT=OPENSPOOL')
     expect(boxCommands.writeTag(SLOT_2A, 'QF012', ['#FFFFFF', '#00aa00', '#0000FF', '#101010'])).toBe('VO_BOX_RFID_WRITE SLOT=4 FILAMENT=QF012 COLORS=FFFFFF,00AA00,0000FF,101010')
   })
 

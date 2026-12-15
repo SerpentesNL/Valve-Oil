@@ -15,6 +15,7 @@ mod probe_notice;
 mod saver;
 mod system;
 
+use crate::data::box_model::TagFormat;
 use crate::data::commands::{self, Call};
 use crate::data::format;
 use crate::data::job::{FileMeta, PastJob};
@@ -115,8 +116,11 @@ enum Req {
     Calibration(u64),
     /// A home or a move without homing from Control, counted until Klipper finishes it.
     Move,
-    /// A spool tag write, with its slot and filament for the toast when its card was closed.
-    TagWrite(usize, String),
+    /// A spool tag write, with its slot, filament, format, and the job number before it, for the toast when its card was
+    /// closed.
+    TagWrite(usize, String, crate::data::box_model::TagFormat, u64),
+    /// The tag format last written, `box.tag_format`.
+    TagFormat,
     Files(files::FilesReq),
     /// For the print's screens (`print_flow`).
     Print(print_flow::Reply),
@@ -1024,12 +1028,23 @@ impl App {
                 Effect::Send(call) => self.send(call),
                 Effect::TagWrite(call) => {
                     let run = match &self.view.qbox.page {
-                        qbox::Page::Edit(e) => e.tag.as_ref().map(|r| (r.slot, r.filament.clone())),
+                        qbox::Page::Edit(e) => e
+                            .tag
+                            .as_ref()
+                            .map(|r| (r.slot, r.filament.clone(), r.format(self.state.tag_format), r.after)),
                         _ => None,
                     };
-                    if let Some((slot, filament)) = run {
-                        self.request(call.method, call.params, Req::TagWrite(slot, filament));
+                    if let Some((slot, filament, format, after)) = run {
+                        self.request(call.method, call.params, Req::TagWrite(slot, filament, format, after));
                     }
+                }
+                Effect::ReadTagFormat => {
+                    let key = json!({"namespace": "valve_oil_ui", "key": "box.tag_format"});
+                    self.request("server.database.get_item", key, Req::TagFormat);
+                }
+                Effect::SaveTagFormat(format) => {
+                    self.state.tag_format = format;
+                    self.send(commands::tag_format(format));
                 }
                 Effect::HeaterSettings => {
                     if self.loading.insert("box-settings".into()) {
@@ -1109,7 +1124,7 @@ impl App {
     }
 
     /// A tag write's command ended: its card says how, or a toast does when the card was closed.
-    fn tag_ended(&mut self, slot: usize, filament: &str, error: Option<String>) {
+    fn tag_ended(&mut self, (slot, filament, format, after): (usize, String, TagFormat, u64), error: Option<String>) {
         let ok = error.is_none();
         if let qbox::Page::Edit(e) = &mut self.view.qbox.page {
             if let Some(run) = e.tag.as_mut().filter(|r| r.slot == slot && r.phase == qbox::tag::Phase::Running) {
@@ -1118,7 +1133,8 @@ impl App {
                 return;
             }
         }
-        let text = qbox::tag::ended_toast(slot, filament, ok, self.state.language());
+        let sets = qbox::tag::sets(&self.state.printer, format, &filament, after);
+        let text = qbox::tag::ended_toast(slot, sets.as_deref(), ok, self.state.language());
         let toast = if ok { Toast::ok(text, Instant::now()) } else { Toast::error(text, Instant::now()) };
         self.toast(toast);
     }
@@ -1464,7 +1480,10 @@ impl App {
                 self.dirty = true;
             }
             Req::Calibration(_) => {}
-            Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, None),
+            Req::TagWrite(slot, filament, format, after) => self.tag_ended((slot, filament, format, after), None),
+            Req::TagFormat => {
+                self.state.tag_format = TagFormat::from_value(&v["value"]);
+            }
             Req::Files(r) => self.files_reply(r, v),
             Req::Print(why) => self.print_reply(why, None),
             Req::Move => self.move_done(),
@@ -1550,7 +1569,14 @@ impl App {
             Req::BoxSettings => {
                 self.loading.remove("box-settings");
             }
-            Req::TagWrite(slot, filament) => self.tag_ended(slot, &filament, Some(message.to_string())),
+            Req::TagWrite(slot, filament, format, after) => {
+                self.tag_ended((slot, filament, format, after), Some(message.to_string()))
+            }
+            // A format never saved means QIDI.
+            Req::TagFormat => {
+                self.state.tag_format = TagFormat::default();
+                self.dirty = true;
+            }
             Req::SpoolList => {
                 self.state.spool_list = SpoolList::Failed(message.to_string());
                 self.spool_page_left();

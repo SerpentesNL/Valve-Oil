@@ -188,6 +188,11 @@ pub fn screen_language(language: crate::data::i18n::Language) -> Call {
     post_item("valve_oil_ui", "vo_screen.language", json!(language.id()))
 }
 
+/// The spool tag format last written (`state/box.ts` `useTagFormat`), which the next write starts on.
+pub fn tag_format(format: crate::data::box_model::TagFormat) -> Call {
+    post_item("valve_oil_ui", "box.tag_format", json!(format.id()))
+}
+
 pub fn screen_sleep(minutes: u32) -> Call {
     post_item("valve_oil_ui", "vo_screen.sleep_minutes", json!(minutes))
 }

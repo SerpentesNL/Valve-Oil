@@ -309,10 +309,10 @@ The pickers and spool tags leave out filaments whose maximum nozzle temperature 
 
 ## Spool tags
 
-With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, the Box reads **Anycubic**, **Elegoo**, **Bambu Lab**, **Creality**, **TigerTag**, and **OpenTag3D** spool tags as well as QIDI's. They read as QIDI spools do, when you insert filament or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware read only QIDI tags.
+With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, the Box reads **Anycubic**, **Elegoo**, **Bambu Lab**, **Creality**, **TigerTag**, **OpenTag3D**, and **OpenSpool** spool tags as well as QIDI's. They read as QIDI spools do, when you insert filament or with **Read RFID** on the touchscreen. Boxes on QIDI's firmware read only QIDI tags.
 
-- A tag sets the slot to that brand's filament in QIDI's list, such as **Anycubic PLA High Speed**, **Elegoo Rapid PLA+**, **Bambu PLA Basic**, or **Creality Hyper PLA**. If the list has no such filament, the slot gets the brand's plain filament of that type, then Generic's, then QIDI's. A two-color Bambu Lab spool sets both colors. TigerTag and OpenTag3D tags name their brand, so a TigerTag spool from Polymaker sets the Polymaker filament. A filament you added yourself with the same name is used instead of this project's.
-- Creality, TigerTag, and OpenTag3D support follows their published formats and hasn't been tried on real spools yet. If one doesn't read, [send a report](#spools-that-dont-read).
+- A tag sets the slot to that brand's filament in QIDI's list, such as **Anycubic PLA High Speed**, **Elegoo Rapid PLA+**, **Bambu PLA Basic**, or **Creality Hyper PLA**. If the list has no such filament, the slot gets the brand's plain filament of that type, then Generic's, then QIDI's. A two-color Bambu Lab spool sets both colors. TigerTag, OpenTag3D, and OpenSpool tags name their brand, so a TigerTag spool from Polymaker sets the Polymaker filament. An OpenSpool tag with no brand sets Generic's filament of its type. A filament you added yourself with the same name is used instead of this project's.
+- Creality, TigerTag, OpenTag3D, and OpenSpool support follows their published formats and hasn't been tried on real spools yet. If one doesn't read, [send a report](#spools-that-dont-read).
 - Tags the Box can't read, such as OpenPrintTag, leave the slot's filament as it was.
 - Each reader serves two slots, 1A with 1B and 1C with 1D. A spool may need a full turn before it reads.
 - With [Spoolman](spoolman.md#spools-with-tags), a tag also brings its spool to the slot.
@@ -333,23 +333,29 @@ When a Box slot or the external spool holds a filament whose ID isn't in the pri
 
 With the Valve Oil Box firmware, you can write a filament to a spool's RFID tag, so the Box sets the slot from it like a QIDI spool. Use it for spools with no tag, blank tags you stick on yourself, or an empty QIDI spool's tag. MIFARE Classic 1K, NTAG213, NTAG215, and NTAG216 work.
 
-On the Box card in [Valve Oil UI](valve-oil-ui.md), or the QIDI Box card in Fluidd, select the slot and use **Write spool tag** beside the pencil. Pick the filament and up to four colors.
+On the Box card in [Valve Oil UI](valve-oil-ui.md), or the QIDI Box card in Fluidd, select the slot and use **Write spool tag** beside the pencil. Pick the filament, the tag format, and up to four colors. On the [VO screen](vo-screen.md), use **Write tag** on the slot's filament page and pick the format.
+
+- **QIDI** works on every tag above and holds the exact filament you picked.
+- **OpenSpool** needs an NTAG215 or NTAG216. It holds the filament's brand, type, colors, and nozzle range, so printers and apps that read [OpenSpool](https://openspool.io) read it too. The Box reads it back as the same filament. A filament you added whose name doesn't start with its brand may read as another one, and the write says which.
+
+The next write starts on the format you used last, in Valve Oil UI and on the VO screen.
 
 - **Spool on an empty slot's rollers, filament not fed:** the Box turns the spool backward until its tag passes the reader, at most about one and a half turns.
 - **Filament fed from the slot:** turn the spool slowly backward by hand for up to a minute.
 
 The tag has to be on the side of the spool facing the reader, so turn the spool over if it isn't. Any filament in the printer's list can be written, including ones you added.
 
-Only blank tags, tags in QIDI's layout (QIDI's spools, and tags other apps wrote for QIDI), and tags Valve Oil wrote are written. Tags holding other brands' data, Bambu Lab tags, and locked tags are left alone, and the dialog says why. A parked spool on the same reader is never written.
+Only blank tags, tags in QIDI's layout (QIDI's spools, and tags other apps wrote for QIDI), OpenSpool tags, and tags Valve Oil wrote are written. Tags holding other brands' data, Bambu Lab tags, and locked tags are left alone, and the dialog says why. A parked spool on the same reader is never written.
 
 The commands behind it, for macros:
 
 ```gcode
 VO_BOX_RFID_WRITE SLOT=2
 VO_BOX_RFID_WRITE SLOT=2 FILAMENT=QFY08 COLORS=E5484D
+VO_BOX_RFID_WRITE SLOT=2 FORMAT=OPENSPOOL
 ```
 
-Without `FILAMENT=` and `COLORS=` it writes the slot's saved filament and color. `NAME=0` leaves the name off, and `SECONDS=` (5 to 300, default 60) sets how long it waits when you turn the spool by hand. `VO_BOX_RFID_TEST SLOT= ACTION=SCAN` lists every tag a slot's reader sees, for diagnosing.
+Without `FILAMENT=` and `COLORS=` it writes the slot's saved filament and color. `FORMAT=OPENSPOOL` writes an OpenSpool tag instead of QIDI's layout. `NAME=0` leaves the name off, and `SECONDS=` (5 to 300, default 60) sets how long it waits when you turn the spool by hand. `VO_BOX_RFID_TEST SLOT= ACTION=SCAN` lists every tag a slot's reader sees, for diagnosing.
 
 ### Spools that don't read
 
