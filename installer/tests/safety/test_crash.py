@@ -138,22 +138,39 @@ class CounterexampleTests(unittest.TestCase):
         second = self._index(lambda step: step.kind == "write" and step.paths[0].startswith(metadata + ".vo-"), first)
         self._holds(second, ("S1.5",))
 
-    def test_a_rollback_of_a_guarded_patch_is_whole_after_a_cut_in_it(self):
-        # The rollback put moonraker.asvc back unflushed, and a later flush of printer_data kept it empty.
+    def _rollback(self) -> tuple[int, list[Step]]:
+        """A cut before the patch after moonraker.asvc's, with the journal naming every patch before it for
+        rollback, and the rollback the next install makes."""
         asvc = "/home/qidi/printer_data/moonraker.asvc"
         renamed = self._index(lambda step: step.kind == "rename" and step.paths[-1] == asvc)
-        # Before the next patch's staged file, with the journal naming the moonraker.asvc patch for rollback.
         cut = self._index(lambda step: step.kind == "write" and step.paths[0].endswith(".tmp")
                           and ".vo-" in step.paths[0], renamed + 1)
         first = crash._parallel(self.context, [Case("cut", self.context.scenario.id, cut)], 1)[0]
-        steps = first.recovery_steps
+        return cut, first.recovery_steps
+
+    def _rollback_holds(self, cut: int, second: int, properties: tuple[str, ...]) -> None:
+        result = crash._parallel(self.context, [Case("recovery-cut", self.context.scenario.id, cut, second)], 1)[0]
+        found = [(prop, text) for prop, text in result.problems if prop in (*properties, "harness")]
+        self.assertEqual(found, [])
+
+    def test_a_rollback_of_a_guarded_patch_is_whole_after_a_cut_in_it(self):
+        # The rollback put moonraker.asvc back unflushed, and a later flush of printer_data kept it empty.
+        asvc = "/home/qidi/printer_data/moonraker.asvc"
+        cut, steps = self._rollback()
         restored = next(step.seq for step in steps if step.kind == "rename" and step.paths[-1] == asvc)
         flushed = next(step.seq for step in steps[restored:]
                        if step.kind == "flush" and step.paths == ("/home/qidi/printer_data",))
-        result = crash._parallel(self.context, [Case("recovery-cut", self.context.scenario.id, cut, flushed + 1)],
-                                 1)[0]
-        found = [(prop, text) for prop, text in result.problems if prop in ("S1.3", "harness")]
-        self.assertEqual(found, [])
+        self._rollback_holds(cut, flushed + 1, ("S1.3",))
+
+    def test_a_rollback_cut_after_it_put_back_both_patches_of_a_file_finishes_next_time(self):
+        # Run again, the rollback found metadata.py at QIDI's original, which the later patch's preimage (the 3MF
+        # patch's output) isn't, and refused it for good.
+        metadata = "/home/qidi/moonraker/moonraker/components/file_manager/metadata.py"
+        cut, steps = self._rollback()
+        # The rollback's two renames onto metadata.py come first, before the install patches it again.
+        restored = [step.seq for step in steps if step.kind == "rename" and step.paths[-1] == metadata][:2]
+        after = next(step.seq for step in steps[restored[-1] + 1:] if step.kind != "flush")
+        self._rollback_holds(cut, after, ("S1.5",))
 
     def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
         # vo-zram-swap.service lasted while the folder it runs its script from was lost.

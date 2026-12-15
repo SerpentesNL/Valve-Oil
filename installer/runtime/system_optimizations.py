@@ -6126,9 +6126,13 @@ def _recover_pending_host_journal(
     failure = payload.get("failure") if isinstance(payload.get("failure"), str) else None
     earlier = f" The run that left it failed with: {failure}" if failure else ""
     # A journal is only cleared by explicit post-state verification, never legacy action text.
-    for key in reversed(list(preimages)):
+    keys = list(preimages)
+    for position in reversed(range(len(keys))):
+        key = keys[position]
         preimage = preimages[key]
         if _operation_matches_preimage(key, preimage=preimage, spec=spec, paths=paths, root=root, run=run):
+            continue
+        if _rolled_back_past(preimage, [preimages[earlier] for earlier in keys[:position]], root=root):
             continue
         try:
             _restore_preimage_for_operation(key, preimage, paths=paths, spec=spec, root=root, sudo_password=sudo_password, run=run, restarts=restarts)
@@ -6142,6 +6146,16 @@ def _recover_pending_host_journal(
             return failure, False
     atomic_delete(path)
     return failure, True
+
+
+def _rolled_back_past(preimage: dict[str, Any], earlier: list[dict[str, Any]], *, root: Path) -> bool:
+    """Whether the file a later change patched already holds what an earlier change of the same file found, as a
+    rollback cut after it put that one back leaves it. The later change is undone with it."""
+    path = preimage.get("path")
+    if not isinstance(path, str) or not path:
+        return False
+    return any(item.get("path") == path and item.get("exists") and item.get("sha256") and not _file_backup_lost(item)
+               and _file_matches_preimage(item, root=root) for item in earlier)
 
 
 def _count_failed_recovery(path: Path, payload: dict[str, Any], message: str, reporter, earlier: str, ledger: dict[str, Any], cause) -> None:
