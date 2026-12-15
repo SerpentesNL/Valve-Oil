@@ -78,7 +78,6 @@ impl Record {
             &host(RECORD_FILE),
             &(pyjson::dumps_indented(&saved, 2, true) + "\n"),
             0o644,
-            false,
         ) {
             log(&format!("The clock record couldn't be written: {error}"));
         }

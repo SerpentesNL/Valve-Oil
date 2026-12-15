@@ -117,7 +117,7 @@ fn save_choice(choice: &str, source: &str) -> std::io::Result<()> {
     saved.insert("source".into(), json!(source));
     saved.insert("use".into(), json!(choice));
     let text = vo_common::pyjson::dumps(&Value::Object(saved)) + "\n";
-    replace_file(&host(CHOICE_FILE), &text, 0o644, true)
+    replace_file(&host(CHOICE_FILE), &text, 0o644)
 }
 
 fn stat_key(path: &str) -> StatKey {
