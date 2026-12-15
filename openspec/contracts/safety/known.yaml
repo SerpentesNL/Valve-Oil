@@ -7,14 +7,6 @@
 # failure of that property in the id's scenario whose finding it matches is the counterexample. An entry must show at
 # PR depth, or a PR-depth run fails it as gone.
 known:
-  - id: "*/*/*/*/command:TEST_STREAM_DELAY"
-    property: S2.2
-    issue: TBD
-    summary: QIDI's stock TEST_STREAM_DELAY sweeps X behind the bed from wherever the toolhead is.
-  - id: "*/*/*/*/command:WIPE_NOZZLE_DROP"
-    property: S2.2
-    issue: TBD
-    summary: QIDI's stock WIPE_NOZZLE_DROP drives to the rear wiper from wherever the toolhead is.
   - id: "plus5/*/*/*/command:Z_TILT_ADJUST"
     property: S2.2
     issue: TBD
@@ -27,12 +19,6 @@ known:
     summary: >-
       From some positions, the Plus 5's BED_MESH_CALIBRATE travel reaches X73.5 Y320, on the line of the rear limit
       and outside X75 to X231.
-  - id: "plus5/*/*/*/command:TOOL_CHANGE_START"
-    property: S2.2
-    issue: TBD
-    summary: >-
-      After the operator's TOOL_CHANGE_START, the print start's Z_TILT_ADJUST reaches the Plus 5's rear corner at
-      X70.7 Y320.
   - id: "*/*/*/*/command:TRY_INTO_EXTRUDER"
     property: S2.3
     issue: TBD

@@ -371,6 +371,11 @@ FLOWS = {flow.name: flow for flow in (
          ("external_motors_off_part",)),
     Flow("box_heat_across_print_end", _box_heat_steps, ("box",)),
     Flow("motors_off", _motors_off_steps, ("no_box",)),
+    # The load-cell check on an idle, cold printer, through QIDI's WEIGHTING_DEBUG_QUERY.
+    Flow("probe_test", _box_command_steps("VO_TEST_PROBE CONFIRM=1"), ("no_box",), printers=(*PRINTERS, Q2)),
+    # The bed soak test, which homes, wipes, levels, and meshes until the bed settles, about 18 minutes here.
+    Flow("bed_soak", lambda run: [command("VO_BED_SOAK BED=60"), wait(1200.)], ("no_box",),
+         printers=(*PRINTERS, Q2)),
     # The Q2's own flows, as test_q2_cut_and_unload's: its cold cut, and the touchscreen's load after a print.
     Flow("q2_cut", _box_command_steps("VO_CUT_FILAMENT"), ("no_box", "motors_off_part"), printers=(Q2,)),
     Flow("q2_load", _box_command_steps("M604 T0 S220\nM604 T1 S220\nM604 T2 S220"), ("motors_off_part",),
@@ -378,9 +383,6 @@ FLOWS = {flow.name: flow for flow in (
 )}
 # Flows design.md lists that the stand-ins can't run, with why.
 NOT_RUN = {
-    "probe test": "VO_TEST_PROBE reads the load cell's raw readout, which the probe stand-in doesn't model",
-    "bed soak": "vo_bed_soak looks up Klipper's probe object, and nothing recorded says QIDI's air.so probe registers "
-                "under that name, so its stand-in doesn't",
     "resonance sweep": "vo_resonance_sweep reads the accelerometer through Klipper's MCU, which the harness has no "
                        "stand-in for",
     "Shake&Tune": "vo_shaketune measures through the accelerometer and writes its graphs from MCU data the harness "

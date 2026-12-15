@@ -493,7 +493,7 @@ Forbidden patterns:
 
 Condition: `every move to the chute on every printer; positions are the printer's _vo_printer chute_* data and _km_globals' park position, travel runs at the printer's top speed, and the push into the chute and the slide along it at 58 mm/s`
 
-Source: `installer/klipper/macros/motion.cfg:90-107`
+Source: `installer/klipper/macros/motion.cfg:90-112`
 
 Direct visible macro calls in branch slice:
 

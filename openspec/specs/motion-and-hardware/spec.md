@@ -496,6 +496,19 @@ Valve Oil's homing SHALL touch Y, then X, then Y again, then X again in every fu
 - **AND** with Y not homed, it is an X/Y home, Y first
 - **AND** on the Max 4, whose homing gives both X and Y a made-up position, it is always an X/Y home
 
+### Requirement: QIDI's chute wipe and stream delay sweep start clear of the rear
+QIDI's `WIPE_NOZZLE_DROP` SHALL start at the waste chute, and QIDI's `TEST_STREAM_DELAY` SHALL start in front of the printer's rear windows, on every printer, from anywhere the toolhead can be with X and Y homed. Sent where QIDI sends them, at the chute and over the bed, they SHALL run as QIDI's do.
+
+#### Scenario: WIPE_NOZZLE_DROP away from the chute
+- **WHEN** `WIPE_NOZZLE_DROP` runs with X and Y homed and the toolhead away from the chute, such as at the cutter
+- **THEN** the toolhead moves to the chute the way Valve Oil's moves to the chute go, then QIDI's wipe runs
+- **AND** at the chute, as QIDI's Box flows send it, nothing moves before QIDI's wipe
+
+#### Scenario: TEST_STREAM_DELAY from behind the bed
+- **WHEN** `TEST_STREAM_DELAY` runs above Z 5 with the toolhead behind the printer's rear windows, such as at the chute
+- **THEN** the toolhead first comes straight forward along Y, keeping X, to where the moves to the chute leave the rear, then QIDI's sweep along X runs there
+- **AND** in front of the rear windows the sweep runs at the toolhead's Y as QIDI's does, and below Z 5 it is refused as QIDI's is
+
 ### Requirement: The beeper plays notes
 Valve Oil configuration SHALL set the beeper's pin up to switch at a note's frequency in place of QIDI's on/off `[output_pin beeper]`, on every printer and firmware except the Max 4's `01.01.06.03` and `01.01.06.04`, whose `[smart_output_pin beeper]` needs QIDI's section. A beeper section the operator changed SHALL be left as it is, and Klipper SHALL NOT start with two sections for the beeper's pin. A beeper left on/off SHALL play every note at the buzzer's own pitch.
 

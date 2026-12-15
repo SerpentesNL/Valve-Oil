@@ -521,7 +521,11 @@ class FlowPrinter:
         elif module == "closed_loop":
             self.add_object(section, hardware.ClosedLoop(self))
         elif module == "probe_air":
-            self.add_object(section, hardware.Probe(self, config.getsection(section)))
+            probe = hardware.Probe(self, config.getsection(section))
+            self.add_object(section, probe)
+            # air.so's probe also adds itself as `probe` (its strings hold add_object and probe; a Plus 5 01.01.02.01
+            # lists both objects, runtime-confirmed in observations/qidi-platform.md).
+            self.add_object("probe", probe)
         elif module == "z_tilt":
             self.add_object(section, hardware.ZTilt(self, config.getsection(section)))
         elif module == "force_move":

@@ -64,7 +64,8 @@ STOPPED = "Stopped by the operator"
 
 
 class _End(Exception):
-    """Ends the test. leave_heaters: something else now owns them."""
+    """Ends the test. leave_heaters: something else now owns them, True for
+    all of them or the names of those it took over."""
 
     def __init__(self, state, reason, leave_heaters=False):
         Exception.__init__(self, reason)
@@ -458,14 +459,15 @@ class BedSoak:
         if self._printing(eventtime):
             self.end = _End("failed", "A print started", True)
             return
-        for name, target in self.expected.items():
-            heater = self.heaters.get(name)
-            current = heater.get_status(eventtime)["target"]
-            if abs(current - target) > .01:
-                label = {"extruder": "nozzle"}.get(name, name)
-                self.end = _End("failed", "The %s target was changed "
-                                "outside the test" % label, True)
-                return
+        changed = [name for name, target in self.expected.items()
+                   if abs(self.heaters[name].get_status(eventtime)["target"]
+                          - target) > .01]
+        if changed:
+            # Whatever changed a target owns that heater now. The test's
+            # other heaters are still its own and go off when it ends.
+            label = {"extruder": "nozzle"}.get(changed[0], changed[0])
+            self.end = _End("failed", "The %s target was changed outside "
+                            "the test" % label, set(changed))
 
     def _sample(self, eventtime):
         if self.state != "running":
@@ -802,12 +804,14 @@ class BedSoak:
         self.skip_save = False
         self._publish()
         if not self.printer.is_shutdown():
-            if not end.leave_heaters:
-                self._heaters_off(["extruder"])
+            if end.leave_heaters is not True:
+                left = end.leave_heaters or ()
+                self._heaters_off([n for n in ("extruder",) if n not in left])
                 keep = self.settings["keep_heating"] and \
                     end.state in ("finished", "stopped")
                 if not keep:
-                    self._heaters_off(("bed", "chamber"))
+                    self._heaters_off([n for n in ("bed", "chamber")
+                                       if n not in left])
             if not self._printing(self.reactor.monotonic()):
                 try:
                     with self.gcode.get_mutex():

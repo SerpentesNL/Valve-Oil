@@ -464,6 +464,9 @@ class BedSoakTest(unittest.TestCase):
         self.assertEqual(status["state"], "failed")
         self.assertIn("bed target", status["reason"])
         self.assertEqual(printer.heater["heater_bed"].target, 60.)
+        # The nozzle and chamber the test heated have no other owner, so they go off.
+        self.assertEqual(printer.heater["extruder"].target, 0.)
+        self.assertEqual(printer.heater["chamber"].target, 0.)
 
     def test_probe_jump_drops_the_mesh_and_corrects_later_heights(self):
         printer = self.printer(jump_at=1500.)
