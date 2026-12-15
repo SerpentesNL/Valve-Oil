@@ -139,7 +139,8 @@ fn steps(s: &State, object: &str, cur: f64) -> (Option<f64>, Option<f64>) {
 
 /// Carries out a touch on Preheat; returns the commands to send.
 pub fn act(page: &mut Option<Preheat>, s: &State, a: Act) -> Vec<Call> {
-    let busy = s.printer.job_active();
+    // Preheat is hidden while the bed dries, as a heat would change the dry's.
+    let busy = s.printer.job_active() || crate::data::bed_dry::drying(&s.printer);
     match a {
         Act::Open if !busy => *page = Some(Preheat::open(s)),
         Act::Open => {}

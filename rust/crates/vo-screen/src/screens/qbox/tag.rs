@@ -1,8 +1,10 @@
-//! Writing a slot's spool tag from its filament page (mockup `tag-write`), as VO UI's `TagWriteDialog` writes it: the
-//! slot is saved with the picked filament and color, then `VO_BOX_RFID_WRITE` writes them to the tag, while a card
-//! over the page follows Valve Oil's write (`vo_box_rfid.job`) and says how it ended, in VO UI's words.
+//! Writing a slot's spool tag from its filament page (mockups `tag-write-ready` and `tag-write`), as VO UI's
+//! `TagWriteDialog` writes it: a card over the page asks for the tag's format, QIDI or OpenSpool, starting on the last
+//! one written; Write saves the slot with the picked filament and color, then `VO_BOX_RFID_WRITE` writes them to the
+//! tag, while the card follows Valve Oil's write (`vo_box_rfid.job`) and says how it ended, in VO UI's words.
 
 use super::BoxAction;
+use crate::data::box_model::TagFormat;
 use crate::data::printer::Printer;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
@@ -15,6 +17,8 @@ use serde_json::Value;
 /// Where a write is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
+    /// The format is picked; nothing is sent yet.
+    Ready,
     Running,
     Done,
     /// Failed, with the printer's message when the command itself failed.
@@ -31,7 +35,29 @@ pub struct TagRun {
     pub color: Color,
     /// The Box turns the spool itself (nothing fed from the slot); else the operator turns it by hand.
     pub turns: bool,
+    /// The format picked, or None while the card shows the last one written (`State::tag_format`).
+    pub format: Option<TagFormat>,
     pub phase: Phase,
+}
+
+impl TagRun {
+    /// The format the card shows: the one picked, else the last one written.
+    pub fn format(&self, stored: TagFormat) -> TagFormat {
+        self.format.unwrap_or(stored)
+    }
+}
+
+/// How a write ended (`vo_box_rfid.job.result`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct JobResult {
+    pub written: bool,
+    pub verified: bool,
+    pub layout: String,
+    pub reason: Option<String>,
+    /// `openspool_tag`: the tag can't hold an OpenSpool record.
+    pub refusal: Option<String>,
+    /// For an OpenSpool write, the library filament the Box sets the slot to from the tag, None when none matches.
+    pub reads_as: Option<String>,
 }
 
 /// `vo_box_rfid.job`, as far as the card reads it.
@@ -45,7 +71,7 @@ pub struct Job {
     pub turn: f64,
     pub turned: f64,
     pub lost: f64,
-    pub result: Option<(bool, bool, String, Option<String>)>,
+    pub result: Option<JobResult>,
 }
 
 pub fn job(p: &Printer) -> Option<Job> {
@@ -63,13 +89,13 @@ pub fn job(p: &Printer) -> Option<Job> {
         turn: j["turn"].as_f64().unwrap_or(0.0).abs(),
         turned: j["turned"].as_f64().unwrap_or(0.0),
         lost: j["lost"].as_f64().unwrap_or(0.0),
-        result: r.is_object().then(|| {
-            (
-                r["written"].as_bool().unwrap_or(false),
-                r["verified"].as_bool().unwrap_or(false),
-                r["layout"].as_str().unwrap_or("").to_string(),
-                r["reason"].as_str().map(String::from),
-            )
+        result: r.is_object().then(|| JobResult {
+            written: r["written"].as_bool().unwrap_or(false),
+            verified: r["verified"].as_bool().unwrap_or(false),
+            layout: r["layout"].as_str().unwrap_or("").to_string(),
+            reason: r["reason"].as_str().map(String::from),
+            refusal: r["refusal"].as_str().map(String::from),
+            reads_as: r["reads_as"].as_str().map(String::from),
         }),
     })
 }
@@ -77,6 +103,18 @@ pub fn job(p: &Printer) -> Option<Job> {
 /// This write's job, once the printer reports it.
 fn mine(p: &Printer, run: &TagRun) -> Option<Job> {
     job(p).filter(|j| j.run > run.after && j.action == "write" && !j.test)
+}
+
+/// The filament the Box sets a slot to from the written tag: the one written, or for an OpenSpool tag the library's
+/// match (None when none matches). Until the printer reports the result, the one written.
+pub fn sets(p: &Printer, format: TagFormat, filament: &str, after: u64) -> Option<String> {
+    if format != TagFormat::OpenSpool {
+        return Some(filament.to_string());
+    }
+    match job(p).filter(|j| j.run > after && j.action == "write" && !j.test).and_then(|j| j.result) {
+        Some(r) => r.reads_as,
+        None => Some(filament.to_string()),
+    }
 }
 
 /// Whether the Box turns the spool: matches `box_rfid.py`'s `_slot_empty` (QIDI counts the slot empty, neither
@@ -96,7 +134,19 @@ pub fn turns(p: &Printer, slot: usize) -> bool {
 }
 
 /// `refusal`: why a tag wasn't written, in the operator's terms.
-fn refusal(layout: &str, reason: Option<&str>, language: crate::data::i18n::Language) -> String {
+fn refusal(r: &JobResult, language: crate::data::i18n::Language) -> String {
+    if r.refusal.as_deref() == Some("openspool_tag") {
+        return crate::data::i18n::text(language, OPENSPOOL_REFUSAL).into();
+    }
+    refusal_for(&r.layout, r.reason.as_deref(), language)
+}
+
+const OPENSPOOL_REFUSAL: &str =
+    "This tag can’t hold an OpenSpool record. Use an NTAG215 or NTAG216 tag, or write it as QIDI.";
+const OPENSPOOL_HINT: &str = "OpenSpool needs an NTAG215 or NTAG216 tag.";
+const NO_MATCH: &str = "No filament in the library matches it, so the Box doesn’t set the slot from this tag.";
+
+fn refusal_for(layout: &str, reason: Option<&str>, language: crate::data::i18n::Language) -> String {
     let brand = match layout {
         "anycubic" => Some("Anycubic"),
         "elegoo" => Some("Elegoo"),
@@ -107,8 +157,8 @@ fn refusal(layout: &str, reason: Option<&str>, language: crate::data::i18n::Lang
     };
     if let Some(brand) = brand {
         return match language {
-            crate::data::i18n::Language::English => format!("It holds {brand} data, which the Box already reads. Valve Oil writes only blank tags, QIDI spools’ tags, and tags it wrote before."),
-            crate::data::i18n::Language::Russian => format!("Метка содержит данные {brand}, которые Box уже читает. Valve Oil записывает только пустые метки, метки катушек QIDI и ранее записанные им метки."),
+            crate::data::i18n::Language::English => format!("It holds {brand} data, which the Box already reads. Valve Oil writes only blank tags, QIDI spools’ tags, OpenSpool tags, and tags it wrote before."),
+            crate::data::i18n::Language::Russian => format!("Метка содержит данные {brand}, которые Box уже читает. Valve Oil записывает только пустые метки, метки катушек QIDI, метки OpenSpool и ранее записанные им метки."),
         };
     }
     match (language, layout, reason) {
@@ -143,11 +193,10 @@ fn failure(
     language: crate::data::i18n::Language,
 ) -> (String, String) {
     match mine(p, run).and_then(|j| j.result) {
-        Some((false, _, layout, reason)) => (
-            crate::data::i18n::text(language, "Tag not written.").into(),
-            refusal(&layout, reason.as_deref(), language),
-        ),
-        Some((true, false, _, _)) => (
+        Some(r) if !r.written => {
+            (crate::data::i18n::text(language, "Tag not written.").into(), refusal(&r, language))
+        }
+        Some(r) if !r.verified => (
             crate::data::i18n::text(language, "Tag not written.").into(),
             crate::data::i18n::text(language, "The tag didn’t read back as written; it may have moved away mid-write.").into(),
         ),
@@ -161,16 +210,19 @@ fn failure(
 }
 
 /// The card over the filament page.
-pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool) {
+pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool, stored: TagFormat) {
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     let t = ui.theme;
     let (ink, ink_2, ink_3, accent_ink) = (t.ink, t.ink_2, t.ink_3, t.accent_ink);
+    let format = run.format(stored);
     widgets::dim(ui, screen);
-    // A touch outside the card closes it, as VO UI's dialog closes; the write carries on.
+    // A touch outside the card closes it, as VO UI's dialog closes; the write carries on, and one not started yet
+    // goes back to the filament page.
     ui.hit(screen, BoxAction::TagClose.into());
     let body = TextStyle::new(15.0, 400);
     let inner_w = 500.0 - 40.0;
     let message: Vec<(String, TextStyle, crate::gfx::color::Color)> = match &run.phase {
+        Phase::Ready => Vec::new(),
         Phase::Running => {
             let text = if run.turns {
                 ui.tr("The Box turns the spool backward until its tag comes past the reader, about one turn at most.")
@@ -182,12 +234,13 @@ pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool) {
         Phase::Done => vec![
             (ui.tr("Tag written and checked.").into(), TextStyle::new(15.0, BOLD), t.good),
             (
-                match ui.locale() {
-                    crate::data::i18n::Language::English => {
-                        format!("Whenever this spool is loaded into a Box slot, the slot is set to {}.", run.filament)
+                match (ui.locale(), sets(p, format, &run.filament, run.after)) {
+                    (_, None) => ui.tr(NO_MATCH).to_string(),
+                    (crate::data::i18n::Language::English, Some(name)) => {
+                        format!("Whenever this spool is loaded into a Box slot, the slot is set to {name}.")
                     }
-                    crate::data::i18n::Language::Russian => {
-                        format!("При загрузке этой катушки в ячейку Box для ячейки будет задано: {}.", run.filament)
+                    (crate::data::i18n::Language::Russian, Some(name)) => {
+                        format!("При загрузке этой катушки в ячейку Box для ячейки будет задано: {name}.")
                     }
                 },
                 body,
@@ -214,7 +267,10 @@ pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool) {
     let running = run.phase == Phase::Running;
     let lost = running && mine(p, run).is_some_and(|j| j.lost > 0.0);
     let progress_h = if running { 12.0 + lh(13.0) + 4.0 + 8.0 } else { 0.0 } + if lost { 6.0 + lh(13.0) } else { 0.0 };
-    let h = 20.0 + 48.0 + 12.0 + lines.len() as f32 * lh(15.0) + progress_h + 16.0 + 52.0 + 20.0;
+    // The format row keeps room for its OpenSpool line, so the card doesn't move as the format changes.
+    let ready = run.phase == Phase::Ready;
+    let ready_h = if ready { lh(11.0) + 6.0 + 52.0 + 6.0 + lh(14.0) } else { 0.0 };
+    let h = 20.0 + 48.0 + 12.0 + lines.len() as f32 * lh(15.0) + ready_h + progress_h + 16.0 + 52.0 + 20.0;
     let card = screen.center(500.0, h);
     widgets::card(ui, card);
     ui.hit(card, Action::Dismiss);
@@ -245,6 +301,20 @@ pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool) {
     for (line, style, color) in &lines {
         widgets::text(ui, inner.x, y, lh(15.0), line, *style, *color);
         y += lh(15.0);
+    }
+    if ready {
+        widgets::section_label(ui, inner.x, y, ui.tr("Tag format"));
+        y += lh(11.0) + 6.0;
+        let (left, right) = Rect::new(inner.x, y, inner.w, 52.0).split_left((inner.w - 8.0) / 2.0, 8.0);
+        for (r, f) in [(left, TagFormat::Qidi), (right, TagFormat::OpenSpool)] {
+            let kind = if f == format { ButtonKind::On } else { ButtonKind::Plain };
+            widgets::button(ui, r, kind, Label::new(f.label(), 16.0), BoxAction::TagFormat(f).into(), true);
+        }
+        y += 52.0 + 6.0;
+        if format == TagFormat::OpenSpool {
+            let hint = ui.tr(OPENSPOOL_HINT);
+            widgets::text_fit(ui, inner.x, y, lh(14.0), hint, TextStyle::new(14.0, 400), ink_3, inner.w);
+        }
     }
     if run.phase == Phase::Running {
         y += 12.0;
@@ -282,6 +352,19 @@ pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool) {
     }
     let row = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     match &run.phase {
+        Phase::Ready => {
+            let (cancel, write) = row.split_left((row.w - 12.0) / 2.0, 12.0);
+            widgets::button(
+                ui,
+                cancel,
+                ButtonKind::Plain,
+                Label::new(ui.tr("Cancel"), 16.0),
+                BoxAction::TagClose.into(),
+                true,
+            );
+            let label = Label::new(ui.tr("Write"), 16.0).icon(crate::gfx::icons::Icon::WriteTag, 18.0);
+            widgets::button(ui, write, ButtonKind::Primary, label, BoxAction::TagStart.into(), can_write);
+        }
         Phase::Running => widgets::button(
             ui,
             row,
@@ -325,20 +408,29 @@ pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool) {
     }
 }
 
-/// The toast when a write ends after its card was closed, as VO UI's.
-pub fn ended_toast(slot: usize, filament: &str, ok: bool, language: crate::data::i18n::Language) -> String {
+/// The toast when a write ends after its card was closed, as VO UI's. FILAMENT is what the Box sets the slot to from
+/// the tag ([`sets`]), None for an OpenSpool tag no library filament matches.
+pub fn ended_toast(slot: usize, filament: Option<&str>, ok: bool, language: crate::data::i18n::Language) -> String {
     let label = crate::data::qbox::slot_label(slot);
-    match (language, ok) {
-        (crate::data::i18n::Language::English, true) => format!("{label}’s spool tag now holds {filament}."),
-        (crate::data::i18n::Language::English, false) => format!("{label}’s spool tag wasn’t written."),
-        (crate::data::i18n::Language::Russian, true) => format!("В метку катушки {label} записано: {filament}."),
-        (crate::data::i18n::Language::Russian, false) => format!("Метка катушки {label} не записана."),
+    match (language, ok, filament) {
+        (crate::data::i18n::Language::English, true, Some(f)) => format!("{label}’s spool tag now holds {f}."),
+        (crate::data::i18n::Language::English, true, None) => {
+            format!("{label}’s spool tag was written, but no filament in the library matches it.")
+        }
+        (crate::data::i18n::Language::English, false, _) => format!("{label}’s spool tag wasn’t written."),
+        (crate::data::i18n::Language::Russian, true, Some(f)) => format!("В метку катушки {label} записано: {f}."),
+        (crate::data::i18n::Language::Russian, true, None) => {
+            format!("Метка катушки {label} записана, но ни один филамент из библиотеки ей не соответствует.")
+        }
+        (crate::data::i18n::Language::Russian, false, _) => format!("Метка катушки {label} не записана."),
     }
 }
 
-/// A fixture's tag card: `{"phase": "running" | "done" | "failed", "message": "..."}` with the job in the status.
+/// A fixture's tag card: `{"phase": "ready" | "running" | "done" | "failed", "message": "...", "format": "qidi" |
+/// "openspool"}` with the job in the status.
 pub fn from_fixture(v: &Value, slot: usize, filament: String, color: Color) -> Option<TagRun> {
     let phase = match v["phase"].as_str()? {
+        "ready" => Phase::Ready,
         "done" => Phase::Done,
         "failed" => Phase::Failed(v["message"].as_str().map(String::from)),
         _ => Phase::Running,
@@ -349,6 +441,7 @@ pub fn from_fixture(v: &Value, slot: usize, filament: String, color: Color) -> O
         filament,
         color,
         turns: v["turns"].as_bool().unwrap_or(false),
+        format: v.get("format").map(TagFormat::from_value),
         phase,
     })
 }

@@ -2,7 +2,9 @@
 
 ## Why
 
-Kalico, a community fork of Klipper, carries features upstream turned down that could help these printers. They cover hotend and chamber temperature control, motion limits per axis, mesh checks before a print, and extruder motion. Three small ones are being ported now (`SAVE_CONFIG RESTART=0`, `RELOAD_GCODE_MACROS`, and the resonance-test fan warning). The larger ones need a look at what each would change on QIDI's hardware, and what it would cost against QIDI's compiled modules, before any is adopted.
+Kalico, a community fork of Klipper, carries features upstream turned down that could help these printers. They cover hotend and chamber temperature control, motion limits per axis, mesh checks before a print, and extruder motion. Three small ones shipped already (`SAVE_CONFIG RESTART=0`, `RELOAD_GCODE_MACROS`, and the resonance-test fan warning). The larger ones need a look at what each would change on QIDI's hardware, and what it would cost against QIDI's compiled modules, before any is adopted.
+
+No issue, log, or measurement reports a problem these features fix. The maintainer set aside the rule that a change fixes a problem someone has seen for this work, which looks ahead to head off problems before operators hit them. The exception covers this investigation and the changes it opens. Each of those changes names the problem it heads off.
 
 ## What Changes
 

@@ -6,6 +6,8 @@ import { toast } from '../toast'
 import { errorText } from '../../lib/browser'
 import { BRIGHTNESS_MIN, SCREENSAVERS, SLEEP_CHOICES, useVoScreenBrightness, useVoScreenCaselightSleep, useVoScreenSaver, useVoScreenSleep, useVoScreenSleepDuringPrint } from '../../state/vo-screen-settings'
 import { useBoxPresent } from '../../state/box'
+import { useScreensaverImage } from '../../state/screensaver-image'
+import { useScreensaverImagePicker } from './ScreensaverImage'
 import { clearScreenError, screenSwitchDisabled, screenSwitching, switchScreen, useValveOil, watchValveOil } from '../../state/valve-oil'
 import { VO_SCREEN_SWITCH_BLOCKERS, voSentence, type VoScreen, type VoScreenApp, type VoStatusBlocker } from '../../qidi/vo-status'
 import { t, type MessageKey } from '../../i18n'
@@ -61,6 +63,12 @@ function DisplaySettings() {
   const [caselightSleep, setCaselightSleep, caselightSleepLoaded] = useVoScreenCaselightSleep()
   // Spools shows the Box's spools, so it's offered only with a Box, as the VO screen offers it.
   const boxes = useBoxPresent()
+  // Custom image is offered here even before there's a picture, since this is where the picture is chosen. Choosing it
+  // without one asks for one first, and saving the picture chooses it.
+  const image = useScreensaverImage()
+  const picker = useScreensaverImagePicker(() => {
+    if (saver !== 'image') void saveDisplay(setSaver, 'image')
+  })
   return (
     <div className="grid divide-y divide-line border-t border-line pt-3">
       <Row title={t('settings.touchscreen.brightness')} sub={t('settings.touchscreen.brightness_sub')} wide>
@@ -100,9 +108,18 @@ function DisplaySettings() {
             value: s,
             label: t(`settings.touchscreen.screensaver_name.${s}` as MessageKey),
           }))}
-          onChange={(v) => void saveDisplay(setSaver, v)}
+          onChange={(v) => (v === 'image' && image === null ? picker.choose() : void saveDisplay(setSaver, v))}
         />
       </Row>
+      {saverLoaded && saver === 'image' && (
+        <Row title={t('settings.touchscreen.image')}>
+          {image && <img src={image} alt="" className="h-12 w-20 rounded-md bg-black object-cover" />}
+          <button className="btn btn-sm" disabled={image === undefined} onClick={picker.choose}>
+            {image ? t('settings.touchscreen.image_replace') : t('settings.touchscreen.image_choose')}
+          </button>
+        </Row>
+      )}
+      {picker.element}
       <ToggleRow
         title={t('settings.touchscreen.caselight_sleep')}
         sub={t('settings.touchscreen.caselight_sleep_sub')}

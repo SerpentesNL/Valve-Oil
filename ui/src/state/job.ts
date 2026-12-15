@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { usePrinter } from './printer'
+import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
 import type { FileMeta } from './files'
 import { startStages } from './start-stages'
 import { startSpoolChoicePending } from './start-spool-choice'
@@ -102,4 +103,27 @@ export function usePrinting() {
 /** True while a print is running or paused. */
 export function useJobActive() {
   return usePrinter((s) => isActive(s.status.print_stats?.state))
+}
+
+/** The dry on the bed while one runs (vo_bed_dry), else null. */
+export function useBedDry() {
+  return usePrinter((s) => bedDry(s.status))
+}
+
+/** What Home offers around a dry on the bed: Dry itself, and Preheat, Move, and print starts, hidden while one runs. */
+export function useBedDryHome() {
+  return usePrinter(bedDryHome)
+}
+
+/** A dry's seconds left, from the clock at each render, which runs again every 15 seconds while it dries. */
+export function useBedDryLeft(): number | null {
+  const dry = useBedDry()
+  const [, tick] = useState(0)
+  const running = dry != null
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => tick((n) => n + 1), 15_000)
+    return () => clearInterval(t)
+  }, [running])
+  return dry ? bedDryLeft(dry, Date.now() / 1000) : null
 }

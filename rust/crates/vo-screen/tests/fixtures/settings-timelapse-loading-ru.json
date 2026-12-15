@@ -10,6 +10,7 @@
     "save_variables",
     "vo_motors_off",
     "vo_load_alert",
+    "vo_finish_light",
     "neopixel RGB"
   ],
   "identity": {

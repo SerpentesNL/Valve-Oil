@@ -72,6 +72,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Spools" => "Катушки",
         "Stats" => "Статистика",
         "Rain" => "Дождь",
+        "Custom image" => "Картинка",
         "Cancel" => "Отмена",
         "Set" => "Установить",
         "Done" => "Готово",
@@ -236,6 +237,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Auxiliary fan while the chamber heats" => "Вспомогательный вентилятор при нагреве камеры",
         "External spool load tune" => "Сигнал загрузки внешней катушки",
         "Light the RGB light while a load waits" => "Включать RGB-подсветку во время ожидания загрузки",
+        "Breathe the RGB light when a print finishes" => "Включать RGB-подсветку по окончании печати",
         "When a spool runs out" => "Когда катушка закончилась",
         "Same type" => "Тот же тип",
         "Same type and color" => "Тот же тип и цвет",
@@ -395,6 +397,14 @@ pub fn text(language: Language, source: &str) -> &str {
         "Part fan" => "Обдув модели",
         "Time" => "Время",
         "Filament" => "Филамент",
+        "Dry" => "Сушить",
+        "Dry filament" => "Сушка филамента",
+        "Drying filament" => "Сушка филамента",
+        "Filament is drying on the bed. Stop the dry to print." => "На столе сушится филамент. Остановите сушку, чтобы начать печать.",
+        "Time left" => "Осталось",
+        "Make sure the bed is empty." => "Убедитесь, что стол пуст.",
+        "Put the spools on the bed." => "Положите катушки на стол.",
+        "Getting ready…" => "Подготовка…",
         "Layer" => "Слой",
         "Slicer" => "Слайсер",
         "Starting…" => "Запуск…",
@@ -453,9 +463,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Automatic updates are off" => "Автообновления выключены",
         "Check again" => "Проверить снова",
         "Switch" => "Переключить",
-        "A Box slot loads through the Box hub, so its tube has to reach the toolhead." => {
-            "Филамент из ячейки Box проходит через разветвитель, поэтому трубка должна доходить до печатающей головки."
-        }
         "A motor slipped" => "Двигатель пропустил шаги",
         "A print is running. Start this one after it finishes." => {
             "Идёт печать. Запустите это задание после её завершения."
@@ -514,10 +521,29 @@ pub fn text(language: Language, source: &str) -> &str {
         "Retry runs the step again; Stop ends the operation." => {
             "«Повторить» снова выполняет шаг, «Стоп» завершает операцию."
         }
+        "Choose a spool" => "Выберите катушку",
+        "Load and resume" => "Загрузить и продолжить",
+        "Spool selected" => "Выбрана катушка",
+        "Waiting for the printer" => "Ждём ответа принтера",
+        "Resuming print" => "Возобновление печати",
+        "The printer hasn't confirmed the request" => "Принтер не подтвердил запрос",
+        "Check the material first" => "Проверьте материал",
+        "Feed through the Box hub" => "Подача через хаб Box",
+        "Preparing to resume" => "Подготовка к продолжению печати",
+        "The printer refused the request" => "Принтер отклонил запрос",
         "Suggested" => "Рекомендуется",
         "Set from the spool’s tag" => "Задано по метке катушки",
         "Tag not written." => "Метка не записана.",
         "Tag written and checked." => "Метка записана и проверена.",
+        "Tag format" => "Формат метки",
+        "Write" => "Записать",
+        "OpenSpool needs an NTAG215 or NTAG216 tag." => "Для OpenSpool нужна метка NTAG215 или NTAG216.",
+        "This tag can’t hold an OpenSpool record. Use an NTAG215 or NTAG216 tag, or write it as QIDI." => {
+            "На эту метку не помещается запись OpenSpool. Используйте метку NTAG215 или NTAG216 либо запишите её в формате QIDI."
+        }
+        "No filament in the library matches it, so the Box doesn’t set the slot from this tag." => {
+            "Ни один филамент из библиотеки ей не соответствует, поэтому Box не задаёт ячейку по этой метке."
+        }
         "Temp step" => "Шаг температуры",
         "The Box couldn't reload" => "Box не смог перезагрузить филамент",
         "The Box reads a tag only on the side of the spool facing the reader. If the tag is on the other side, turn the spool over and try again." => {

@@ -3,7 +3,7 @@ import { Loader2, Play } from 'lucide-react'
 import { attempt } from '../toast'
 import { runGcode } from '../../state/printer'
 import { slotByIndex, useBox } from '../../state/box'
-import type { RunoutStatus } from '../../state/runout'
+import { retryOffered, type RunoutStatus } from '../../state/runout'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { t } from '../../i18n'
 
@@ -36,7 +36,12 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
     const s = slotByIndex(box, index)
     const suggestion = index === runout.suggested
     return (
-      <button key={index} className={`btn h-auto min-h-9 justify-start gap-2 py-1.5 text-left ${suggestion ? 'btn-primary' : ''}`} disabled={busy} onClick={() => go(index)}>
+      <button
+        key={index}
+        className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${index === QIDI_BOX_EXTERNAL_SLOT ? '@min-[400px]:col-span-2' : ''}`}
+        disabled={busy}
+        onClick={() => go(index)}
+      >
         {loading === index ? <Loader2 size={14} className="spin flex-none" /> : <Play size={14} className="flex-none" />}
         {index === QIDI_BOX_EXTERNAL_SLOT ? (
           <span className="min-w-0">
@@ -56,6 +61,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       </button>
     )
   }
+  const retry = !external && retryOffered(runout, !!slotByIndex(box, runout.slot)?.present)
   const hint =
     loading === QIDI_BOX_EXTERNAL_SLOT
       ? t('home.runout.continuing_external')
@@ -65,9 +71,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
           ? family
             ? t('home.runout.hint_external', { family })
             : t('home.runout.hint_external_any')
-          : family
-            ? t('home.runout.hint', { slot, family })
-            : t('home.runout.hint_any', { slot })
+          : `${family ? t('home.runout.hint', { slot, family }) : t('home.runout.hint_any', { slot })}${retry ? ` ${t('home.runout.retry', { slot })}` : ''}`
   const none = external
     ? family
       ? t('home.runout.none_external', { family })

@@ -400,10 +400,14 @@ function ChipGrid({ options, value, onPick, render, cols, h = 48 }: { options: s
   )
 }
 
+type TagFormat = 'qidi' | 'openspool'
+const TAG_FORMATS: Record<TagFormat, string> = { qidi: 'QIDI', openspool: 'OpenSpool' }
+
 const ring = (on: boolean) => (on ? '0 0 0 2px var(--page), 0 0 0 4px var(--accent)' : 'inset 0 0 0 1px rgb(255 255 255 / 0.12)')
 
 /** The filament page: Same as and a row per choice, each opening a page of big choices that comes back once picked. */
-function SlotEdit({ slots = TWO_BOXES, start = null, from, scrolled = 0, writing }: { slots?: FilSlot[]; start?: FilStep | null; from?: string; scrolled?: number; writing?: boolean }) {
+function SlotEdit({ slots = TWO_BOXES, start = null, from, scrolled = 0, writing, ready }: { slots?: FilSlot[]; start?: FilStep | null; from?: string; scrolled?: number; writing?: boolean; ready?: boolean }) {
+  const [tagFormat, setTagFormat] = useState<TagFormat>('openspool')
   const edited = slots[1]
   const [id, setId] = useState(from ?? edited.filament!)
   const [color, setColor] = useState<string | null>(edited.color)
@@ -522,6 +526,32 @@ function SlotEdit({ slots = TWO_BOXES, start = null, from, scrolled = 0, writing
           <button className="btn btn-primary h-[52px] w-[140px] flex-none text-[16px]!">Save</button>
         </div>
       </div>
+      {ready && (
+        <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
+          <div className="card flex w-[500px] flex-col gap-3 p-5!">
+            <div className="flex items-center gap-3">
+              <Spool color={color ?? undefined} size={48} />
+              <div className="min-w-0">
+                <div className="section-label">Write tag · Box 1 · {edited.label}</div>
+                <div className="text-[19px] font-bold">{f.name} · {colorName(color)}</div>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="section-label">Tag format</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['qidi', 'openspool'] as const).map((k) => (
+                  <ScreenChip key={k} on={tagFormat === k} onClick={() => setTagFormat(k)} h={52}>{TAG_FORMATS[k]}</ScreenChip>
+                ))}
+              </div>
+              {tagFormat === 'openspool' && <div className="text-[14px] text-ink-3">OpenSpool needs an NTAG215 or NTAG216 tag.</div>}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button className="btn h-[52px] text-[16px]!">Cancel</button>
+              <button className="btn btn-primary h-[52px] text-[16px]!"><WriteTagIcon size={18} /> Write</button>
+            </div>
+          </div>
+        </div>
+      )}
       {writing && (
         <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
           <div className="card flex w-[500px] flex-col gap-3 p-5!">
@@ -667,6 +697,7 @@ export const HOME_BOX_FILES: Record<string, () => ReactNode> = {
   'box-slot-edit-filament': () => <SlotEdit slots={FOUR_BOXES} start="filament" from="QFZ23" />,
   'box-slot-edit-color': () => <SlotEdit slots={FOUR_BOXES} start="color" />,
   'tag-write': () => <SlotEdit writing />,
+  'tag-write-ready': () => <SlotEdit ready />,
   'files-grid': FilesGrid,
   'files-list': () => <FilesList usb />,
   'files-no-usb': () => <FilesList usb={false} />,

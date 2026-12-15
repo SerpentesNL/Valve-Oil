@@ -120,6 +120,16 @@ pub fn spool_sort(order: &super::spoolman::SortOrder) -> Call {
     )
 }
 
+/// Dry's Start: Valve Oil's `VO_BED_DRY`, which prepares the printer and heats, and answers once heating has started.
+pub fn bed_dry(temp: f64, hours: f64) -> Call {
+    Call::gcode(format!("VO_BED_DRY TEMP={temp:.0} HOURS={}", super::bed_dry::hours_text(hours)))
+}
+
+/// Stop on Home while the bed dries: `VO_BED_DRY_STOP`.
+pub fn bed_dry_stop() -> Call {
+    Call::gcode("VO_BED_DRY_STOP".into())
+}
+
 /// Always quoted, so Klipper reads a name such as 1e5 or one with spaces as the text it is (`print-choice.ts`).
 fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
@@ -176,6 +186,11 @@ pub fn screen_brightness(percent: f64) -> Call {
 
 pub fn screen_language(language: crate::data::i18n::Language) -> Call {
     post_item("valve_oil_ui", "vo_screen.language", json!(language.id()))
+}
+
+/// The spool tag format last written (`state/box.ts` `useTagFormat`), which the next write starts on.
+pub fn tag_format(format: crate::data::box_model::TagFormat) -> Call {
+    post_item("valve_oil_ui", "box.tag_format", json!(format.id()))
 }
 
 pub fn screen_sleep(minutes: u32) -> Call {
@@ -272,6 +287,13 @@ mod tests {
         );
         assert_eq!(print_start("a.gcode").params, json!({"filename": "a.gcode"}));
         assert_eq!(print_start("a.gcode").method, "printer.print.start");
+    }
+
+    #[test]
+    fn bed_dry_commands() {
+        assert_eq!(bed_dry(70.0, 12.0), Call::gcode("VO_BED_DRY TEMP=70 HOURS=12".into()));
+        assert_eq!(bed_dry(85.0, 8.5), Call::gcode("VO_BED_DRY TEMP=85 HOURS=8.5".into()));
+        assert_eq!(bed_dry_stop(), Call::gcode("VO_BED_DRY_STOP".into()));
     }
 
     #[test]

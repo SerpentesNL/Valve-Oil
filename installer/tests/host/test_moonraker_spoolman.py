@@ -287,6 +287,11 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("SPOOL=71", await self.ask(weight=0))
         self.assertIn(("POST", "spool", {"filament_id": 5, "initial_weight": 850}), self.calls)
 
+    async def test_scans_name_the_tag_formats_spoolman_knows(self):
+        for layout, sent in (("openspool", "openspool"), ("tigertag", "tigertag"), ("something_else", None)):
+            await self.ask(weight=None, profile=dict(self.profile, format=layout))
+            self.assertEqual([body for _, path, body in self.calls if path == "tag/scan"][-1].get("format"), sent)
+
     async def test_no_inventory_changes_without_a_current_unlinked_label_and_permission(self):
         await self.ask(weight=None)
         await self.ask(profile=None)

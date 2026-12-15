@@ -100,7 +100,8 @@ SOURCE_CASES = (
 # Restoring a source writes back the recorded preimage whatever the variant, so restore paths need one case per
 # payload family and firmware config group, not every admitted variant.
 RESTORE_CASES = (SOURCE_CASES[0], SOURCE_CASES[3])
-Q2_FIRMWARES = ("q2-01.01.03.04",)
+# The Q2C runs the Q2's support on its own stock files.
+Q2_FIRMWARES = ("q2-01.01.03.04", "q2c-01.01.03.04")
 
 
 def _klipper_systemctl(saved_variables_path: Path, *, state: str = "active", stop_fails: bool = False):
@@ -144,9 +145,9 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         stock_source = (
             homing_smart5_fixture_bytes()
             if printer.id == "smart5"
-            # The Q2 ships the Max 4 01.01.06.04 homing.py.
+            # The Q2 and Q2C ship the Max 4 01.01.06.04 homing.py.
             else homing_fixture_bytes("01.01.06.04")
-            if printer.id == "q2"
+            if printer.id in ("q2", "q2c")
             else homing_sync_reset_fixture_bytes()
             if source_variant == "sync-reset"
             else homing_fixture_bytes(firmware)
@@ -471,7 +472,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             with self.subTest(firmware=key):
                 printer_root, paths, _ = self._fixture(key)
                 printer, firmware = detect_supported_firmware(paths.firmware_manifest_path, self.manifest)
-                self.assertEqual((printer.id, firmware), ("q2", key))
+                self.assertEqual((printer.id, firmware), (key.split("-")[0], key))
         # Q2 firmware that package.yaml doesn't list (older, or between listed versions) is not supported.
         for version in ("01.01.02.01", "01.01.03.02", "01.01.03.03", "V1.1.1"):
             with self.subTest(version=version):
@@ -612,6 +613,11 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             ("stepper_z", "homing_retract_dist"): "10.0",
             ("temperature_sensor Chamber_Thermal_Protection_Sensor", "max_temp"): "150",
         }
+        if self.manifest.printer_for_firmware(firmware).id == "q2c":
+            # The Q2C has no chamber heater, and no chamber sensor for the install to add.
+            del kept[("temperature_sensor Chamber_Thermal_Protection_Sensor", "max_temp")]
+            self.assertFalse(klipper_cfg.has_section((config / printer_cfg).read_text(encoding="utf-8"),
+                                                     "temperature_sensor Chamber_Thermal_Protection_Sensor"))
         deleted = {
             "filament_switch_sensor": (printer_cfg, "filament_switch_sensor filament_switch_sensor"),
             "output_pin_beeper": (printer_cfg, "output_pin beeper"),

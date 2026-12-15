@@ -49,7 +49,8 @@ SHIPPED = PACKAGE.by_id()
 SHIPPED_BY_NAME = {filament.name: filament for filament in PACKAGE.filaments}
 QIDI = filament_library.QIDI_DIR
 # Every firmware key whose stock snapshot has QIDI's filament files.
-REPLAYED = ("01.01.07.01", "01.01.07.02", "01.01.02.01", "01.01.02.02", "smart5-01.01.02.01", "q2-01.01.03.04")
+REPLAYED = ("01.01.07.01", "01.01.07.02", "01.01.02.01", "01.01.02.02", "smart5-01.01.02.01", "q2-01.01.03.04",
+            "q2c-01.01.03.04")
 
 
 class PowerCut(BaseException):
@@ -271,8 +272,10 @@ class ClassificationTests(unittest.TestCase):
         dropped = next(filament for filament in PACKAGE.filaments if filament.id == "QFA01")
         package = dataclasses.replace(PACKAGE, filaments=tuple(f for f in PACKAGE.filaments if f.id != dropped.id))
         printer.slots(slot3=dropped.id)
+        # The retired entry is QIDI's, from the printer's file, whose bed drying temperature isn't Valve Oil's.
+        stock = printer.entries()[dropped.name]
         printer.prepare(package=package)
-        self.assertEqual(printer.operator()[dropped.id], ("retired", dropped.name, dropped.entry, None))
+        self.assertEqual(printer.operator()[dropped.id], ("retired", dropped.name, stock, None))
         self.assertEqual(printer.merged()[dropped.id][2], "retired")
         self.assertEqual(printer.report()["unresolved_slots"], [])
 

@@ -20,7 +20,7 @@ VO UI and the VO screen SHALL each set the VO screen's brightness (50% to 100%),
 
 #### Scenario: Screensaver set in VO UI
 - **WHEN** an operator chooses Rain in VO UI
-- **THEN** the VO screen's Settings shows Rain, and the VO screen shows Rain the next time it sleeps
+- **THEN** the VO screen's Settings shows Rain, and the VO screen shows Rain the next time it sleeps, or at once if it's asleep
 
 #### Scenario: Preferences reset
 - **WHEN** an operator resets VO UI's preferences in a browser
@@ -177,7 +177,7 @@ Control's Move tab SHALL offer VO UI's Extrude section: the nozzle's temperature
 - **THEN** the extruder runs the chosen length, and the VO screen asks for no tool and sends no Box command
 
 ### Requirement: QIDI Box slots on the touchscreen
-The VO screen SHALL show each QIDI Box slot's filament, color, and state as VO UI shows them, and SHALL let an operator set a slot's filament, write it to the spool's tag, and load, unload, or eject a slot. It SHALL show only the slot actions VO UI's Box card shows for where the slot's filament is. The materials and brands it offers SHALL be the lists edited in VO UI, offered as VO UI's filament dialog offers them, with its Same as, In use, and named colors.
+The VO screen SHALL show each QIDI Box slot's filament, color, and state as VO UI shows them, and SHALL let an operator set a slot's filament, write it to the spool's tag in QIDI's layout or as OpenSpool, and load, unload, or eject a slot. It SHALL show only the slot actions VO UI's Box card shows for where the slot's filament is. The materials and brands it offers SHALL be the lists edited in VO UI, offered as VO UI's filament dialog offers them, with its Same as, In use, and named colors.
 
 #### Scenario: Slot changed on the touchscreen
 - **WHEN** an operator sets a slot's filament from the VO screen
@@ -185,7 +185,11 @@ The VO screen SHALL show each QIDI Box slot's filament, color, and state as VO U
 
 #### Scenario: Tag written on the touchscreen
 - **WHEN** an operator writes a slot's spool tag from the VO screen
-- **THEN** the slot is set to the filament and color written, the printer gets the command VO UI sends for the write, and the VO screen shows how the write ended in VO UI's words
+- **THEN** the slot is set to the filament and color written, the printer gets the command VO UI sends for the write in the format picked, and the VO screen shows how the write ended in VO UI's words
+
+#### Scenario: Format written in VO UI
+- **WHEN** an operator writes a tag as OpenSpool in VO UI, then opens a tag write on the VO screen
+- **THEN** the VO screen's write starts on OpenSpool, as each write in either starts on the format last written from either, or QIDI before any
 
 ### Requirement: Klipper's stop reason on the touchscreen
 When Klipper stops with an error, the VO screen SHALL show Klipper's own message and the action that restarts it.
@@ -347,7 +351,7 @@ The VO screen's Files SHALL list the gcodes root's files, its folders, and the U
 - **THEN** Files offers no USB tab
 
 ### Requirement: Nothing stays lit in one place
-Every screensaver but Off SHALL move or drift across the panel, so that no part of it stays in one place for more than a few minutes, and SHALL stay within the VO screen's CPU limits while it moves. Clock SHALL move its existing localized content diagonally with DVD-style reflections at the available area's edges, in steps of a few pixels at 4 frames per second, without increasing printer polling.
+Every screensaver but Off and Custom image SHALL move or drift across the panel, so that no part of it stays in one place for more than a few minutes, and SHALL stay within the VO screen's CPU limits while it moves. Custom image SHALL stand still, as the operator chose it. Clock SHALL move its existing localized content diagonally with DVD-style reflections at the available area's edges, in steps of a few pixels at 4 frames per second, without increasing printer polling.
 
 #### Scenario: Hours idle
 - **WHEN** the clock shows for hours on an idle printer
@@ -404,7 +408,7 @@ While the mounted USB drive holds a Valve Oil USB image for the printer, the VO 
 - **THEN** Settings → Updates shows no USB install offer
 
 ### Requirement: Load alert settings on the touchscreen
-Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, and its RGB light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
+Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, its RGB light, and the finished print light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
 
 #### Scenario: Choosing a tune
 - **WHEN** an operator picks Robot for the load alert on the VO screen
@@ -495,11 +499,49 @@ While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_c
 - **THEN** Printing shows as it does for any pause
 
 ### Requirement: Runout choices on the touchscreen
-The VO screen's runout screen SHALL list the sources a runout can continue from, as `VO_RUNOUT_CONTINUE` accepts them: the matching Box slots, the one the runout setting would pick first and marked Suggested, and the external spool after a Box slot runout. It SHALL show for an external spool runout when a Box is connected, and say before a Box slot is chosen that it loads through the hub.
+The VO screen's runout screen SHALL list the sources a runout can continue from, as `VO_RUNOUT_CONTINUE` accepts them: the matching Box slots, the one the runout setting would pick first and marked Suggested, and the external spool after a Box slot runout. It SHALL show for an external spool runout when a Box is connected, and say before a Box slot is chosen that it loads through the hub, even under an error.
+
+The screen SHALL show a pending request at once and prevent duplicate submissions.
 
 #### Scenario: External runout with a Box on the touchscreen
 - **WHEN** the external spool runs out with a Box connected
 - **THEN** the runout screen lists the matching Box slots instead of the pause card
+
+#### Scenario: Choosing an installed spool
+- **WHEN** more than four Box slots are eligible
+- **THEN** the operator can page through all of them four at a time, see the slot, material and color when known, and distinguish the Suggested spool from a replacement in the original slot
+- **AND** paging does not send a command or move the external spool or retry controls
+
+#### Scenario: Trying the slot that ran out again
+- **WHEN** a Box slot runs out
+- **THEN** Try again shows only while that slot has filament at its inlet and isn't already offered as a new spool
+
+#### Scenario: Waiting for a reply
+- **WHEN** an operator chooses a source or taps Resume and the printer has not replied
+- **THEN** the first frame after accepting the tap identifies the requested source and shows the wait while tuning, cancel and emergency controls remain available under their normal conditions
+
+#### Scenario: Loading a replacement in 1D
+- **WHEN** an operator chooses the new spool in 1D and the printer subsequently reports continuation from 1D and resume together
+- **THEN** the operator sees the request immediately, followed by one active operation for 1D with the reported step if available, without clipped text or an instruction for the external spool
+- **AND** an additional tap cannot submit a second choice, and the normal print view returns when printing resumes
+
+#### Scenario: External spool selected
+- **WHEN** the operator continues from the external spool after a Box runout
+- **THEN** the waiting view identifies the external spool and keeps its hot-nozzle loading guidance
+- **AND** a plain Resume after an external spool runout shows no loading guidance
+
+#### Scenario: Answered without reported work
+- **WHEN** Moonraker answers a request without an error and the printer reports no continuation or resume within two seconds while the print stays paused
+- **THEN** the choices return, with the printer's error when it reports one
+
+#### Scenario: No answer
+- **WHEN** neither an answer nor reported work arrives within 120 seconds of a request
+- **THEN** the choices return with a warning that the printer hasn't confirmed the request, and nothing is sent until the operator taps a choice
+
+#### Scenario: Failure or lost connection
+- **WHEN** a continuation fails, or the connection is lost before its outcome is known
+- **THEN** the screen shows the reported failure with the choices and never retries on its own
+- **AND** after reconnection or restart it reflects the current job and pause state, keeping only a request Moonraker hasn't answered yet
 
 ### Requirement: A slot's filament is set from a summary on the touchscreen
 The VO screen's slot filament page SHALL show Same as and the chosen Material, Brand, Filament, and Color, each opening a page of its choices. Picking a choice SHALL return to the summary. Filament SHALL be listed only when the brand makes more than one of the type. Save and the tag actions SHALL stay on the summary.
@@ -536,3 +578,18 @@ Settings → Printer on the VO screen SHALL offer `vo_chamber_heat_aux_fan` as a
 #### Scenario: Choosing a speed
 - **WHEN** an operator picks 75% for the auxiliary fan while the chamber heats on the VO screen
 - **THEN** the printer saves the same variable as from VO UI, and VO UI shows 75%
+
+### Requirement: The Custom image screensaver
+The Custom image screensaver SHALL show a picture the operator chose in VO UI across the whole VO screen, with nothing over it. VO UI SHALL let the operator crop any picture the browser opens to the screen's shape and SHALL save it on the printer at the screen's size, where restarts and updates keep it. The VO screen SHALL offer Custom image once a picture is saved, and SHALL show the clock in its place when the picture is missing or unreadable.
+
+#### Scenario: Choosing a picture
+- **WHEN** an operator with no picture saved chooses Custom image in VO UI, picks a picture, and crops it
+- **THEN** VO UI saves the cropped picture on the printer and chooses Custom image, and the VO screen offers Custom image on its screensaver page
+
+#### Scenario: Sleeping on Custom image
+- **WHEN** the screensaver is Custom image and the VO screen sleeps
+- **THEN** it shows the operator's picture across the screen with nothing over it, and a picture replaced in VO UI meanwhile shows in its place
+
+#### Scenario: The picture is gone
+- **WHEN** the screensaver is Custom image and its picture has been deleted or can't be read
+- **THEN** the VO screen shows the clock

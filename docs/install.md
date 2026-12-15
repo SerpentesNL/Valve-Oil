@@ -40,7 +40,7 @@ On the Q2's smaller touchscreen the installer's screens are shown scaled down, w
 You can install from the touchscreen with a USB drive, without SSH or a computer at the printer:
 
 1. Download `valve-oil-usb-<version>.zip` from the [latest release](https://github.com/thelegendtubaguy/valve-oil/releases/latest).
-2. Extract it to the top folder of a FAT32 USB drive. The drive then has a `QD_Update` folder and a `valve-oil` folder. The same drive works on the Max 4, the Plus 5, the Smart 5, and the Q2.
+2. Extract it to the top folder of a FAT32 USB drive. The drive then has a `QD_Update` folder and a `valve-oil` folder. The same drive works on the Max 4, the Plus 5, the Smart 5, the Q2, and the Q2C.
 3. Plug the drive into the printer. With the [VO screen](vo-screen.md#installing-from-a-usb-drive) on the touchscreen, open **Settings → Updates** and tap **Install from USB drive**. With QIDI's app, open **Firmware → Offline Update** and choose the Valve Oil package, and QIDI's app installs the package and restarts.
 4. The touchscreen shows Valve Oil's installer, which reads the printer's boards before it shows what it found. On the Smart 5 that takes about two minutes.
 5. Answer its questions, check the summary, and tap **Install**. Nothing changes before that tap. **Quit** on any screen before it gives the touchscreen back to the app you chose.
@@ -190,7 +190,7 @@ Otherwise, copy the machine G-code into your slicer by hand from the folder for 
 | OrcaSlicer | [`orcaslicer_gcode/max4/`](../orcaslicer_gcode/max4/) | [`orcaslicer_gcode/plus5/`](../orcaslicer_gcode/plus5/) | [`orcaslicer_gcode/smart5/`](../orcaslicer_gcode/smart5/) | [`orcaslicer_gcode/q2/`](../orcaslicer_gcode/q2/) |
 | QIDI Studio | [`qidistudio_gcode/max4/`](../qidistudio_gcode/max4/) | [`qidistudio_gcode/plus5/`](../qidistudio_gcode/plus5/) | [`qidistudio_gcode/smart5/`](../qidistudio_gcode/smart5/) | [`qidistudio_gcode/q2/`](../qidistudio_gcode/q2/) |
 
-The two do the same thing. Only their placeholder syntax differs.
+The two do the same thing. Only their placeholder syntax differs. On a Q2C, use the Q2's folder.
 
 ## Updating
 
@@ -208,8 +208,9 @@ Each Valve Oil release brings the printer to one QIDI firmware, the newest it su
 | QIDI Plus 5 | `01.01.02.02` | `01.01.02.01` |
 | QIDI Smart 5 | `01.01.02.01` | nothing older yet |
 | QIDI Q2 | `01.01.03.04` | nothing older yet |
+| QIDI Q2C | `01.01.03.04` | nothing older yet |
 
-On an older firmware listed there, any install or update, automatic ones included, updates the QIDI firmware first, without asking. It says what it will do before it starts. It downloads QIDI's package from this project's mirror ([Max 4](https://github.com/thelegendtubaguy/Qidi-Max4-Defaults/releases), [Plus 5](https://github.com/thelegendtubaguy/Qidi-Plus5-Defaults/releases), [Smart 5](https://github.com/thelegendtubaguy/Qidi-Smart5-Defaults/releases), [Q2](https://github.com/thelegendtubaguy/Qidi-Q2-Defaults/releases)), installs it, flashes the boards that need it, and installs Valve Oil for the new firmware. On the Max 4 it also updates the [closed-loop X/Y motor drivers](firmware.md#closed-loop-motor-drivers) when QIDI's package changes their firmware.
+On an older firmware listed there, any install or update, automatic ones included, updates the QIDI firmware first, without asking. It says what it will do before it starts. It downloads QIDI's package from this project's mirror ([Max 4](https://github.com/thelegendtubaguy/Qidi-Max4-Defaults/releases), [Plus 5](https://github.com/thelegendtubaguy/Qidi-Plus5-Defaults/releases), [Smart 5](https://github.com/thelegendtubaguy/Qidi-Smart5-Defaults/releases), [Q2](https://github.com/thelegendtubaguy/Qidi-Q2-Defaults/releases), [Q2C](https://github.com/thelegendtubaguy/Qidi-Q2C-Defaults/releases)), installs it, flashes the boards that need it, and installs Valve Oil for the new firmware. On the Max 4 it also updates the [closed-loop X/Y motor drivers](firmware.md#closed-loop-motor-drivers) when QIDI's package changes their firmware.
 
 **It takes 10 to 30 minutes, and the printer can't be used.** The touchscreen shows **Updating Firmware**, and Fluidd can't reach the printer for part of it. **Don't turn the printer off.** It carries on if your SSH session disconnects, and continues by itself if the power goes off, but a board that loses power while it's being flashed may not come back by itself.
 
@@ -236,7 +237,7 @@ Valve Oil's own changes aren't counted as yours, and the install that follows se
 
 ### QIDI's own firmware updates
 
-While Valve Oil is installed, the touchscreen doesn't offer QIDI's online firmware updates, so a QIDI update can't remove Valve Oil or move the printer to firmware Valve Oil doesn't support yet. The touchscreen's **Update** for single boards, such as the closed-loop motor drivers, still works. This applies to the touchscreen apps Valve Oil has reviewed: Max 4 `01.01.07.01` and `01.01.07.02`, Plus 5 `01.01.02.01` and `01.01.02.02`, Smart 5 `01.01.02.01`, and Q2 `01.01.03.04`. Uninstalling Valve Oil brings QIDI's online updates back.
+While Valve Oil is installed, the touchscreen doesn't offer QIDI's online firmware updates, so a QIDI update can't remove Valve Oil or move the printer to firmware Valve Oil doesn't support yet. The touchscreen's **Update** for single boards, such as the closed-loop motor drivers, still works. This applies to the touchscreen apps Valve Oil has reviewed: Max 4 `01.01.07.01` and `01.01.07.02`, Plus 5 `01.01.02.01` and `01.01.02.02`, Smart 5 `01.01.02.01`, Q2 `01.01.03.04`, and Q2C `01.01.03.04`. Uninstalling Valve Oil brings QIDI's online updates back.
 
 An update from a USB drive, or from a `QD_Mandatory_Update.zip` file, still installs QIDI's package. It's the way back onto a printer that can no longer be reached over the network. It removes much of Valve Oil, so run the install command again afterwards. Valve Oil keeps its record of what it changed outside the config folder, so a later [uninstall](#uninstall) still undoes everything.
 

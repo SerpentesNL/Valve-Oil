@@ -32,6 +32,8 @@
 //! }
 //! ```
 //!
+//! Dry goes in `view.dry` (see `screens::dry::from_fixture`), and its empty-bed question is `view.dialog` `dry_bed`.
+//!
 //! The Box tab's page goes in `view.box`: `{"selected": 1, "page": "edit", "slot": 1}`,
 //! `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`, or `{"page": "spool", "slot": 1}` (see
 //! `screens::qbox::view_from_json`). Spoolman's spools go in `spoolman_spools`, as its API gives them, and Fluidd's
@@ -164,6 +166,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         Some("cancel") => Some(Dialog::Cancel),
         Some("resume_print") => Some(Dialog::ResumePrint),
         Some("discard_print") => Some(Dialog::DiscardPrint),
+        Some("dry_bed") => Some(Dialog::DryBed),
         _ => None,
     };
     let (files, setup) = files_fixture(&mut s, v, dir);
@@ -190,6 +193,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     });
     let print = print_view(&v["view"]["print"]);
     let preheat = crate::screens::preheat::from_fixture(&v["view"]["preheat"], &s);
+    let dry = crate::screens::dry::from_fixture(&v["view"]["dry"], &s);
     let mut s = s;
     if settings.picker || (tab == Tab::Settings && settings.pane == crate::screens::settings::Pane::Screen) {
         let r = crate::ui::frame::Renderer::new();
@@ -205,7 +209,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             None => crate::screens::probe_notice::Ack::Idle,
         },
     };
-    (s, View { tab, dialog, files, setup, print, qbox, control, preheat, settings, standby, toast, probe_notice })
+    (s, View { tab, dialog, files, setup, print, qbox, control, preheat, dry, settings, standby, toast, probe_notice })
 }
 
 /// Files and the print setup: `files` holds the folder as `server.files.get_directory` answers (with its `path`)
@@ -349,7 +353,8 @@ fn print_view(v: &Value) -> PrintView {
 
 /// The screensavers' data: `{"gallery": <server.history.list>, "pictures": {"a.gcode": "thumb.svg"}, "totals":
 /// <server.history.totals>, "first": <server.history.list>, "week": <server.history.list>, "rain": {"file": "a.gcode",
-/// "gcode": "G1 ..."}}`. A `.jpg` picture is read as a timelapse's last frame, anything else as a thumbnail.
+/// "gcode": "G1 ..."}, "image": "picture.jpg"}`. A `.jpg` picture is read as a timelapse's last frame, anything else as
+/// a thumbnail. `image` is the Image screensaver's picture, as VO UI saves it.
 fn load_saver(s: &mut State, v: &Value, dir: &Path) {
     use crate::data::saver;
     if !v.is_object() {
@@ -373,5 +378,9 @@ fn load_saver(s: &mut State, v: &Value, dir: &Path) {
     if let (Some(file), Some(text)) = (v["rain"]["file"].as_str(), v["rain"]["gcode"].as_str()) {
         let lines = saver::rain_lines(&format!("\n{text}"));
         d.rain = Some(saver::Rain { file: file.to_string(), lines });
+    }
+    if let Some(stamp) = v["image"].as_str().and_then(|p| saver::stamp(&dir.join(p)).map(|s| (p, s))) {
+        d.image_file = Some(stamp.1);
+        d.image = Some((stamp.1, saver::decode_image(&dir.join(stamp.0)).map(std::rc::Rc::new)));
     }
 }

@@ -151,6 +151,18 @@ SAVE_VARIABLE VARIABLE=vo_keep_loaded_between_prints VALUE=1
 
 This works with files you've already sliced and survives Klipper restarts.
 
+## Finished print light
+
+On the Max 4, Plus 5, and Smart 5, the RGB light breathes in the printer's color when a print finishes, so you can see it's done from across the room. The color is the one picked in Valve Oil UI's **Settings → General → Color** or the VO screen's **Settings → Screen**. Without one, it's Valve Oil's amber. Valve Oil UI and the VO screen show the light as **Breathe**.
+
+It keeps breathing until the next print starts, then goes back to the printer's status light. Picking another effect or color, or turning the light off, ends it there. A cancelled print, or one that stopped on an error, doesn't light. If you've picked your own light effect, it stays as it is.
+
+To turn it off, use **Breathe the RGB light when a print finishes** in Settings → Printer in Valve Oil UI or on the VO screen, or:
+
+```gcode
+SAVE_VARIABLE VARIABLE=vo_finish_light VALUE=0
+```
+
 ## Stopping a print
 
 When you stop or cancel a print from Fluidd, the touchscreen, or the console (`CANCEL_PRINT`), the nozzle heater turns off and the part fan runs at 100% straight away. The bed then drops 20 mm, or to the bottom of its travel if that's closer, and the toolhead moves into the waste chute. On the Smart 5 it then comes straight forward to Y 169, clear of the rear window, as it does at the end of a print. The part fan keeps running until the nozzle is below 170°C. If you change the part fan's speed meanwhile, or a new print starts, it's left as set.

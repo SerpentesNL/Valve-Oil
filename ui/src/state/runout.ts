@@ -40,6 +40,15 @@ export function runoutStatus(r: Record<string, unknown> | undefined, printState:
   }
 }
 
+/**
+ * Whether the print's Resume can still help: it reloads the slot that ran out, so after a Box slot runout it needs
+ * filament at that slot's inlet, and it shows only when the slot isn't already offered as a new spool. After an external
+ * spool runout Resume is how the print carries on.
+ */
+export function retryOffered(runout: RunoutStatus, present: boolean) {
+  return runout.source === 'external' || (present && !runout.choices.includes(runout.slot))
+}
+
 /** A slot's saved backup order and the slots it can take, as Klipper reports them. */
 export function backupSource(r: Record<string, unknown> | undefined, source: number) {
   const slots = (field: unknown) => {

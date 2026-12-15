@@ -17,7 +17,10 @@ REVIEWED = {
     "51e8f485089febd97a0ba27874710c1e95c96d367700ed15d0c6b44a960c0e2a": "Plus 5 01.01.02.02",
     "6beea0a13cc7448c7f6ab8c345915f22e6d5c04c917a66478d6e43b1ceecd6bf": "Smart 5 01.01.02.01",
     "17f28862359a06855fee1f3e542b335663e162d799153f9086f4c1cc366582d0": "Q2 01.01.03.04",
+    "3e7a8df8ffff6508b9d4900f1497c7a7c6ffecf4ea5a6a51b784f94209364a3a": "Q2C 01.01.03.04",
 }
+# Builds first reviewed with the thumbnail sites, which no package wrote without them.
+REVIEWED_WITH_THUMBNAILS = {"3e7a8df8ffff6508b9d4900f1497c7a7c6ffecf4ea5a6a51b784f94209364a3a"}
 # installer/tests/helpers.py fake_qidiclient() adds a stand-in of a few hundred bytes to BUILDS, under this model, for
 # the installer's patch and restore tests. It holds only the sites those tests use and no thumbnail code, and it stays
 # in BUILDS for the rest of a test process that ran one of them.
@@ -45,6 +48,8 @@ class QidiclientThumbnails(unittest.TestCase):
 
     def test_forms_without_the_thumbnail_sites_are_finished_by_updates(self) -> None:
         for sha256, name in REVIEWED.items():
+            if sha256 in REVIEWED_WITH_THUMBNAILS:
+                continue
             build = popup.BUILDS[sha256]
             with self.subTest(build=name):
                 # The form each earlier package wrote, without the thumbnail sites, is still taken forward.

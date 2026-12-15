@@ -351,6 +351,11 @@ class BedSoak:
             raise gcmd.error("A bed soak test is already running")
         if self._printing(eventtime):
             raise gcmd.error("A bed soak test can't run during a print")
+        # It turns the bed off before it homes, which would end the dry and
+        # let the home run with spools on the bed.
+        dry = self.printer.lookup_object("vo_bed_dry", None)
+        if dry is not None and dry.drying():
+            raise gcmd.error(dry.REFUSAL)
         if self.bed_mesh is None or self.probe is None:
             raise gcmd.error("A bed soak test needs a probe and bed_mesh")
         bed = self._target_arg(gcmd, "BED", self.heaters["bed"], True)

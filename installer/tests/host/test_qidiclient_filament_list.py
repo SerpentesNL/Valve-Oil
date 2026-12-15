@@ -14,7 +14,8 @@ QIDI_PATH = b"/home/qidi/QIDI_Client/resource/filament_config/filament-0.4.json"
 VALVE_OIL_PATH = b"/home/qidi/printer_data/valve_oil/qidi-filaments.json"
 
 # QIDI's reviewed builds, by the stock app's SHA-256: the literal's file offset, found by its bytes, which occur once in
-# each build, and the patched and blocked forms the release before the filament site wrote.
+# each build, and the patched and blocked forms the release before the filament site wrote, or None for a build first
+# reviewed with the filament site.
 REVIEWED = {
     "b5285d1a52f1180757360d0893f0f8ed619aaaa31d2d621917c0a963bc3fde4e": (
         "Max 4 01.01.07.01", 0x55625C8,
@@ -40,6 +41,7 @@ REVIEWED = {
         "Q2 01.01.03.04", 0x5561128,
         "b9222c3500f7f38bedc9411164389ff4e8c664c34c955b5610562d61e375ca68",
         "254972175dde3fe31d9fb0d27808f72f5f540f293d8c1bb329deb20cf016c37b"),
+    "3e7a8df8ffff6508b9d4900f1497c7a7c6ffecf4ea5a6a51b784f94209364a3a": ("Q2C 01.01.03.04", 0x555ECE8, None, None),
 }
 # installer/tests/helpers.py fake_qidiclient() adds a stand-in under this model, without the filament site.
 STAND_IN_MODEL = "QD_TEST"
@@ -77,6 +79,8 @@ class QidiclientFilamentList(unittest.TestCase):
 
     def test_forms_without_the_filament_site_are_finished_by_updates(self) -> None:
         for sha256, (name, _, patched, blocked) in REVIEWED.items():
+            if patched is None:
+                continue
             build = popup.BUILDS[sha256]
             with self.subTest(build=name):
                 self.assertNotIn(build.patched_sha256, (patched, blocked))
