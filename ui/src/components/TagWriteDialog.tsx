@@ -2,12 +2,12 @@
 // whenever the spool is loaded.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Hand, LoaderCircle, Plus, RotateCcw, X } from 'lucide-react'
-import { Dialog } from './ui'
+import { Choices, Dialog } from './ui'
 import { Spool } from './Spool'
 import { toast } from './toast'
 import { useStore } from '../lib/store'
-import { boxCommands, filamentLists, type BoxState, type QidiBoxSlot } from '../state/box'
-import { runGcode, usePrinter } from '../state/printer'
+import { boxCommands, filamentLists, tagSets, useTagFormat, type BoxState, type QidiBoxSlot, type TagFormat } from '../state/box'
+import { printer, runGcode, usePrinter } from '../state/printer'
 import { useNozzleLimit } from '../state/filament-library'
 import { withinNozzle } from '../state/filament-library-model'
 import { ColorSwatches, FilamentPicker } from './box/FilamentPicker'
@@ -29,12 +29,19 @@ export type TagJob = {
   turned?: number
   lost?: number
   filament?: string | null
-  result?: { written: boolean; verified: boolean; layout: string; reason?: string } | null
+  format?: TagFormat | null
+  // refusal `openspool_tag`: the tag can't hold an OpenSpool record. reads_as: for an OpenSpool write, the library
+  // filament the Box sets the slot to from the tag, null when none matches.
+  result?: { written: boolean; verified: boolean; layout: string; reason?: string; refusal?: string; reads_as?: string | null } | null
   error?: string | null
 }
 
+/** This dialog's write among the printer's jobs: a later run than AFTER, an operator write. */
+const ownJob = (job: TagJob | undefined, after: number) => (job && job.run > after && job.action === 'write' && !job.test ? job : undefined)
+
 /** Why a tag wasn't written, in the operator's terms. */
-function refusal(layout: string, reason?: string) {
+function refusal(layout: string, reason?: string, code?: string) {
+  if (code === 'openspool_tag') return t('box.tag.refusal_openspool')
   const brands: Record<string, string> = { anycubic: 'Anycubic', elegoo: 'Elegoo', creality: 'Creality', tigertag: 'TigerTag', opentag3d: 'OpenTag3D' }
   if (brands[layout]) return t('box.tag.refusal_brand', { brand: brands[layout] })
   const known: Record<string, string> = { bambu: t('box.tag.refusal_bambu'), locked: t('box.tag.refusal_locked'), unsupported: t('box.tag.refusal_unsupported') }
@@ -77,13 +84,19 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
   const [id, setId] = useState(initial?.id ?? database[0]?.id ?? '')
   const [colors, setColors] = useState<string[]>(savedColors.length ? savedColors.slice(0, 4) : ['#FFFFFF'])
   const [picked, setPicked] = useState(0)
+  // The format starts on the last one written, from here or the VO screen, until one is picked.
+  const [storedFormat, saveFormat] = useTagFormat()
+  const [pickedFormat, setFormat] = useState<TagFormat | null>(null)
+  const format = pickedFormat ?? storedFormat
 
   // The run this dialog started, and how it ended.
   const [phase, setPhase] = useState<'form' | 'running' | 'done' | 'failed'>('form')
   const [message, setMessage] = useState('')
   const startRun = useRef(0)
   const closed = useRef(false)
-  const mine = job && job.run > startRun.current && job.action === 'write' && !job.test ? job : undefined
+  const mine = ownJob(job, startRun.current)
+  // The format of the write this dialog started.
+  const written = useRef<TagFormat>('qidi')
 
   const filament = database.find((f) => f.id === id)
   // The Box turns a spool sitting on an empty slot's rollers; with filament fed, it's turned by hand.
@@ -99,12 +112,18 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
   const write = async () => {
     if (!filament || box.busy || !box.canWriteTag) return
     startRun.current = job?.run ?? 0
+    written.current = format
     setPhase('running')
+    saveFormat(format).catch(() => {})
     try {
-      await runGcode(boxCommands.writeTag(slot.index, filament.id, colors))
+      await runGcode(boxCommands.writeTag(slot.index, filament.id, colors, format))
       setPhase('done')
       setMessage('')
-      if (closed.current) toast(t('box.tag.written_toast', { slot: slot.label, filament: filament.name }))
+      if (closed.current) {
+        const result = ownJob(printer.get().status.vo_box_rfid?.job as TagJob | undefined, startRun.current)?.result
+        const sets = tagSets(format, filament.name, result)
+        toast(sets === null ? t('box.tag.written_no_match_toast', { slot: slot.label }) : t('box.tag.written_toast', { slot: slot.label, filament: sets }))
+      }
     } catch (e) {
       setPhase('failed')
       setMessage(errorText(e))
@@ -121,7 +140,8 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
 
   if (phase !== 'form') {
     const result = mine?.result
-    const failure = phase === 'failed' ? (result && !result.written ? refusal(result.layout, result.reason) : result && !result.verified ? t('box.tag.not_verified') : null) : null
+    const failure = phase === 'failed' ? (result && !result.written ? refusal(result.layout, result.reason, result.refusal) : result && !result.verified ? t('box.tag.not_verified') : null) : null
+    const sets = tagSets(written.current, filament?.name ?? '', result)
     const notFound = phase === 'failed' && !result
     return (
       <Dialog
@@ -163,7 +183,7 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
         {phase === 'done' && (
           <>
             <Outcome tone="tone-good" icon={<CircleCheck size={17} className="mt-px flex-none" />}>
-              {tr('box.tag.done', { filament: filament?.name ?? '' }, BOLD)}
+              {sets === null ? tr('box.tag.done_no_match', {}, BOLD) : tr('box.tag.done', { filament: sets }, BOLD)}
             </Outcome>
             <p className="mt-2.5 text-[12.5px] text-ink-3">{t('box.tag.flip_hint')}</p>
           </>
@@ -197,6 +217,18 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
         <BoxScene slots={box.slots} slot={slot} colors={colors} />
         <div className="text-ink-2">{t('box.tag.intro')}</div>
         <FilamentPicker database={database} value={filament?.id ?? null} onChange={setId} />
+        <div className="grid gap-1.5">
+          <span className="section-label">{t('box.tag.format')}</span>
+          <Choices
+            value={format}
+            onChange={setFormat}
+            options={[
+              { value: 'qidi', label: t('box.tag.format_qidi') },
+              { value: 'openspool', label: t('box.tag.format_openspool') },
+            ]}
+          />
+          {format === 'openspool' && <span className="text-[12.5px] text-ink-3">{t('box.tag.openspool_hint')}</span>}
+        </div>
         <div className="grid gap-1.5">
           <span className="section-label">{t('box.tag.colors')}</span>
           <div className="flex flex-wrap items-center gap-1.5">

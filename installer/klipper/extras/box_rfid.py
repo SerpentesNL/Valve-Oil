@@ -1,5 +1,5 @@
 # QIDI Box RFID tags for Valve Oil: Anycubic, Elegoo, Bambu Lab, Creality,
-# TigerTag, and OpenTag3D spools.
+# TigerTag, OpenTag3D, and OpenSpool spools.
 #
 # Tags are decoded against Valve Oil's filament library (vo_filament_library),
 # or QIDI's filament-0.4.json while the library can't be read. Nothing here
@@ -20,21 +20,26 @@
 #   neither returns empty data, never the reader's previous buffer.
 #   Creality tags open with a key AES-encrypted from the UID and hold an
 #   AES-encrypted ASCII record in blocks 4-6 (CREALITY_KEYGEN, CREALITY_DATA_KEY).
-# - NFC Type 2 tags: pages are read and Anycubic, Elegoo, TigerTag, OpenTag3D,
-#   or QIDI-layout data is turned into a QIDI v1 block for the matching
-#   library entry: the brand's filament by name, then the brand's plain
-#   filament of that type, then Generic's.
+# - NFC Type 2 tags: pages 4-35 are read, and on to the end of the NDEF
+#   message when its first record is JSON, as OpenSpool's is, and runs past
+#   them. Anycubic, Elegoo, TigerTag, OpenTag3D, OpenSpool, or QIDI-layout
+#   data is turned into a QIDI v1 block for the matching library entry: the
+#   brand's filament by name, then the brand's plain filament of that type,
+#   then Generic's.
 #
 # VO_BOX_RFID_WRITE writes a filament (the slot's own unless given) to the
 # spool tag in a slot: QIDI's v1 block, then the library entry's name
 # (NAME_MAGIC, in MIFARE blocks 5-6 or NTAG pages 8-15). When another
 # printer's library has that name under another ID, its read gives the slot
 # its own ID, so tags for entries an operator added read the same anywhere.
-# Only blank tags and tags already holding a QIDI block are written, and each
-# write is read back. A spool on an empty slot's rollers is turned backward
-# (the slot motor drives the roller, as for vo_box_spool_roll) through
-# vo_box_slot_jog until its tag comes past, polling the reader after each
-# TURN_PIECE; with filament in the slot the operator turns it by hand.
+# With FORMAT=OPENSPOOL it writes an OpenSpool record instead, to an NTAG
+# with room for it: the entry's brand, type, the rest of its name as the
+# subtype, colors, and nozzle range. Only blank tags and tags already holding
+# a QIDI block or OpenSpool data are written, and each write is read back.
+# A spool on an empty slot's rollers is turned backward (the slot motor
+# drives the roller, as for vo_box_spool_roll) through vo_box_slot_jog until
+# its tag comes past, polling the reader after each TURN_PIECE; with
+# filament in the slot the operator turns it by hand.
 #
 # VO_BOX_RFID_TEST is the hardware test tool behind it: it scans a reader for
 # every tag it selects, or writes with every option exposed. Both publish
@@ -87,6 +92,7 @@ TRANSCEIVE = ("fm17550_transceive oid=%c data=%*s",
 TRANSCEIVE_CMD, MFAUTHENT_CMD = 0x0C, 0x0E
 DEFAULT_KEY = b"\xff" * 6
 TYPE2_PAGE_COUNT = 32  # pages 4..35 hold Anycubic, Elegoo, TigerTag, and OpenTag3D data
+TYPE2_USER_END = 888  # bytes from page 4 to the end of the largest NTAG's (NTAG216's) user memory
 NTAG_PAGES = {0x0F: 45, 0x11: 135, 0x13: 231}  # GET_VERSION storage size byte: NTAG213/215/216
 NDEF_KEY = bytes.fromhex("d3f7d3f7d3f7")
 PUBLIC_KEYS = (("default", DEFAULT_KEY), ("mad", bytes.fromhex("a0a1a2a3a4a5")), ("ndef", NDEF_KEY))
@@ -122,10 +128,19 @@ TIGERTAG_IDS = (0x5BF59264, 0xBC0FCB97)
 TIGERTAG_FILAMENT = 0x8E
 # OpenTag3D (opentag3d.info/spec): an NDEF record of this MIME type.
 OPENTAG3D_MIME = b"application/opentag3d"
+# OpenSpool (openspool.io): an NDEF record of this MIME type holding a JSON
+# object whose protocol is "openspool". subtype and additional_color_hexes
+# come from the Snapmaker U1 extension (paxx12/SnapmakerU1-Extended-Firmware).
+OPENSPOOL_MIME = b"application/json"
+NDEF_EMPTY = b"\x03\x00\xfe\x00"  # page 4 of an NTAG holding an empty NDEF message
 
 # What a vendor tag says: the brand, its name for the filament, colors, the
-# base material type when the tag gives one, and the tag format.
-Decoded = collections.namedtuple("Decoded", "brand material colors kind layout")
+# base material type when the tag gives one, the tag format, and another name
+# for the filament to look for under the brand.
+Decoded = collections.namedtuple("Decoded", "brand material colors kind layout alias", defaults=(None,))
+# What VO_BOX_RFID_WRITE writes: the format, the bytes from MIFARE block 4 or
+# NTAG page 4, and the library entry's name.
+TagData = collections.namedtuple("TagData", "layout data name")
 
 
 def aes_tables():
@@ -297,9 +312,9 @@ def decode_tigertag(memory, catalog):
     return Decoded(brand, "%s %s" % (label, aspect) if aspect else label, colors, kind, "tigertag")
 
 
-def ndef_records(memory):
-    """(TNF, type, payload) of each record in the first NDEF message of
-    MEMORY (pages 4..)."""
+def ndef_message(memory):
+    """(start, end) of the first NDEF message in MEMORY (pages 4..), with END
+    where its TLV says, which may be past MEMORY's end; None without one."""
     i = 0
     while i + 1 < len(memory):
         kind = memory[i]
@@ -307,31 +322,52 @@ def ndef_records(memory):
             i += 1
             continue
         if kind == 0xFE:
-            return []
+            return None
         length, i = memory[i + 1], i + 2
         if length == 0xFF:
             length, i = int.from_bytes(memory[i:i + 2], "big"), i + 2
-        if kind != 0x03:
-            i += length
-            continue
-        message, records, j = memory[i:i + length], [], 0
-        while j + 3 <= len(message):
-            header, type_length = message[j], message[j + 1]
-            if header & 0x10:
-                payload_length, j = message[j + 2], j + 3
-            else:
-                payload_length, j = int.from_bytes(message[j + 2:j + 6], "big"), j + 6
-            id_length = 0
-            if header & 0x08:
-                id_length, j = message[j], j + 1
-            record_type = message[j:j + type_length]
-            j += type_length + id_length
-            records.append((header & 0x07, bytes(record_type), bytes(message[j:j + payload_length])))
-            j += payload_length
-            if header & 0x40:
-                break
-        return records
-    return []
+        if kind == 0x03:
+            return i, i + length
+        i += length
+    return None
+
+
+def ndef_records(memory):
+    """(TNF, type, payload) of each record in the first NDEF message of
+    MEMORY (pages 4..)."""
+    found = ndef_message(memory)
+    if found is None:
+        return []
+    message, records, j = memory[found[0]:found[1]], [], 0
+    while j + 3 <= len(message):
+        header, type_length = message[j], message[j + 1]
+        if header & 0x10:
+            payload_length, j = message[j + 2], j + 3
+        else:
+            payload_length, j = int.from_bytes(message[j + 2:j + 6], "big"), j + 6
+        id_length = 0
+        if header & 0x08:
+            id_length, j = message[j], j + 1
+        record_type = message[j:j + type_length]
+        j += type_length + id_length
+        records.append((header & 0x07, bytes(record_type), bytes(message[j:j + payload_length])))
+        j += payload_length
+        if header & 0x40:
+            break
+    return records
+
+
+def ndef_json_end(memory):
+    """Where the first NDEF message in MEMORY (pages 4..) ends when its first
+    record is JSON, as OpenSpool's is, else None. Other tags are never read on."""
+    found = ndef_message(memory)
+    if found is None:
+        return None
+    record = memory[found[0]:found[1]]
+    if len(record) < 3 or record[0] & 0x07 != 2:
+        return None
+    start = 2 + (1 if record[0] & 0x10 else 4) + (1 if record[0] & 0x08 else 0)
+    return found[1] if record[start:start + record[1]] == OPENSPOOL_MIME and record[1] else None
 
 
 def decode_opentag3d(memory):
@@ -349,10 +385,79 @@ def decode_opentag3d(memory):
     return Decoded(brand, "%s %s" % (material, modifier) if modifier else material, colors, material, "opentag3d")
 
 
+def openspool_text(value):
+    """An OpenSpool field as text; writers give strings or numbers."""
+    return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+
+
+def openspool_color(value):
+    """RRGGBB from an OpenSpool color, with or without a leading #, or None."""
+    text = openspool_text(value).lstrip("#").upper()
+    text = text[:6] if len(text) == 8 else text  # RRGGBBAA
+    return text if len(text) == 6 and all(c in "0123456789ABCDEF" for c in text) else None
+
+
+def decode_openspool(memory):
+    """memory: pages 4.. as bytes. Returns Decoded or None."""
+    payload = next((p for tnf, t, p in ndef_records(memory) if tnf == 2 and t == OPENSPOOL_MIME), None)
+    try:
+        data = json.loads(payload.decode("utf-8")) if payload is not None else None
+    except ValueError:  # UnicodeDecodeError is one
+        return None
+    if not isinstance(data, dict) or openspool_text(data.get("protocol")).lower() != "openspool":
+        return None
+    kind, subtype = openspool_text(data.get("type")), openspool_text(data.get("subtype"))
+    color = openspool_color(data.get("color_hex"))
+    if not kind or color is None:
+        return None
+    extra = data.get("additional_color_hexes")
+    extra = [c for c in map(openspool_color, extra if isinstance(extra, list) else []) if c]
+    # "Rapid PLA+" or "PLA+" already names the type; "Basic" or "Silk" doesn't.
+    named = subtype.lower().startswith(kind.lower()) or kind.lower() in subtype.lower().split()
+    material = subtype if named else "%s %s" % (kind, subtype) if subtype else kind
+    brand = openspool_text(data.get("brand")) or "Generic"
+    return Decoded(brand, material, ([color] + extra)[:4], kind, "openspool", subtype or None)
+
+
+def openspool_area(name, entry, colors):
+    """The NDEF message, from NTAG page 4 and padded to whole pages, of an
+    OpenSpool record for library entry NAME: its brand, type, the rest of its
+    name as the subtype, the colors, and its nozzle range. decode_openspool
+    reads it back to NAME when the name is the brand, the type, then the rest."""
+    vendor = str(entry.get("filament_vendor") or "").strip() or "Generic"
+    kind = str(entry.get("type") or "").strip()
+    rest = name[len(vendor) + 1:].strip() if name.lower().startswith(vendor.lower() + " ") else name
+    if rest.lower() == kind.lower():
+        subtype = ""
+    elif rest.lower().startswith(kind.lower() + " "):
+        subtype = rest[len(kind) + 1:].strip()
+    else:
+        subtype = rest
+    data = {"protocol": "openspool", "version": "1.0", "type": kind, "color_hex": colors[0], "brand": vendor}
+    try:
+        low, high = (int(entry["nozzle_temperature"][i]) for i in (0, 1))
+        data.update(min_temp=str(low), max_temp=str(high))
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError):
+        pass
+    if subtype:
+        data["subtype"] = subtype
+    if len(colors) > 1:
+        data["additional_color_hexes"] = list(colors[1:4])
+    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(payload) < 256:
+        record = bytes([0xD2, len(OPENSPOOL_MIME), len(payload)])
+    else:
+        record = bytes([0xC2, len(OPENSPOOL_MIME)]) + len(payload).to_bytes(4, "big")
+    record += OPENSPOOL_MIME + payload
+    length = bytes([len(record)]) if len(record) < 0xFF else b"\xff" + len(record).to_bytes(2, "big")
+    message = b"\x03" + length + record + b"\xfe"
+    return message.ljust(-(-len(message) // 4) * 4, b"\0")
+
+
 def decode_type2(memory, catalog):
     """Vendor data on an NFC Type 2 tag (pages 4..), or None."""
     return (decode_anycubic(memory) or decode_elegoo(memory, catalog) or decode_tigertag(memory, catalog)
-            or decode_opentag3d(memory))
+            or decode_opentag3d(memory) or decode_openspool(memory))
 
 
 def ascii_field(data):
@@ -419,19 +524,22 @@ def decode_name_field(data):
 
 def type2_blank(memory):
     """True when MEMORY (pages 4..) is zeros or holds only empty NDEF TLVs
-    (lock and memory control, an empty message, the terminator), as new tags do."""
-    i = 0
+    (lock and memory control, an empty message, the terminator), as new tags
+    do. What follows the terminator after an empty message is left over: an
+    OpenSpool write empties page 4's message first and writes it last."""
+    i, emptied = 0, False
     while i < len(memory):
         kind = memory[i]
         if kind == 0x00:
             i += 1
             continue
         if kind == 0xFE:
-            return not memory[i + 1:].strip(b"\0")
+            return emptied or not memory[i + 1:].strip(b"\0")
         if kind not in (0x01, 0x02, 0x03) or i + 1 >= len(memory) or memory[i + 1] == 0xFF:
             return False
         if kind == 0x03 and memory[i + 1]:
             return False  # an NDEF message with content
+        emptied = emptied or kind == 0x03
         i += 2 + memory[i + 1]
     return True
 
@@ -561,14 +669,16 @@ class FilamentDatabase:
             self.index = (entries, usable, by_name, sorted(usable))
         return self.index[1:]
 
-    def find(self, brand, material, kind=None):
-        """ID of the database entry for BRAND's MATERIAL: exact name, then the
-        brand's entry for the base material (KIND, else MATERIAL's first word),
-        then Generic's by name, then a Generic or QIDI entry of that type."""
+    def find(self, brand, material, kind=None, alias=None):
+        """ID of the database entry for BRAND's MATERIAL: exact name, then
+        BRAND's ALIAS, then the brand's entry for the base material (KIND, else
+        MATERIAL's first word), then Generic's by name, then a Generic or QIDI
+        entry of that type."""
         entries, by_name, names = self._find_index()
         brand = self.catalog.get("brand_aliases", {}).get(brand.lower(), brand)
         base = kind or (material.split()[0] if material else "")
-        for name in ("%s %s" % (brand, material), "%s %s" % (brand, base), "Generic %s" % (base,)):
+        aliases = ("%s %s" % (brand, alias),) if alias else ()
+        for name in ("%s %s" % (brand, material),) + aliases + ("%s %s" % (brand, base), "Generic %s" % (base,)):
             if name.lower() in by_name:
                 return name, by_name[name.lower()][1]["filament_id"]
         for vendor in ("Generic", "QIDI"):
@@ -577,6 +687,14 @@ class FilamentDatabase:
                 if entry.get("filament_vendor") == vendor and str(entry.get("type", "")).upper() == base.upper():
                     return name, entry["filament_id"]
         return None, None
+
+    def match(self, decoded):
+        """(name, ID) of the entry a decoded vendor tag sets, as find gives
+        them, or (None, None)."""
+        name, filament_id = self.find(decoded.brand, decoded.material, decoded.kind, decoded.alias)
+        if filament_id is None and decoded.kind:
+            name, filament_id = self.find(decoded.brand, decoded.kind)  # e.g. Bambu's filament type
+        return name, filament_id
 
     def name_for(self, filament_id):
         return next((name for name, entry in self.entries().items()
@@ -704,6 +822,16 @@ class TagReader:
             memory += chunk[:16]
         return bytes(memory[:count * 4]), None
 
+    def _type2_rest(self, memory):
+        """MEMORY (pages 4..) read on to the end of its NDEF message when that
+        is JSON running past it, up to an NTAG216's last user page. Returns
+        (memory, None) or (memory read so far, the page whose read failed)."""
+        end = min(ndef_json_end(memory) or 0, TYPE2_USER_END)
+        if end <= len(memory):
+            return memory, None
+        more, failed = self._type2_pages(4 + len(memory) // 4, (end - len(memory) + 3) // 4)
+        return memory + more, failed
+
     def _empty(self, status, oid):
         # QIDI's firmware sends no data with status 0 and 16 bytes otherwise.
         return {"oid": oid, "status": status, "data": b"" if status == 0 else bytes(16)}
@@ -793,6 +921,8 @@ class TagReader:
             self.owner.capture(self, ident, {}, "unsupported")
             return self._empty(1, oid)
         memory, failed = self._type2_pages(4, TYPE2_PAGE_COUNT)
+        if failed is None:
+            memory, failed = self._type2_rest(memory)
         if failed is not None:
             # The tag left the field mid-read: answer "no tag" so QIDI keeps polling
             # instead of ending the read as an unrecognized label.
@@ -811,9 +941,7 @@ class TagReader:
 
     def _answer(self, oid, ident, tag, decoded, data):
         """QIDI v1 block for a decoded vendor tag's database entry."""
-        name, filament_id = self.owner.database.find(decoded.brand, decoded.material, decoded.kind)
-        if filament_id is None and decoded.kind:
-            name, filament_id = self.owner.database.find(decoded.brand, decoded.kind)  # e.g. Bambu's filament type
+        name, filament_id = self.owner.database.match(decoded)
         colors = decoded.colors
         self._record(tag=tag, layout=decoded.layout, brand=decoded.brand, material=decoded.material,
                      colors=colors, filament=name, filament_id=filament_id)
@@ -822,12 +950,16 @@ class TagReader:
             return self._empty(1, oid)
         return {"oid": oid, "status": 1, "data": qidi_block(filament_id, colors)}
 
-    def inspect(self, ident):
-        """What the selected tag holds and whether VO_BOX_RFID_TEST may write it.
+    def inspect(self, ident, size=WRITE_AREA, openspool=False):
+        """What the selected tag holds and whether SIZE bytes from MIFARE block 4
+        or NTAG page 4, an OPENSPOOL record when true, may be written to it.
         Leaves the tag in any state; select it again before using it."""
         sak = tag_sak(ident)
         if sak & 0x08:
             info = {"type": "mifare_classic"}
+            if openspool:
+                return dict(info, layout="unsupported", writable=False, refusal="openspool_tag",
+                            reason="is a MIFARE Classic tag; OpenSpool needs an NTAG215 or NTAG216")
             if not self._sector_login(ident, 4, QIDI_KEYS):
                 area, ident = self._creality_area(ident)
                 decoded = area is not None and decode_creality(area, self.owner.catalog)
@@ -858,27 +990,43 @@ class TagReader:
             return dict(info, layout="read_failed", writable=False,
                         reason="the tag left the field (select after GET_VERSION)")
         memory, failed = self._type2_pages(0, 4 + TYPE2_PAGE_COUNT)
+        if failed is None:
+            user, failed = self._type2_rest(memory[16:])
+            memory = memory[:16] + user
         config = None
         if failed is None and pages in NTAG_CFG0:
-            config, failed = self._type2_pages(NTAG_CFG0[pages], 4)
-            failed = None if failed is None else NTAG_CFG0[pages]
+            # The dynamic lock bytes, CFG0 (AUTH0 is its byte 3), CFG1, and PWD, which reads as zeros.
+            config, failed = self._type2_pages(NTAG_CFG0[pages] - 1, 4)
+            failed = None if failed is None else NTAG_CFG0[pages] - 1
         if failed is not None:
             return dict(info, layout="read_failed", writable=False,
                         reason="the tag left the field (read of page %d)" % (failed,))
         user = memory[16:]
         decoded = decode_type2(user, self.owner.catalog)
-        if decoded:
+        if decoded and decoded.layout != "openspool":
             return self._vendor(info, decoded)
         if memory[10] & 0xF0 or memory[11]:
             return dict(info, layout="locked", writable=False, reason="lock bits are set on pages 4-15")
-        if config is not None and config[3] < 4 + WRITE_AREA // 4:
+        if config is not None and size > WRITE_AREA and config[0:3].strip(b"\0"):
+            return dict(info, layout="locked", writable=False, reason="lock bits are set past page 15")
+        if config is not None and config[7] < 4 + -(-size // 4):
             return dict(info, layout="locked", writable=False,
-                        reason="password protected from page %d" % (config[3],))
-        return self._classify(info, user[:WRITE_AREA], type2_blank(user))
+                        reason="password protected from page %d" % (config[7],))
+        info = self._vendor(info, decoded) if decoded else self._classify(info, user[:WRITE_AREA], type2_blank(user))
+        if openspool and info["writable"]:
+            # The capability container (page 3) gives the NDEF area's size in 8-byte units.
+            if pages is None or memory[12] != 0xE1 or memory[14] * 8 < size:
+                return dict(info, writable=False, refusal="openspool_tag",
+                            reason="has no room for an OpenSpool record; use an NTAG215 or NTAG216")
+        return info
 
     def _vendor(self, info, decoded):
-        """A tag holding vendor data: never written."""
-        name, filament_id = self.owner.database.find(decoded.brand, decoded.material, decoded.kind)
+        """A tag holding vendor data: never written, except OpenSpool data,
+        which operators write themselves."""
+        name, filament_id = self.owner.database.match(decoded)
+        if decoded.layout == "openspool":
+            return dict(info, layout="openspool", writable=True, brand=decoded.brand, material=decoded.material,
+                        colors=decoded.colors, sets_id=filament_id, sets_name=name)
         brand = {"opentag3d": "OpenTag3D", "tigertag": "TigerTag"}.get(decoded.layout, decoded.brand)
         return dict(info, layout=decoded.layout, writable=False, colors=decoded.colors,
                     reason="holds %s data" % (brand,), sets_id=filament_id, sets_name=name)
@@ -900,8 +1048,9 @@ class TagReader:
         return dict(info, layout="unknown", writable=False, reason="holds data this tool doesn't write over",
                     data=area.hex())
 
-    def _write_area(self, tag, mifare):
-        """Read back the write area of the tag TAG; None when it isn't in the field."""
+    def _write_area(self, tag, mifare, size):
+        """Read back SIZE bytes from the write area of the tag TAG; None when it
+        isn't in the field."""
         status, ident = self._reselect()
         if status != 1 or tag_id(ident) != tag:
             return None
@@ -909,14 +1058,15 @@ class TagReader:
             if not self._sector_login(ident, 4, QIDI_KEYS):
                 return None
             return self._classic_blocks((4, 5, 6))
-        memory, failed = self._type2_pages(4, WRITE_AREA // 4)
+        memory, failed = self._type2_pages(4, size // 4)
         return memory if failed is None else None
 
     def write(self, ident, area):
-        """Write AREA (QIDI block and name field) to the selected tag when
-        inspect allows it, then read it back from a fresh select."""
+        """Write AREA (TagData) to the selected tag when inspect allows it,
+        then read it back from a fresh select."""
         tag, mifare = tag_id(ident), bool(tag_sak(ident) & 0x08)
-        info = dict(self.inspect(ident), tag=tag)
+        openspool = area.layout == "openspool"
+        info = dict(self.inspect(ident, len(area.data), openspool), tag=tag)
         lost = dict(info, written=False, verified=False, lost=True, reason="the tag left the field")
         if info["layout"] == "read_failed":
             return lost
@@ -925,25 +1075,35 @@ class TagReader:
         status, ident = self._reselect()
         if status != 1 or tag_id(ident) != tag:
             return lost
-        acks = []
+        data, acks = area.data, []
         if mifare:
             ident = self._sector_login(ident, 4, QIDI_KEYS)
             if ident is None:
                 return lost
             for i, block in enumerate((4, 5, 6)):
                 acks.append(self._ack(bytes([0xA0, block])))
-                acks.append(self._ack(area[16 * i:16 * i + 16]))
+                acks.append(self._ack(data[16 * i:16 * i + 16]))
         else:
-            for i, page in enumerate(range(4, 4 + WRITE_AREA // 4)):
-                acks.append(self._ack(bytes([0xA2, page]) + area[4 * i:4 * i + 4]))
-        readback = self._write_area(tag, mifare)
-        verified = readback == area
+            pages = list(range(4, 4 + len(data) // 4))
+            if openspool:
+                # Page 4 holds the message's length: empty it first and write it last, so a tag
+                # that leaves mid-write reads as blank, which a write may take, until the last page.
+                acks.append(self._ack(b"\xa2\x04" + NDEF_EMPTY))
+                pages = pages[1:] + pages[:1]
+            for page in pages:
+                acks.append(self._ack(bytes([0xA2, page]) + data[4 * page - 16:4 * page - 12]))
+        readback = self._write_area(tag, mifare, len(data))
+        verified = readback == data
         result = dict(info, written=True, verified=verified, acked=sum(ok for ok, _ in acks),
                       frames=len(acks), acks=[text for _, text in acks])
         if readback is None:
             result["reason"] = "the tag left the field before the read-back"
         elif not verified:
             result.update(reason="the read-back differs", readback=readback.hex())
+        elif openspool:
+            decoded = decode_openspool(readback)
+            filament_id = decoded and self.owner.database.match(decoded)[1]
+            result["reads_as"] = filament_id and self.owner.database.name_for(filament_id)
         return result
 
     def full_read(self, ident):
@@ -1283,9 +1443,10 @@ class BoxRfid:
     def _job_update(self, **fields):
         self.job = dict(self.job, **fields)
 
-    def _tag_area(self, gcmd, filament_id, colors, with_name):
-        """The 48 bytes to write: FILAMENT_ID's QIDI block and, with WITH_NAME,
-        its database name."""
+    def _tag_area(self, gcmd, filament_id, colors, with_name, layout="qidi"):
+        """What to write for FILAMENT_ID (TagData): its QIDI block and, with
+        WITH_NAME, its database name, or with LAYOUT openspool its OpenSpool
+        record."""
         filament_id = str(filament_id).strip().upper()
         name = self.database.name_for(filament_id)
         if not is_filament_id(filament_id) or name is None:
@@ -1294,11 +1455,23 @@ class BoxRfid:
         if not 1 <= len(colors) <= 4 or not all(
                 len(c) == 6 and all(x in "0123456789ABCDEF" for x in c) for c in colors):
             raise gcmd.error("A tag takes one to four RGB colors, such as FF0000,00FF00.")
+        if layout == "openspool":
+            entry = self.database.entries().get(name)
+            if not hasattr(entry, "get") or not str(entry.get("type") or "").strip():
+                raise gcmd.error("%s has no filament type for an OpenSpool tag." % (name,))
+            return TagData("openspool", openspool_area(name, entry, colors), name)
         try:
             names = name_field(name) if with_name else bytes(32)
         except ValueError:
             raise gcmd.error("%s is longer than the %d bytes a tag holds for the name." % (name, NAME_LENGTH))
-        return qidi_block(filament_id, colors) + names
+        return TagData("qidi", qidi_block(filament_id, colors) + names, name)
+
+    @staticmethod
+    def _format(gcmd):
+        layout = gcmd.get("FORMAT", "QIDI").strip().lower()
+        if layout not in ("qidi", "openspool"):
+            raise gcmd.error("FORMAT must be QIDI or OPENSPOOL.")
+        return layout
 
     def _turner(self, gcmd, slot, label):
         """vo_box_slot_jog when SLOT's spool may be turned now, else raise."""
@@ -1322,7 +1495,7 @@ class BoxRfid:
         colors = gcmd.get("COLORS", "")
         colors = colors.split(",") if colors else variables.get("color_slot%d" % (slot,))
         area = self._tag_area(gcmd, filament_id, colors if isinstance(colors, list) else [],
-                              gcmd.get_int("NAME", 1, minval=0, maxval=1))
+                              gcmd.get_int("NAME", 1, minval=0, maxval=1), self._format(gcmd))
         seconds = gcmd.get_float("SECONDS", WRITE_SECONDS, minval=5., maxval=300.)
         jog = self._turner(gcmd, slot, label) if self._slot_empty(slot) else None
         self._job(gcmd, "write", slot, label, reader, seconds=seconds, area=area,
@@ -1343,7 +1516,7 @@ class BoxRfid:
         area = None
         if action == "WRITE":
             area = self._tag_area(gcmd, gcmd.get("FILAMENT"), gcmd.get("COLORS").split(","),
-                                  gcmd.get_int("NAME", 0, minval=0, maxval=1))
+                                  gcmd.get_int("NAME", 0, minval=0, maxval=1), self._format(gcmd))
         self._job(gcmd, action.lower(), slot, label, reader, seconds=seconds, area=area, turn=turn,
                   jog=jog, step=step, only=only, test=True)
 
@@ -1353,14 +1526,15 @@ class BoxRfid:
         selects, while SLOT's spool turns TURN mm or for SECONDS."""
         first = (slot // 2) * 2
         slots = [slot_label(first), slot_label(first + 1)]
-        name = self.database.name_for(block_id(area)) if area else None
+        name = area.name if area else None
         self._job_update(run=self.job["run"] + 1, action=action, test=test, slot=label, reader=reader.name,
                          reader_slots=slots, running=True, seconds=seconds, elapsed=0., polls=0, empty=0,
                          tags=[], only=only, result=None, error=None, lost=0, turn=turn, turned=0.,
-                         filament=name)
+                         filament=name, format=area.layout if area else None)
         if action == "write" and not test:
-            gcmd.respond_info("Writing %s to slot %s's spool tag. %s" % (
-                name, label, "The Box turns the spool until its tag comes past the reader." if turn else
+            gcmd.respond_info("Writing %s to slot %s's spool tag%s. %s" % (
+                name, label, " as OpenSpool" if area.layout == "openspool" else "",
+                "The Box turns the spool until its tag comes past the reader." if turn else
                 "Turn the spool slowly by hand for up to %d s." % (seconds,)))
         elif action == "write":
             gcmd.respond_info("Writing %s to the first %s past reader %s (slots %s)%s." % (
@@ -1400,7 +1574,13 @@ class BoxRfid:
             raise gcmd.error("Slot %s's spool tag was not written: %s." % (label, result["reason"]))
         if not result["verified"]:
             raise gcmd.error("Slot %s's spool tag was written, but %s. Write it again." % (label, result["reason"]))
-        gcmd.respond_info("Slot %s's spool tag now holds %s, checked by reading it back." % (label, name))
+        if area.layout != "openspool":
+            gcmd.respond_info("Slot %s's spool tag now holds %s, checked by reading it back." % (label, name))
+            return
+        reads_as = result.get("reads_as")
+        gcmd.respond_info("Slot %s's spool tag now holds %s as OpenSpool, checked by reading it back.%s" % (
+            label, name, "" if reads_as == name else " The Box reads it as %s." % (reads_as,) if reads_as else
+            " No filament in %s matches it, so the Box doesn't set the slot from it." % (self.database.list_name(),)))
 
     def _slot_empty(self, slot):
         """QIDI counts the slot empty and its inlet sensor sees no filament,
