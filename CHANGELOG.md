@@ -14,6 +14,10 @@
 - Valve Oil's settings, time zone, clock, and print job records are now on storage before they replace the old file, so a power cut right after a change no longer leaves the file empty.
 - After a cancelled print, the part fan now turns off once the nozzle has cooled. Before, a cancel that held the printer for more than a second left the part fan at full.
 - The exhaust fan's cooldown after a print now turns the fan off even when a command or a Box flow is running as it comes due. Before, it stayed on until the next print.
+- QIDI's `WIPE_NOZZLE_DROP` sent away from the waste chute, such as from the cutter, now moves to the chute before it wipes, instead of driving straight back to the wiper from wherever the toolhead is.
+- QIDI's `TEST_STREAM_DELAY` sent with the toolhead behind the bed now comes forward before it sweeps across, instead of sweeping behind the bed.
+- While a print runs or is paused, `TOOL_CHANGE_START` from the console is now refused. A QIDI same-slot tool change left without its end no longer makes the next print skip its moves.
+- A bed soak that ends because something changed one heater's target now turns off the other heaters it had turned on.
 
 ## 26.12.14.1
 - The QIDI Box now reads [OpenSpool](https://openspool.io) spool tags, including the Snapmaker U1 extension's subtype and extra colors, and sets the slot to the tag's brand and filament as it does for TigerTag and OpenTag3D. Valve Oil UI and the VO screen can also write a spool tag as OpenSpool, on an NTAG215 or NTAG216, so the same sticker works on other printers that read OpenSpool. Pick **QIDI** or **OpenSpool** when you write a tag. The next write starts on the format you used last. OpenSpool tags you wrote yourself can be written over in either format. Needs the [Valve Oil Box firmware](docs/firmware.md#qidi-box-firmware). See [Writing spool tags](docs/qidi-box.md#writing-spool-tags) and [issue #717](https://github.com/thelegendtubaguy/valve-oil/issues/717).

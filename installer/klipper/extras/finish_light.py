@@ -113,6 +113,8 @@ class FinishLight:
             logging.info("vo_finish_light: inactive: no RGB light")
             return
         self.last_state = self._print_state(self.reactor.monotonic())
+        # vo-actor: a print reaching complete, or a print starting; sends only
+        # the RGB light commands, which move nothing.
         self.reactor.register_timer(self._tick, self.reactor.NOW)
 
     # ----------------------------------------------------------------- state
@@ -178,6 +180,8 @@ class FinishLight:
 
         def ask():
             color = ask_accent(path)
+            # vo-actor: the print still complete and the light still showing
+            # status; sends only the RGB light commands.
             self.reactor.register_async_callback(
                 lambda eventtime: self._light(color))
         self.asker = threading.Thread(target=ask, name="vo_finish_light")
