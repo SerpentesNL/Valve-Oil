@@ -1297,15 +1297,17 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         self.assertFalse(_journal_path(paths).exists())
 
         # The remount runs before the other operations, and a crash before the installed state commits it still
-        # rolls it back.
+        # rolls it back: the journal the commit finds is the one a power cut leaves.
         mount_before = (system_root / "mounts/root.options").read_text(encoding="utf-8")
+        pending = {}
         apply_system_optimizations(
             paths=paths, spec=manifest.system_optimizations,
             ledger={"policy": {"system_optimizations": "enabled", "ai_detection": "keep_enabled"}},
             reporter=PlainReporter(io.StringIO()), input_stream=None,
             environ=env, source="yes_install", block_qidi_updates=True, run=host_run,
-            urlopen=moonraker_urlopen(),
+            urlopen=moonraker_urlopen(), commit=lambda ledger: pending.update(journal=_journal_path(paths).read_bytes()),
         )
+        _journal_path(paths).write_bytes(pending["journal"])
         self.assertNotIn("sync", (system_root / "mounts/root.options").read_text(encoding="utf-8").strip().split(","))
         self.assertTrue(
             recover_pending_system_optimization(
@@ -1321,6 +1323,44 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         self.assertEqual((system_root / "mounts/root.options").read_text(encoding="utf-8"), mount_before)
         self.assertFalse((system_root / rockchip.dropin.lstrip("/")).exists())
         self.assertFalse(_journal_path(paths).exists())
+
+    def test_a_journal_a_power_cut_left_after_the_state_saved_its_transaction_is_only_cleared(self):
+        # The journal names the transaction's changes until the installed state saves the ledger that records them; a
+        # cut between that save and clearing the journal must not roll back a transaction the state records.
+        printer_root = copy_base_runtime(homing_patched=True)
+        system_root = fake_system_root(include_moonraker_cache=True, include_filament_config=True)
+        host_run = fake_host_run(system_root)
+        env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+        env[SYSTEM_ROOT_ENV] = str(system_root)
+        boot = printer_root / "boot-id"
+        boot.write_text("test-boot\n")
+        env["VO_BOOT_ID_PATH"] = str(boot)
+        paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=env)
+        manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
+        journals = []
+        saving = system_optimizations.write_installed_state
+
+        def save(path, state):
+            journals.append(_journal_path(paths).read_bytes() if _journal_path(paths).exists() else None)
+            return saving(path, state)
+
+        with mock.patch.object(system_optimizations, "write_installed_state", save):
+            run_install(
+                paths, manifest, PlainReporter(io.StringIO()), input_stream=io.StringIO("yes\nno\n"),
+                urlopen=moonraker_urlopen(saved_variables_path=paths.config_root / "saved_variables.cfg"), environ=env,
+                run=host_run,
+            )
+        journal = journals[-1]
+        self.assertIn("ledger_sha256", json.loads(journal))
+        self.assertFalse(_journal_path(paths).exists())
+        host = snapshot_tree(system_root)
+        _journal_path(paths).write_bytes(journal)
+        self.assertFalse(recover_pending_system_optimization(
+            paths=paths, manifest=manifest, reporter=PlainReporter(io.StringIO()), input_stream=io.StringIO(),
+            environ=env, run=host_run, urlopen=moonraker_urlopen(),
+        ))
+        self.assertFalse(_journal_path(paths).exists())
+        self.assertEqual(snapshot_tree(system_root), host)
 
     def test_uninstall_preserves_user_modified_host_state(self):
         printer_root = copy_base_runtime(homing_patched=True)

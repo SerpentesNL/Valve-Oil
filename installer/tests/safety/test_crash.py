@@ -172,6 +172,37 @@ class CounterexampleTests(unittest.TestCase):
         after = next(step.seq for step in steps[restored[-1] + 1:] if step.kind != "flush")
         self._rollback_holds(cut, after, ("S1.5",))
 
+    def test_a_file_a_rollback_removed_stays_removed_once_its_journal_is_cleared(self):
+        # The rollback removed the files the install made without flushing their folders, then cleared its journal,
+        # so a cut brought them back with nothing that knew them, and uninstall left them behind.
+        zram = "/usr/local/lib/vo-zram-swap."
+        cut = self._index(lambda step: step.kind == "write" and step.paths[0].startswith(zram))
+        steps = crash._parallel(self.context, [Case("cut", self.context.scenario.id, cut)], 1)[0].recovery_steps
+        removed = next(step.seq for step in steps if step.kind == "remove" and step.paths[0].startswith("/etc/")
+                       and "_restore_preimage_for_operation" in " ".join(step.stack))
+        journal = next(step.seq for step in steps[removed:] if step.kind == "remove"
+                       and step.paths[0] == "/home/qidi/printer_data/.vo_system_journal.json")
+        cleared = next(step.seq for step in steps[journal:]
+                       if step.kind == "flush" and step.paths == ("/home/qidi/printer_data",))
+        self._rollback_holds(cut, cleared + 1, ("S1.6",))
+
+    def test_host_changes_stay_recorded_until_the_state_that_records_them_is_saved(self):
+        # The journal was cleared after each change and the ledger saved only at the end, so a cut before the state
+        # was saved left every host change with no record, which uninstall then left behind.
+        saved = max(step.seq for step in self.steps
+                    if step.kind == "rename" and step.paths[-1] == "/home/qidi/printer_data/config/vo_state.yaml")
+        self._holds(saved, ("S1.5", "S1.6"))
+
+    def test_a_staged_file_a_failed_rm_left_is_removed(self):
+        # `rm -f` of a guarded patch's staged copy failed, and neither the install nor uninstall removed what it left.
+        for path in ("/usr/local/lib/valve-oil/vo-services.vo-", "/etc/ssh/sshd_config.d/vo-limits.conf.vo-"):
+            index = next(step.seq for step in self.context.listed.commands
+                         if step.paths and step.paths[0].startswith("rm -f " + path))
+            with self.subTest(command=self.context.listed.commands[index].describe()):
+                result = crash._parallel(self.context, [Case("fail", self.context.scenario.id, index)], 1)[0]
+                found = [(prop, text) for prop, text in result.problems if prop in ("S1.6", "S1.8", "harness")]
+                self.assertEqual(found, [])
+
     def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
         # vo-zram-swap.service lasted while the folder it runs its script from was lost.
         enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()

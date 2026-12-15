@@ -488,9 +488,9 @@ def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool 
 
 
 def fake_vo_screen(root: Path, *, choice: str | None = None) -> Path:
-    """The VO screen as an install leaves it under the system root `root`: its units, the start check, the drop-in on
-    QIDI's app, and the services program it runs; with `choice`, the operator's choice. Returns printer_data under
-    `root`."""
+    """The VO screen as an install leaves it under the system root `root`: its units, the VO screen's enabled, the start
+    check, the drop-in on QIDI's app, and the services program it runs; with `choice`, the operator's choice. Returns
+    printer_data under `root`."""
     from installer.runtime import touchscreen as screen, vo_screen_service as service, vo_services
 
     for path, text in ((service.UNIT_FILE, service.UNIT_CONTENT), (service.FALLBACK_UNIT_FILE, service.FALLBACK_UNIT_CONTENT),
@@ -499,6 +499,10 @@ def fake_vo_screen(root: Path, *, choice: str | None = None) -> Path:
         target = root / path.lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
+    enabled = root / screen.check_program().ENABLED.lstrip("/")
+    enabled.parent.mkdir(parents=True, exist_ok=True)
+    if not enabled.is_symlink():
+        enabled.symlink_to(service.UNIT_FILE)
     printer_data = root / "home/qidi/printer_data"
     printer_data.mkdir(parents=True, exist_ok=True)
     if choice is not None:

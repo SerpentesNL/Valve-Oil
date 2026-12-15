@@ -8,10 +8,12 @@ Installed by Valve Oil as /usr/local/lib/vo_screen_check.py and run as root by s
   vo_screen_check.py fallback      vo-screen-fallback.service, the VO screen's OnFailure= unit
 
 The VO screen may start when the operator's choice (CHOICE, written by the installer's switch) is the VO screen, it
-is installed, and it hasn't fallen back this boot. QIDI's app may start in every other case. Exit 0 lets the start go
-on and exit 1 skips it; systemd counts 1 to 254 from ExecCondition= as a skipped start, not a failure, and leaves the
-app that is running alone. A choice that is missing or can't be read means the VO screen. An error reading anything
-else lets QIDI's app start and keeps the VO screen from starting, so the touchscreen never has neither app.
+is installed and enabled, and it hasn't fallen back this boot. Enabled is the link `systemctl enable` makes (ENABLED),
+so QIDI's app starts while an install or a rollback has the VO screen's unit in place but not enabled. QIDI's app may
+start in every other case. Exit 0 lets the start go on and exit 1 skips it; systemd counts 1 to 254 from
+ExecCondition= as a skipped start, not a failure, and leaves the app that is running alone. A choice that is missing
+or can't be read means the VO screen. An error reading anything else lets QIDI's app start and keeps the VO screen
+from starting, so the touchscreen never has neither app.
 
 The fallback runs once the VO screen's unit has given up restarting it: it records why, with the VO screen's last
 error from the journal, in FALLBACK under /run, which the next boot clears, and starts QIDI's app, which the record
@@ -29,6 +31,7 @@ FALLBACK = "/run/vo-screen-fallback.json"
 VO_SCREEN = "vo-screen.service"
 QIDI_APP = "qidi-client.service"
 UNIT_FILE = "/etc/systemd/system/" + VO_SCREEN
+ENABLED = "/etc/systemd/system/multi-user.target.wants/" + VO_SCREEN
 # The program the VO screen runs from, `vo-services screen` (installer/runtime/vo_services.py PROGRAM_FILE).
 PROGRAM = "/usr/local/lib/valve-oil/vo-services"
 VALVE_OIL, QIDI = "valve_oil", "qidi"
@@ -59,7 +62,8 @@ def fallen_back(root="/"):
 
 
 def installed(root="/"):
-    return os.path.isfile(at(root, UNIT_FILE)) and os.path.isfile(at(root, PROGRAM))
+    return (os.path.isfile(at(root, UNIT_FILE)) and os.path.isfile(at(root, PROGRAM))
+            and os.path.lexists(at(root, ENABLED)))
 
 
 def vo_screen_chosen(root="/"):

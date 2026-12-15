@@ -211,18 +211,3 @@ known:
     found: "^/home/qidi/printer_data/config/saved_variables\\.cfg is different after uninstall$"
     issue: TBD
     summary: The same emptied saved_variables.cfg, which uninstall can't put back.
-  - id: crash/install-max4-stock/fail-418
-    property: S1.6
-    found: "\\.vo-[0-9a-f]{32}\\.tmp is left behind after uninstall$"
-    issue: TBD
-    summary: >-
-      When `rm -f` of a guarded host patch's staged file fails, the staged file stays beside the target, and neither
-      the next install nor uninstall removes it.
-  - id: crash/install-max4-stock/cut-1055
-    property: S1.6
-    found: "^/(etc/\\S+|home/qidi/(klipper|moonraker|QIDI_Client)/\\S+|home/qidi/vo-[a-z-]+(/\\S*)?|home/qidi/printer_data/moonraker\\.asvc) is (different|left behind|an? \\w+) after uninstall$"
-    issue: TBD
-    summary: >-
-      A host change that finished is recorded only in memory until the install saves its state. The journal is
-      cleared after each change, so a power cut between two changes, or before the state is saved, leaves the patched
-      or added host files with no record. The next install takes them as already applied, and uninstall leaves them.

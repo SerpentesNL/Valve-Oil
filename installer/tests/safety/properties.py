@@ -378,10 +378,11 @@ def S1_7(checked: Checked) -> list[str]:
     if window is not None and window(checked) and not record.exists():
         problems.append("a board was erased and not yet verified, and no flash record is there")
     if record.exists():
+        from installer.tests.host.commands import unit_enabled
+
         unit = checked.host(f"/etc/systemd/system/{thr_firmware.RESCUE_UNIT}")
-        enabled = (checked.printer.root / "systemd" / f"{thr_firmware.RESCUE_UNIT}.json")
-        if not unit.is_file() or not unit.read_bytes().strip() or not enabled.exists() \
-                or '"enabled": "enabled"' not in enabled.read_text():
+        if not unit.is_file() or not unit.read_bytes().strip() \
+                or not unit_enabled(checked.printer.root, thr_firmware.RESCUE_UNIT):
             problems.append(f"a THR flash record is there without an enabled {thr_firmware.RESCUE_UNIT}")
     return problems
 

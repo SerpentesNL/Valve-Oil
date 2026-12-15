@@ -134,7 +134,7 @@ def read_fallback(root: Path = Path("/")) -> dict | None:
 
 
 def installed(root: Path = Path("/")) -> bool:
-    """The VO screen's unit and the program it runs are in place."""
+    """The VO screen's unit and the program it runs are in place, and the unit is enabled."""
     return check_program().installed(str(root))
 
 

@@ -112,11 +112,9 @@ class Boot:
         return "/" + Path(path).relative_to(self.printer.root).as_posix()
 
     def enabled(self, unit: str) -> bool:
-        path = self.printer.root / "systemd" / f"{unit}.json"
-        try:
-            return json.loads(path.read_text(encoding="utf-8")).get("enabled") == "enabled"
-        except (OSError, ValueError):
-            return False
+        from installer.tests.host.commands import unit_enabled
+
+        return unit_enabled(self.printer.root, unit)
 
     def conditions_hold(self, unit: Unit) -> bool:
         for value in unit.values("Unit", "ConditionPathExists"):
@@ -197,8 +195,9 @@ def step_units(boot: Boot) -> None:
     if not folder.is_dir():
         return
     for path in sorted(folder.rglob("*")):
-        if path.is_dir() or not (path.suffix in (".service", ".timer", ".socket", ".conf", ".path", ".mount")):
-            continue
+        if path.is_dir() or path.is_symlink() or not (path.suffix in (".service", ".timer", ".socket", ".conf", ".path",
+                                                                       ".mount")):
+            continue  # a link is an enabled unit's, which systemd reads from the unit file
         relative = path.relative_to(root).as_posix()
         start = boot.baseline.start.get(relative)
         try:

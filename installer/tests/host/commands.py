@@ -17,6 +17,14 @@ What the stand-ins keep besides files, under the fake root: `systemd/<unit>.json
 state, `mounts/root.options` the root file system's mount options, and `sshd.reject` what `sshd -t` says when a test
 makes it refuse its config. These aren't printer files.
 
+Enabling. `systemctl enable` and `disable` make and remove the unit's links in `/etc/systemd/system/<target>.wants/`,
+as on the printer, recorded as `symlink` and `remove` changes, so a power cut undoes one whose folder wasn't flushed.
+`disable` removes a `.wants` folder it leaves empty, as systemd does.
+This holds for a unit whose file is in /etc/systemd/system, as Valve Oil's are: once enabled or disabled here, its json
+says `"links": true` and the links decide whether it is enabled (`unit_enabled`). QIDI's units are in /lib/systemd,
+which the fixtures don't hold, and neither do they hold the links QIDI's enabled units have, so their state stays in
+the json alone and a power cut doesn't undo a change to it.
+
 The recorder
 ------------
 `HostCommands.recorder` is a `Recorder`. It keeps, in the order they happened:
@@ -58,6 +66,7 @@ The recorder
 """
 from __future__ import annotations
 
+import contextlib
 import grp
 import json
 import os
@@ -684,7 +693,10 @@ class HostCommands:
             if service == screen.VO_SCREEN:
                 return {"exists": True, "service": service, "enabled": "disabled", "active": "inactive"}
             return {"exists": True, "service": service, "enabled": "enabled", "active": "active"}
-        return json.loads(path.read_text(encoding="utf-8"))
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if state.get("links"):
+            state["enabled"] = "enabled" if unit_links(self.root, service) else "disabled"
+        return state
 
     def write_service_state(self, service: str, state: dict) -> None:
         path = self.root / "systemd" / f"{service}.json"
@@ -731,12 +743,31 @@ class HostCommands:
         if verb == "disable":
             for service in units:
                 state = self.service_state(service)
+                links = unit_links(self.root, service)
+                for link in links:
+                    self._remove(link)
+                    # systemd removes the folder the link was in once it's empty (rmdir_parents in install.c).
+                    with contextlib.suppress(OSError):
+                        link.parent.rmdir()
+                        self.recorder.record("remove", link.parent, type="dir")
                 state.update({"enabled": "disabled", "active": "inactive"})
+                if state.get("links") or links or self._linked(service):
+                    state["links"] = True
                 self.write_service_state(service, state)
         elif verb == "enable":
             for service in units:
                 state = self.service_state(service)
                 state["enabled"] = "enabled"
+                if state.get("links") or self._linked(service):
+                    state["links"] = True
+                    unit = self.root / "etc/systemd/system" / service
+                    for target in _wanted_by(unit):
+                        link = self.root / "etc/systemd/system" / f"{target}.wants" / service
+                        if os.path.lexists(link):
+                            continue
+                        self._makedirs(link.parent)
+                        os.symlink(f"/etc/systemd/system/{service}", link)
+                        self.recorder.record("symlink", link, target=f"/etc/systemd/system/{service}", replaced=False)
                 self.write_service_state(service, state)
         elif verb in ("start", "stop"):
             service = units[-1]
@@ -762,6 +793,11 @@ class HostCommands:
                     state["active"] = "active" if touchscreen_may_start(self.root, service) else "inactive"
                     self.write_service_state(service, state)
         return ""
+
+    def _linked(self, service: str) -> bool:
+        """Whether the unit's enabling is modelled by its links: a unit whose file is in /etc/systemd/system, as Valve
+        Oil's are. QIDI's units are in /lib, which the fixtures don't hold, and keep the json's state."""
+        return (self.root / "etc/systemd/system" / service).is_file()
 
     def _init_script(self, argv, *, input=None):
         self.recorder.record("service", verb=argv[1] if len(argv) > 1 else "", units=(argv[0],), options=())
@@ -946,6 +982,46 @@ class HostCommands:
         if path.is_dir() and not path.is_symlink():
             for entry in sorted(path.rglob("*")):
                 yield entry
+
+
+def unit_links(root: Path, service: str) -> list[Path]:
+    """The links `systemctl enable` made for a unit under a fake root: its name in each `.wants` or `.requires` folder of
+    /etc/systemd/system."""
+    base = Path(root) / "etc/systemd/system"
+    try:
+        folders = sorted(base.iterdir())
+    except OSError:
+        return []
+    return [folder / service for folder in folders
+            if folder.name.endswith((".wants", ".requires")) and os.path.lexists(folder / service)]
+
+
+def unit_enabled(root: Path, service: str) -> bool:
+    """Whether a unit is enabled under a fake root, as the stand-ins model it (the module docstring)."""
+    path = Path(root) / "systemd" / f"{service}.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if state.get("links"):
+        return bool(unit_links(root, service))
+    return state.get("enabled") == "enabled"
+
+
+def _wanted_by(unit: Path | None) -> list[str]:
+    """The targets a unit file's [Install] section names in WantedBy=; multi-user.target when it can't be read."""
+    try:
+        lines = unit.read_text(encoding="utf-8", errors="replace").splitlines() if unit is not None else []
+    except OSError:
+        lines = []
+    section, targets = "", []
+    for line in lines:
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+        elif section == "Install" and line.startswith("WantedBy="):
+            targets += line.split("=", 1)[1].split()
+    return targets or ([] if lines and "[Install]" in (item.strip() for item in lines) else ["multi-user.target"])
 
 
 def _umask() -> int:
