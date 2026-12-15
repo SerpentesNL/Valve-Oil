@@ -151,6 +151,32 @@ class Recorder:
         self.commands.clear()
 
 
+# Files whose frames are never a call site: this one, and recorders built on it (installer/tests/safety/recorder.py).
+SKIP_FILES: set[Path] = {THIS_FILE}
+_classified: dict[str, tuple[str, str]] = {}
+
+
+def _classify(filename: str) -> tuple[str, str]:
+    """A code file's name as a site gives it, and what it is: "skip", "installer", "sudo", "test", or "other"."""
+    found = _classified.get(filename)
+    if found is None:
+        path = Path(filename)
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        if resolved in SKIP_FILES:
+            kind = "skip"
+        elif _under(resolved, INSTALLER) and not _under(resolved, TESTS):
+            kind = "sudo" if resolved == SUDO_MODULE else "installer"
+        elif _under(resolved, TESTS):
+            kind = "test"
+        else:
+            kind = "other"
+        found = _classified[filename] = (_relative(resolved), kind)
+    return found
+
+
 def call_site() -> tuple[str, tuple[str, ...]]:
     """The installer line that ran the current command, and the installer frames innermost first."""
     frame = sys._getframe(1)
@@ -158,19 +184,14 @@ def call_site() -> tuple[str, tuple[str, ...]]:
     site = None
     test_site = None
     while frame is not None:
-        filename = Path(frame.f_code.co_filename)
-        try:
-            resolved = filename.resolve()
-        except OSError:
-            resolved = filename
-        if resolved != THIS_FILE:
-            where = f"{_relative(resolved)}:{frame.f_lineno} in {frame.f_code.co_name}"
-            if _under(resolved, INSTALLER) and not _under(resolved, TESTS):
-                stack.append(where)
-                if site is None and resolved != SUDO_MODULE:
-                    site = where
-            elif test_site is None and _under(resolved, TESTS):
-                test_site = where
+        name, kind = _classify(frame.f_code.co_filename)
+        if kind in ("installer", "sudo"):
+            where = f"{name}:{frame.f_lineno} in {frame.f_code.co_name}"
+            stack.append(where)
+            if site is None and kind == "installer":
+                site = where
+        elif kind == "test" and test_site is None:
+            test_site = f"{name}:{frame.f_lineno} in {frame.f_code.co_name}"
         frame = frame.f_back
     return site or test_site or "", tuple(stack)
 
