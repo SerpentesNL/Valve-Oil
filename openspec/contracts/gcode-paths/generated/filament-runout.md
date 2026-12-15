@@ -59,7 +59,7 @@ Forbidden patterns:
 
 Condition: `the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first`
 
-Source: `installer/klipper/macros/filament.cfg:579-612`
+Source: `installer/klipper/macros/filament.cfg:582-615`
 
 Direct visible macro calls in branch slice:
 

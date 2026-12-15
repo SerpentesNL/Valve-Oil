@@ -245,6 +245,24 @@ The vendor power-loss resume SHALL NOT start while the toolhead's filament switc
 - **WHEN** a print paused for a runout loses power, the printer starts again, and the toolhead has no filament
 - **THEN** the resume offer says to load filament first, a resume sent anyway is refused with that reason, and once filament reaches the toolhead the resume can start
 
+### Requirement: Every resume waits for filament at the toolhead
+The operator's `RESUME_PRINT` on a paused print SHALL apply `RESUME`'s filament check. While the toolhead's filament switch reports no filament it SHALL be refused, saying to load filament first, unless Use QIDI Box is off and the operator turned external-spool runout pausing off with `VO_FILAMENT_SENSOR ENABLE=0`. `RESUME_PRINT` run inside `RESUME` or the vendor's `TRY_RESUME_PRINT` SHALL run as before.
+
+#### Scenario: RESUME_PRINT on a runout pause
+- **WHEN** the operator sends `RESUME_PRINT` while a print is paused for a runout and the toolhead has no filament
+- **THEN** it's refused with `Load filament before resuming the print. The toolhead's filament sensor sees none.`, the print stays paused, and nothing moves
+
+### Requirement: A print ends only through the cancel
+The operator's `SDCARD_RESET_FILE` SHALL be refused while a print is running or paused, as it would end the print without the cancel and leave its heaters on. Once the print has ended it SHALL run as before.
+
+#### Scenario: Reset during a print
+- **WHEN** the operator sends `SDCARD_RESET_FILE` while a print is running or paused
+- **THEN** it's refused with `SDCARD_RESET_FILE can't run while a print is running or paused. Cancel the print first.` and the print goes on or stays paused
+
+#### Scenario: Done after a print
+- **WHEN** Valve Oil UI's or the VO screen's Done, or Fluidd's reset, sends `SDCARD_RESET_FILE` after a print has ended
+- **THEN** it clears the print as before
+
 ### Requirement: External spool load alert
 While QIDI's external spool load is in its bite or load step and the toolhead filament sensor has read no filament for at least 1 s, Valve Oil configuration SHALL play the call of the tune in `vo_load_alert_tune` on the beeper, again 20 s later, then every 45 s until 5 minutes after the wait started. When the sensor sees filament, it SHALL play the tune's answer. A wait that ends without filament SHALL end without the answer.
 

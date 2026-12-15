@@ -15,17 +15,6 @@ known:
     property: S2.2
     issue: TBD
     summary: QIDI's stock WIPE_NOZZLE_DROP drives to the rear wiper from wherever the toolhead is.
-  - id: "smart5/*/*/*/command:VO_WIPE_NOZZLE_DROP"
-    property: S2.2
-    issue: TBD
-    summary: >-
-      VO_WIPE_NOZZLE_DROP wipes along Y at the toolhead's X, so sent from over the Smart 5's bed it drives behind the
-      bed outside X66 to X100. Its callers move to the chute first.
-  - id: "smart5/*/*/*/command:OPTIMIZED_END_STAGED_NOZZLE_WIPE"
-    property: S2.2
-    issue: TBD
-    summary: >-
-      OPTIMIZED_END_STAGED_NOZZLE_WIPE sent from over the Smart 5's bed runs VO_WIPE_NOZZLE_DROP there, as above.
   - id: "plus5/*/*/*/command:Z_TILT_ADJUST"
     property: S2.2
     issue: TBD
@@ -47,43 +36,25 @@ known:
   - id: "*/*/*/*/command:TRY_INTO_EXTRUDER"
     property: S2.3
     issue: TBD
-    summary: QIDI's TRY_INTO_EXTRUDER pushes filament out over the bed, away from the chute.
+    summary: >-
+      QIDI's stock TRY_INTO_EXTRUDER, sent on an idle printer, pushes filament out over the bed, away from the chute.
+      During a print the operator's is refused.
   - id: "*/*/*/*/command:FILAMENT_IN_OUT_HOTEND"
     property: S2.3
     issue: TBD
-    summary: QIDI's FILAMENT_IN_OUT_HOTEND extrudes where the toolhead is, away from the chute.
-  - id: "*/*/*/*/command:SDCARD_RESET_FILE"
-    property: S2.4
-    issue: TBD
     summary: >-
-      SDCARD_RESET_FILE sent by the operator during a print ends it without the cancel, so its heaters stay on until
-      the idle timeout.
+      QIDI's stock FILAMENT_IN_OUT_HOTEND, sent on an idle printer, extrudes where the toolhead is, away from the
+      chute. During a print the operator's is refused.
   - id: "q2/q2_load/*/*/error:*"
     property: S2.4
     issue: TBD
     summary: >-
       A Klipper error during the Q2's M604 T0 leaves the nozzle at its load temperature, as the touchscreen sends no
       later step that turns it off.
-  - id: "*/*/*/*/command:RESUME_PRINT"
-    property: S2.8
-    issue: TBD
-    summary: >-
-      RESUME_PRINT sent by the operator on a runout pause resumes with no filament. Valve Oil's RESUME checks the
-      filament first, and print_guard doesn't cover RESUME_PRINT.
   - id: "smart5/*/*/*/command:CLEAR_NOZZLE"
     property: S2.9
     issue: TBD
     summary: CLEAR_NOZZLE, sent with a part on the Smart 5's bed, probes Z on its rear scrape.
-  - id: "*/*/*/*/command:T[4-9]"
-    property: S2.5
-    issue: TBD
-    summary: >-
-      The operator's T4 to T15 while paused on a printer with one Box set a tool on no Box, and the resume's
-      TRY_RESUME_PRINT looks the slot up and shuts Klipper down.
-  - id: "*/*/*/*/command:T1[0-5]"
-    property: S2.5
-    issue: TBD
-    summary: As for T4 to T9.
   - id: crash/install-max4-stock/cut-22
     property: S1.4
     found: "^saved variables differ from what the run leaves without a cut: missing \\['box_count', 'enable_box'\\]$"

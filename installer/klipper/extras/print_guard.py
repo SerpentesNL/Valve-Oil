@@ -38,6 +38,18 @@
 # its frame back, so parking, cleaning the nozzle, cutting filament, and
 # jogging the toolhead aside while paused still work.
 #
+# The operator's SDCARD_RESET_FILE ended a running or paused print without
+# the cancel, so its heaters stayed on. It is refused then too. Valve Oil UI's,
+# the VO screen's, and Fluidd's Done or reset send it after a print has ended.
+#
+# QIDI's RESUME_PRINT is the last step of a resume. Valve Oil's RESUME and
+# QIDI's TRY_RESUME_PRINT call it once filament is at the toolhead, loading it
+# from the Box first. Sent by the operator on a runout pause, it resumed with
+# no filament. So it applies RESUME's check and is refused while the toolhead's
+# filament switch sees no filament, unless the operator turned external-spool
+# runout pausing off (VO_FILAMENT_SENSOR ENABLE=0) and Use QIDI Box is off, as
+# RESUME then resumes without the check.
+#
 # The operator's commands are the scripts Klipper's gcode/script endpoint gets
 # from Moonraker: Valve Oil UI, the VO screen, QIDI's touchscreen, and Fluidd's
 # console. A script with a refused line runs none of its lines, so a refused
@@ -61,13 +73,16 @@ INSTALLER_LOCK = ".vo_installer.lock"
 FIRMWARE_UPDATE_RECORD = ".vo_firmware_update_pending.json"
 # The operator's commands refused while a print runs or is paused: homing,
 # probing, leveling, and calibrations that home. MOVE_SCREW is QIDI's
-# move_screw1 to 4.
+# move_screw1 to 4. QIDI's TRY_INTO_EXTRUDER and FILAMENT_IN_OUT_HOTEND are
+# steps of its RS-485 Box tool change, which sends them inside a command. They
+# extrude where the toolhead is, and TRY_INTO_EXTRUDER sweeps it across the bed.
 OPERATOR_MOVES = ("G28", "G29", "BED_MESH_CALIBRATE", "Z_TILT_ADJUST",
                   "M4029", "M4030", "M4031", "M4032", "M901", "PROBE",
                   "PROBE_ACCURACY", "OPTIMIZED_PRINT_START_HOME",
                   "PREPARE_FILAMENT_DRY", "RESTORE_FACTORY_SETTINGS",
                   "SCREWS_TILT_CALCULATE", "VO_PROBE_ACCURACY_CENTER",
-                  "VO_CORNER_BED_SCREW_CHECK", "VO_WIPE_AND_SCRAPE_NOZZLE")
+                  "VO_CORNER_BED_SCREW_CHECK", "VO_WIPE_AND_SCRAPE_NOZZLE",
+                  "TRY_INTO_EXTRUDER", "FILAMENT_IN_OUT_HOTEND")
 OPERATOR_MOVE_PREFIXES = ("MOVE_SCREW",)
 # Refused only while the print runs: they move the toolhead the print is
 # using, or change where its next moves go. Paused, the operator may park,
@@ -75,6 +90,11 @@ OPERATOR_MOVE_PREFIXES = ("MOVE_SCREW",)
 OPERATOR_RUNNING_MOVES = ("PARK", "G27", "CLEAR_NOZZLE", "CLEAR_NOZZLE_PLR",
                           "CUT_FILAMENT_1")
 OPERATOR_FRAME = ("G91", "G92")
+# Refused while a print runs or is paused: it ends the print without the cancel.
+OPERATOR_PRINT_END = ("SDCARD_RESET_FILE",)
+OPERATOR_RESUME = "RESUME_PRINT"
+NO_FILAMENT = ("Load filament before resuming the print. The toolhead's "
+               "filament sensor sees none.")
 # Klipper's own split of a line into its command and parameters (gcode.py).
 ARGS = re.compile('([A-Z_]+|[A-Z*])')
 
@@ -148,10 +168,13 @@ class PrintGuard:
             if len(parts) < 3:
                 continue
             command = (parts[0] + parts[1] + parts[2]).strip()
-            if command in OPERATOR_MOVES \
+            if command in OPERATOR_MOVES or command in OPERATOR_PRINT_END \
                     or command.startswith(OPERATOR_MOVE_PREFIXES):
                 return command, ("%s can't run while a print is running or "
                                  "paused. Cancel the print first." % (command,))
+            if command == OPERATOR_RESUME and not running \
+                    and self._resume_without_filament():
+                return command, NO_FILAMENT
             if running and command in OPERATOR_RUNNING_MOVES:
                 return command, ("%s can't run while a print is running. "
                                  "Pause the print first." % (command,))
@@ -172,6 +195,18 @@ class PrintGuard:
             return False
         status = sensor.get_status(self.printer.get_reactor().monotonic())
         return not status.get("filament_detected", True)
+
+    def _resume_without_filament(self):
+        """Whether a resume would go back to the print with no filament at
+        the toolhead, as Valve Oil's RESUME checks."""
+        if not self._toolhead_empty():
+            return False
+        save_vars = self.printer.lookup_object("save_variables", None)
+        variables = getattr(save_vars, "allVariables", None) or {}
+        sensor = self.printer.lookup_object("gcode_macro VO_FILAMENT_SENSOR",
+                                            None)
+        checks = getattr(sensor, "variables", {}).get("pause_enabled", 1)
+        return str(variables.get("enable_box", 0)) == "1" or str(checks) != "0"
 
     def _guarded(self, name, original):
         def handler(gcmd):
@@ -202,8 +237,7 @@ class PrintGuard:
                                      "Fluidd, or with VO_PROBE_OFFSET_ACKNOWLEDGE, then start the print again.")
                 if name == RESUME_COMMAND and self._toolhead_empty():
                     logging.info("vo_print_guard: %s refused: no filament at the toolhead", name)
-                    raise gcmd.error("Load filament before resuming the print. The toolhead's filament sensor "
-                                     "sees none.")
+                    raise gcmd.error(NO_FILAMENT)
                 return original(gcmd)
             finally:
                 os.close(handle)

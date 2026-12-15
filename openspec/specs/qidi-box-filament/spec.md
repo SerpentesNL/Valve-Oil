@@ -544,15 +544,19 @@ Valve Oil's configuration SHALL refuse `LOAD_FILAMENT_CONTROL` of a Box slot, fr
 - **THEN** the vendor load runs unchanged
 
 ### Requirement: QIDI Box tool change only during a print
-Valve Oil's configuration SHALL run the vendor tool change, `T_MANAGER` as called by `T0`–`T15`, only while a print is running or paused. Otherwise it SHALL move nothing and the console SHALL say how to load a slot instead. During a print, a vendor tool-change step that raises an error instead of failing SHALL pause the tool-change flow on that step and pause the print, as a failed step does, unless Klipper has shut down.
+Valve Oil's configuration SHALL run the vendor tool change, `T_MANAGER` as called by `T0`–`T15`, only while a print is running or paused. Otherwise it SHALL move nothing and the console SHALL say how to load a slot instead. During a print, with Use QIDI Box on and a USB Box, a tool change that the print file didn't send, to a tool whose slot is on no connected Box, SHALL be refused before the vendor saves the tool, as the vendor's resume would look that slot up and shut Klipper down. During a print, a vendor tool-change step that raises an error instead of failing SHALL pause the tool-change flow on that step and pause the print, as a failed step does, unless Klipper has shut down.
 
 #### Scenario: Tool change outside a print
 - **WHEN** `T<n>` or `T_MANAGER T=<n>` runs with no print running or paused
 - **THEN** no vendor Box flow starts, no heater target changes, and the console names the tool and says to use the QIDI Box card's Load or `LOAD_FILAMENT_CONTROL SLOT=<n>`
 
 #### Scenario: Tool change during a print
-- **WHEN** `T<n>` runs while a print is running or paused
+- **WHEN** `T<n>` runs while a print is running or paused, and its slot is on a connected Box or the print file sent it
 - **THEN** the vendor tool change runs unchanged
+
+#### Scenario: The operator's tool change to a slot on no Box
+- **WHEN** the operator sends `T<n>` or `T_MANAGER T=<n>` while a print is running or paused, and the tool's slot is on no connected USB Box, such as `T4` with one Box
+- **THEN** it's refused with an error that names the tool and its slot, the saved tool stays as it was, and the print resumes on its own tool
 
 #### Scenario: A tool-change step raises during a print
 - **WHEN** a step of the vendor tool change raises an error during a print, such as `Communication timeout during homing` from a Box motor move, and Klipper has not shut down

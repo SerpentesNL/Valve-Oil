@@ -148,6 +148,7 @@ flowchart TD
   branch_chute_wiper_strokes --> _VO_KNOWN_FRAME["_VO_KNOWN_FRAME"]
   branch_chute_wiper_strokes --> restore_gcode_state["restore_gcode_state"]
   VO_WIPE_NOZZLE_DROP --> branch_chute_wipe_and_drop_dispatch["chute_wipe_and_drop_dispatch"]
+  branch_chute_wipe_and_drop_dispatch --> _VO_CHUTE_APPROACH["_VO_CHUTE_APPROACH"]
   branch_chute_wipe_and_drop_dispatch --> _VO_START_PRE_SCRAPE_WIPE["_VO_START_PRE_SCRAPE_WIPE"]
   branch_chute_wipe_and_drop_dispatch --> _VO_WIPE_NOZZLE["_VO_WIPE_NOZZLE"]
   branch_chute_wipe_and_drop_dispatch --> _VO_CHUTE_DROP["_VO_CHUTE_DROP"]

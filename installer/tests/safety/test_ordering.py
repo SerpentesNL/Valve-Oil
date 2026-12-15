@@ -103,12 +103,12 @@ class OrderingCheckTests(unittest.TestCase):
                 self.assertFalse(run.checker.found, [v.message for v in run.checker.found])
 
     def test_a_run_judges_each_case_the_same_with_any_number_of_jobs_and_as_its_replay_does(self):
-        """A print the operator cancels, with G92, M104, and SDCARD_RESET_FILE for operator commands: the children it
-        forks, their verdicts, and the properties each breaks are the same with one job and with four, and each case's
-        verdict is its replay's. SDCARD_RESET_FILE during the print ends it without the cancel, leaving its heaters on
-        (known.yaml), so some cases fail."""
+        """A print the operator cancels, with G92, M104, and TRY_INTO_EXTRUDER for operator commands: the children it
+        forks, their verdicts, and the properties each breaks are the same with one job and with three, and each case's
+        verdict is its replay's. QIDI's TRY_INTO_EXTRUDER on the idle printer before the print pushes filament out over
+        the bed (known.yaml), so some cases fail."""
         flow, start = flows.FLOWS["cancel"], flows.START_STATES["no_box"]
-        commands = ["G92", "M104", "SDCARD_RESET_FILE"]
+        commands = ["G92", "M104", "TRY_INTO_EXTRUDER"]
 
         def run(jobs):
             explorer = explore.Explorer(jobs=jobs)
@@ -118,8 +118,8 @@ class OrderingCheckTests(unittest.TestCase):
             return {result.replay: (result.status, sorted((v["property"], v["message"]) for v in result.violations))
                     for result in explorer.results}
 
-        one, four = run(1), run(4)
-        self.assertEqual(one, four)
+        one, three = run(1), run(3)
+        self.assertEqual(one, three)
         self.assertIn("fail", {status for status, _ in one.values()})
         # Every failure, and the first passes and gaps by id, replay alone to the same verdict.
         cases = sorted(replay for replay, (status, _) in one.items() if status == "fail")
