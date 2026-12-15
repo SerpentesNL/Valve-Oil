@@ -14,6 +14,7 @@ from typing import Callable, Mapping
 
 from . import klipper_cfg, messages, safety
 from .board_images import board_manifest_path, told_printer
+from .bundle_swap import fsync_path
 from .errors import ActivePrintError, InstallerError, PrinterStateError
 from .fs_atomic import atomic_delete, atomic_write_text
 from .firmware import detect_firmware, supported_printer
@@ -548,7 +549,20 @@ def save_live_variables(
             _wait_for_queued_save(paths, name, value, reporter=reporter, urlopen=urlopen)
     if pending:
         _verify_saved_values(paths, pending, urlopen=urlopen)
+        _flush_saved_variables(paths)
     return pending
+
+
+def _flush_saved_variables(paths: RuntimePaths) -> None:
+    """Klipper writes saved_variables.cfg without fsync. Flush it and its folder so a power cut later in the run
+    keeps what was just saved, and doesn't leave the file empty."""
+    path = paths.config_root / "saved_variables.cfg"
+    for target in (path, path.parent):
+        try:
+            fsync_path(target)
+        except OSError:
+            # Klipper has the values; the flush only narrows what a power cut could lose.
+            pass
 
 
 def _post_save_variable(paths: RuntimePaths, name: str, value: str, *, urlopen: UrlOpenFn) -> bool:

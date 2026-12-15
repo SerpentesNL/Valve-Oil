@@ -3,12 +3,13 @@ was found (installer/tests/safety/crash.py)."""
 from __future__ import annotations
 
 import ast
+import contextlib
 import tempfile
 import unittest
 from pathlib import Path
 
 from installer.tests.host.commands import Recorder
-from installer.tests.safety import crash, unreached
+from installer.tests.safety import crash, scenarios, start_states, unreached
 from installer.tests.safety.crash import Case, Step
 
 
@@ -86,6 +87,40 @@ class UnreachedScanTests(unittest.TestCase):
         self.assertEqual([site.describe() for site in missed],
                          [f"installer/runtime/runner.py:{len(lines) + 1} in _scratch: "
                           "(paths.printer_data_root / 'scratch').write_text(...)"])
+
+
+class CounterexampleTests(unittest.TestCase):
+    """Cuts the first PR-depth runs of a Max 4 install from stock failed, at the same points in the run."""
+
+    @classmethod
+    def setUpClass(cls):
+        scenario = scenarios.by_id("install-max4-stock")
+        cls.stack = contextlib.ExitStack()
+        fix = start_states.fixture(scenario.printer, scenario.firmware_version)
+        cls.stack.enter_context(fix.active())
+        cls.context = crash._Context(scenario, fix)
+        listed = crash._parallel(cls.context, [Case("uncut", scenario.id)], 1)[0]
+        assert not listed.problems, listed.problems
+        cls.context.listed, cls.context.baseline = listed, listed.baseline
+        cls.steps = listed.steps
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.stack.close()
+
+    def _index(self, predicate, start: int = 0) -> int:
+        return next(step.seq for step in self.steps[start:] if predicate(step))
+
+    def _holds(self, index: int, properties: tuple[str, ...]) -> None:
+        result = crash._parallel(self.context, [Case("cut", self.context.scenario.id, index)], 1)[0]
+        found = [(prop, text) for prop, text in result.problems if prop in (*properties, "harness")]
+        self.assertEqual(found, [], f"cut before change {index}: {self.steps[index].describe()}")
+
+    def test_saved_variables_the_install_saved_survive_a_later_cut(self):
+        # Klipper's SAVE_VARIABLE writes the file without fsync, and nothing flushed it before.
+        last = max(step.seq for step in self.steps
+                   if step.kind == "write" and step.paths[0].endswith("/config/saved_variables.cfg"))
+        self._holds(self._index(lambda step: step.kind != "flush", last + 1), ("S1.4",))
 
 
 if __name__ == "__main__":
