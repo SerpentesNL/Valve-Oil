@@ -26,11 +26,29 @@
 # stopped, has no filament at the toolhead, and resumed that way printed
 # nothing until the toolhead switch paused it again. So the resume doesn't
 # start while the toolhead's filament switch sees no filament.
+#
+# While a print runs or is paused, the operator's homing, probing, mesh, tilt,
+# and Z-moving commands are refused: G28, G29, BED_MESH_CALIBRATE,
+# Z_TILT_ADJUST, QIDI's MOVE_SCREW1 to 4 and M4029 to M4032. Each moves the
+# toolhead the print is using, homes Z onto the part, or leaves Z where the
+# print's next line doesn't expect it. While the print runs, and not while it
+# is paused, so is a G91 or a G92 that sets X, Y, or Z, which move or relabel
+# the frame the print's next moves go to. A paused print's RESUME puts its frame
+# back, so jogging the toolhead aside while paused still works.
+#
+# The operator's commands are the scripts Klipper's gcode/script endpoint gets
+# from Moonraker: Valve Oil UI, the VO screen, QIDI's touchscreen, and Fluidd's
+# console. A script with a refused line runs none of its lines, so a refused
+# G91 doesn't leave the jog after it to run. Commands the print file sends, and
+# commands a macro or QIDI's code sends inside a command (print start's G28 and
+# mesh, a Box flow's homing, RESUME's homing after a slip), never pass through
+# here.
 
 import errno
 import fcntl
 import logging
 import os
+import re
 
 PRINT_COMMANDS = ("SDCARD_PRINT_FILE", "SDCARD_POWER_OFF_CONTINUES_PINT_FILE",
                   "M24")
@@ -39,6 +57,14 @@ RESUME_COMMAND = "SDCARD_POWER_OFF_CONTINUES_PINT_FILE"
 TOOLHEAD_SENSOR = "filament_switch_sensor filament_switch_sensor"
 INSTALLER_LOCK = ".vo_installer.lock"
 FIRMWARE_UPDATE_RECORD = ".vo_firmware_update_pending.json"
+# The operator's commands refused while a print runs or is paused, and those
+# refused only while it runs. MOVE_SCREW is QIDI's move_screw1 to 4.
+OPERATOR_MOVES = ("G28", "G29", "BED_MESH_CALIBRATE", "Z_TILT_ADJUST",
+                  "M4029", "M4030", "M4031", "M4032")
+OPERATOR_MOVE_PREFIXES = ("MOVE_SCREW",)
+OPERATOR_FRAME = ("G91", "G92")
+# Klipper's own split of a line into its command and parameters (gcode.py).
+ARGS = re.compile('([A-Z_]+|[A-Z*])')
 
 
 class PrintGuard:
@@ -57,6 +83,14 @@ class PrintGuard:
             if original is not None:
                 self.gcode.register_command(name, self._guarded(name, original),
                                             desc=self.gcode.gcode_help.get(name))
+        webhooks = self.printer.lookup_object("webhooks", None)
+        endpoints = getattr(webhooks, "_endpoints", None)
+        if not isinstance(endpoints, dict) or "gcode/script" not in endpoints:
+            logging.info("vo_print_guard: Klipper's gcode/script endpoint not "
+                         "found; the operator's moves aren't guarded")
+            return
+        endpoints["gcode/script"] = self._operator_script(
+            endpoints["gcode/script"])
 
     def _print_active(self):
         print_stats = self.printer.lookup_object("print_stats", None)
@@ -66,6 +100,54 @@ class PrintGuard:
         return ((print_stats is not None and print_stats.state
                  in ("printing", "paused", "extracting"))
                 or (sd is not None and sd.is_active()))
+
+    def _paused(self):
+        pause_resume = self.printer.lookup_object("pause_resume", None)
+        return bool(getattr(pause_resume, "is_paused", False))
+
+    def _operator_script(self, handler):
+        def handle(web_request):
+            try:
+                script = web_request.get_str("script")
+            except Exception:
+                script = None
+            if isinstance(script, str) and self._print_active():
+                refused = self._refused(script)
+                if refused is not None:
+                    logging.info("vo_print_guard: refused the operator's %s "
+                                 "during a print", refused[0])
+                    self.gcode.respond_raw("!! %s" % (refused[1],))
+                    raise self.printer.command_error(refused[1])
+            return handler(web_request)
+        return handle
+
+    def _refused(self, script):
+        """(command, message) for the first line of an operator's script
+        that can't run during the print, or None."""
+        running = not self._paused()
+        for line in script.split("\n"):
+            line = line.strip()
+            comment = line.find(";")
+            if comment >= 0:
+                line = line[:comment]
+            parts = ARGS.split(line.upper())
+            if len(parts) >= 5 and parts[1] == "N" and not parts[0]:
+                parts = [""] + parts[3:]
+            if len(parts) < 3:
+                continue
+            command = (parts[0] + parts[1] + parts[2]).strip()
+            if command in OPERATOR_MOVES \
+                    or command.startswith(OPERATOR_MOVE_PREFIXES):
+                return command, ("%s can't run while a print is running or "
+                                 "paused. Cancel the print first." % (command,))
+            # A bare G92 sets every axis, and G92 E0 sets only the extruder.
+            letters = set(parts[3::2])
+            if running and command in OPERATOR_FRAME and (
+                    command == "G91" or not letters
+                    or letters & {"X", "Y", "Z"}):
+                return command, ("%s can't run while a print is running. "
+                                 "Pause the print first." % (command,))
+        return None
 
     def _toolhead_empty(self):
         """Whether the toolhead's filament switch sees no filament; False on a

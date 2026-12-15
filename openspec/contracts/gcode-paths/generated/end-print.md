@@ -239,7 +239,7 @@ Forbidden patterns:
 
 Condition: `every print end; tool mappings reset only after a print that ended normally`
 
-Source: `installer/klipper/macros/filament.cfg:614-652`
+Source: `installer/klipper/macros/filament.cfg:617-655`
 
 Direct visible macro calls in branch slice:
 
@@ -277,7 +277,7 @@ Forbidden patterns:
 
 Condition: `after the cooldown starts; each wipe waits for the nozzle to cool to its stage`
 
-Source: `installer/klipper/macros/filament.cfg:665-681`
+Source: `installer/klipper/macros/filament.cfg:668-684`
 
 Direct visible macro calls in branch slice:
 
@@ -310,7 +310,7 @@ Forbidden patterns:
 
 Condition: `older slicer packs' single end-cleanup command`
 
-Source: `installer/klipper/macros/filament.cfg:685-688`
+Source: `installer/klipper/macros/filament.cfg:688-691`
 
 Direct visible macro calls in branch slice:
 
@@ -426,18 +426,19 @@ Forbidden patterns:
 
 Condition: `the cancel's move to the chute, and every other move to the chute after X and Y are homed`
 
-Source: `installer/klipper/macros/motion.cfg:46-55`
+Source: `installer/klipper/macros/motion.cfg:59-68`
 
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `_VO_CHUTE_MOVES`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_chute_approach_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `_VO_CHUTE_MOVES`
 - `SET_VELOCITY_LIMIT ACCEL={saved_accel}`
 - `RESTORE_GCODE_STATE NAME=vo_chute_approach_state`

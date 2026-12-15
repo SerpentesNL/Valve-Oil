@@ -4,7 +4,8 @@ Events at a point:
 - every armed reactor timer, QIDI's stand-ins' included, comes due now; at a boundary, only those that can send
   G-code (a [delayed_gcode], or a callback whose module sends G-code);
 - the event handlers for events that arrive from outside a flow, with the arguments they arrive with (HANDLER_ARGS);
-- at a boundary, every operator command (operator_commands, cached per printer under build/) and every sensor
+- at a boundary, every operator command (operator_commands, cached per printer under build/), sent as Moonraker
+  sends it through Klipper's gcode/script endpoint, and every sensor
   change the printer has: the toolhead sensor, a Box slot's inlet, the Box hub, a slot running out, and a Box
   connecting or disconnecting, which on these printers rewrites box.cfg and restarts Klipper;
 - a Klipper error at the command running (at a wait inside a command, or the boundary's command), a Klipper
@@ -312,9 +313,13 @@ def _command_events(explorer, run, point):
         if isinstance(commands, dict) and not explorer.deep and phase not in commands[command]:
             continue
         found.append(Event("command", command, _command_source(run.printer, command),
-                           _in_callback(observe.OPERATOR + command,
-                                        lambda r, c=command: r.printer.gcode.run_script(c))))
+                           _in_callback(observe.OPERATOR + command, lambda r, c=command: send_operator(r.printer, c))))
     return found
+
+
+def send_operator(printer, command):
+    """The operator's command, as Moonraker sends it: through Klipper's gcode/script endpoint."""
+    printer.lookup_object("webhooks").call("gcode/script", script=command)
 
 
 def _command_source(printer, command):
@@ -720,11 +725,7 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
         if None not in results:
             raise RuntimeError("%s: the %s trial never reached a point to send commands at" % (printer_id, phase))
         base = results.pop(None)
-        for command, (state, gap, moves, print_state) in results.items():
-            if phase == "printing" and moves > base[2] and print_state not in ("paused", "cancelled"):
-                # An operator moving the toolhead in the middle of a running print breaks the print by what it
-                # asks; such commands are tried while paused, not printing. A pause or cancel parks it, as it should.
-                continue
+        for command, (state, gap) in results.items():
             effects.setdefault(command, []).append(state)
             if gap:
                 no_stand_in.add(command)
@@ -836,8 +837,7 @@ def _report_command(run, write, child_files, roots_before, console):
         pass
     # A hang is the command's own effect, which S2.5 judges, not a gap in the stand-ins.
     gap = bool(properties.unjudged())
-    os.write(write, json.dumps([full_state(run), gap, len(run.printer.toolhead.moves),
-                                run.printer.lookup_object("print_stats").state]).encode())
+    os.write(write, json.dumps([full_state(run), gap]).encode())
     remove_child_files(child_files, roots_before)
     os._exit(0)
 
@@ -861,10 +861,10 @@ def _fork_commands(run, commands, results, jobs, console, carry_on=False):
                 data += chunk
             os.close(read)
             try:
-                state, gap, moves, print_state = json.loads(data.decode())
+                state, gap = json.loads(data.decode())
             except ValueError:
-                state, gap, moves, print_state = "hung", True, 0, None
-            results[command] = (state, gap, moves, print_state)
+                state, gap = "hung", True
+            results[command] = (state, gap)
 
     for command in [None] + list(commands):
         reap(jobs - 1)
@@ -887,7 +887,7 @@ def _fork_commands(run, commands, results, jobs, console, carry_on=False):
             hardware.GAPS.clear()
             # The baseline goes the same way with nothing to run, so only the command's own effect differs.
             apply = _in_callback(observe.OPERATOR + (command or "nothing"),
-                                 lambda r, c=command: c is not None and r.printer.gcode.run_script(c))
+                                 lambda r, c=command: c is not None and send_operator(r.printer, c))
             apply(run, type("P", (), {"boundary": True})())
         except BaseException:
             pass

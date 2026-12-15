@@ -27,6 +27,12 @@ The code owner reviews every change to these files.
 
 A pass holds only as far as the stand-ins match QIDI's code and the printer's hardware. Each property names the stand-ins it rests on. A pass never means safe on hardware.
 
+## Operator commands
+
+The maintainer's decisions on what the operator sends:
+
+- During a print, Valve Oil guards the operator's commands that move or home the toolhead. While a print runs or is paused, `vo_print_guard` refuses G28, G29, BED_MESH_CALIBRATE, Z_TILT_ADJUST, QIDI's MOVE_SCREW1 to 4, and QIDI's M4029 to M4032 when they come from the operator, which is Klipper's gcode/script endpoint. While a print runs, it also refuses G91 and a G92 that sets X, Y, or Z. Paused, the operator may still jog and set G92, because RESUME puts the print's frame back. The print file's own commands and those a flow sends inside a command never pass through the guard. Valve Oil's own moves to the chute, its wipes, a cancel's park, and RESUME set absolute moves and print start's frame first, so a G91 or G92 that got through can't send them out of bounds. The ordering check sends every operator command through the endpoint and judges those that move the toolhead mid-print at both depths. A counterexample from one is a defect.
+
 ## Replaying a failure
 
 Each failure prints a replay id. `python3 scripts/check_safety.py --replay <id>` runs that case alone.

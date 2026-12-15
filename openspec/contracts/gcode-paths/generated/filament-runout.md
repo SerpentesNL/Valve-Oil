@@ -59,10 +59,11 @@ Forbidden patterns:
 
 Condition: `the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first`
 
-Source: `installer/klipper/macros/filament.cfg:579-609`
+Source: `installer/klipper/macros/filament.cfg:579-612`
 
 Direct visible macro calls in branch slice:
 
+- `_VO_KNOWN_FRAME`
 - `g28`
 - `_VO_START_SPOOL_CHOICE`
 - `OPTIMIZED_MOVE_TO_TRASH`
@@ -71,6 +72,7 @@ Direct visible macro calls in branch slice:
 
 Ordered invariants:
 
+- `_VO_KNOWN_FRAME`
 - `{% if printer["gcode_macro _VO_START_SPOOL_CHOICE"].pending %}`
 - `_VO_START_SPOOL_CHOICE`
 - `{% elif box_enabled %}`

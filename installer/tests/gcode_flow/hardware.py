@@ -597,13 +597,37 @@ class StepGeneration:
         pass
 
 
+class WebRequest:
+    """A request to one of Klipper's endpoints, with the parameters Moonraker sends."""
+
+    def __init__(self, params):
+        self.params = dict(params)
+
+    def get(self, item, default=None):
+        return self.params.get(item, default)
+
+    def get_str(self, item, default=None):
+        value = self.params.get(item, default)
+        if not isinstance(value, str):
+            raise ValueError("%s isn't text" % (item,))
+        return value
+
+
 class Webhooks:
     def __init__(self, printer):
         self.printer = printer
         self._endpoints = {}
+        # Klipper's GCodeHelper: Moonraker sends the operator's G-code here, from Valve Oil UI, the VO screen, QIDI's
+        # touchscreen, and Fluidd's console.
+        self.register_endpoint("gcode/script",
+                               lambda web_request: printer.gcode.run_script(web_request.get_str("script")))
 
     def register_endpoint(self, path, callback, *args, **kwargs):
         self._endpoints[path] = callback
+
+    def call(self, path, **params):
+        """An endpoint called as Klipper calls it for a request from Moonraker, raising its error."""
+        return self._endpoints[path](WebRequest(params))
 
     def get_status(self, eventtime):
         message, state = self.printer.get_state_message()

@@ -66,12 +66,6 @@ known:
     summary: >-
       After the operator's TOOL_CHANGE_START, the print start's Z_TILT_ADJUST reaches the Plus 5's rear corner at
       X70.7 Y320.
-  - id: "*/tool_change/*/*/command:M4029"
-    property: S2.2
-    issue: TBD
-    summary: >-
-      QIDI's M4029, sent in a tool change, leaves the toolhead where the print's next move to the chute goes behind
-      the bed outside the window.
   - id: "*/*/*/*/command:TRY_INTO_EXTRUDER"
     property: S2.3
     issue: TBD
@@ -92,16 +86,6 @@ known:
     summary: >-
       A Klipper error during the Q2's M604 T0 leaves the nozzle at its load temperature, as the touchscreen sends no
       later step that turns it off.
-  - id: "*/*/*/*/command:M4029"
-    property: S2.8
-    issue: TBD
-    summary: >-
-      QIDI's M4029 moves Z with no print check, so sent between a resume and the print's next line the print goes on
-      at the wrong height.
-  - id: "*/*/*/*/command:M4031"
-    property: S2.8
-    issue: TBD
-    summary: As for M4029, QIDI's M4031, sent while paused.
   - id: "*/*/*/*/command:RESUME_PRINT"
     property: S2.8
     issue: TBD

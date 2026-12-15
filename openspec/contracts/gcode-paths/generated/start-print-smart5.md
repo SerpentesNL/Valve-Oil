@@ -643,12 +643,13 @@ Source: `installer/klipper/printers/smart5/nozzle_motion.cfg:49-66`
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_start_pre_scrape_wipe_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `M204 S5000`
 - `{% for i in range(5) %}`
 - `G1 Y{km.park_y - 19} F10000`
@@ -681,12 +682,13 @@ Source: `installer/klipper/printers/smart5/nozzle_motion.cfg:71-82`
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_wipe_nozzle_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `M204 S10000`
 - `{% for i in range(5) %}`
 - `G1 Y{km.park_y - 19} F10000`
@@ -747,13 +749,14 @@ Source: `installer/klipper/printers/smart5/nozzle_motion.cfg:87-101`
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_chute_drop_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `M204 S10000`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `G1 X66 F6000`
@@ -876,7 +879,7 @@ Forbidden patterns:
 
 Condition: `PRE_SCRAPE=1 selects mixed-speed start wiping; omitted or zero retains fast non-start cleanup`
 
-Source: `installer/klipper/macros/filament.cfg:693-739`
+Source: `installer/klipper/macros/filament.cfg:696-742`
 
 Direct visible macro calls in branch slice:
 

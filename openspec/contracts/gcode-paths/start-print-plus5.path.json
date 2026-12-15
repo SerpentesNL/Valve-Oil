@@ -541,7 +541,7 @@
       },
       "must_include_order": [
         "SAVE_GCODE_STATE NAME=vo_start_pre_scrape_wipe_state",
-        "G90",
+        "_VO_KNOWN_FRAME",
         "M204 S10000",
         "{% for i in range(2) %}",
         "G1 X109 F8000",
@@ -577,7 +577,7 @@
       },
       "must_include_order": [
         "SAVE_GCODE_STATE NAME=vo_wipe_nozzle_state",
-        "G90",
+        "_VO_KNOWN_FRAME",
         "M204 S10000",
         "{% for i in range(4) %}",
         "G1 X123 F12000",
@@ -633,7 +633,7 @@
       },
       "must_include_order": [
         "SAVE_GCODE_STATE NAME=vo_chute_drop_state",
-        "G90",
+        "_VO_KNOWN_FRAME",
         "M204 S10000",
         "G1 X140 F10000",
         "OPTIMIZED_MOVE_TO_TRASH",

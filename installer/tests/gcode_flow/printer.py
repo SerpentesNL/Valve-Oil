@@ -631,6 +631,16 @@ class FlowPrinter:
         self.trace.clear()
         self.toolhead.moves.clear()
 
+    def operator(self, script: str):
+        """Send G-code as the operator does, through Moonraker to Klipper's gcode/script endpoint, then let the clock
+        catch up as command() does."""
+        sdcard.point_at(self)
+        try:
+            self.lookup_object("webhooks").call("gcode/script", script=script)
+        finally:
+            self.reactor.end_command()
+        self.reactor.advance(self.reactor.monotonic())
+
     def command(self, script: str):
         """Run G-code as the console does, then let the clock catch up with what it queued and let anything it
         started, such as the print loop, run."""

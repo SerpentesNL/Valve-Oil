@@ -189,6 +189,12 @@ It applies from the next pause.
 
 When the printer has sat idle for 12 hours with no print paused, QIDI's idle timeout turns the heaters and the part fan off, and the console says so.
 
+## Homing and leveling during a print
+
+While a print runs or is paused, the printer refuses homing, probing, and leveling sent from the touchscreen, Fluidd, or the console, and the console says `G28 can't run while a print is running or paused. Cancel the print first.` This covers `G28`, `G29`, `BED_MESH_CALIBRATE`, `Z_TILT_ADJUST`, QIDI's bed screw moves (`MOVE_SCREW1` to `MOVE_SCREW4`), and QIDI's calibrations `M4029` to `M4032`. Each would move the toolhead the print is using, or home Z onto the part. The print's own start G-code still homes, levels, and meshes.
+
+While the print runs, `G91` and a `G92` that sets X, Y, or Z are refused too, since they would send the print's next moves somewhere else. While it's paused, you can move the toolhead aside to clean the nozzle, and the print resumes where it paused.
+
 ## Motors off between prints
 
 Five minutes after the last move or command, the motors turn off unless a print is running or paused, and the console says so. This follows a home, a move, a calibration, or a Box load as well as a print. The bed stays where it is, as at the end of a print, and the mainboard fan, which runs while the Z motors are on or the nozzle is heating, stops with them unless the nozzle is still heating. Heaters and fans are left as they are. Home again before moving the toolhead.
