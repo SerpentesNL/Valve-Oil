@@ -93,13 +93,14 @@ class UnreachedScanTests(unittest.TestCase):
             "    open(path, 'rb').read()\n"
             "    open(path, 'a').write('y')\n"
             "    'a-b'.replace('-', '_')\n"
+            "    when.replace(tzinfo=None), dataclasses.replace(result, done=True)\n"
             "    os.replace(path, path)\n"
             "    run(['systemctl', 'restart', 'x'])\n"
             "    shutil.rmtree(\n"
             "        path)\n")
         self.assertEqual([(site.line, site.call) for site in sites],
-                         [(2, "path.write_text(...)"), (4, "open(...)"), (6, "os.replace(...)"), (7, "run(...)"),
-                          (8, "shutil.rmtree(...)")])
+                         [(2, "path.write_text(...)"), (4, "open(...)"), (7, "os.replace(...)"), (8, "run(...)"),
+                          (9, "shutil.rmtree(...)")])
         self.assertEqual({site.function for site in sites}, {"f"})
 
     def test_a_frame_on_any_line_of_a_call_reaches_it(self):

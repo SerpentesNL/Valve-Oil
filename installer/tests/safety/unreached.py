@@ -118,8 +118,8 @@ def _changes(call: ast.Call) -> bool:
     if name in PATH_CHANGES:
         if name in PATHLIKE_ONLY and isinstance(func.value, ast.Constant):
             return False
-        if name == "replace" and len(call.args) >= 2:
-            return False  # str.replace(old, new)
+        if name == "replace" and (len(call.args) != 1 or receiver == "dataclasses"):
+            return False  # str.replace(old, new), datetime's replace(tzinfo=...), dataclasses.replace(obj, ...)
         return True
     return False
 
