@@ -138,6 +138,23 @@ class CounterexampleTests(unittest.TestCase):
         second = self._index(lambda step: step.kind == "write" and step.paths[0].startswith(metadata + ".vo-"), first)
         self._holds(second, ("S1.5",))
 
+    def test_a_rollback_of_a_guarded_patch_is_whole_after_a_cut_in_it(self):
+        # The rollback put moonraker.asvc back unflushed, and a later flush of printer_data kept it empty.
+        asvc = "/home/qidi/printer_data/moonraker.asvc"
+        renamed = self._index(lambda step: step.kind == "rename" and step.paths[-1] == asvc)
+        # Before the next patch's staged file, with the journal naming the moonraker.asvc patch for rollback.
+        cut = self._index(lambda step: step.kind == "write" and step.paths[0].endswith(".tmp")
+                          and ".vo-" in step.paths[0], renamed + 1)
+        first = crash._parallel(self.context, [Case("cut", self.context.scenario.id, cut)], 1)[0]
+        steps = first.recovery_steps
+        restored = next(step.seq for step in steps if step.kind == "rename" and step.paths[-1] == asvc)
+        flushed = next(step.seq for step in steps[restored:]
+                       if step.kind == "flush" and step.paths == ("/home/qidi/printer_data",))
+        result = crash._parallel(self.context, [Case("recovery-cut", self.context.scenario.id, cut, flushed + 1)],
+                                 1)[0]
+        found = [(prop, text) for prop, text in result.problems if prop in ("S1.3", "harness")]
+        self.assertEqual(found, [])
+
     def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
         # vo-zram-swap.service lasted while the folder it runs its script from was lost.
         enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()

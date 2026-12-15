@@ -4013,8 +4013,7 @@ def _restore_guarded_file(guarded: _GuardedFilePatch, preimage: dict[str, Any], 
         run_sudo_ignore_failure(printer_disruption.systemctl(paths, "disable", "--now", "--no-reload", guarded.service_unit),
                                 run=run, password=sudo_password or "")
         restarts.unit_removed(guarded.service_unit)
-    _restore_file_preimage(preimage, paths=paths, root=root, sudo_password=sudo_password, run=run,
-                           durable=guarded.binary is not None or guarded.raw)
+    _restore_file_preimage(preimage, paths=paths, root=root, sudo_password=sudo_password, run=run)
     if preimage.get("path") == klipper_jinja_cache.MODULE_FILE and not preimage.get("exists"):
         # Klipper writes its template cache once ready; the cache goes with the module that reads it.
         with suppress(OSError):
@@ -4137,7 +4136,7 @@ def _operation_matches_preimage(
     return False
 
 
-def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, root: Path, sudo_password: str | None, run, durable: bool = False) -> None:
+def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, root: Path, sudo_password: str | None, run) -> None:
     path = preimage["path"]
     mapped = _map_path(root, path)
     if not preimage.get("exists"):
@@ -4156,11 +4155,10 @@ def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, roo
     tmp_path = f"{path}.vo-restore-{_now_for_path()}.tmp"
     try:
         run_sudo_or_raise(["install", "-D", "-m", preimage.get("mode", "0644"), str(backup_path), tmp_path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-        if durable:
-            _sync_host_path(tmp_path, root=root, sudo_password=sudo_password, run=run)
+        # Flushed as the patch was, so a later flush of the folder can't keep the restored name with its data lost.
+        _sync_host_path(tmp_path, root=root, sudo_password=sudo_password, run=run)
         run_sudo_or_raise(["mv", "-f", tmp_path, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-        if durable:
-            _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
+        _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
         if "uid" in preimage and "gid" in preimage:
             run_sudo_or_raise(["chown", f"{preimage['uid']}:{preimage['gid']}", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
     finally:
