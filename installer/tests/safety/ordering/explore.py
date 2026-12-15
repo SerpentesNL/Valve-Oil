@@ -221,6 +221,8 @@ class Explorer:
         self.reached_folder = None
         self.baseline_states = None
         self.operator_commands = {}
+        # (the point, path_slots there) for the children forked at the point the parent is at.
+        self._slots = None
 
     # Running flows
     def run_flow(self, printer_id, flow, start):
@@ -248,6 +250,7 @@ class Explorer:
             self.child_report(run, "crash", detail=traceback.format_exc()[-4000:])
         if self.report_fd is not None:
             self.child_report(run, "crash", detail="the child left its flow without a report")
+        self._slots = None
 
     def reached_before(self, run, point, state) -> str | None:
         """The replay id of the child that reached this state at this point of this flow first, or None, noting this
@@ -321,6 +324,11 @@ class Explorer:
 
     def _fork(self, run, point, event):
         self._reap(self.jobs - 1)
+        # Every child forked at this point starts from the same objects, so the walk for the paths each points at its
+        # own copy of printer_data is made once, here, rather than in each child, where it touched (and so copied)
+        # most of the parent's memory.
+        if self._slots is None or self._slots[0] is not point:
+            self._slots = (point, event_sources.path_slots(run.printer))
         sys.stdout.flush()
         sys.stderr.flush()
         read, write = os.pipe()
@@ -347,7 +355,7 @@ class Explorer:
         # The child carries the flow on from here; it reports once it stops or the flow ends.
 
     def _become_child(self, run, point, event):
-        self.child_files = event_sources.isolate_files(run)
+        self.child_files = event_sources.isolate_files(run, self._slots[1])
         run.injected = event
         run.baseline_states = self.baseline_states
         run.point_label = point.label

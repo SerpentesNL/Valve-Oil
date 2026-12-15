@@ -247,18 +247,24 @@ class FlowPrinter:
     def __init__(self, printer_id: str, *, box: qidi.BoxSetup, variables: dict | None = None,
                  filament_detected: bool = True, slow_ready: float = 0., saved_meshes: tuple[str, ...] = (),
                  printer_data: Path | None = None, klipper_root: Path | None = None,
-                 firmware: str | None = None):
+                 firmware: str | None = None, shared: tuple[str, ...] = ()):
         """printer_data: load this printer_data as it is (a copy of it), instead of a fresh install's, without writing
         the Box setup or saved variables into it. klipper_root: the Klipper folder whose klippy/extras holds Valve
         Oil's installed modules, when it isn't printer_data's own klipper folder (the safety checks' printers keep it
-        beside printer_data, as the printer does). firmware: the stock firmware the printer runs."""
+        beside printer_data, as the printer does). firmware: the stock firmware the printer runs. shared: entries of
+        printer_data nothing writes while the printer runs, such as its klipper folder, linked rather than copied."""
         self.printer_id = printer_id
         # The stock firmware installed into, and its QIDI module builds, which pick the stand-ins' behaviour.
         self.firmware = firmware or {**FIRMWARE, "q2": Q2_FIRMWARE}[printer_id]
         self.qidi_builds = qidi_module_builds(self.firmware)
         hardware.GAPS.clear()
         self.root = temp_path(f"gcode-flow-{printer_id}-") / "printer_data"
-        shutil.copytree(printer_data or installed_printer_data(printer_id), self.root, symlinks=True)
+        source = printer_data or installed_printer_data(printer_id)
+        shutil.copytree(source, self.root, symlinks=True, ignore=lambda folder, names: [
+            name for name in names if Path(folder) == Path(source) and name in shared])
+        for name in shared:
+            if (Path(source) / name).exists():
+                (self.root / name).symlink_to(Path(source) / name)
         self.extras = (klipper_root or self.root / "klipper") / "klippy/extras"
         self.config_root = self.root / "config"
         if printer_data is None:
