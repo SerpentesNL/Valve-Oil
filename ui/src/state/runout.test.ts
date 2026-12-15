@@ -7,7 +7,7 @@ const BOX = { runout: true, source: 'box', tool: 2, runout_slot: 2, family: 'PET
 const EXTERNAL = { runout: true, source: 'external', tool: 0, runout_slot: 16, family: '', choices: [0, 1, 4], suggested: -1, continuing: -1, error: '' }
 
 describe('runoutStatus', () => {
-  it("carries the printer's choices, in order, with the one QIDI's reload would pick", () => {
+  it("carries the printer's choices, in order, with the one the runout setting would pick", () => {
     expect(runoutStatus(BOX, 'paused')).toEqual({ source: 'box', slot: 2, tool: 2, family: 'PETG', choices: [7, 16], suggested: 7, continuing: null, error: '' })
   })
 

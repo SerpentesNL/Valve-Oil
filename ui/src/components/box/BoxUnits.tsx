@@ -59,7 +59,7 @@ export const SLOT_SPOOL = 38
 function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; slot: QidiBoxSlot; selected: boolean } & Omit<Handlers, 'selected' | 'onHeater'>) {
   const status = STATUS[slotStatus(box, slot)]
   const tools = box.toolsBySlot[slot.index] ?? []
-  const group = box.reloadGroups[slot.index]?.letter
+  const group = box.runoutGroups[slot.index]?.letter
   const loaded = box.loadedSlot === slot.index
   // The Box turning this slot's spool while it heats shows on the spool itself, which turns, rather than on the Box's
   // line above, where it came and went every few seconds and pushed the heater button onto a line of its own.
@@ -78,7 +78,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
   )
   return (
     <div className={`tile box-selectable flex! flex-col items-center gap-0.5! px-1! pt-1.5! pb-2! text-center @container ${selected ? 'bg-accent-tint!' : ''}`} style={selected ? SELECTED : undefined}>
-      {/* The slot and its tag mark at the left of the top line, its auto-reload group at the right, on one line so every
+      {/* The slot and its tag mark at the left of the top line, its runout group at the right, on one line so every
           tile's spool sits at the same height. Where the tile is wide enough, 100 px (92 inside its padding) for a
           two-digit tool beside the spool, they sit in the top corners with the tools above the group, the tag mark
           under the slot, and the spool comes up between. In narrower tiles the tools go in a row along the bottom. */}
@@ -92,7 +92,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           {toolButtons('hidden flex-col items-end gap-0.5 @min-[92px]:flex')}
           {group && (
-            <span className="tone-warn rounded-[5px] px-1.5 py-px text-[10.5px] font-semibold" title={t('box.units.reload_group', { group })}>
+            <span className="tone-warn rounded-[5px] px-1.5 py-px text-[10.5px] font-semibold" title={t('box.units.runout_group', { group })}>
               {group}
             </span>
           )}

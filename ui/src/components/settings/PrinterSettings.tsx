@@ -54,7 +54,7 @@ export function PrinterSettings() {
         return (
           <SettingsCard key={group} title={t(`settings.printer.groups.${group}` as MessageKey)} icon={GROUP_ICONS[group]}>
             {rows.map((s) => (
-              <SettingRow key={s.name} setting={s} value={voSettingValue(s, variables, status)} inUse={voSettingInUse(s, variables, status)} disabled={!ready} inactive={!!s.needs && value(s.needs) === false} />
+              <SettingRow key={s.name} setting={s} value={voSettingValue(s, variables, status)} inUse={s.inUseMigrated ? undefined : voSettingInUse(s, variables, status)} disabled={!ready} inactive={!!s.needs && value(s.needs) === false} />
             ))}
           </SettingsCard>
         )

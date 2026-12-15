@@ -9,7 +9,7 @@ import { deriveBox, heatLeft, type BoxClimate, type BoxState, type Lists } from 
 
 export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
 export type { QidiBoxSlot, QidiFilament, QidiBoxToolButton }
-export { boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, deriveBox, externalIdle, externalSpoolLoads, externalSpoolUnloadsWithBox, heatLeft, reloadText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
+export { boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, deriveBox, externalIdle, externalSpoolLoads, externalSpoolUnloadsWithBox, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
 export type { BoxClimate, BoxSetting, BoxState, ShownButtons, SlotActions, SpoolRoll } from './box-model'
 
 // ---- QIDI's filament lists, read through Moonraker's file API ----

@@ -1972,16 +1972,35 @@ class BoxFlowRecovery:
                 logging.exception("vo_box_flow_recovery: pausing the tool "
                                   "change flow failed")
         ran_out = self._ran_out_slot(error)
+        moved = None
         if ran_out is not None:
+            # QIDI never got to its pick, so the runout setting picks here,
+            # for when the print next needs the slot that ran out.
+            runout = self.printer.lookup_object("vo_box_runout_continue",
+                                                None)
+            try:
+                if hasattr(runout, "move_tools"):
+                    moved = runout.move_tools(_slot_number(ran_out))[0]
+            except Exception:
+                logging.exception("vo_box_flow_recovery: picking the slot "
+                                  "after %s ran out failed", ran_out)
+        if ran_out is not None:
+            if moved is not None:
+                after = ("Its tools now use %s, so the print continues from "
+                         "it when it needs them."
+                         % (slot_label("slot%d" % (moved,)),))
+            else:
+                after = ("Put filament in %s before the print needs it "
+                         "again, or the print pauses there."
+                         % (slot_label(ran_out),))
             message = (
                 "T%s paused the print: %s ran out of filament. QIDI purged "
                 "what was left of it at the waste chute, then a bug in "
                 "QIDI's Box code stopped the tool change before it could "
-                "switch to another slot with the same filament. RESUME loads "
-                "T%s's slot and carries on printing. Put filament in %s "
-                "before the print needs it again, or the print pauses there."
+                "switch to another slot. RESUME loads T%s's slot and carries "
+                "on printing. %s"
                 % (gcmd.get("T", ""), slot_label(ran_out), gcmd.get("T", ""),
-                   slot_label(ran_out)))
+                   after))
         else:
             message = ("T%s failed%s: %s. The print is paused; RESUME tries "
                        "the tool change again."

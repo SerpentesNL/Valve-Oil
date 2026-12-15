@@ -5,7 +5,8 @@ import type { ConsoleLine, PrinterState } from './printer'
 import { hasCommand } from './klipper-commands'
 import { gcode } from '../components/control/gcode'
 import { locale, t, type MessageKey } from '../i18n'
-import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxReloadGroups, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxReloadGroups, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament, type QidiFilamentList } from '../qidi/qidi-box'
+import { BOX_RUNOUT_MODES, type BoxRunoutMode } from './vo-settings'
+import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament, type QidiFilamentList } from '../qidi/qidi-box'
 import { qidiBoxExternalAtToolhead, qidiBoxHubSensor, qidiBoxHubSlot, qidiBoxLastError, qidiBoxLoadedSlot, qidiBoxStrandedRecovery, qidiBoxTask, qidiBoxTaskText, qidiBoxWarnings, QIDI_BOX_STEP_UNKNOWN, type QidiBoxStepText, type QidiBoxTask } from '../qidi/qidi-box-task'
 
 /** QIDI's filament lists as read from the printer (box.ts's filamentLists store). */
@@ -27,9 +28,11 @@ export type BoxState = {
   /** Detection on insertion goes through QIDI's SET_ENABLE_RFID_READ, which also sends it to online RS-485 Boxes. */
   rfidViaController: boolean
   enabled: boolean
-  autoReload: boolean
+  /** What a print does when a Box slot runs out, as vo_box_runout_continue reports it (Settings → Printer). */
+  runoutMode: BoxRunoutMode
   slots: QidiBoxSlot[]
-  reloadGroups: QidiBoxReloadGroups
+  /** Loaded Box slots the print continues between when one runs out, by runoutMode, keyed by slot. */
+  runoutGroups: RunoutGroups
   toolMap: Record<number, number>
   loadedSlot: number | null
   lastLoadSlot: number | null
@@ -155,6 +158,7 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const toolsBySlot: Record<number, string[]> = {}
   for (const [tool, slot] of Object.entries(toolMap)) (toolsBySlot[slot] ??= []).push(`T${tool}`)
   const enabled = Number(variables.enable_box ?? 0) === 1
+  const runoutMode = boxRunoutMode(st.vo_box_runout_continue?.mode)
   const currentTool = Number(variables.extrude_state)
   const roll = st.vo_box_spool_roll
   // Valve Oil's spare slots: what the print uses or may switch to, and what it moves now. The toolhead's slot is
@@ -181,9 +185,9 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     // through box485. Without a [box485] section that path stops Klipper with an internal error, so it needs box485.
     rfidViaController: hasController && hasCommand(commands, 'SET_ENABLE_RFID_READ') && s.objects.includes('box485'),
     enabled,
-    autoReload: Number(variables.auto_reload_detect ?? 0) === 1,
+    runoutMode,
     slots,
-    reloadGroups: Number(variables.auto_reload_detect ?? 0) === 1 ? qidiBoxReloadGroups(slots) : {},
+    runoutGroups: runoutGroups(slots, runoutMode),
     toolMap,
     loadedSlot,
     lastLoadSlot: qidiBoxSlotNumber(variables.last_load_slot),
@@ -339,6 +343,39 @@ export function shownButtons(box: BoxState, slot: QidiBoxSlot): ShownButtons {
   return { load: !atToolhead && box.enabled, unload: atToolhead, eject: true, cut: box.canCut && atToolhead }
 }
 
+/** Loaded Box slots the print continues between when one runs out, lettered in slot order. */
+export type RunoutGroup = { letter: string; members: number[] }
+export type RunoutGroups = Record<number, RunoutGroup>
+
+/** vo_box_runout_continue's mode, or Same type and color, its default, while Klipper hasn't reported one. */
+export const boxRunoutMode = (mode: unknown): BoxRunoutMode => (BOX_RUNOUT_MODES as readonly unknown[]).includes(mode) ? (mode as BoxRunoutMode) : 'pause'
+
+// A filament type as vo_box_runout_continue's same_type compares it: whitespace collapsed, in any case.
+const typeKey = (type: string | null) => (type ?? '').replace(/\s+/g, ' ').trim().toUpperCase()
+
+/**
+ * Loaded Box slots a print continues between when one runs out: those of the same filament type, in any color, or of
+ * the same type and color, any brand. None while a runout pauses the print, and none for a slot without a type, or
+ * without a color when the color has to match. A saved backup order for a slot (backupSource) comes before these.
+ */
+export function runoutGroups(slots: QidiBoxSlot[], mode: BoxRunoutMode): RunoutGroups {
+  if (mode === 'pause') return {}
+  const byKey = new Map<string, number[]>()
+  for (const slot of slots) {
+    const type = typeKey(slot.type)
+    if (slot.index === QIDI_BOX_EXTERNAL_SLOT || !slot.present || !type || (mode === 'type_color' && !slot.color)) continue
+    const key = mode === 'type' ? type : `${type}\n${slot.color}`
+    byKey.set(key, [...(byKey.get(key) ?? []), slot.index])
+  }
+  const groups: RunoutGroups = {}
+  const shared = [...byKey.values()].filter((members) => members.length > 1)
+  shared.forEach((members, i) => {
+    const group = { letter: String.fromCharCode(65 + i), members }
+    for (const member of members) groups[member] = group
+  })
+  return groups
+}
+
 function strandedHint(box: BoxState, slot: QidiBoxSlot) {
   const at = box.strandedSlot
   if (at == null) return t('box.slot.stranded')
@@ -356,12 +393,12 @@ export function slotOverline(box: BoxState, slot: QidiBoxSlot) {
   return [...where, ...tools, state].filter(Boolean).join(' · ')
 }
 
-/** Automatic reload for a slot, as the fork's card says it. */
-export function reloadText(box: BoxState, slot: QidiBoxSlot) {
-  if (!box.autoReload) return t('box.slot.reload_off')
-  const group = box.reloadGroups[slot.index]
-  if (!group) return t('box.slot.reload_none')
-  return t('box.slot.reload_with', { slots: group.members.filter((m) => m !== slot.index).map(qidiBoxSlotLabel).join(', ') })
+/** The slots a Box slot's print continues from when it runs out, or null while a runout pauses the print. */
+export function runoutText(box: BoxState, slot: QidiBoxSlot) {
+  if (box.runoutMode === 'pause') return null
+  const group = box.runoutGroups[slot.index]
+  if (!group) return t('box.slot.runout_none')
+  return t('box.slot.runout_with', { slots: group.members.filter((m) => m !== slot.index).map(qidiBoxSlotLabel).join(', ') })
 }
 
 /** A slot tile's state: loaded to the toolhead, parked at the hub, ready at its inlet, or empty. */
@@ -381,7 +418,8 @@ export function boxSwitch(box: Pick<BoxState, 'boxCount' | 'printState'>, klippy
 }
 
 // QIDI's Box settings are saved variables its Box modules read.
-export type BoxSetting = 'auto_read_rfid' | 'auto_init_detect' | 'auto_reload_detect' | 'enable_box'
+// Klipper keeps QIDI's auto_reload_detect on itself, since Valve Oil's runout setting decides what a runout does.
+export type BoxSetting = 'auto_read_rfid' | 'auto_init_detect' | 'enable_box'
 
 // Unloads and ejects run cold between prints, the external spool's too, wherever Valve Oil can cut cold.
 const cold = (box: BoxState) => (box.canCold && box.printState !== 'paused' ? ' COLD=1' : '')
@@ -399,7 +437,7 @@ export const boxCommands = {
   retry: () => 'FLOW_RETRY',
   stop: () => 'FLOW_STOP',
   mapTool: (tool: number, slot: number) => gcode`SAVE_VARIABLE VARIABLE=value_t${tool} VALUE="'slot${slot}'"`,
-  // QIDI's SET_ENABLE_AUTO_RELOAD and SET_ENABLE_INIT_READ_RFID only save their variable, so those stay direct saves.
+  // QIDI's SET_ENABLE_INIT_READ_RFID only saves its variable, so that stays a direct save.
   setting: (name: BoxSetting, on: boolean, box?: Pick<BoxState, 'rfidViaController'>) => (name === 'auto_read_rfid' && box?.rfidViaController ? gcode`SET_ENABLE_RFID_READ ENABLE=${on ? 1 : 0}` : gcode`SAVE_VARIABLE VARIABLE=${name} VALUE=${on ? 1 : 0}`),
   tool: (tool: number) => gcode`T${tool}`,
   heater: heaterCommand,

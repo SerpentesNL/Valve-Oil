@@ -207,6 +207,11 @@ pub fn vo_choice(name: &str, value: &str) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE={name} VALUE='\"{value}\"'"))
 }
 
+/// What a Box slot runout does (`vo_box_runout`, a choice in VO UI's Settings → Printer).
+pub fn box_runout(mode: crate::data::box_model::RunoutMode) -> Call {
+    vo_choice("vo_box_runout", mode.id())
+}
+
 /// The load alert's Play (`PrinterSettings.tsx` `Choice`): the tune chosen, once.
 pub fn load_alert_test(tune: &str) -> Call {
     Call::gcode(format!("VO_LOAD_ALERT_TEST TUNE={tune}"))
@@ -324,6 +329,16 @@ mod tests {
             Call::gcode(r#"SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"robot"'"#.into())
         );
         assert_eq!(vo_choice("x", r#"a"b\"#), Call::gcode(r#"SAVE_VARIABLE VARIABLE=x VALUE='"a\"b\\"'"#.into()));
+        for (mode, saved) in [
+            (crate::data::box_model::RunoutMode::Pause, r#"SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"pause"'"#),
+            (crate::data::box_model::RunoutMode::Type, r#"SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'"#),
+            (
+                crate::data::box_model::RunoutMode::TypeColor,
+                r#"SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type_color"'"#,
+            ),
+        ] {
+            assert_eq!(box_runout(mode), Call::gcode(saved.into()), "{mode:?}");
+        }
         assert_eq!(load_alert_test("chime"), Call::gcode("VO_LOAD_ALERT_TEST TUNE=chime".into()));
         assert_eq!(
             timelapse_setting("park_time", json!(0.5)),

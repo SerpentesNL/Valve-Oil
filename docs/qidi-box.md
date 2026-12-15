@@ -213,7 +213,7 @@ QIDI's eject parks the toolhead over the waste chute, homing X and Y first if ne
 
 While a print is printing, a slot the print doesn't use has **Eject** and its filament's pencil on the Box card in [Valve Oil UI](valve-oil-ui.md) and on the VO screen's **Box** tab, so you can swap a spool without pausing. From the console it's `VO_BOX_SLOT_EJECT SLOT=<n>`, with slots counted from 0 (1A is 0, 1D is 3, 2A is 4). The slot pulls its filament back until the inlet sensor clears, then 50 mm more to free it, and the print carries on throughout.
 
-A slot is in use, and can't be ejected this way, when one of the print's tools maps to it, its filament is loaded or at the hub, or the print could switch to it after a runout, through QIDI's automatic reload or [Continuing by itself](#continuing-by-itself). Until the printer has read which tools the file uses, every mapped slot counts as in use.
+A slot is in use, and can't be ejected this way, when one of the print's tools maps to it, its filament is loaded or at the hub, or the print could switch to it after a runout, through [When a spool runs out](#when-a-spool-runs-out) or its [backups](#choosing-backups). Until the printer has read which tools the file uses, every mapped slot counts as in use.
 
 - A pause, or a Box load, unload, or tool change, holds the eject until it's done, and it then carries on.
 - While a print is paused, and between prints, **Eject** runs QIDI's eject as usual.
@@ -273,7 +273,7 @@ Select a slot on the Box card in [Valve Oil UI](valve-oil-ui.md) and use the pen
 
 - **Material** lists families, such as PLA, PETG, and PA. A family with several types shows them under it. PLA-CF and PLA Aero are under PLA, every nylon (PA6, PA12, PAHT, UltraPA) is under PA, and each support filament is under the material it supports.
 - **Brand** lists every brand making that type, Generic first. If you change the type and the brand doesn't make it, the brand becomes Generic, or QIDI when Generic doesn't make it either.
-- **Same as** gives the slot another slot's filament and color in one click, from any slot holding filament or the external spool. Use it for the slot a spool should run out into, since [automatic reload](#when-a-slot-runs-out-during-a-print) looks for the same filament and color.
+- **Same as** gives the slot another slot's filament and color in one click, from any slot holding filament or the external spool. Use it for the slot a spool should run out into, since [Same type and color](#when-a-spool-runs-out) looks for the same filament type and color.
 - **In use** shows the colors already in the slots, each once with the slots holding it, before the palette.
 - A color you pick with **+**, or one a spool tag set, shows its hex code. A slot keeps its color until you pick another, even one the palette no longer has.
 
@@ -407,7 +407,7 @@ Moves now go through during a filament change and while the print is paused. The
 
 ### A slot that runs out during a tool change
 
-When the loaded slot runs out and the print then changes tool, a bug in QIDI's Box code stops it with `'BoxExtruderStepper' object has no attribute 'loaded_stepper'`. The print is paused, and the console now says which slot ran out, for example `T3 paused the print: 1C ran out of filament. ...`. **Resume** loads the new tool's slot and carries on. Put filament in the slot that ran out before the print needs it again.
+When the loaded slot runs out and the print then changes tool, the printer pushes the rest of the filament out at the waste chute, then a bug in QIDI's Box code stops the tool change with `'BoxExtruderStepper' object has no attribute 'loaded_stepper'`. The print is paused, and the console says which slot ran out, for example `T3 paused the print: 1C ran out of filament. ...`. The slot's tools move to the slot its [backups](#choosing-backups) or [When a spool runs out](#when-a-spool-runs-out) pick, and the console names it. **Resume** loads the new tool's slot and carries on. With nothing picked, put filament in the slot that ran out before the print needs it again.
 
 ### Filament stopped between the hub and the toolhead
 
@@ -432,9 +432,9 @@ Pausing turns the nozzle off. With the Box, **Resume** now moves the toolhead to
 
 ## When a slot runs out during a print
 
-When a slot runs out and QIDI's automatic reload doesn't take over, the print pauses. The print card on Valve Oil UI's Home and the VO screen then say which slot ran out and list the Box slots it can continue from, each with its material, and the external spool. Pick one to continue the print from it. For a Box slot, the printer heats the nozzle at the waste chute, loads that slot, purges, and carries on. The tool uses that slot for the rest of the print, so later tool changes load it too.
+When a slot runs out and the print doesn't [carry on by itself](#when-a-spool-runs-out), it pauses. The print card on Valve Oil UI's Home and the VO screen then say which slot ran out and list the Box slots it can continue from, each with its material, and the external spool. Pick one to continue the print from it. For a Box slot, the printer heats the nozzle at the waste chute, loads that slot, purges, and carries on. The tool uses that slot for the rest of the print, so later tool changes load it too.
 
-The list holds the loaded slots of the same material as the one that ran out, in any color. Material means the base material, whatever the finish or filler: PLA Matte, PLA Silk, PLA-CF, PLA+, and Support For PLA are all PLA, PET and PETG are one material, and so are all nylons (PA, PA6, PA12, UltraPA, PAHT). A slot holding the same filament and color, as automatic reload matches them, comes first. The nozzle stays at the print's temperatures, which is why another material isn't offered. If the slot that ran out has no filament set, every loaded slot is listed, so check its material before picking it.
+The list holds the loaded slots of the same material as the one that ran out, in any color. Material means the base material, whatever the finish or filler: PLA Matte, PLA Silk, PLA-CF, PLA+, and Support For PLA are all PLA, PET and PETG are one material, and so are all nylons (PA, PA6, PA12, UltraPA, PAHT). The slot **When a spool runs out** would pick comes first, marked **Suggested**. The nozzle stays at the print's temperatures, which is why another material isn't offered. If the slot that ran out has no filament set, every loaded slot is listed, so check its material before picking it.
 
 To carry on from the slot that ran out, put a new spool in it. It then shows in the list, and **Resume** also loads it.
 
@@ -450,22 +450,26 @@ Between prints, select a loaded slot in **QIDI Box** in Valve Oil UI or on the V
 
 For example, set 1D first and 1B second for 1A. When 1A runs out, the printer loads 1D. If 1D runs out too, it loads 1B. It skips slots that are empty or no longer match. If no backup remains or a load fails, the print stays paused for you to choose what to do. If you pick a slot from the order, the order carries on after it. If you pick one that isn't in the order, the print pauses again when that slot runs out.
 
-The printer keeps the order for that slot across prints. It takes priority over both automatic settings below, even when they're off. Remove all the backups and save to go back to those settings.
+The printer keeps the order for that slot across prints. It comes before [When a spool runs out](#when-a-spool-runs-out), even set to **Pause**. Remove all the backups and save to go back to that setting.
 
-### Continuing by itself
+### When a spool runs out
 
-To run a print through several partly used spools, turn on **Continue after a runout** in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or the VO screen's [Settings → Printer](vo-screen.md#printer-settings), or run `SAVE_VARIABLE VARIABLE=vo_box_runout_auto_continue VALUE=1`. When a slot runs out and QIDI's automatic reload doesn't take over, the print then carries on by itself from another loaded slot, with no pause alert. Fill the Box with spools of one filament type in whatever colors you have, and the print uses them one after another.
+**When a spool runs out**, in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) and the VO screen's [Settings → Printer](vo-screen.md#printer-settings), decides what a print does when a Box slot with no [backups](#choosing-backups) runs out:
 
-It picks a slot whose filament has the same type as the one that ran out, such as PLA for PLA, whatever its color, name, or brand. A slot holding the same filament and color comes first, then the slots in order. PLA-CF, PLA+, and support filaments aren't PLA here, though you can still pick them from the list yourself. The colors change in the print wherever a spool runs out, in a multicolor print too.
+- **Pause** pauses the print for you to pick a slot.
+- **Same type** carries on from another loaded slot of the same filament type, in any color. Fill the Box with spools of one type in whatever colors you have, and the print uses them one after another.
+- **Same type and color** carries on only from a loaded slot of the same filament type and color.
 
-The print pauses as it does with the setting off, with the pause alert and the list of slots, when:
+Same type means PLA for PLA, whatever the filament's name or brand. PLA-CF, PLA+, and support filaments aren't PLA here, though you can still pick them from the list yourself. A slot holding the same filament and color comes first, then the slots in order. It never picks the external spool. Set it from the console with `SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'`, or `"pause"` or `"type_color"`.
 
+When the Box sees the end of a spool, the print carries on with the filament still in the tube. Once the toolhead sensor no longer sees filament, the print pauses, loads the slot it picked at the waste chute, and carries on, with no pause alert. With the toolhead filament sensor turned off, nothing pauses and the print carries on without filament. If the print changes tool before the toolhead runs out, see [A slot that runs out during a tool change](#a-slot-that-runs-out-during-a-tool-change).
+
+The print pauses and calls you, with the list of slots, when:
+
+- The setting is **Pause** and the slot has no backups.
 - The slot that ran out has no filament set.
-- No other loaded slot holds the same filament type.
+- No other loaded slot holds the same filament type, or the same type and color.
 - The slot it picked doesn't load. It tries one slot per runout. The card shows why, and you can pick another.
-- QIDI's automatic reload already tried a slot and failed.
-
-It never picks the external spool. The setting is off until you turn it on.
 
 ### When the external spool runs out
 

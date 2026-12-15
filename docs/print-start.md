@@ -173,7 +173,7 @@ When a print pauses without you asking, the printer plays the [load alert](qidi-
 - A motor slipped. **Resume** homes X and Y first.
 - The print file or a macro paused, such as a filament change at a layer.
 
-Your own pause stays quiet: **Pause** in Valve Oil UI, the VO screen, Fluidd, or QIDI's app, and `PAUSE`, `M601`, or `M25` typed alone in a console. A pause that QIDI's automatic reload takes over from by itself doesn't sound either. The tune and the light are the load alert's, so turning them off under **Alerts** in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or on the VO screen's [Settings → Printer](vo-screen.md#printer-settings) silences both.
+Your own pause stays quiet: **Pause** in Valve Oil UI, the VO screen, Fluidd, or QIDI's app, and `PAUSE`, `M601`, or `M25` typed alone in a console. A runout that [carries on by itself](qidi-box.md#when-a-spool-runs-out) doesn't sound either. The tune and the light are the load alert's, so turning them off under **Alerts** in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) or on the VO screen's [Settings → Printer](vo-screen.md#printer-settings) silences both.
 
 ## Long pauses
 

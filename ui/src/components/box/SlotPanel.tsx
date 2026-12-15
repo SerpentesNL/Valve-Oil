@@ -6,7 +6,7 @@ import { Spool } from '../Spool'
 import { SLOT_SPOOL } from './BoxUnits'
 import { send } from '../control/common'
 import { WriteTagIcon } from '../WriteTagIcon'
-import { boxCommands, externalIdle, externalSpoolLoads, qidiBoxSlotLabel, reloadText, shownButtons, slotActions, slotOverline, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
+import { boxCommands, externalIdle, externalSpoolLoads, qidiBoxSlotLabel, runoutText, shownButtons, slotActions, slotOverline, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
 import { usePrinter } from '../../state/printer'
 import { backupSource } from '../../state/runout'
 import { BackupButton } from './BackupDialog'
@@ -109,12 +109,14 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   // The filament as one name: the vendor, then its name, unless the name already starts with it ("QIDI PLA Basic").
   const name = slot.name ?? slot.type
   const filament = !slot.present ? t('box.empty') : name ? (slot.vendor && !name.toLowerCase().startsWith(slot.vendor.toLowerCase()) ? `${slot.vendor} ${name}` : name) : t('box.unknown_filament')
+  // A saved backup order comes before the runout setting, Pause included. Without one, Pause shows no line.
+  const runout = backups ?? runoutText(box, slot)
   const details: { key: string; icon?: React.ReactNode; text: string; cls?: string }[] = [
     ...(slot.present && slot.minTemp != null && slot.maxTemp != null ? [{ key: 'nozzle', text: t('box.slot.nozzle_temps', { min: slot.minTemp, max: slot.maxTemp }) }] : []),
     ...(slot.present && slot.boxMaxTemp != null && slot.boxMaxTemp > 0 ? [{ key: 'heat', icon: <Flame size={12} />, text: t('box.slot.heat_up_to', { temp: slot.boxMaxTemp }) }] : []),
     ...(slot.reading ? [{ key: 'rfid', icon: <Nfc size={12} />, text: t('box.slot.reading'), cls: 'text-accent-ink' }] : []),
     ...(box.fromTag[slot.index] && !slot.reading ? [{ key: 'tag', icon: <Tag size={12} />, text: t('box.slot.from_tag'), cls: 'text-accent-ink' }] : []),
-    ...(slot.present && isBox ? [{ key: 'reload', icon: <RefreshCw size={12} />, text: backups ?? reloadText(box, slot) }] : []),
+    ...(slot.present && isBox && runout ? [{ key: 'runout', icon: <RefreshCw size={12} />, text: runout }] : []),
   ]
   return (
     <section>

@@ -27,7 +27,7 @@ export function install(fake) {
   fake.commands({ VO_RUNOUT_CONTINUE: 'Continue a print paused by a QIDI Box slot runout from SLOT=<n>' })
 
   fake.status((st, scenario) => {
-    st.vo_box_runout_continue = { ...RUNOUT }
+    st.vo_box_runout_continue = { ...RUNOUT, mode: 'type_color' }
     st.vo_load_alert = { waiting: false, pause: null }
     st.print_stats_manager = { main_status: 'ready', sub_status: '' }
     if (scenario !== 'runout') return
@@ -44,7 +44,7 @@ export function install(fake) {
     st['filament_switch_sensor filament_switch_sensor'].filament_detected = false
     Object.assign(st.save_variables.variables, { extrude_state: TOOL, last_load_slot: `slot${SLOT}`, slot_sync: `slot${SLOT}` })
     st.multi_color_controller.box = { ...st.multi_color_controller.box, b_endstop_state: 1, last_load_slot: `slot${SLOT}` }
-    st.vo_box_runout_continue = { ...RUNOUT, runout: true, source: 'box', tool: TOOL, runout_slot: SLOT, family: 'PETG', choices: [7, EXTERNAL], suggested: 7 }
+    st.vo_box_runout_continue = { ...RUNOUT, mode: 'type_color', runout: true, source: 'box', tool: TOOL, runout_slot: SLOT, family: 'PETG', choices: [7, EXTERNAL], suggested: 7 }
     state.console.push({ message: 'Filament run out', time: fake.now(), type: 'response' })
   })
 
