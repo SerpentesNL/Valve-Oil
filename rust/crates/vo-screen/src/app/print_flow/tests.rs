@@ -288,3 +288,80 @@ fn try_again_shows_only_when_it_can_help() {
     assert!(!labels(&a).contains("Try 1D again"));
     assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
 }
+
+/// A slip at print start that the monitor cancelled, with print_stats in `state` and `filename` loaded.
+fn slipped(state: &str, filename: &str, cancelled: Option<f64>) -> App {
+    let mut a = app();
+    a.state.system.prefs.language = Language::English;
+    a.state.printer.merge(&json!({
+        "print_stats": {"state": state, "filename": filename},
+        "vo_step_loss_monitor": {"slipped_cycles": {"x": 9}, "cancellation": {
+            "filename": "part.gcode", "motor": "x", "cycles": 9, "belt_mm": 7.0,
+            "slipped": 1000.0, "started": 990.0, "cancelled": cancelled}},
+    }));
+    a.state.last_job = crate::data::job::PastJob::from_job(
+        &json!({"filename": "part.gcode", "status": "cancelled", "end_time": 1001.0}),
+    );
+    a.after_status();
+    a
+}
+fn actions(a: &App) -> usize {
+    a.pending.values().filter(|r| matches!(r, Req::Action)).count()
+}
+
+#[test]
+fn step_loss_result_home_resets_the_file_qidis_cancel_leaves() {
+    let mut a = slipped("cancelled", "part.gcode", Some(1001.0));
+    let result = labels(&a);
+    assert!(result.contains("Print cancelled automatically") && result.contains("X motor lost steps"), "{result}");
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Details));
+    assert!(labels(&a).contains("Missed step cycles: 9"));
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Result));
+    let sent = actions(&a);
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Home));
+    assert_eq!(actions(&a), sent + 1, "Home sends the reset Done would have");
+    // The reset clears the file and the report stays, so Home marks the job.
+    a.state.printer.merge(&json!({"print_stats": {"state": "standby", "filename": ""}}));
+    a.after_status();
+    let job = Job::read(&a.state.printer);
+    assert_eq!(pf::screen(&a.state, &a.view.print, &job), None);
+    assert!(labels(&a).contains("Auto-cancelled"));
+}
+
+#[test]
+fn step_loss_result_home_after_the_reset_sends_nothing() {
+    let mut a = slipped("standby", "", Some(1001.0));
+    let sent = actions(&a);
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Home));
+    assert_eq!(actions(&a), sent);
+    assert!(labels(&a).contains("Auto-cancelled"));
+}
+
+#[test]
+fn step_loss_cancel_in_progress_offers_no_buttons() {
+    let a = slipped("printing", "part.gcode", None);
+    let shown = labels(&a);
+    assert!(
+        shown.contains("Cancelling print automatically") && shown.contains("Wait for the printer to stop"),
+        "{shown}"
+    );
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| matches!(hit, Action::Print(PrintAction::Slip(..)))));
+}
+
+#[test]
+fn step_loss_report_only_for_the_state_it_belongs_to() {
+    // A report the monitor hasn't marked cancelled, with the print over, and one marked cancelled while a print runs.
+    for (state, cancelled) in [("cancelled", None), ("standby", None), ("printing", Some(1001.0))] {
+        let a = slipped(state, "part.gcode", cancelled);
+        assert_eq!(crate::screens::print_flow::finished::Slip::read(&a.state), None, "{state}");
+        assert!(!labels(&a).contains("Auto-cancelled"), "{state}");
+    }
+    // An operator's cancel of another file keeps its plain label.
+    let mut a = slipped("standby", "", Some(1001.0));
+    a.state.last_job = crate::data::job::PastJob::from_job(
+        &json!({"filename": "other.gcode", "status": "cancelled", "end_time": 1001.0}),
+    );
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Home));
+    let shown = labels(&a);
+    assert!(shown.contains("Cancelled") && !shown.contains("Auto-cancelled"), "{shown}");
+}

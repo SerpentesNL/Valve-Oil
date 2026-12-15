@@ -19,6 +19,7 @@ The VO screen SHALL list print files with their time and filaments, start a chos
 - **WHEN** a motor loses steps during preparation and the printer cancels the job and clears the file
 - **THEN** the operator sees the filename, motor, loss of position, why the print cannot resume and how to check the path and home X and Y before moving
 - **AND** after acknowledgement Home marks that job Auto-cancelled without repeating the details or adding a button
+- **AND** acknowledging it clears the file the printer's cancel left loaded, as Done does after a print
 
 #### Scenario: Returning to the printer
 - **WHEN** the screen wakes, restarts or reconnects while Klipper still reports the cancellation

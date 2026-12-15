@@ -47,6 +47,10 @@ class PrintStats(Status):
     def state(self):
         return self.status["state"]
 
+    @property
+    def filename(self):
+        return self.status.get("filename", "")
+
 
 class SaveVariables(Status):
     """save_variables, whose status holds allVariables itself."""
@@ -154,16 +158,20 @@ class HomingState:
 
 
 class SdCard:
-    def __init__(self, print_stats):
-        self.print_stats = print_stats
+    """QIDI's virtual_sdcard: do_cancel ends the print as cancelled and
+    leaves the file loaded."""
+
+    def __init__(self, printer):
+        self.printer = printer
         self.cancelled = False
+        self.active = True
 
     def is_active(self):
-        return not self.cancelled
+        return self.active and not self.cancelled
 
     def do_cancel(self):
         self.cancelled = True
-        self.print_stats.status["state"] = "cancelled"
+        self.printer.set_state("cancelled")
 
 
 class Printer:
@@ -178,7 +186,7 @@ class Printer:
         self.toolhead = Toolhead(homed_axes="xyz")
         self.print_stats = PrintStats(state="printing")
         self.status_manager = Status(main_status="printing")
-        self.sdcard = SdCard(self.print_stats)
+        self.sdcard = SdCard(self)
         self.handlers = {}
         self.objects = {
             "gcode": self.gcode,
@@ -231,6 +239,15 @@ class Printer:
 
     def is_shutdown(self):
         return False
+
+    def set_state(self, state):
+        """print_stats changing state, with its event."""
+        old = self.print_stats.status["state"]
+        self.print_stats.status["state"] = state
+        self.send_event("print_stats:printer_stats_changed", old, state)
+
+    def cancellation(self):
+        return self.monitor.get_status()["cancellation"]
 
     # Test drivers.
     def read(self, errors):
@@ -440,6 +457,67 @@ class StepLossMonitorTest(unittest.TestCase):
             self.assertEqual(printer.gcode.scripts[-1], "CANCEL_PRINT")
             self.assertNotIn("_VO_STEP_LOSS_RECOVER", printer.gcode.scripts)
             self.assertIn("cancelled", printer.gcode.console[0])
+
+    def slip_at_start(self, printer):
+        printer.print_stats.status["filename"] = "part.gcode"
+        printer.status_manager.status["main_status"] = "print_start"
+        printer.reads({"x": 0, "y": 0}, 4)
+        printer.reads({"x": 9 * 1024, "y": 0}, 4)
+
+    def test_a_cancel_at_start_is_reported_until_the_next_print(self) -> None:
+        printer = Printer()
+        # CANCEL_PRINT's SD reset clears the file and goes to standby.
+        printer.gcode.macros["CANCEL_PRINT"] = \
+            lambda: printer.set_state("standby")
+        self.slip_at_start(printer)
+        report = printer.cancellation()
+        self.assertEqual((report["filename"], report["motor"],
+                          report["cycles"]), ("part.gcode", "x", 9))
+        self.assertAlmostEqual(report["belt_mm"], 7.0, places=1)
+        self.assertGreaterEqual(report["cancelled"], report["slipped"])
+        # The same file printed again starts a new run.
+        printer.set_state("printing")
+        self.assertIsNone(printer.cancellation())
+
+    def test_a_cancel_without_qidis_cancelled_state_is_reported(self) -> None:
+        # With no file loaded, do_cancel isn't run, and print_stats goes
+        # from printing to standby.
+        printer = Printer()
+        printer.sdcard.active = False
+        printer.gcode.macros["CANCEL_PRINT"] = \
+            lambda: printer.set_state("standby")
+        self.slip_at_start(printer)
+        self.assertFalse(printer.sdcard.cancelled)
+        self.assertIn("cancelled", printer.cancellation())
+
+        # A print state that changes without an event still counts.
+        printer = Printer()
+        printer.sdcard.active = False
+        printer.gcode.macros["CANCEL_PRINT"] = \
+            lambda: printer.print_stats.status.update(state="standby")
+        self.slip_at_start(printer)
+        self.assertIn("cancelled", printer.cancellation())
+
+    def test_a_cancel_that_leaves_the_print_running_reports_nothing(
+            self) -> None:
+        printer = Printer()
+        printer.sdcard.active = False
+        self.slip_at_start(printer)
+        self.assertEqual(printer.gcode.scripts[-1], "CANCEL_PRINT")
+        self.assertIsNone(printer.cancellation())
+
+    def test_other_outcomes_report_no_cancellation(self) -> None:
+        # A slip mid-print pauses it.
+        printer = Printer()
+        printer.reads({"x": 0, "y": 0}, 4)
+        printer.reads({"x": 9 * 1024, "y": 0}, 4)
+        self.assertEqual(printer.gcode.scripts, ["PAUSE"])
+        self.assertIsNone(printer.cancellation())
+        # The operator cancels, and a print finishes.
+        for end in ("cancelled", "standby", "complete"):
+            printer = Printer()
+            printer.set_state(end)
+            self.assertIsNone(printer.cancellation())
 
     def test_on_when_its_saved_variable_is_unset(self) -> None:
         printer = Printer(enabled=None)

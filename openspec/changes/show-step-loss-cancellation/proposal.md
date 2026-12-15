@@ -4,14 +4,15 @@ A Max 4 logged nine missed X motor cycles during print start. After the SD reset
 
 ## What Changes
 
-Keep the file and slip with the monitor's decision. Show the cause and safe next steps on the print screen. After acknowledgement only the last print’s status changes to Auto-cancelled.
+Keep the file and slip with the monitor's decision. Show the cause and safe next steps on the print screen. After acknowledgement only the last print’s status changes to Auto-cancelled, on the VO screen and in Valve Oil UI.
 
 ## Capabilities
 
 ### Modified Capabilities
 
 - `valve-oil-screen`: Explain a step-loss stop after the active file clears.
+- `valve-oil-ui`: Home marks the last print auto-cancelled.
 
 ## Impact
 
-Only the monitor's status and the native print and Home cards change. The browser has console access and doesn't use the panel's result navigation. No change to motion, recovery or the choice of pause or cancel.
+Only the monitor's status, the native print and Home cards, and Valve Oil UI's last print change. The browser has console access and doesn't use the panel's result navigation. No change to motion, recovery or the choice of pause or cancel.

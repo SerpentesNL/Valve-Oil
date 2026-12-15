@@ -281,8 +281,12 @@ pub fn screen(s: &State, view: &PrintView, job: &Job) -> Option<Screen> {
         }
         return start_stages::read(p).map(Screen::Start);
     }
-    let ended = matches!(job.state, JobState::Complete | JobState::Cancelled | JobState::Error);
-    (ended && !job.filename.is_empty()).then_some(Screen::Finished)
+    file_loaded(job).then_some(Screen::Finished)
+}
+
+/// The print has ended with its file still loaded, which Done resets.
+pub fn file_loaded(job: &Job) -> bool {
+    matches!(job.state, JobState::Complete | JobState::Cancelled | JobState::Error) && !job.filename.is_empty()
 }
 
 /// Draws the print screen Home shows, if there is one; false leaves Home to Printing or Home.

@@ -465,7 +465,14 @@ class StepLossMonitor:
         # The SD reset clears the file, not the reason it stopped.
         if new in ("extracting", "printing", "complete", "error"):
             self.cancellation = None
-        elif new == "cancelled" and self.cancellation is not None:
+        elif new in ("cancelled", "standby"):
+            # QIDI's do_cancel ends in cancelled. Without a loaded file it
+            # doesn't, and CANCEL_PRINT's SD reset goes on to standby.
+            self._cancelled()
+
+    def _cancelled(self):
+        if self.cancellation is not None \
+                and "cancelled" not in self.cancellation:
             self.cancellation = dict(self.cancellation, cancelled=time.time())
 
     def _belt_mm(self, name, cycles):
@@ -613,8 +620,14 @@ class StepLossMonitor:
             else:
                 self._pause()
         finally:
+            # A print still running wasn't cancelled, so there is nothing to
+            # report. One that stopped keeps its report.
             if cancellation is not None and self.cancellation is cancellation:
-                self.cancellation = None
+                if getattr(self.print_stats, "state", None) in (
+                        "cancelled", "standby"):
+                    self._cancelled()
+                else:
+                    self.cancellation = None
             self.action = None
 
     def _pause(self):
