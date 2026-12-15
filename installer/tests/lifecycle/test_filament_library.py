@@ -49,7 +49,8 @@ SHIPPED = PACKAGE.by_id()
 SHIPPED_BY_NAME = {filament.name: filament for filament in PACKAGE.filaments}
 QIDI = filament_library.QIDI_DIR
 # Every firmware key whose stock snapshot has QIDI's filament files.
-REPLAYED = ("01.01.07.01", "01.01.07.02", "01.01.02.01", "01.01.02.02", "smart5-01.01.02.01", "q2-01.01.03.04")
+REPLAYED = ("01.01.07.01", "01.01.07.02", "01.01.02.01", "01.01.02.02", "smart5-01.01.02.01", "q2-01.01.03.04",
+            "q2c-01.01.03.04")
 
 
 class PowerCut(BaseException):

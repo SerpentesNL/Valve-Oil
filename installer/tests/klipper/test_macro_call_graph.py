@@ -40,6 +40,8 @@ MODULE_ROOT = REPO_ROOT / "installer" / "klipper" / "extras"
 
 # QIDI's Klipper ignores unknown commands silently, so every called name must resolve. Each entry is a name the
 # printer calls that its installed tree does not define; an entry that no longer matches a finding is an error.
+# Entries, like slicer packs, go by the printer's macro folder: the Q2C runs the Q2's macros and packs on the Q2's stock
+# macros.
 # Prefixes of this project's own names; a call to one is judged even when nothing defines it anywhere.
 OWN_NAME_PREFIXES = ("OPTIMIZED_", "_OPTIMIZED_", "TLTG_", "_TLTG_", "VO_", "_VO_")
 _M204_REASON = "Klipper's acceleration command; the Q2 stock config wraps it in a macro."
@@ -76,6 +78,11 @@ BUILT_IN_COMMANDS: dict[str, dict[str, str]] = {
         "RESTORE_GCODE_STATE": "Klipper's G-code state restore, without saved-state tracking.",
     },
 }
+
+
+def macro_folder(printer) -> str:
+    """The printer's folder under installer/klipper/printers/, which also names its slicer packs."""
+    return Path(printer.macros).name
 
 
 class MacroCallGraphTests(unittest.TestCase):
@@ -149,13 +156,14 @@ class MacroCallGraphTests(unittest.TestCase):
         known = known_names()
         for printer in load_package_manifest().printers:
             with self.subTest(printer=printer.id):
-                exceptions = {**NAME_EXCEPTIONS.get(printer.id, {}), **BUILT_IN_COMMANDS.get(printer.id, {})}
+                folder = macro_folder(printer)
+                exceptions = {**NAME_EXCEPTIONS.get(folder, {}), **BUILT_IN_COMMANDS.get(folder, {})}
                 judged = known | set(exceptions)
                 calls: list[UnresolvedName] = []
                 reads: list[MissingVariableRead] = []
                 for firmware in printer.firmware:
                     tree = installed_tree(printer.id, firmware)
-                    slicer_files = iter_slicer_files(REPO_ROOT, printer.id)
+                    slicer_files = iter_slicer_files(REPO_ROOT, folder)
                     calls += unresolved_calls(tree, judged, slicer_files)
                     calls += missing_variable_writes(tree, slicer_files)
                     reads += missing_variable_reads(tree, known)
@@ -172,7 +180,7 @@ class MacroCallGraphTests(unittest.TestCase):
         known = known_names()
         for printer in load_package_manifest().printers:
             with self.subTest(printer=printer.id):
-                exceptions = BUILT_IN_COMMANDS.get(printer.id, {})
+                exceptions = BUILT_IN_COMMANDS.get(macro_folder(printer), {})
                 calls = [
                     call
                     for firmware in printer.firmware

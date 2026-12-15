@@ -375,3 +375,8 @@ source_patches:
   firmware: q2-01.01.03.04
   original_sha256: ff0439f8b9e702537f66c16508f7b0a137b27cff51eb653aa951172d3e5184a0
   desired_sha256: b6542c5a288fa159ff0b9ed80dacae8264964da9a65fd5c9fe0aa4c4ac43b76e
+- id: qidi_homing
+  destination: klippy/extras/homing.py
+  firmware: q2c-01.01.03.04
+  original_sha256: ff0439f8b9e702537f66c16508f7b0a137b27cff51eb653aa951172d3e5184a0
+  desired_sha256: b6542c5a288fa159ff0b9ed80dacae8264964da9a65fd5c9fe0aa4c4ac43b76e

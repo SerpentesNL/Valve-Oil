@@ -31,6 +31,9 @@ These printers are supported by their owners and releases may ship without being
 | Printer | QIDI firmware |
 |---|---|
 | QIDI Q2 | `01.01.03.04` |
+| QIDI Q2C | `01.01.03.04` |
+
+The Q2C is a Q2 without the chamber heater. Where these pages say Q2, they mean the Q2C too, except for the chamber.
 
 
 ## Install
