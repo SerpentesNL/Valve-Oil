@@ -96,6 +96,7 @@
     "title": "Ready to print",
     "last_finished": "Last print, finished {{ago}}",
     "last_cancelled": "Last print, cancelled {{ago}}",
+    "last_auto_cancelled": "Last print, auto-cancelled {{ago}}",
     "last_failed": "Last print, failed {{ago}}",
     "empty": "Upload a file or send one from your slicer."
   },

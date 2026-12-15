@@ -20,7 +20,6 @@ import multiprocessing
 import shutil
 import sys
 import types
-import weakref
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -227,11 +226,6 @@ class Responses:
         return [line for line in self.lines if line.startswith("!!")]
 
 
-def _close_print_file(sdcard):
-    if getattr(sdcard, "current_file", None) is not None:
-        sdcard.current_file.close()
-
-
 # The installed extras folder of the printer built last, in Klipper's extras package path.
 _INSTALLED_EXTRAS = None
 # Each printer's reactor, until checks.FlowTestCase closes it at the end of the test.
@@ -299,8 +293,6 @@ class FlowPrinter:
         self.start_args = {"config_file": str(self.config_root / "printer.cfg"),
                            "log_file": str(self.root / "logs" / "klippy.log")}
         self._build(filament_detected)
-        # QIDI's print loop keeps a paused print's file open, as on the printer; close it with the printer.
-        weakref.finalize(self, _close_print_file, self.lookup_object("virtual_sdcard"))
 
     @property
     def stack(self) -> list[str]:

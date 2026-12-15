@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { usePrinter } from './printer'
 import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
-import type { FileMeta } from './files'
+import type { FileMeta, HistoryJob } from './files'
 import { startStages } from './start-stages'
 import { startSpoolChoicePending } from './start-spool-choice'
 import { runoutStatus } from './runout'
 import { pauseReason } from './pause-reason'
+import { autoCancelled } from './step-loss'
+
+/** The step-loss monitor cancelled this job at its start. */
+export function useAutoCancelled(job: HistoryJob | undefined) {
+  return usePrinter((s) => job != null && s.klippy === 'ready' && autoCancelled(s.status, job))
+}
 
 /** The print start's stages while one is under way, else null. */
 export function useStartStages() {

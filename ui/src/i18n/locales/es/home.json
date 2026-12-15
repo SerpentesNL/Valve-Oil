@@ -96,6 +96,7 @@
     "title": "Lista para imprimir",
     "last_finished": "Última impresión, terminada {{ago}}",
     "last_cancelled": "Última impresión, cancelada {{ago}}",
+    "last_auto_cancelled": "Última impresión, cancelada automáticamente {{ago}}",
     "last_failed": "Última impresión, fallida {{ago}}",
     "empty": "Sube un archivo o envía uno desde tu slicer."
   },
