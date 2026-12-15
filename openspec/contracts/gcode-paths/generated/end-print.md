@@ -455,7 +455,7 @@ Forbidden patterns:
 
 Condition: `the nozzle is at or above 170C when the print is stopped`
 
-Source: `installer/klipper/macros/cancel.cfg:127-138`
+Source: `installer/klipper/macros/cancel.cfg:127-141`
 
 Direct visible macro calls in branch slice:
 

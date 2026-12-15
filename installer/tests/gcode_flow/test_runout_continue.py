@@ -292,7 +292,8 @@ class RunoutContinueTests(checks.FlowTestCase):
         self.assertTrue(printer.status("vo_load_alert")["waiting"], "the load alert calls the operator")
         self.assertTrue(printer.status("pause_resume")["is_paused"])
         printer.set_filament_detected(True)
-        self.settle(printer, 30.)
+        # QIDI's retry heats, loads, and purges 250 mm at 5 mm/s before the watch sees the load done.
+        self.settle(printer, 120.)
         checks.assert_no_errors(self, printer)
         self.assertEqual(printer.status("print_stats")["state"], "complete")
         self.assertEqual(printer.status("vo_box_runout_continue")["continuing"], -1)

@@ -45,6 +45,7 @@ sys.modules.setdefault("requests", types.ModuleType("requests"))
 import chelper  # noqa: E402  (Klipper's)
 import configfile  # noqa: E402  (Klipper's)
 import gcode as klipper_gcode  # noqa: E402  (Klipper's)
+import greenlet  # noqa: E402
 import jinja2  # noqa: E402
 
 _jinja_compile = jinja2.Environment.compile
@@ -223,6 +224,8 @@ def _close_print_file(sdcard):
 
 # The installed extras folder of the printer built last, in Klipper's extras package path.
 _INSTALLED_EXTRAS = None
+# Each printer's reactor, until checks.FlowTestCase closes it at the end of the test.
+REACTORS: list = []
 
 
 class FlowPrinter:
@@ -254,13 +257,16 @@ class FlowPrinter:
         # Seconds a klippy:ready callback just before QIDI's Box controller's takes, as on a slow start.
         self.slow_ready = slow_ready
         self.reactor = hardware.Reactor()
+        self.reactor.on_error = self._timer_failed
+        REACTORS.append(self.reactor)
         self.objects: dict[str, object] = {}
         self.event_handlers: dict[str, list] = {}
         self.state_message = "Printer is not ready"
         self.in_shutdown_state = False
         self.shutdown_message = None
         self.trace: list[Command] = []
-        self.stack: list[str] = []
+        # The commands running in each greenlet, the console's and each timer callback's.
+        self._stacks = weakref.WeakKeyDictionary()
         self.responses = Responses()
         self.unknown_commands: list[str] = []
         self.toolhead = None
@@ -268,6 +274,15 @@ class FlowPrinter:
         self._build(filament_detected)
         # QIDI's print loop keeps a paused print's file open, as on the printer; close it with the printer.
         weakref.finalize(self, _close_print_file, self.lookup_object("virtual_sdcard"))
+
+    @property
+    def stack(self) -> list[str]:
+        """The commands running in the current greenlet, outermost first."""
+        return self._stacks.setdefault(greenlet.getcurrent(), [])
+
+    def _timer_failed(self, timer, error):
+        # Klipper's main loop stops on it, and Printer.run() shuts down and runs the loop again.
+        self.invoke_shutdown("Unhandled exception during run")
 
     # Klipper's Printer interface
     def get_start_args(self):
@@ -550,7 +565,10 @@ class FlowPrinter:
 
     def run(self, script: str):
         """Run G-code as the console does."""
-        self.gcode.run_script(script)
+        try:
+            self.gcode.run_script(script)
+        finally:
+            self.reactor.end_command()
 
     def start_print(self, text: str, *, at=(150., 150., 2.), nozzle=220., bed=60., name="job.gcode"):
         """Print `text` from the virtual SD card, with the printer as print start leaves it: X, Y, and Z homed, the
@@ -599,7 +617,8 @@ class FlowPrinter:
         sensor = self.lookup_object("filament_switch_sensor filament_switch_sensor")
         handler = self.lookup_object("buttons").handlers["filament_switch_sensor filament_switch_sensor"]
         handler(self.reactor.monotonic(), detected)
-        self.reactor.advance(self.reactor.monotonic())
+        if self.reactor.at_top_level():
+            self.reactor.advance(self.reactor.monotonic())
         return sensor
 
     def status(self, name):

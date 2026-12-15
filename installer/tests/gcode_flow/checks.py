@@ -31,8 +31,18 @@ class FlowTestCase(unittest.TestCase):
     """Klipper's modules log freely while a flow runs; a flow test keeps that out of its output."""
 
     def setUp(self):
+        hardware.ERRORS.clear()
+        self.addCleanup(close_printers)
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
+
+
+def close_printers():
+    """End the timer callbacks every printer built since the last call left waiting."""
+    from installer.tests.gcode_flow import printer
+
+    while printer.REACTORS:
+        printer.REACTORS.pop().close()
 
 
 def chute(printer):

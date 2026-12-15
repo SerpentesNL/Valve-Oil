@@ -80,9 +80,13 @@ class _LineRecorder:
         self.lines: list[tuple[int, int]] = []
 
     def run_script(self, script):
-        if self._sdcard.cmd_from_sd:
-            self.lines.append((self._sdcard.file_position, len(self._toolhead.moves)))
-        return self._gcode.run_script(script)
+        if not self._sdcard.cmd_from_sd:
+            return self._gcode.run_script(script)
+        self.lines.append((self._sdcard.file_position, len(self._toolhead.moves)))
+        result = self._gcode.run_script(script)
+        # The boundary after a line, where the G-code lock is free (hardware.py, injecting events).
+        self._sdcard.reactor.note_line()
+        return result
 
     def __getattr__(self, name):
         return getattr(self._gcode, name)
