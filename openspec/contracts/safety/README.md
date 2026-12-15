@@ -7,7 +7,7 @@ What must never happen, in the maintainer's order:
 
 Everything else, the UI included, ranks below both. When the safe choice for one property breaks another, the higher rank wins, and `properties.yaml` records the exception and why.
 
-`scripts/check_safety.py` holds the code to these properties. It runs as the `safety` check in `scripts/check_changed.py`, and its deep run gates each release. When it fails, fix the code. Never weaken a property, or add an exception or a known counterexample, to make it pass. Bring the counterexample to the maintainer instead.
+`scripts/check_safety.py` holds the code to these properties. It runs as the `safety` check in `scripts/check_changed.py` on the contributor's machine, and `.github/workflows/safety-deep.yml` runs the deep run when started by hand. Neither runs in CI's checks or gates a release until the full matrix fits a CI job (maintainer decision, 2026-12-15). When it fails, fix the code. Never weaken a property, or add an exception or a known counterexample, to make it pass. Bring the counterexample to the maintainer instead.
 
 ## Files
 

@@ -1,13 +1,12 @@
 name: safety-deep
 
-# The deep safety run: every power-cut point, a second cut through each recovery, and two injected events per ordering
-# (openspec/contracts/safety/README.md). The release workflow calls it before it builds, and it can be started by hand
-# on any branch. It never publishes. Each printer's run is split into shares (`--shard`) so each job fits its hour. The
-# crash cuts and command failures and the ordering flow runs are shared out, and the parts that don't split run in the
-# first. The Q2's whole run takes a few minutes, so it runs in one job.
+# The deep safety run: every power-cut point, a second cut through each recovery, and every event at every point of
+# each ordering (openspec/contracts/safety/README.md). It runs only when started by hand, on any branch, and never
+# publishes. Until it fits its jobs it gates nothing. Each printer's run is split into shares (`--shard`). The crash
+# cuts and command failures and the ordering flow runs are shared out, and the parts that don't split run in the
+# first. The Q2's whole run is short, so it runs in one job.
 
 on:
-  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -16,7 +15,7 @@ permissions:
 jobs:
   deep:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:

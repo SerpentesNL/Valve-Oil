@@ -72,7 +72,7 @@ CHECKS = (
     # Each Klipper background actor that acts says what it checks first (openspec/contracts/safety/README.md).
     Check("actors", (PY, "scripts/check_actors.py"), paths=("installer/klipper/", "scripts/check_actors.py")),
     # Every power-cut point of every lifecycle operation, and every ordering within the print and Box flows, against
-    # the safety properties. CI runs it on a runner of its own.
+    # the safety properties. It runs here only, as CI skips it until it fits a job.
     Check("safety", (PY, "scripts/check_safety.py"),
           paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
                  "openspec/contracts/safety/", "scripts/check_safety.py", "scripts/check_actors.py"),
