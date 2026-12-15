@@ -6,6 +6,7 @@ from __future__ import annotations
 import inspect
 import io
 import logging
+import random
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -175,6 +176,15 @@ class OrderingCheckTests(unittest.TestCase):
             time.sleep(1.1)
         self.assertEqual(ends[0], ends[1])
         self.assertEqual(ends[0][0], ends[0][1])
+
+    def test_each_run_draws_the_same_random_numbers(self):
+        """Valve Oil's Z home draws its point with Jinja's random filter, so each run starts the random numbers
+        afresh, and a child and its replay draw the same."""
+        draws = []
+        for _ in range(2):
+            explore.Run(PRINTER, None, flows.START_STATES["no_box"])
+            draws.append(random.random())
+        self.assertEqual(draws[0], draws[1])
 
     def test_background_actor_names(self):
         self.assertTrue(observe.is_background("vo_box_rfid"))

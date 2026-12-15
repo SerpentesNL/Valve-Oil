@@ -21,6 +21,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import random
 import signal
 import sys
 import time
@@ -35,6 +36,7 @@ from installer.tests.safety.ordering import flows, observe, properties
 
 # A child's report, as JSON, must fit the pipe it writes to before the parent reads it.
 MAX_REPORT = 48 * 1024
+RANDOM_SEED = 0
 
 
 @dataclass
@@ -80,6 +82,9 @@ class Run:
         hardware.ERRORS.clear()
         self.printer_id, self.flow, self.start = printer_id, flow, start
         self.explorer = explorer
+        # Valve Oil's Z home picks a point near the bed's centre with Jinja's random filter (kinematics.cfg), so each
+        # run, and so each child and replay, draws the same points from here.
+        random.seed(RANDOM_SEED)
         event_sources.follow_wall_clock(None)
         self.printer = flows.build(printer_id, start, slow_ready=slow_ready)
         event_sources.follow_wall_clock(self)
