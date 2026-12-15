@@ -36,4 +36,4 @@
 ## 7. Delivery
 
 - [x] 7.1 Rewrite `docs/qidi-box.md`'s "Editing QIDI's filament list" as the Valve Oil filament library. Describe migration, downgrade, and uninstall for operators. Update `docs/valve-oil-ui.md` and `docs/vo-screen.md`, and add the CHANGELOG.md lines.
-- [ ] 7.2 Run `python3 scripts/check_changed.py`, sync the change's specs, and archive the change.
+- [x] 7.2 Run `python3 scripts/check_changed.py`, sync the change's specs, and archive the change.
