@@ -264,8 +264,11 @@ def S1_3(checked: Checked) -> list[str]:
             app = qidiclient_firmware_popup.FILE.lstrip("/")
             if checked.baseline.start.get(app) and not _matches(checked, app):
                 problems.append(f"{unit} starts, and /{app} is neither QIDI's build nor Valve Oil's")
+    # The boot animation is what reads an install's screen marker at boot (boot.step_boot_animation); without it the
+    # marker holds nothing, and the next install's hold writes its own.
     marker = checked.printer.printer_data / ".vo_install_screen"
-    if marker.exists():
+    held = "boot animation: a firmware update or an install holds the screen" in checked.boot.log
+    if marker.exists() and held:
         boot_id = (checked.printer.root / "proc/sys/kernel/random/boot_id").read_text().strip()
         if boot_id not in marker.read_text(encoding="utf-8", errors="replace").split():
             problems.append("an install's screen marker from an earlier boot still holds the screen")
