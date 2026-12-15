@@ -1232,6 +1232,8 @@ mod tests {
             kind: "PLA".into(),
             vendor: "QIDI".into(),
             nozzle_max: Some(230),
+            bed_dry: None,
+            bed_dry_hours: None,
         }]);
         derive(&s)
     }

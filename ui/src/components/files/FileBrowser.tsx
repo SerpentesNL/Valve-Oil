@@ -94,7 +94,7 @@ import {
 } from '../../state/files'
 import { client, runGcode, usePrinter } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
-import { useJobActive } from '../../state/job'
+import { useBedDryHome, useJobActive } from '../../state/job'
 import { displayName, fmtDuration } from '../../lib/format'
 import { fmtDate, fmtSize } from './cells'
 import { useSeen } from './seen'
@@ -138,8 +138,9 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
   const { dir, error, loading } = useDirectory(root, path)
   const components = usePrinter((s) => s.server?.components ?? [])
   const klippyReady = usePrinter((s) => s.klippy === 'ready')
-  // Printing and preheating wait for Klipper and for any print to end.
-  const cantStart = useJobActive() || !klippyReady
+  // Printing and preheating wait for Klipper, for any print to end, and for a dry on the bed to end.
+  const { printStart } = useBedDryHome()
+  const cantStart = useJobActive() || !klippyReady || !printStart
   const hasQueue = components.includes('job_queue')
 
   // Fluidd's own settings, so a sort, filter, or column choice made in either UI shows in both.

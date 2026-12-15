@@ -10,7 +10,7 @@ import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourcesOk, type PrintSources } from '../state/print-sources'
 import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxFileMetadata } from '../qidi/qidi-box'
 import { displayName, fmtBytes, fmtDuration, fmtAgo } from '../lib/format'
-import { useJobActive } from '../state/job'
+import { useBedDryHome, useJobActive } from '../state/job'
 import { t } from '../i18n'
 
 // Upstream Moonraker reports filament_type as one ';'-separated string; the Box matcher wants one entry per filament.
@@ -34,6 +34,8 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
   const box = useBox()
   // Whether a print runs, and its file, rather than the whole job, whose numbers change with every status.
   const busy = useJobActive()
+  // Klipper refuses print starts while filament dries on the bed.
+  const { printStart } = useBedDryHome()
   const jobFile = usePrinter((s) => (s.status.print_stats?.filename ?? '') as string)
   const hasBox = box.boxCount > 0
   const [mapping, setMapping] = useState<PrintSources>({})
@@ -122,9 +124,11 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
           <button className="btn" onClick={onClose}>
             {t('common.close')}
           </button>
-          <button className="btn btn-primary" disabled={busy || !mappingOk || starting || !meta} onClick={start}>
-            <Play size={14} /> {t('app.print.start')}
-          </button>
+          {printStart && (
+            <button className="btn btn-primary" disabled={busy || !mappingOk || starting || !meta} onClick={start}>
+              <Play size={14} /> {t('app.print.start')}
+            </button>
+          )}
         </>
       }
     >
@@ -146,6 +150,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
             {[meta?.slicer, meta?.size != null ? fmtBytes(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
           </div>
           {busy && <div className="text-warn">{t('app.print.busy')}</div>}
+          {!printStart && <div className="text-warn">{t('app.print.drying')}</div>}
         </div>
       </div>
 

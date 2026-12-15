@@ -34,7 +34,8 @@ Every run also writes Valve Oil's filament library (installer/filaments/, see
 openspec/changes/add-valve-oil-filament-library/design.md, "Contract"):
 
 - library.json: QIDI's newest 0.4 mm list, then the catalog's 0.4 mm
-  filaments whose name and ID QIDI's list lacks;
+  filaments whose name and ID QIDI's list lacks, each with Valve Oil's bed
+  drying temperature for its type (BED_DRYING);
 - ids.json: every ID any release shipped, with its vendor and type. It only
   grows, and generation fails if an ID would change vendor or type;
 - known.json: per ID, the hashes of every value QIDI's stock lists or a
@@ -148,6 +149,16 @@ TEMPLATES = [
     (r"PAHT|PA\b", "QIDI UltraPA"),
     (r"PEBA", "QIDI PEBA 95A"), (r"TPU", "Generic TPU 95A"),
 ]
+# Valve Oil's bed drying temperature (°C) by QIDI type, which Dry heats the bed and the chamber to. QIDI gives most
+# filaments 70 °C whatever the material, PLA included, which softens a PLA spool, and 90 °C to TPU and PEBA.
+BED_DRYING = {
+    50: {"PLA", "PLA-AERO", "PLA-CF", "PLA-S", "PVA", "TPU", "TPU-AERO", "TPU-GF", "PEBA"},
+    65: {"PETG", "PETG-CF", "PETG-GF"},
+    80: {"ABS", "ABS-GF", "ABS-S", "ASA", "ASA-AERO", "ASA-CF"},
+    90: {"PA", "PA-CF", "PA-S", "PA12-CF", "PA6-CF", "PA6-GF", "PAHT", "PAHT-CF", "PAHT-GF", "PAHT-S", "PC",
+         "PC-ABS-FR", "PC-CF", "PC-FR", "PC-GF", "PET-CF", "PET-GF", "PPA-CF", "PPS-CF", "PPS-GF", "UltraPA",
+         "UltraPA-CF25"},
+}
 # QIDI type strings for materials QIDI's own entries do not name.
 TYPES = [(r"Support (For PA|G\b)", "PA-S"), (r"Support.*ABS", "ABS-S"), (r"Support", "PLA-S"),
          (r"PLA-CF", "PLA-CF"), (r"PVA", "PVA"), (r"PLA Aero", "PLA-AERO"), (r"PLA", "PLA"), (r"PETG-CF", "PETG-CF"), (r"PETG-GF", "PETG-GF"),
@@ -432,12 +443,23 @@ def list_differences(lists: list[dict]) -> list[str]:
     return lines
 
 
+def with_bed_drying(entry: dict) -> dict:
+    """ENTRY with Valve Oil's bed drying temperature for its type in place of QIDI's."""
+    temperature = next((t for t, types in BED_DRYING.items() if entry["type"] in types), None)
+    if temperature is None:
+        raise ValueError(f"no bed drying temperature for {entry['type']}; add it to BED_DRYING")
+    key = "filament_dev_chamber_drying_bed_temperature"
+    return {**entry, key: [str(temperature)] * len(entry.get(key) or [None])}
+
+
 def build_library(qidi_path: Path, catalog: dict) -> dict:
-    """library.json: QIDI's list, then the catalog's 0.4 mm filaments whose name and ID QIDI's list lacks."""
+    """library.json: QIDI's list, then the catalog's 0.4 mm filaments whose name and ID QIDI's list lacks, each with
+    Valve Oil's bed drying temperature."""
     qidi = read_json(qidi_path)
     qidi_ids = {entry["filament_id"] for entry in qidi.values()}
-    filaments = [{"id": entry["filament_id"], "name": name, "entry": entry} for name, entry in qidi.items()]
-    filaments += [{"id": item["entry"]["filament_id"], "name": name, "entry": item["entry"]}
+    filaments = [{"id": entry["filament_id"], "name": name, "entry": with_bed_drying(entry)}
+                 for name, entry in qidi.items()]
+    filaments += [{"id": item["entry"]["filament_id"], "name": name, "entry": with_bed_drying(item["entry"])}
                   for name, item in catalog["filaments"].items()
                   if "0.4" in item["nozzles"] and name not in qidi and item["entry"]["filament_id"] not in qidi_ids]
     ids = [filament["id"] for filament in filaments]
