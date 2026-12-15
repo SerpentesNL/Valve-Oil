@@ -59,11 +59,24 @@ CHECKS = (
     Check("core-tests", (PY, "scripts/run_installer_core_tests.py"),
           paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
                  "openspec/contracts/", "scripts/box_trace/", "scripts/xy_lag_trace/", "scripts/check_gcode_paths.py",
-                 "scripts/check_print_disruption.py", "scripts/run_installer_core_tests.py",
+                 "scripts/run_installer_core_tests.py",
                  "scripts/klipper_macro_source.py", "scripts/bump_installer_version.py", "scripts/build_*_firmware.py",
                  "scripts/flash_*_firmware.py", "scripts/check_klippy_log.py", "scripts/generate_filament_catalog.py",
                  "scripts/klipper_debug_read.py", "scripts/capture_board_firmware.py",
                  "scripts/printer_survey/")),
+    # Each command that can end a print checks for one first, in the installer and in Valve Oil's services (installer-core,
+    # "Nothing Valve Oil runs ends a print"). The Rust services change without the core tests running.
+    Check("print-disruption", (PY, "scripts/check_print_disruption.py"),
+          paths=("installer/runtime/", "installer/system/", "rust/vo-services/src/", "rust/crates/",
+                 "scripts/check_print_disruption.py")),
+    # Each Klipper background actor that acts says what it checks first (openspec/contracts/safety/README.md).
+    Check("actors", (PY, "scripts/check_actors.py"), paths=("installer/klipper/", "scripts/check_actors.py")),
+    # Every power-cut point of every lifecycle operation, and every ordering within the print and Box flows, against
+    # the safety properties. CI runs it on a runner of its own.
+    Check("safety", (PY, "scripts/check_safety.py"),
+          paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
+                 "openspec/contracts/safety/", "scripts/check_safety.py", "scripts/check_actors.py"),
+          ignore=("*.md",)),
     Check("known-versions", (PY, "scripts/check_installer_known_versions.py"),
           paths=(*BUNDLE_SOURCES, "CHANGELOG.md", "README.md", "scripts/check_installer_known_versions.py",
                  "scripts/bump_installer_version.py", "scripts/build_installer_bundle.py")),

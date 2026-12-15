@@ -1,0 +1,30 @@
+name: safety-deep
+
+# The deep safety run: every power-cut point, a second cut through each recovery, and two injected events per ordering
+# (openspec/contracts/safety/README.md). The release workflow calls it before it builds, and it can be started by hand
+# on any branch. It never publishes.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        printer: [max4, plus5, smart5, q2]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install test requirements
+        run: python3 -m pip install -r installer/tests/requirements.txt
+      - name: Run the deep safety check
+        run: python3 scripts/check_safety.py --deep --printer ${{ matrix.printer }}

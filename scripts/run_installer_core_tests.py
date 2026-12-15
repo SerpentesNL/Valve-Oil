@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     # The checkers run alongside the tests; their output prints after.
     checkers = [subprocess.Popen([sys.executable, str(REPO_ROOT / "scripts" / checker)], cwd=REPO_ROOT,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                for checker in ("check_gcode_paths.py", "check_print_disruption.py")]
+                for checker in ("check_gcode_paths.py",)]
 
     modules = test_modules()
     results = run_modules(modules, args.jobs)

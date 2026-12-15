@@ -9,7 +9,12 @@ permissions:
   contents: write
 
 jobs:
+  # A release publishes only when the deep safety run passes on its commit.
+  safety-deep:
+    uses: ./.github/workflows/safety-deep.yml
+
   publish-release-installer:
+    needs: [safety-deep]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
