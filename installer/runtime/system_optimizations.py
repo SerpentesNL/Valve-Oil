@@ -3719,6 +3719,9 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
         return
     staged_path = f"{path}.vo-{uuid.uuid4().hex}.tmp"
     staged = _map_path(root, staged_path)
+    # Folders install -D makes for the file, outermost first, whose names a power cut would lose with the file.
+    made = [str(folder) for folder in reversed(PurePosixPath(path).parents)
+            if folder != PurePosixPath("/") and not _map_path(root, str(folder)).exists()]
     try:
         if guarded.binary is not None:
             # The backup just taken is the reviewed original; its directory is on the printer's storage.
@@ -3726,15 +3729,13 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
             with tempfile.TemporaryDirectory(dir=backup.parent) as work:
                 guarded.binary.write_patched(backup, Path(work) / "patched", block=block_qidi_updates)
                 _install_file_preserving_preimage(staged_path, Path(work) / "patched", preimage=preimage, root=root, sudo_password=sudo_password, run=run)
-            # A power cut after the rename must not leave a truncated executable.
-            _sync_host_path(staged_path, root=root, sudo_password=sudo_password, run=run)
         else:
             patched = guarded.patched(guarded.decoded(original or b""), spec=spec, root=root)
             written = {**preimage, "mode": guarded.mode, "uid": 0, "gid": 0} if guarded.mode else preimage
             _write_file_preserving_preimage(staged_path, patched, preimage=written, root=root, sudo_password=sudo_password, run=run)
-            if guarded.raw:
-                # A power cut after the rename must not leave a truncated program.
-                _sync_host_path(staged_path, root=root, sudo_password=sudo_password, run=run)
+        # A power cut after the rename must not leave the file empty or truncated, which a later flush of its folder
+        # (another file's patch, or the journal's) would otherwise make lasting.
+        _sync_host_path(staged_path, root=root, sudo_password=sudo_password, run=run)
         _reject_symlink_path(target, root=root)
         if current() != original:
             raise SystemOptimizationError(f"{guarded.label} changed before replacement.")
@@ -3742,10 +3743,12 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
             run_sudo_or_raise(["ln", "-T", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
         else:
             run_sudo_or_raise(["mv", "-f", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-        if guarded.binary is not None or guarded.raw:
-            _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
     finally:
         run_sudo_ignore_failure(["rm", "-f", staged_path], run=run, password=sudo_password or "")
+    # The patch lasts before the journal records it, and before a later patch of the same file backs it up. After the
+    # staged name is gone, so it doesn't last beside a new file's link.
+    for folder in [str(PurePosixPath(made[0]).parent), *made] if made else [str(PurePosixPath(path).parent)]:
+        _sync_host_path(folder, root=root, sudo_password=sudo_password, run=run)
     if guarded.check:
         result = run_sudo(list(guarded.check), run=run, password=sudo_password or "", stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT)
@@ -3782,6 +3785,10 @@ def _apply_moonraker_metadata_patch(
     _reject_symlink_path(mapped, root=root)
     patched = _patched_moonraker_metadata_text(mapped.read_bytes().decode("utf-8"))
     _write_file_preserving_preimage(path, patched, preimage=preimage, root=root, sudo_password=sudo_password, run=run)
+    # Written in place: flushed before a later patch of the same file backs it up, so a power cut can't leave QIDI's
+    # file under a backup of this one.
+    _sync_host_path(path, root=root, sudo_password=sudo_password, run=run)
+    _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
     restarts.request(spec.moonraker_metadata_3mf.restart_service)
 
 

@@ -122,6 +122,22 @@ class CounterexampleTests(unittest.TestCase):
                    if step.kind == "write" and step.paths[0].endswith("/config/saved_variables.cfg"))
         self._holds(self._index(lambda step: step.kind != "flush", last + 1), ("S1.4",))
 
+    def test_a_guarded_patch_is_whole_once_a_later_flush_of_its_folder_keeps_its_name(self):
+        # moonraker.asvc came back empty once the journal's flush of printer_data kept the rename.
+        renamed = self._index(lambda step: step.kind == "rename"
+                              and step.paths[-1] == "/home/qidi/printer_data/moonraker.asvc")
+        flushed = self._index(lambda step: step.kind == "flush" and step.paths == ("/home/qidi/printer_data",),
+                              renamed)
+        self._holds(flushed + 1, ("S1.3",))
+
+    def test_a_file_two_patches_change_recovers_after_a_cut_before_the_second(self):
+        # The guarded patch backed up the 3MF patch's output while that in-place write could still be lost, and the
+        # recovery then refused metadata.py for good.
+        metadata = "/home/qidi/moonraker/moonraker/components/file_manager/metadata.py"
+        first = self._index(lambda step: step.kind == "write" and step.paths[0] == metadata)
+        second = self._index(lambda step: step.kind == "write" and step.paths[0].startswith(metadata + ".vo-"), first)
+        self._holds(second, ("S1.5",))
+
 
 if __name__ == "__main__":
     unittest.main()
