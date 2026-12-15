@@ -16,6 +16,7 @@ import importlib.util
 import io
 import json
 import logging
+import multiprocessing
 import shutil
 import sys
 import types
@@ -41,9 +42,27 @@ if str(KLIPPY) not in sys.path:
     sys.path.insert(0, str(KLIPPY))
 # QIDI's save_variables imports requests for its AI camera upload, which these flows never reach.
 sys.modules.setdefault("requests", types.ModuleType("requests"))
-# Klipper's toolhead, which vo_resonance_sweep imports, imports pyserial through its MCU module for the boards' serial
-# links, which these flows never open.
-sys.modules.setdefault("serial", types.ModuleType("serial"))
+
+
+def _import_klipper_toolhead():
+    """Import Klipper's toolhead, which vo_resonance_sweep imports. Its MCU module imports pyserial for the boards'
+    serial links, which these flows never open, and Klipper's util sets multiprocessing's start method, which raises
+    in a test runner's worker. Both are kept out of the way, and no stand-in serial module is left behind for tests
+    that look for pyserial."""
+    stand_in = "serial" not in sys.modules
+    if stand_in:
+        sys.modules["serial"] = types.ModuleType("serial")
+    set_start_method = multiprocessing.set_start_method
+    multiprocessing.set_start_method = lambda method, force=False: None
+    try:
+        importlib.import_module("toolhead")
+    finally:
+        multiprocessing.set_start_method = set_start_method
+        if stand_in:
+            del sys.modules["serial"]
+
+
+_import_klipper_toolhead()
 
 import chelper  # noqa: E402  (Klipper's)
 import configfile  # noqa: E402  (Klipper's)
