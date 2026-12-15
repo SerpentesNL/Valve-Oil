@@ -5,8 +5,8 @@ A flow runs twice in the parent. The first run records the coarse state at each 
 way and, at each injection point, forks one child per event not yet tried from the same coarse state. A child checks
 the properties at each boundary after it injects, and stops with a pass once its coarse state at a boundary matches the
 uninjected run's at the same boundary and its event has finished, since from there it runs as the uninjected run did.
-It also stops with a pass once it reaches a full state, positions included, at a point that another child reached first,
-which goes on from there in its place.
+A child's verdict is its own: it doesn't stop where another child's state matches its own, so a full run judges each
+case as its replay does, whatever order the children run in.
 The console's waits with the G-code lock free, such as a flow's wait for a cooldown, are kept and matched as boundaries
 are, so a child injected before a long wait stops there rather than running the wait out.
 
@@ -19,13 +19,10 @@ Points (hardware.py's Reactor.scheduler):
 from __future__ import annotations
 
 import gc
-import hashlib
 import json
 import os
-import shutil
 import signal
 import sys
-import tempfile
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -108,7 +105,10 @@ class Run:
         step = self.step_index
         if point.kind == "line":
             sdcard = self.printer.lookup_object("virtual_sdcard")
-            return ("L", step, self.observer.sessions, sdcard.file_position)
+            line = ("L", step, self.observer.sessions, sdcard.file_position)
+            # The print loop can pass one place in the file twice, and a replay injects at the one its id names.
+            self.counters[line] = self.counters.get(line, 0) + 1
+            return line if self.counters[line] == 1 else line + (self.counters[line],)
         key = (point.kind, step)
         self.counters[key] = self.counters.get(key, 0) + 1
         return ("W" if point.kind == "wait" else "C", step, self.counters[key])
@@ -176,12 +176,6 @@ class Run:
         baseline = self.baseline_states.get(point.id) if self.baseline_states is not None else None
         if baseline is not None and baseline == state:
             self._report("pass")
-        # Children differ in what the coarse state leaves out, such as where the toolhead is and the G-code offsets,
-        # and in what the properties carry from their past, so they share only both.
-        first = self.explorer.reached_before(self, point, (event_sources.full_state(self),
-                                                           properties.judging_state(self.checker)))
-        if first is not None:
-            self.explorer.child_report(self, "joined", detail=first)
 
     def _report(self, status):
         self.explorer.child_report(self, status)
@@ -219,8 +213,6 @@ class Explorer:
         self.child_result = None
         self.replay_target = None
         self.replay_result = None
-        # The full states children reached at each point, one empty file each, shared by every child.
-        self.reached_folder = None
         self.baseline_states = None
         self.operator_commands = {}
         # (the point, path_slots there) for the children forked at the point the parent is at.
@@ -245,8 +237,6 @@ class Explorer:
                             violations=[describe_violation(v, record) for v in found], gaps=list(hardware.GAPS))
             self.results.append(result)
         self.baseline_states = states
-        if self.reached_folder is None:
-            self.reached_folder = tempfile.mkdtemp(prefix="vo-ordering-reached-")
         run = Run(printer_id, flow, start, self)
         try:
             run.drive()
@@ -257,53 +247,6 @@ class Explorer:
         if self.report_fd is not None:
             self.child_report(run, "crash", detail="the child left its flow without a report")
         self._slots = None
-
-    def reached_before(self, run, point, state) -> str | None:
-        """The replay id of the child that reached this state at this point of this flow first, or None, noting this
-        child as the first."""
-        if self.reached_folder is None:
-            return None
-        name = hashlib.sha1(repr((run.printer_id, run.flow.name, run.start.name, point.id, state)).encode()).hexdigest()
-        path = os.path.join(self.reached_folder, name)
-        own = replay_id(run.printer_id, run.flow.name, run.start.name, run.point_label, run.injected.key)
-        try:
-            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            # The first child writes its id just after it makes the file.
-            for _ in range(1000):
-                with open(path, encoding="utf-8") as file:
-                    first = file.read()
-                if first.endswith("\n"):
-                    return first[:-1]
-                time.sleep(.001)
-            return None
-        os.write(descriptor, (own + "\n").encode())
-        os.close(descriptor)
-        return None
-
-    def resolve_joined(self):
-        """A child that joined another's path is judged as that child is, so which of the two got there first doesn't
-        change what the check reports."""
-        by_id = {result.replay: result for result in self.results}
-
-        def outcome(result, depth=0):
-            if result.status != "joined" or depth > 50:
-                return result
-            first = by_id.get(result.detail)
-            return outcome(first, depth + 1) if first is not None else result
-
-        for result in self.results:
-            if result.status != "joined":
-                continue
-            first = outcome(result)
-            result.status = first.status if first.status != "joined" else "pass"
-            if first.status == "fail":
-                result.violations = result.violations + [v for v in first.violations if v not in result.violations]
-
-    def close(self):
-        if self.reached_folder is not None:
-            shutil.rmtree(self.reached_folder, ignore_errors=True)
-            self.reached_folder = None
 
     def at_point(self, run, point):
         self.stats["points"] += 1
