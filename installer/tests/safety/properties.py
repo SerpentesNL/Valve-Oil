@@ -256,7 +256,10 @@ def S1_3(checked: Checked) -> list[str]:
     for unit in starting:
         if unit == touchscreen.VO_SCREEN:
             program = "usr/local/lib/valve-oil/vo-services"
-            if not _matches(checked, program, allow_start=False):
+            # The program the uncut run leaves, or the one the start state had installed (an uninstall stopped
+            # before it removed it); never a missing one.
+            had = checked.baseline.start.get(program) is not None
+            if not _matches(checked, program, allow_start=False) and not (had and _matches(checked, program)):
                 problems.append(f"{unit} starts, and /{program} isn't the program Valve Oil installs")
         else:
             from installer.runtime import qidiclient_firmware_popup
