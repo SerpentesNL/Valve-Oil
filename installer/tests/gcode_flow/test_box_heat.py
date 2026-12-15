@@ -107,6 +107,31 @@ class BoxHeatTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("print_stats")["state"], "cancelled")
                 self.assert_timed_heat_kept(printer, end)
 
+    def test_only_qidis_own_drying_turns_the_slots(self):
+        """QIDI's drying timer turns each of the Box's slots every 5 minutes once vo_box_heat no longer takes the
+        drying commands, and never while it does."""
+        for printer_id in FIRMWARE:
+            for takeover in (True, False):
+                with self.subTest(printer=printer_id, takeover=takeover):
+                    printer = self.printer(printer_id)
+                    if not takeover:
+                        for name in ("BOX_START_DRYING", "BOX_STOP_DRYING"):
+                            printer.gcode.register_command(name, None)
+                            printer.gcode.register_command(name, getattr(printer.vendor, "cmd_" + name))
+                    printer.run("BOX_START_DRYING BOX=1 TEMP=50 TIME=1")
+                    drying = printer.status("box_extras")["boxes"][0]["dry_state"]
+                    printer.reactor.advance(printer.reactor.monotonic() + 2 * HOUR)
+                    checks.assert_no_errors(self, printer)
+                    turns = [(slot, distance) for slot, started, distance in printer.vendor.qidi_moves]
+                    if takeover:
+                        self.assertEqual((drying, turns, printer.vendor.qidi_drying), (0, [], []))
+                    else:
+                        # A turn every 5 minutes until the hour has run, then the heater goes off.
+                        slots = [("slot%d" % number, -50) for number in range(4)]
+                        self.assertEqual((drying, turns), (1, slots * 11))
+                        self.assertEqual(printer.status("box_extras")["boxes"][0]["dry_state"], 0)
+                    self.assertEqual(self.target(printer, 1), 0.)
+
     def test_the_idle_timeout_leaves_a_box_heating_on_its_timer(self):
         """Klipper's 12-hour idle timeout runs _KM_IDLE_TIMEOUT, whose TURN_OFF_HEATERS turns every heater off."""
         for printer_id in FIRMWARE:  # nothing defines _KM_IDLE_TIMEOUT on the Q2

@@ -10,7 +10,7 @@ from installer.tests.gcode_flow.qidi import BoxSetup
 QUARTER = 64 / 255.
 
 
-class ExhaustFanTests(unittest.TestCase):
+class ExhaustFanTests(checks.FlowTestCase):
     def test_after_the_guard_stops_the_exhaust_only_a_person_turns_it_back_on(self):
         """Issue #467: once the exhaust guard turned the fan off, every later M106 P3 was refused for the rest of the
         print, so the exhaust couldn't be turned on from Valve Oil UI, the console, or the touchscreen either. The

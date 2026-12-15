@@ -3,14 +3,38 @@
 Each stand-in keeps the commands, status, and errors of the Klipper object it replaces (klipper/klippy, the code
 Valve Oil's Klipper and QIDI's share for these), with time and temperature simulated:
 
-- The reactor's clock moves only when something waits: a dwell or M400 for queued moves, or a heater wait. Timers
-  run when the clock passes them, but they aren't greenlets as on the printer: inside one timer, such as QIDI's print
-  loop, no other timer runs until it returns, and a timer that would wait for the G-code lock a console command holds
-  fails with HarnessGap instead of waiting.
+- The reactor's clock moves only when something waits: a dwell or M400 for queued moves, a heater wait, or a test
+  moving it. Each timer callback runs in its own greenlet, as on the printer. When one waits, every other timer that
+  comes due during the wait runs, and the one waiting carries on when its wait ends, in the order Klipper's reactor
+  runs them (the klipper spec's "Valve Oil's Klipper keeps Klipper's timer order"):
+  - A pass runs the timers due at its time in registration order, each at most once, judged by its waketime when the
+    pass reaches it. A timer registered during a pass waits for the next one.
+  - A running timer's waketime is NEVER until its callback returns, and update_timer() leaves it alone meanwhile.
+  - A callback's first wait ends the pass. Its resume timer is registered last, so every other due timer runs before
+    it carries on; a later wait keeps that timer and the pass goes on.
+  - A timer that needs the G-code lock while another holds it waits for it, as Klipper's mutex does, and carries on
+    from there, not from its start.
+  The test's own code is the console: a command it sends that waits is a paused command, and its wait ends at its
+  own resume timer's turn. At the top level, outside a command, advance() then lets work that is waiting part way
+  finish, such as the print loop, so a test sees what a command it sent started.
+- An exception out of a timer callback is what Klipper's main loop would stop on: it is recorded in ERRORS, as
+  HarnessGap is in GAPS, and Klipper shuts down. checks.FlowTestCase fails a test with one it didn't expect.
 - The toolhead queues moves with their duration at the commanded speed and keeps every move, with the commands that
   were running when it was queued. Moves are checked as Klipper's kinematics and extruder check them: "Must home axis
   first", "Move out of range", "Extrude below minimum temp", and "Extrude only move too long".
 - Heaters move toward their target at a fixed rate as the clock moves; waits that could never finish fail.
+
+Injecting events. Reactor.scheduler, None by default, is called with a SchedulePoint at each point where something
+could arrive on the printer:
+- "wait": a timer callback or the console is about to wait, until `waketime` (NEVER for the G-code lock or a
+  completion). `timer` is the Timer whose callback waits, or None for the console. The call is made in the waiting
+  greenlet, before it waits; a scheduler that wants an event to arrive during the wait registers a timer or callback
+  (register_callback) rather than sending G-code there, since the waiting code may hold the G-code lock.
+- "command": a top-level console command has ended (FlowPrinter.run and command), with no command running on the
+  console and the timers that were due at its end run. A scheduler may send G-code here.
+- "line": the print loop has sent one line of the print file and released the G-code lock (sdcard.py), inside the
+  print loop's greenlet. A scheduler may send G-code here.
+The scheduler isn't called again while it runs, so G-code it sends doesn't reach it.
 """
 from __future__ import annotations
 
@@ -19,6 +43,8 @@ import threading
 import types
 from dataclasses import dataclass, field
 
+import greenlet
+
 NEVER = 9999999999999999.
 # How fast the stand-in heaters heat and cool, in degrees per second, and the room they cool to.
 HEAT_RATE = {"extruder": 4., "heater_bed": 1., "chamber": .2, "box": .1}
@@ -26,11 +52,37 @@ COOL_RATE = {"extruder": 1.5, "heater_bed": .2, "chamber": .05, "box": .02}
 AMBIENT = 25.
 # The longest a heater wait may take before the harness reports it would never finish, in seconds.
 LONGEST_WAIT = 3600.
+# The longest the console waits for the G-code lock or a completion, or for work it started to finish, in seconds of
+# the clock, before the harness reports it would never finish.
+LONGEST_SETTLE = 48 * 3600.
+# Passes at one clock time before the harness reports timers that make each other due for ever.
+MOST_PASSES = 100000
 
 
 # Every HarnessGap raised since the last FlowPrinter was built, so a test fails on one even when the code under test
 # caught it (Valve Oil's recovery code catches Exception).
 GAPS: list[str] = []
+# Every exception out of a timer callback since checks.FlowTestCase started the test, as "<callback>: <exception>",
+# with the exception; on the printer each stops Klipper's main loop and Klipper shuts down.
+ERRORS: list[tuple[str, BaseException]] = []
+
+
+# How many event handlers are running, here and in the printer (FlowPrinter.send_event, Buttons.press).
+HANDLERS = [0]
+
+
+def in_background() -> bool:
+    """Whether a timer callback or an event handler is running, rather than only a command."""
+    return isinstance(greenlet.getcurrent(), _TimerGreenlet) or HANDLERS[0] > 0
+
+
+def handling(callback, *args):
+    """Run an event handler, noting that one runs."""
+    HANDLERS[0] += 1
+    try:
+        return callback(*args)
+    finally:
+        HANDLERS[0] -= 1
 
 
 class HarnessGap(AssertionError):
@@ -41,47 +93,115 @@ class HarnessGap(AssertionError):
         GAPS.append(str(self))
 
 
-class LockBusy(BaseException):
-    """A timer reached the G-code lock while a command held it; it runs again once the lock is free, as it would wait
-    on the printer. Not an Exception, so a timer that catches every Exception, as Klipper's delayed_gcode does, can't
-    swallow it and never run."""
+class _TimerGreenlet(greenlet.greenlet):
+    """A timer callback's greenlet. `timer` is the Timer whose callback it runs; `resume` is the timer that carries
+    it on after its first wait, registered then."""
+
+    def __init__(self, run, timer):
+        super().__init__(run)
+        self.timer = timer
+        self.resume = None
+
+
+class Timer:
+    def __init__(self, callback, waketime):
+        self.callback, self.waketime = callback, waketime
+        # Klipper's timer_is_running: set from the callback's start until it returns, waits included.
+        self.running = False
+        # For the resume timer of a waiting greenlet, the greenlet (the console's is its main greenlet).
+        self.greenlet = None
+
+    def __repr__(self):
+        name = "the console" if self.callback is None else getattr(self.callback, "__qualname__", None) \
+            or repr(self.callback)
+        return "<Timer %s at %s>" % (name, "NEVER" if self.waketime >= NEVER else "%.3f" % self.waketime)
+
+
+@dataclass
+class SchedulePoint:
+    """Where Reactor.scheduler is called: kind is "wait", "command", or "line" (see the module docstring)."""
+
+    kind: str
+    eventtime: float
+    waketime: float | None = None
+    timer: Timer | None = None
 
 
 class Mutex:
-    """Klipper's reactor mutex, which the G-code dispatcher takes for run_script(). It isn't re-entrant: a command
-    that calls run_script() while it holds the lock waits on itself forever on the printer. QIDI's FLOW_STOP did,
-    and every later G-code command waited behind it until Klipper was restarted (runtime, 2026-10-31)."""
+    """Klipper's reactor mutex, which the G-code dispatcher takes for run_script(). A greenlet that finds it held
+    waits, and the holder hands it to the first waiter when it lets go. It isn't re-entrant: a command that calls
+    run_script() while it holds the lock waits on itself forever on the printer. QIDI's FLOW_STOP did, and every later
+    G-code command waited behind it until Klipper was restarted (runtime, 2026-10-31)."""
 
-    def __init__(self, reactor):
+    def __init__(self, reactor, is_locked=False):
         self.reactor = reactor
-        self.locked = self.held_outside_callbacks = False
+        self.locked = is_locked
+        self.owner = None
+        self.queue: list = []
+        self.next_pending = False
         reactor.mutexes.append(self)
 
     def __enter__(self):
-        if self.locked:
-            if self.reactor.in_callback:
-                raise LockBusy()
+        current = greenlet.getcurrent()
+        if not self.locked:
+            self.locked, self.owner = True, current
+            return self
+        if self.owner is current:
             raise HarnessGap("run_script() inside a command that holds the G-code lock; on the printer "
-                                 "this waits forever and every later G-code command waits behind it")
-        self.locked = True
-        self.held_outside_callbacks = not self.reactor.in_callback
-        return self
+                             "this waits forever and every later G-code command waits behind it")
+        self.queue.append(current)
+        while True:
+            self.reactor.pause(NEVER)
+            if self.next_pending and self.queue[0] is current:
+                self.next_pending = False
+                self.queue.pop(0)
+                self.owner = current
+                return self
 
     def __exit__(self, *exc):
-        self.locked = self.held_outside_callbacks = False
+        if not self.queue:
+            self.locked, self.owner = False, None
+            return False
+        self.next_pending = True
+        self.reactor.wake(self.queue[0])
         return False
 
     def test(self):
         return self.locked
 
 
-class Timer:
-    def __init__(self, callback, waketime):
-        self.callback, self.waketime = callback, waketime
+class Completion:
+    """Klipper's ReactorCompletion: wait() returns the result once complete() has run, or waketime_result at
+    waketime."""
+
+    _UNSET = object()
+
+    def __init__(self, reactor):
+        self.reactor = reactor
+        self.result = self._UNSET
+        self.waiting: list = []
+
+    def test(self):
+        return self.result is not self._UNSET
+
+    def complete(self, result):
+        self.result = result
+        for waiter in self.waiting:
+            self.reactor.wake(waiter)
+
+    def wait(self, waketime=NEVER, waketime_result=None):
+        if self.result is self._UNSET:
+            current = greenlet.getcurrent()
+            self.waiting.append(current)
+            self.reactor.pause(waketime)
+            self.waiting.remove(current)
+            if self.result is self._UNSET:
+                return waketime_result
+        return self.result
 
 
 class Reactor:
-    """Klipper's reactor with a simulated clock: pause() moves the clock, and timers run as it passes them."""
+    """Klipper's reactor with a simulated clock, its timer callbacks in greenlets (see the module docstring)."""
 
     NOW, NEVER = 0., NEVER
 
@@ -89,73 +209,271 @@ class Reactor:
         self.now = 1000.
         self.timers: list[Timer] = []
         self.listeners: list = []
-        self._advancing = False
-        self.in_callback = False
         self.mutexes: list[Mutex] = []
+        # Called with a SchedulePoint at each wait and boundary; see the module docstring.
+        self.scheduler = None
+        # Called with (timer, exception) when a timer callback raises, after it is recorded in ERRORS.
+        self.on_error = None
+        self.closed = False
+        self._console = greenlet.getcurrent()
+        # The console's resume timer while a command of its waits, kept until the command ends, as Klipper keeps a
+        # paused greenlet's.
+        self._console_timer = None
+        # The pass in progress: [eventtime, the timers registered when it started, the index it has reached].
+        self._pass = None
+        self._dispatching = False
+        self._scheduling = False
+        # Greenlets that have waited and not finished, to end when the reactor is closed.
+        self._waiting: set = set()
 
+    # Klipper's reactor interface
     def monotonic(self):
         return self.now
 
     def mutex(self, is_locked=False):
-        return Mutex(self)
+        return Mutex(self, is_locked)
+
+    def completion(self):
+        return Completion(self)
 
     def register_timer(self, callback, waketime=NEVER):
         timer = Timer(callback, waketime)
-        self.timers.append(timer)
+        # A new list, as Klipper's: a pass goes on over the timers registered when it started.
+        self.timers = self.timers + [timer]
         return timer
 
     def register_callback(self, callback, waketime=NOW):
-        """Run `callback(eventtime)` once at `waketime`, as Klipper's reactor does."""
-        def once(eventtime):
+        """Run `callback(eventtime)` once at `waketime` and return a completion of its result, as Klipper's reactor
+        does."""
+        completion = Completion(self)
+
+        def invoke(eventtime):
             self.unregister_timer(timer)
-            callback(eventtime)
+            completion.complete(callback(eventtime))
             return self.NEVER
-        timer = self.register_timer(once, waketime)
-        return timer
+        timer = self.register_timer(invoke, waketime)
+        timer.underlying_callback = callback
+        return completion
+
+    register_async_callback = register_callback
+
+    def async_complete(self, completion, result):
+        self.register_callback(lambda eventtime: completion.complete(result))
 
     def update_timer(self, timer, waketime):
+        if timer.running:
+            return
         timer.waketime = waketime
 
     def unregister_timer(self, timer):
         timer.waketime = NEVER
-        if timer in self.timers:
-            self.timers.remove(timer)
+        timers = list(self.timers)
+        timers.remove(timer)
+        self.timers = timers
+
+    @property
+    def in_callback(self):
+        return isinstance(greenlet.getcurrent(), _TimerGreenlet)
 
     def pause(self, waketime):
-        # On the printer a timer that pauses lets the reactor go back to the command holding the G-code lock, such as
-        # a console M400 that waits on the print; timers here aren't greenlets, so that would spin for ever.
-        if self.in_callback and any(m.held_outside_callbacks for m in self.mutexes):
-            raise HarnessGap("a timer paused while a console command held the G-code lock; send the command that "
-                             "waits (M400, G4) as its own printer.command() after the one that starts the print")
-        self.advance(waketime)
+        """Wait until `waketime`, as Klipper's reactor.pause(): every other timer due before then runs."""
+        current = greenlet.getcurrent()
+        if self.closed:
+            raise greenlet.GreenletExit()
+        if isinstance(current, _TimerGreenlet):
+            self._schedule("wait", waketime, timer=current.timer)
+            # Back to the console's dispatch loop, which carries this greenlet on from its resume timer.
+            return current.parent.switch(waketime)
+        if self._dispatching:
+            raise HarnessGap("a clock listener waited; it runs inside the reactor's loop")
+        self._schedule("wait", waketime)
+        if self._console_timer is None:
+            self._console_timer = self.register_timer(None, waketime)
+            self._console_timer.greenlet = current
+        else:
+            self._console_timer.waketime = waketime
+        self._dispatch(self._console_timer, waketime >= NEVER)
         return self.now
 
+    # The harness's interface
     def advance(self, until):
-        """Move the clock to `until`, updating the heaters and running the timers that come due. A timer that waits
-        moves the clock without running other timers inside it."""
-        busy = []
+        """Move the clock to `until`, running the timers that come due. From a timer callback or a command, this is
+        a wait. At the top level it then lets anything waiting part way finish, as the print loop does, while the
+        clock goes on."""
+        self.pause(max(until, self.now))
+        if self.at_top_level():
+            self.settle()
+
+    def at_top_level(self):
+        """Whether the test's own code is running, outside every timer callback and console command."""
+        return not self.in_callback and not self._console_in_command()
+
+    def settle(self):
+        """At the top level: run the timers due now, then on until no timer callback is part way through with a time
+        to carry on."""
+        start, passes = self.now, 0
         while True:
-            due = [] if self._advancing else [t for t in self.timers if t.waketime <= until and t not in busy]
-            step_to = max(self.now, min([t.waketime for t in due], default=until))
-            if step_to > self.now:
+            self._end_command()
+            if any(t.waketime <= self.now for t in self.timers):
+                passes += 1
+                if passes > MOST_PASSES:
+                    raise HarnessGap("timers keep making each other due at %.3f" % (self.now,))
+                self.pause(self.now)
+                continue
+            wakes = [t.waketime for t in self.timers
+                     if isinstance(t.greenlet, _TimerGreenlet) and t.waketime < NEVER]
+            if not wakes:
+                return
+            if self.now - start > LONGEST_SETTLE:
+                raise HarnessGap("timer callbacks still waiting after %d s: %s" % (
+                    LONGEST_SETTLE, [t.greenlet.timer for t in self.timers if t.greenlet is not None]))
+            self.pause(max(min(wakes), self.now))
+
+    def end_command(self):
+        """A top-level console command has ended: the pass its waits left runs on, then the scheduler is called."""
+        if self.in_callback:
+            return
+        self._end_command()
+        self._schedule("command", None)
+
+    def note_line(self):
+        """The print loop has sent one line of the print file."""
+        self._schedule("line", None)
+
+    def wake(self, waiter):
+        """Carry `waiter`, a greenlet waiting on a lock or a completion, on now."""
+        if waiter is self._console:
+            if self._console_timer is not None:
+                self._console_timer.waketime = self.NOW
+        elif waiter.resume is not None:
+            self.update_timer(waiter.resume, self.NOW)
+
+    def close(self):
+        """End every timer callback still waiting, so none runs again when the printer is collected."""
+        self.closed = True
+        for waiting in list(self._waiting):
+            try:
+                waiting.throw(greenlet.GreenletExit())
+            except BaseException:
+                pass
+        self._waiting.clear()
+
+    # Inside
+    def _console_in_command(self):
+        return any(m.owner is self._console for m in self.mutexes)
+
+    def _end_command(self):
+        if self._console_timer is not None:
+            self.unregister_timer(self._console_timer)
+            self._console_timer = None
+            self._dispatch(None, False)
+
+    def _schedule(self, kind, waketime, timer=None):
+        if self.scheduler is None or self._scheduling:
+            return
+        self._scheduling = True
+        try:
+            self.scheduler(SchedulePoint(kind, self.now, waketime, timer))
+        finally:
+            self._scheduling = False
+
+    def _move_clock(self, step_to):
+        if step_to > self.now:
+            self._dispatching = True
+            try:
                 for listener in self.listeners:
                     listener(self.now, step_to)
-                self.now = step_to
-            if not due:
-                return
-            timer = min(due, key=lambda t: t.waketime)
-            self._advancing = self.in_callback = True
-            try:
-                timer.waketime = timer.callback(self.now)
-            except LockBusy:
-                busy.append(timer)
-                # Klipper's delayed_gcode marks itself inside its timer before it takes the lock, and would stay
-                # marked, so an UPDATE_DELAYED_GCODE before the retry would only set it to repeat.
-                owner = getattr(timer.callback, "__self__", None)
-                if hasattr(owner, "inside_timer"):
-                    owner.inside_timer = owner.repeat = False
             finally:
-                self._advancing = self.in_callback = False
+                self._dispatching = False
+            self.now = step_to
+
+    def _dispatch(self, until, forever):
+        """The console's main loop: run passes until the pass reaches `until`, the console's resume timer, or with
+        None, until the pass in progress ends."""
+        start, passes = self.now, 0
+        while True:
+            if self._pass is None:
+                if until is None:
+                    return
+                due = [t for t in self.timers if t.waketime <= self.now]
+                if not due:
+                    following = min(t.waketime for t in self.timers)
+                    if following >= NEVER:
+                        raise HarnessGap("the console waits on the G-code lock or a completion that nothing left "
+                                         "can release")
+                    if forever and following - start > LONGEST_SETTLE:
+                        raise HarnessGap("the console waited %d s on the G-code lock or a completion"
+                                         % (LONGEST_SETTLE,))
+                    self._move_clock(following)
+                    passes = 0
+                    continue
+                passes += 1
+                if passes > MOST_PASSES:
+                    raise HarnessGap("timers keep making each other due at %.3f: %s" % (self.now, due[:5]))
+                self._pass = [self.now, self.timers, 0]
+            current = self._pass
+            eventtime, timers = current[0], current[1]
+            ended = False
+            while current[2] < len(timers):
+                timer = timers[current[2]]
+                current[2] += 1
+                if timer.waketime > eventtime:
+                    continue
+                if timer is until:
+                    timer.waketime = NEVER
+                    return
+                if timer.greenlet is self._console:
+                    continue
+                if self._run(timer, eventtime):
+                    ended = True
+                    break
+            if self._pass is current:
+                self._pass = None
+            if ended and until is None:
+                return
+
+    def _run(self, timer, eventtime):
+        """Run one due timer; True when its callback waited for the first time, which ends the pass."""
+        timer.waketime = NEVER
+        timer.running = True
+        if timer.greenlet is not None:
+            # A waiting callback's resume timer: carry it on.
+            waiting = timer.greenlet
+            origin = waiting.timer
+        else:
+            waiting = _TimerGreenlet(timer.callback, timer)
+            origin = timer
+        try:
+            result = waiting.switch(eventtime)
+        except Exception as error:
+            # On the printer the exception stops Klipper's main loop and Klipper shuts down.
+            self._waiting.discard(waiting)
+            timer.running = origin.running = False
+            if waiting.resume is not None and waiting.resume in self.timers:
+                self.unregister_timer(waiting.resume)
+            name = getattr(origin.callback, "__qualname__", repr(origin.callback))
+            ERRORS.append(("%s: %s: %s" % (name, type(error).__name__, error), error))
+            if self.on_error is not None:
+                self.on_error(origin, error)
+            return True
+        timer.running = False
+        if waiting.dead:
+            # The callback returned: its timer wakes when it says, and a resume timer goes.
+            self._waiting.discard(waiting)
+            origin.running = False
+            origin.waketime = result
+            if waiting.resume is not None:
+                self.unregister_timer(waiting.resume)
+            return False
+        if waiting.resume is None:
+            # A first wait: the origin stays running, and a resume timer, last of all, carries it on.
+            waiting.resume = self.register_timer(waiting.switch, result)
+            waiting.resume.greenlet = waiting
+            timer.running = True
+            self._waiting.add(waiting)
+            return True
+        waiting.resume.waketime = result
+        return False
 
 
 class Buttons:
@@ -179,7 +497,7 @@ class Buttons:
     def press(self, pin, state, eventtime):
         """The button on PIN changes to STATE: its callback runs as a reactor callback runs it."""
         mcu = self.mcu_buttons[pin.partition(":")[0]]
-        mcu.callbacks[mcu.pins.index(pin)][2](eventtime, state)
+        handling(mcu.callbacks[mcu.pins.index(pin)][2], eventtime, state)
 
 
 class Trapq:
@@ -441,6 +759,18 @@ class Extruder:
                        "smooth_time": self.pressure_advance_smooth_time, "motion_queue": None})
         return status
 
+    def find_past_position(self, print_time):
+        """How far the extruder had pushed filament by PRINT_TIME, in mm since Klipper started; G92 doesn't change
+        it."""
+        position = 0.
+        for move in self.printer.lookup_object("toolhead").moves:
+            start = move.print_time - move.duration
+            if move.print_time <= print_time:
+                position += move.extrude
+            elif start < print_time:
+                position += move.extrude * (print_time - start) / move.duration
+        return position
+
     def check_move(self, move, ea_index):
         if not self.heater.can_extrude:
             raise self.printer.command_error(
@@ -494,6 +824,35 @@ class _MoveCheck:
         return self.toolhead.printer.command_error("%s: %.3f %.3f %.3f [%.3f]" % (msg, ep[0], ep[1], ep[2], ep[3]))
 
 
+class KinematicStepper:
+    """One of the kinematics' motors, as the modules that read them see it: its name, its step distance from the
+    config, the position a toolhead coordinate puts it at, and the steps the toolhead's moves have taken it, which
+    setting the toolhead's position, as a home does, doesn't change."""
+
+    def __init__(self, config, coord):
+        self.name = config.get_name()
+        self.rotation_distance = config.getfloat("rotation_distance")
+        steps = config.getint("full_steps_per_rotation", 200) * config.getint("microsteps")
+        self.step_dist = self.rotation_distance / steps
+        self.coord = coord
+        self.position = 0.
+
+    def get_name(self, short=False):
+        return self.name
+
+    def get_step_dist(self):
+        return self.step_dist
+
+    def get_rotation_distance(self):
+        return self.rotation_distance, self.rotation_distance / self.step_dist
+
+    def get_mcu_position(self, cmd_pos=None):
+        return round(self.position / self.step_dist)
+
+    def calc_position_from_coord(self, coord):
+        return self.coord(coord)
+
+
 class Kinematics:
     def __init__(self, toolhead, config):
         self.toolhead = toolhead
@@ -509,6 +868,24 @@ class Kinematics:
                 self.endstops.append(config.getsection("probe_air").getfloat("z_offset"))
             else:
                 self.endstops.append(section.getfloat("position_endstop", None))
+
+        # The motors, as corexy's on every printer here: stepper_x and stepper_y each move X and Y.
+        self.steppers = [KinematicStepper(config.getsection(name), coord)
+                         for name, coord in (("stepper_x", lambda c: c[0] + c[1]), ("stepper_y", lambda c: c[0] - c[1]),
+                                             ("stepper_z", lambda c: c[2]), ("stepper_z1", lambda c: c[2]))
+                         if config.has_section(name)]
+
+    def get_steppers(self):
+        return list(self.steppers)
+
+    def calc_position(self, stepper_positions):
+        """The toolhead coordinate the motors' positions put it at, as corexy's calc_position."""
+        a, b = stepper_positions.get("stepper_x", 0.), stepper_positions.get("stepper_y", 0.)
+        return [.5 * (a + b), .5 * (a - b), stepper_positions.get("stepper_z", 0.)]
+
+    def note_move(self, start, end):
+        for stepper in self.steppers:
+            stepper.position += stepper.calc_position_from_coord(end) - stepper.calc_position_from_coord(start)
 
     def get_status(self, eventtime):
         gcode = self.toolhead.printer.lookup_object("gcode")
@@ -578,6 +955,18 @@ class Toolhead:
             self.homed.add("xyz"[axis] if isinstance(axis, int) else axis.lower())
         self.printer.send_event("toolhead:set_position")
 
+    def _sync_print_time(self):
+        """Klipper's _calc_print_time when moves start again with the queue drained: the print time catches up with
+        the clock, and idle_timeout goes to Printing."""
+        now = self.reactor.monotonic()
+        if self.print_time <= now:
+            self.print_time = now
+            self.printer.send_event("toolhead:sync_print_time", now, now, self.print_time)
+
+    def check_busy(self, eventtime):
+        """(print time, estimated print time, lookahead empty), as idle_timeout reads them; moves are never held."""
+        return self.print_time, eventtime, True
+
     def move(self, newpos, speed):
         start = list(self.commanded_pos)
         end = list(newpos)[:4]
@@ -595,7 +984,9 @@ class Toolhead:
         if check.axes_d[2] and not check.axes_d[0] and not check.axes_d[1]:
             speed = min(speed, self.max_z_velocity)
         duration = distance / speed if speed else 0.
+        self._sync_print_time()
         self.print_time = max(self.print_time, self.reactor.monotonic()) + duration
+        self.kin.note_move(start, end)
         self.moves.append(Move(tuple(start), tuple(end), speed, self.print_time, duration, self.stack_source(),
                                check.axes_d))
         self.commanded_pos[:] = end
@@ -609,13 +1000,14 @@ class Toolhead:
         self.printer.send_event("toolhead:manual_move")
 
     def dwell(self, delay):
+        self._sync_print_time()
         self.print_time = max(self.print_time, self.reactor.monotonic()) + max(0., delay)
 
     def wait_moves(self):
         self.reactor.advance(self.print_time)
 
     def get_last_move_time(self):
-        self.print_time = max(self.print_time, self.reactor.monotonic())
+        self._sync_print_time()
         return self.print_time
 
     def flush_step_generation(self):
@@ -889,23 +1281,6 @@ class StatusOnly:
         return dict(self.status)
 
 
-class IdleTimeout:
-    """idle_timeout's state as macros read it: Printing while a print runs, Ready otherwise."""
-
-    def __init__(self, printer):
-        self.printer = printer
-        self.timeout = 600.
-        printer.lookup_object("gcode").register_command("SET_IDLE_TIMEOUT", self.cmd_SET_IDLE_TIMEOUT)
-
-    def cmd_SET_IDLE_TIMEOUT(self, gcmd):
-        self.timeout = gcmd.get_float("TIMEOUT", self.timeout, above=0.)
-
-    def get_status(self, eventtime):
-        sdcard = self.printer.lookup_object("virtual_sdcard")
-        state = "Printing" if sdcard.is_active() else "Ready"
-        return {"state": state, "printing_time": 0.}
-
-
 def probe_points(printer, points, speed, move_z):
     """QIDI's ProbePointsHelper (probe.py): before each point, up to horizontal_move_z, at the travel speed for the
     first and the probe's lift speed after; to the point; one touch, through homing's probing_move; and up once more
@@ -935,6 +1310,9 @@ class BedMesh:
         self.mesh_min = config.getfloatlist("mesh_min", count=2)
         self.mesh_max = config.getfloatlist("mesh_max", count=2)
         self.probe_count = config.getintlist("probe_count", (3, 3), count=2)
+        # bed_mesh's BedMeshCalibrate, whose config mesh area vo_bed_soak reads.
+        self.bmc = types.SimpleNamespace(orig_config={"mesh_min": tuple(self.mesh_min),
+                                                       "mesh_max": tuple(self.mesh_max)})
         gcode = printer.lookup_object("gcode")
         gcode.register_command("BED_MESH_CLEAR", self.cmd_BED_MESH_CLEAR)
         gcode.register_command("BED_MESH_PROFILE", self.cmd_BED_MESH_PROFILE)
@@ -956,6 +1334,10 @@ class BedMesh:
         return [(min_x + j * x_dist if not i % 2 else max_x - j * x_dist, min_y + i * y_dist)
                 for i in range(y_count) for j in range(x_count)]
 
+    def save_profile(self, name):
+        """bed_mesh's ProfileManager.save_profile, which BED_MESH_CALIBRATE calls once the mesh is probed."""
+        self.profiles[name] = {}
+
     def cmd_BED_MESH_CALIBRATE(self, gcmd):
         if gcmd.get_int("ADAPTIVE", 0):
             raise HarnessGap("bed_mesh's ADAPTIVE has no stand-in")
@@ -971,7 +1353,7 @@ class BedMesh:
         probe_points(self.printer, self.grid(mesh_min, mesh_max, count), self.speed,
                      gcmd.get_float("HORIZONTAL_MOVE_Z", self.horizontal_move_z))
         self.profile_name = gcmd.get("PROFILE", "default")
-        self.profiles[self.profile_name] = {}
+        self.save_profile(self.profile_name)
 
     def get_status(self, eventtime):
         return {"profile_name": self.profile_name, "mesh_min": (0., 0.), "mesh_max": (0., 0.),
@@ -1027,7 +1409,9 @@ class InputShaper:
 
 
 class ClosedLoop:
-    """The Max 4's closed-loop X/Y drivers: their settings commands, which move nothing."""
+    """The Max 4's closed-loop X/Y drivers: their settings commands, which move nothing, and the status QIDI's
+    closed_loop module publishes for each as `closed_loop x` and `closed_loop y`, here of a driver that answers with
+    its firmware version, as installer/runtime/closed_loop_firmware.py reads it."""
 
     # SET_HOMING_STATE and SET_HOMING_MODE are what QIDI's homing.py sends them around a home.
     COMMANDS = ("SET_MOTOR_TEMP_PROTECT", "EXIT_ENFORCE_MODE", "SET_HOMING_MODE", "SET_HOMING_STATE")
@@ -1037,6 +1421,12 @@ class ClosedLoop:
         for command in self.COMMANDS:
             if command not in gcode.ready_gcode_handlers:
                 gcode.register_command(command, lambda gcmd: None)
+        self.status = {"stepper_version": "03.01.10.13", "stepper_hd_version": "9.1", "version_ok": True,
+                       "stepper_state": "idle",
+                       "upgrade_status": {"is_upgrading": False, "percentage": 0., "status": ""}}
+
+    def get_status(self, eventtime=None):
+        return dict(self.status)
 
 
 class StepperDriver:

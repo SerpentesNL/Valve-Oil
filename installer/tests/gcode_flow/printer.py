@@ -4,7 +4,7 @@ with Klipper's own config reader, and every section loaded as the printer loads 
 Klipper's own modules come from klipper/klippy, Valve Oil's opt-in Klipper (upstream v0.14 with QIDI's changes). Most
 printers run QIDI's own Klipper instead, whose copies of these modules differ in code but parse commands, run macros,
 and transform moves the same way for what these flows do: the G-code dispatcher, gcode_move, gcode_macro, homing_override, pause_resume, exclude_object,
-save_variables, print_stats, QIDI's print_stats_manager, delayed_gcode, respond, gcode_arcs, display_status, and the
+save_variables, print_stats, QIDI's print_stats_manager, delayed_gcode, respond, gcode_arcs, display_status, idle_timeout, and the
 filament switch sensor. Valve Oil's modules are the installed ones. Hardware is hardware.py's; QIDI's compiled
 modules are qidi.py's. Every config section is one of these, or is listed in IGNORED_SECTIONS with what it does on a
 printer that these flows don't reach.
@@ -16,6 +16,7 @@ import importlib.util
 import io
 import json
 import logging
+import multiprocessing
 import shutil
 import sys
 import types
@@ -42,9 +43,31 @@ if str(KLIPPY) not in sys.path:
 # QIDI's save_variables imports requests for its AI camera upload, which these flows never reach.
 sys.modules.setdefault("requests", types.ModuleType("requests"))
 
+
+def _import_klipper_toolhead():
+    """Import Klipper's toolhead, which vo_resonance_sweep imports. Its MCU module imports pyserial for the boards'
+    serial links, which these flows never open, and Klipper's util sets multiprocessing's start method, which raises
+    in a test runner's worker. Both are kept out of the way, and no stand-in serial module is left behind for tests
+    that look for pyserial."""
+    stand_in = "serial" not in sys.modules
+    if stand_in:
+        sys.modules["serial"] = types.ModuleType("serial")
+    set_start_method = multiprocessing.set_start_method
+    multiprocessing.set_start_method = lambda method, force=False: None
+    try:
+        importlib.import_module("toolhead")
+    finally:
+        multiprocessing.set_start_method = set_start_method
+        if stand_in:
+            del sys.modules["serial"]
+
+
+_import_klipper_toolhead()
+
 import chelper  # noqa: E402  (Klipper's)
 import configfile  # noqa: E402  (Klipper's)
 import gcode as klipper_gcode  # noqa: E402  (Klipper's)
+import greenlet  # noqa: E402
 import jinja2  # noqa: E402
 
 _jinja_compile = jinja2.Environment.compile
@@ -78,7 +101,7 @@ Q2_FIRMWARE = "q2-01.01.03.04"
 KLIPPER_MODULES = {
     "gcode_macro", "save_variables", "pause_resume", "exclude_object", "respond", "gcode_arcs",
     "homing_override", "print_stats_manager", "delayed_gcode", "display_status", "filament_switch_sensor",
-    "tuning_tower", "print_stats",
+    "tuning_tower", "print_stats", "idle_timeout",
 }
 
 # Sections whose objects these flows never reach, and what they are on the printer.
@@ -103,30 +126,18 @@ IGNORED_SECTIONS = {
     "ai_func_manager": "the Q2's camera detection",
 }
 
-# Valve Oil's modules not loaded, and why. Each runs on the printer; these flows don't depend on what it does.
+# Valve Oil's modules an install loads that the harness doesn't, and why: each changes the test process itself, not
+# only the printer it stands in for.
 VO_NOT_LOADED = {
-    "vo_klipper_health": "reads the host's threads and Klipper's internals; logs only",
-    "vo_klipper_fixes": "patches Klipper's reactor, MCU, and heater internals at startup",
-    "vo_box_link_monitor": "watches the Box boards' serial links; logs only",
-    "vo_spoolman": "talks to Moonraker's Spoolman link",
-    "vo_background_save_config": "writes printer.cfg on a thread; VO_SAVE_CONFIG_QD is a stand-in here",
-    "vo_update_lights": "follows the updater's status file",
-    "vo_motors_off": "turns the motors off after 5 idle minutes between prints; these flows never sit idle that long",
-    "vo_klipper": "switches between QIDI's and Valve Oil's Klipper",
-    "vo_box485_monitor": "watches RS-485 Boxes; logs only",
-    "vo_box_mcu_temperature": "reports Box board temperatures",
-    "vo_probe_report": "reports probe results",
-    "vo_probe_test": "the probe signal test",
-    "vo_resonance_sweep": "input shaper calibration",
-    "vo_bed_soak": "bed soak calibration runs",
-    "vo_shaketune": "Shake&Tune's measurements, run on request",
-    "vo_phase_correction": "shifts X/Y step timing, which these flows don't model; measures only on request",
-    "vo_homing_guard": "watches the closed-loop drivers while homing",
-    "vo_step_loss_monitor": "watches the closed-loop drivers; on unless turned off",
-    "vo_box_slot_jog": "moves Box slot motors itself through Klipper's C step queue; jogs and RFID spool turns",
-    "vo_box_spool_roll": "turns spools on their rollers through Klipper's C step queue; off by default",
+    "vo_klipper_health": "locks the process's memory in RAM and wraps Klipper's MCU classes for every printer in the "
+                         "process; it only logs",
+    "vo_klipper_fixes": "patches Klipper's own modules for every printer in the process, and its reactor and MCU "
+                        "internals, which the harness stands in for",
+    "vo_background_save_config": "runs SAVE_CONFIG's write on a thread and waits for it in reactor pauses, so the "
+                                 "clock would follow the host's disk; VO_SAVE_CONFIG_QD is a stand-in here",
 }
-
+# Objects Valve Oil's modules load that only report, with the status they give.
+REPORTING_OBJECTS = {"query_adc": {}, "error_mcu": {}}
 
 def q2_builds() -> dict:
     """{file: sha256} of QIDI's files on Q2 firmware 01.01.03.04. The fixture installer/tests/fixtures/qidi_box/q2.json
@@ -223,6 +234,8 @@ def _close_print_file(sdcard):
 
 # The installed extras folder of the printer built last, in Klipper's extras package path.
 _INSTALLED_EXTRAS = None
+# Each printer's reactor, until checks.FlowTestCase closes it at the end of the test.
+REACTORS: list = []
 
 
 class FlowPrinter:
@@ -254,13 +267,16 @@ class FlowPrinter:
         # Seconds a klippy:ready callback just before QIDI's Box controller's takes, as on a slow start.
         self.slow_ready = slow_ready
         self.reactor = hardware.Reactor()
+        self.reactor.on_error = self._timer_failed
+        REACTORS.append(self.reactor)
         self.objects: dict[str, object] = {}
         self.event_handlers: dict[str, list] = {}
         self.state_message = "Printer is not ready"
         self.in_shutdown_state = False
         self.shutdown_message = None
         self.trace: list[Command] = []
-        self.stack: list[str] = []
+        # The commands running in each greenlet, the console's and each timer callback's.
+        self._stacks = weakref.WeakKeyDictionary()
         self.responses = Responses()
         self.unknown_commands: list[str] = []
         self.toolhead = None
@@ -268,6 +284,15 @@ class FlowPrinter:
         self._build(filament_detected)
         # QIDI's print loop keeps a paused print's file open, as on the printer; close it with the printer.
         weakref.finalize(self, _close_print_file, self.lookup_object("virtual_sdcard"))
+
+    @property
+    def stack(self) -> list[str]:
+        """The commands running in the current greenlet, outermost first."""
+        return self._stacks.setdefault(greenlet.getcurrent(), [])
+
+    def _timer_failed(self, timer, error):
+        # Klipper's main loop stops on it, and Printer.run() shuts down and runs the loop again.
+        self.invoke_shutdown("Unhandled exception during run")
 
     # Klipper's Printer interface
     def get_start_args(self):
@@ -310,6 +335,9 @@ class FlowPrinter:
             return self.objects[section]
         if section.split()[0] in KLIPPER_MODULES:
             return self._load(config, section)
+        if section in REPORTING_OBJECTS:
+            self.add_object(section, hardware.StatusOnly(REPORTING_OBJECTS[section]))
+            return self.objects[section]
         if section.split()[0] == "pwm_cycle_time":
             # vo_beeper's beeper, which it adds to the config.
             self._load_section(config, section)
@@ -322,7 +350,7 @@ class FlowPrinter:
         self.event_handlers.setdefault(event, []).append(callback)
 
     def send_event(self, event, *params):
-        return [cb(*params) for cb in self.event_handlers.get(event, [])]
+        return [hardware.handling(cb, *params) for cb in self.event_handlers.get(event, [])]
 
     def invoke_shutdown(self, msg, details=None):
         if self.in_shutdown_state:
@@ -331,7 +359,7 @@ class FlowPrinter:
         self.state_message = self.shutdown_message = msg
         for cb in self.event_handlers.get("klippy:shutdown", []):
             try:
-                cb()
+                hardware.handling(cb)
             except Exception:
                 logging.exception("harness: shutdown handler failed")
 
@@ -373,7 +401,8 @@ class FlowPrinter:
         self.add_object("heaters", hardware.Heaters(self))
         self.add_object("stepper_enable", hardware.StepperEnable(self))
         self.add_object("homing", hardware.Homing(self, second_homing_command=self.printer_id == "smart5"))
-        self.add_object("idle_timeout", hardware.IdleTimeout(self))
+        # The toolhead loads it, as Klipper's does.
+        self._load(config, "idle_timeout")
         self.add_object("virtual_sdcard", sdcard.load(self, config))
         self.add_object("motion_report", hardware.StatusOnly({"live_position": None, "live_velocity": 0.}))
         # Klipper's C step generation, which Valve Oil's own slot moves append to (hardware.StepGeneration).
@@ -390,10 +419,10 @@ class FlowPrinter:
         sensor = self.lookup_object("filament_switch_sensor filament_switch_sensor", None)
         self.send_event("klippy:mcu_identify")
         for cb in self.event_handlers.get("klippy:connect", []):
-            cb()
+            hardware.handling(cb)
         self.state_message = "Printer is ready"
         for cb in self.event_handlers.get("klippy:ready", []):
-            cb()
+            hardware.handling(cb)
         if sensor is not None:
             self.set_filament_detected(filament_detected)
         # delayed_gcode and the macros' startup work (INIT_GLOBALS and the like) run in Klipper's first seconds.
@@ -431,12 +460,6 @@ class FlowPrinter:
             elif module == "vo_background_save_config":
                 # Its save runs SAVE_CONFIG's write on a thread; the mesh and offsets it saves aren't read back here.
                 self.gcode.register_command("VO_SAVE_CONFIG_QD", lambda gcmd: None)
-            elif module == "vo_homing_guard":
-                # Homing marks and reports how far each X/Y home moved the toolhead position; it only logs.
-                for command in ("_VO_HOME_SHIFT_MARK", "_VO_HOME_SHIFT_REPORT"):
-                    self.gcode.register_command(command, lambda gcmd: None)
-                # Its _VO_UNHOME is loaded as installed.
-                self._import_valve_oil(section).HomedAxes(self)
         elif self.vendor.load(config, section):
             pass
         elif module == "printer":
@@ -550,7 +573,10 @@ class FlowPrinter:
 
     def run(self, script: str):
         """Run G-code as the console does."""
-        self.gcode.run_script(script)
+        try:
+            self.gcode.run_script(script)
+        finally:
+            self.reactor.end_command()
 
     def start_print(self, text: str, *, at=(150., 150., 2.), nozzle=220., bed=60., name="job.gcode"):
         """Print `text` from the virtual SD card, with the printer as print start leaves it: X, Y, and Z homed, the
@@ -598,8 +624,9 @@ class FlowPrinter:
     def set_filament_detected(self, detected: bool):
         sensor = self.lookup_object("filament_switch_sensor filament_switch_sensor")
         handler = self.lookup_object("buttons").handlers["filament_switch_sensor filament_switch_sensor"]
-        handler(self.reactor.monotonic(), detected)
-        self.reactor.advance(self.reactor.monotonic())
+        hardware.handling(handler, self.reactor.monotonic(), detected)
+        if self.reactor.at_top_level():
+            self.reactor.advance(self.reactor.monotonic())
         return sensor
 
     def status(self, name):
