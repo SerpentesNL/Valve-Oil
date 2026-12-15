@@ -443,7 +443,7 @@ When a slot runs out and the print doesn't [carry on by itself](#when-a-spool-ru
 
 The list holds the loaded slots of the same material as the one that ran out, in any color. Material means the base material, whatever the finish or filler: PLA Matte, PLA Silk, PLA-CF, PLA+, and Support For PLA are all PLA, PET and PETG are one material, and so are all nylons (PA, PA6, PA12, UltraPA, PAHT). The slot **When a spool runs out** would pick comes first, marked **Suggested**. The nozzle stays at the print's temperatures, which is why another material isn't offered. If the slot that ran out has no filament set, every loaded slot is listed, so check its material before picking it.
 
-To carry on from the slot that ran out, put a new spool in it. It then shows in the list as **New spool** on the VO screen. **Try 1D again** (for slot 1D) does the same as **Resume** in Valve Oil UI.
+To carry on from the slot that ran out, put a new spool in it. It then shows in the list as **New spool** on the VO screen. **Try 1D again** (for slot 1D) does the same as **Resume** in Valve Oil UI. Both show only while 1D has filament at its inlet that isn't already listed as **New spool**, since only then can they help.
 
 The VO screen shows up to four Box slots per page. Use the arrows to see the rest. **Suggested** marks a match, not a selection. Tapping a slot or the external spool starts the request. The screen shows the chosen spool straight away, then the step the printer reports. If the printer doesn't confirm the request within two minutes, the choices come back with a warning. Check the print status before trying again. The screen won't resend it.
 

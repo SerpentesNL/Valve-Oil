@@ -45,8 +45,9 @@
   "runout": {
     "title": "{{slot}} ran out",
     "title_external": "The external spool ran out",
-    "hint": "Continue from a {{family}} slot in any color, the external spool, or a new spool in {{slot}}. Resume tries {{slot}} again.",
-    "hint_any": "{{slot}}'s filament has no material set, so every loaded slot is offered. Resume tries {{slot}} again.",
+    "hint": "Continue from a {{family}} slot in any color, the external spool, or a new spool in {{slot}}.",
+    "hint_any": "{{slot}}'s filament has no material set, so every loaded slot is offered.",
+    "retry": "Resume tries {{slot}} again.",
     "hint_external": "Continue from a {{family}} Box slot, or load the external spool and resume.",
     "hint_external_any": "The external spool has no filament set, so every loaded Box slot is offered. Or load the external spool and resume.",
     "hub_note": "A Box slot loads through the Box hub, so its tube has to reach the toolhead.",

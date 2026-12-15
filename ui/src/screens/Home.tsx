@@ -22,7 +22,8 @@ import { HomeLayout } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
 import { useHomeEditor } from '../dashboard/home/editor'
 import { setHomeInteraction } from '../lib/home-interaction'
-import { useBoxBusy } from '../state/box'
+import { slotByIndex, useBox, useBoxBusy } from '../state/box'
+import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
 
@@ -76,6 +77,9 @@ export function JobCard() {
   const reported = useResuming()
   const resuming = job.state === 'paused' ? (reported ?? (resumeSent ? { heating: false, target: 0 } : null)) : null
   const runout = useRunout()
+  const box = useBox()
+  // After a runout the job card's Resume retries the slot that ran out, and shows only while that can help.
+  const retry = !runout || retryOffered(runout, !!slotByIndex(box, runout.slot)?.present)
   const pause = usePauseReason()
   const spoolChoice = useStartSpoolChoice()
   // While the print start runs, its stages stand in for the progress, which hasn't begun.
@@ -181,7 +185,7 @@ export function JobCard() {
               <button className="btn btn-primary btn-lg px-2!" disabled>
                 <Loader2 size={14} className="spin" /> {t('home.job.resuming_button')}
               </button>
-            ) : spoolChoice || pause ? null : job.state === 'paused' ? (
+            ) : spoolChoice || pause || !retry ? null : job.state === 'paused' ? (
               // The start's spool question and the pause card above have their own resume.
               <button className="btn btn-primary btn-lg px-2!" onClick={resume}>
                 <Play size={14} /> {t('home.job.resume')}

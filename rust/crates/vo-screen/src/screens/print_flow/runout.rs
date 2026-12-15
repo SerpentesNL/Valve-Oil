@@ -109,6 +109,13 @@ impl Recovery {
 }
 
 impl Runout {
+    /// Whether the print's Resume can still help, as VO UI's `retryOffered`. It reloads the slot that ran out, so after
+    /// a Box slot runout it needs filament at that slot's inlet, and it shows only when the slot isn't already offered
+    /// as a new spool. After an external spool runout Resume is how the print carries on.
+    pub fn retry_offered(&self, present: bool) -> bool {
+        self.external() || (present && !self.choices.contains(&self.slot))
+    }
+
     pub fn working(&self, p: &Printer) -> Option<usize> {
         self.continuing.or_else(|| (p.get("vo_pause_timeout", "resuming").as_bool() == Some(true)).then_some(self.slot))
     }
@@ -121,6 +128,25 @@ impl Runout {
 
 /// What the card says when no Box slot is offered.
 fn none_offered(r: &Runout, language: crate::data::i18n::Language) -> String {
+    // After a Box slot runout the external spool may still be offered below.
+    if !r.external() && r.choices.contains(&EXTERNAL_SLOT) {
+        return match (language, r.family.as_str()) {
+            (crate::data::i18n::Language::Russian, "") => {
+                "Ни в одном слоте Box нет филамента. Вставьте катушку в Box или продолжите с внешней катушки.".into()
+            }
+            (crate::data::i18n::Language::Russian, family) => {
+                format!("Ни в одном загруженном слоте нет {family}. Вставьте катушку в Box или продолжите с внешней катушки.")
+            }
+            (_, "") => {
+                "No Box slot holds filament. Load a spool into the Box, or continue from the external spool.".into()
+            }
+            (_, family) => {
+                format!(
+                    "No loaded slot holds {family}. Load a spool into the Box, or continue from the external spool."
+                )
+            }
+        };
+    }
     match (language, r.external(), r.family.as_str()) {
         (crate::data::i18n::Language::Russian, true, "") => {
             "Ни в одном слоте Box нет филамента. Загрузите внешнюю катушку и продолжите.".into()
@@ -217,24 +243,29 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         return;
     }
     let t = ui.theme;
-    let (area, retry) = inner.split_bottom(47.0, 9.0);
-    let label = if r.external() {
-        ui.tr("Resume print").to_string()
+    let area = if r.retry_offered(b.slot(r.slot).is_some_and(|sl| sl.present)) {
+        let (area, retry) = inner.split_bottom(47.0, 9.0);
+        let label = if r.external() {
+            ui.tr("Resume print").to_string()
+        } else {
+            let slot = qbox::slot_label(r.slot);
+            match s.language() {
+                crate::data::i18n::Language::English => format!("Try {slot} again"),
+                crate::data::i18n::Language::Russian => format!("Повторить попытку с {slot}"),
+            }
+        };
+        widgets::button(
+            ui,
+            retry,
+            ButtonKind::Plain,
+            Label::new(&label, 15.0).icon(Icon::RotateCcw, 19.0),
+            Action::Print(PrintAction::RetryRunout),
+            true,
+        );
+        area
     } else {
-        let slot = qbox::slot_label(r.slot);
-        match s.language() {
-            crate::data::i18n::Language::English => format!("Try {slot} again"),
-            crate::data::i18n::Language::Russian => format!("Повторить попытку с {slot}"),
-        }
+        inner
     };
-    widgets::button(
-        ui,
-        retry,
-        ButtonKind::Plain,
-        Label::new(&label, 15.0).icon(Icon::RotateCcw, 19.0),
-        Action::Print(PrintAction::RetryRunout),
-        true,
-    );
     let area = if r.choices.contains(&EXTERNAL_SLOT) {
         let (area, ext) = area.split_bottom(58.0, 8.0);
         if let Some(slot) = b.slot(EXTERNAL_SLOT) {
@@ -309,7 +340,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         }
     }
     if slots.is_empty() {
-        printing::message_box(ui, grid, &none_offered(r, s.language()), false);
+        // As tall as its text, not the whole grid.
+        let text = none_offered(r, s.language());
+        let lines = widgets::wrap(ui, &text, &TextStyle::new(14.0, 400), grid.w - 24.0, 3).len();
+        let h = (16.0 + lines as f32 * lh(14.0)).min(grid.h);
+        printing::message_box(ui, Rect::new(grid.x, grid.y, grid.w, h), &text, false);
         return;
     }
     let hint = if hub {

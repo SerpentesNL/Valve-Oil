@@ -65,10 +65,11 @@ fn runout_first_frame_and_delayed_reply() {
     let mut a = runout();
     let first = labels(&a);
     assert!(first.contains("Выберите катушку") && first.contains("Загрузить и продолжить"), "{first}");
-    for label in ["Рекомендуется", "Новая катушка", "Внешняя катушка", "Повторить попытку с 1D"]
-    {
+    for label in ["Рекомендуется", "Новая катушка", "Внешняя катушка"] {
         assert!(first.contains(label), "{first}");
     }
+    // 1D is offered as a new spool, so retrying it would show it twice.
+    assert!(!first.contains("Повторить попытку"), "{first}");
     tap(&mut a, PrintAction::SpoolPage(1));
     assert_eq!(requests(&a), 0);
     tap(&mut a, PrintAction::Continue(4));
@@ -111,7 +112,7 @@ fn unanswered_runout_request_gives_the_choices_back() {
     assert!(a.view.print.due().is_none());
     // The choices work again, and nothing is sent until the operator taps.
     assert_eq!(requests(&a), 1);
-    assert!(frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
+    assert!(frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::Continue(4))));
     // A late refusal still says why.
     a.print_reply(Reply::Runout(at), Some("Late failure"));
     let late = labels(&a);
@@ -220,6 +221,8 @@ fn runout_only_shows_the_reported_step_for_the_selected_slot() {
     let at = a.view.print.recovery.pending.unwrap().at;
     a.print_reply(Reply::Runout(at), Some("Rejected"));
     assert!(labels(&a).contains("Rejected"));
+    // 1D holds filament the printer doesn't offer, so Resume may still help.
+    status(&mut a, json!({"vo_box_runout_continue":{"choices":[0,1,2,4,16]}}));
     tap(&mut a, PrintAction::RetryRunout);
     a.print_reply(Reply::Runout(at), Some("Late"));
     assert!(labels(&a).contains("Ждём ответа принтера"));
@@ -259,4 +262,29 @@ fn runout_animation_only_damages_the_indicator() {
         a.print_tick(at + Duration::from_secs(1));
         assert!(a.view.print.recovery.frame_at.is_none());
     }
+}
+
+#[test]
+fn only_the_external_spool_offered_points_to_it() {
+    let mut a = runout();
+    a.state.system.prefs.language = Language::English;
+    a.notify("notify_status_update", json!([{"vo_box_runout_continue":{"choices":[16],"suggested":-1}}, 0]));
+    let card = labels(&a);
+    assert!(card.contains("continue from the external spool.") && card.contains("External spool"), "{card}");
+}
+
+#[test]
+fn try_again_shows_only_when_it_can_help() {
+    let mut a = runout();
+    a.state.system.prefs.language = Language::English;
+    let status = |a: &mut App, v: Value| a.notify("notify_status_update", json!([v, 0]));
+    // 1D is listed as a new spool.
+    assert!(!labels(&a).contains("Try 1D again"));
+    // 1D has filament the printer doesn't offer.
+    status(&mut a, json!({"vo_box_runout_continue":{"choices":[0,1,16]}}));
+    assert!(labels(&a).contains("Try 1D again"));
+    // Nothing at 1D's inlet.
+    status(&mut a, json!({"box_stepper slot3":{"runout_button":1}}));
+    assert!(!labels(&a).contains("Try 1D again"));
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
 }

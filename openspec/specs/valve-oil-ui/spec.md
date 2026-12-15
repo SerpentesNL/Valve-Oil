@@ -297,6 +297,11 @@ Valve Oil UI's Home SHALL list the sources a runout can continue from, as `VO_RU
 - **WHEN** the external spool runs out with a Box connected
 - **THEN** the runout screen lists the matching Box slots instead of the pause card
 
+#### Scenario: Resume after a Box slot runout
+- **WHEN** a Box slot runs out
+- **THEN** the job card's Resume, which tries that slot again, shows only while the slot has filament at its inlet and isn't already offered as a new spool
+- **AND** each choice's text wraps inside its button
+
 ### Requirement: Every brand and filament of a type is shown
 VO UI's filament and spool tag dialogs SHALL show every brand making the chosen type, Generic first and the rest A to Z, and every filament that brand makes of the type. Each filament SHALL be named without the brand and type already chosen. Neither row SHALL hide choices behind More.
 

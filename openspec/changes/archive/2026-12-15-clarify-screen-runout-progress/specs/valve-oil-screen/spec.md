@@ -16,6 +16,10 @@ The screen SHALL show a pending request at once and prevent duplicate submission
 - **THEN** the operator can page through all of them four at a time, see the slot, material and color when known, and distinguish the Suggested spool from a replacement in the original slot
 - **AND** paging does not send a command or move the external spool or retry controls
 
+#### Scenario: Trying the slot that ran out again
+- **WHEN** a Box slot runs out
+- **THEN** Try again shows only while that slot has filament at its inlet and isn't already offered as a new spool
+
 #### Scenario: Waiting for a reply
 - **WHEN** an operator chooses a source or taps Resume and the printer has not replied
 - **THEN** the first frame after accepting the tap identifies the requested source and shows the wait while tuning, cancel and emergency controls remain available under their normal conditions
