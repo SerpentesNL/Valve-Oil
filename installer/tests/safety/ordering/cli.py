@@ -203,7 +203,7 @@ def _report(explorer, known, printers, options, runs) -> int:
 def _replay(options) -> int:
     replayer = explore.Replayer(options.replay)
     printer_id = replayer.printer_id
-    replayer.operator_commands[printer_id] = events.operator_commands(printer_id, os.cpu_count() or 1)
+    replayer.operator_commands[printer_id] = events.operator_commands(printer_id, options.jobs or os.cpu_count() or 1)
     result = replayer.replay()
     print("%s: %s" % (result.replay, result.status))
     for violation in result.violations:
