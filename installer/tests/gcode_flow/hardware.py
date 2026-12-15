@@ -812,6 +812,35 @@ class _MoveCheck:
         return self.toolhead.printer.command_error("%s: %.3f %.3f %.3f [%.3f]" % (msg, ep[0], ep[1], ep[2], ep[3]))
 
 
+class KinematicStepper:
+    """One of the kinematics' motors, as the modules that read them see it: its name, its step distance from the
+    config, the position a toolhead coordinate puts it at, and the steps the toolhead's moves have taken it, which
+    setting the toolhead's position, as a home does, doesn't change."""
+
+    def __init__(self, config, coord):
+        self.name = config.get_name()
+        self.rotation_distance = config.getfloat("rotation_distance")
+        steps = config.getint("full_steps_per_rotation", 200) * config.getint("microsteps")
+        self.step_dist = self.rotation_distance / steps
+        self.coord = coord
+        self.position = 0.
+
+    def get_name(self, short=False):
+        return self.name
+
+    def get_step_dist(self):
+        return self.step_dist
+
+    def get_rotation_distance(self):
+        return self.rotation_distance, self.rotation_distance / self.step_dist
+
+    def get_mcu_position(self, cmd_pos=None):
+        return round(self.position / self.step_dist)
+
+    def calc_position_from_coord(self, coord):
+        return self.coord(coord)
+
+
 class Kinematics:
     def __init__(self, toolhead, config):
         self.toolhead = toolhead
@@ -827,6 +856,24 @@ class Kinematics:
                 self.endstops.append(config.getsection("probe_air").getfloat("z_offset"))
             else:
                 self.endstops.append(section.getfloat("position_endstop", None))
+
+        # The motors, as corexy's on every printer here: stepper_x and stepper_y each move X and Y.
+        self.steppers = [KinematicStepper(config.getsection(name), coord)
+                         for name, coord in (("stepper_x", lambda c: c[0] + c[1]), ("stepper_y", lambda c: c[0] - c[1]),
+                                             ("stepper_z", lambda c: c[2]), ("stepper_z1", lambda c: c[2]))
+                         if config.has_section(name)]
+
+    def get_steppers(self):
+        return list(self.steppers)
+
+    def calc_position(self, stepper_positions):
+        """The toolhead coordinate the motors' positions put it at, as corexy's calc_position."""
+        a, b = stepper_positions.get("stepper_x", 0.), stepper_positions.get("stepper_y", 0.)
+        return [.5 * (a + b), .5 * (a - b), stepper_positions.get("stepper_z", 0.)]
+
+    def note_move(self, start, end):
+        for stepper in self.steppers:
+            stepper.position += stepper.calc_position_from_coord(end) - stepper.calc_position_from_coord(start)
 
     def get_status(self, eventtime):
         gcode = self.toolhead.printer.lookup_object("gcode")
@@ -896,6 +943,18 @@ class Toolhead:
             self.homed.add("xyz"[axis] if isinstance(axis, int) else axis.lower())
         self.printer.send_event("toolhead:set_position")
 
+    def _sync_print_time(self):
+        """Klipper's _calc_print_time when moves start again with the queue drained: the print time catches up with
+        the clock, and idle_timeout goes to Printing."""
+        now = self.reactor.monotonic()
+        if self.print_time <= now:
+            self.print_time = now
+            self.printer.send_event("toolhead:sync_print_time", now, now, self.print_time)
+
+    def check_busy(self, eventtime):
+        """(print time, estimated print time, lookahead empty), as idle_timeout reads them; moves are never held."""
+        return self.print_time, eventtime, True
+
     def move(self, newpos, speed):
         start = list(self.commanded_pos)
         end = list(newpos)[:4]
@@ -913,7 +972,9 @@ class Toolhead:
         if check.axes_d[2] and not check.axes_d[0] and not check.axes_d[1]:
             speed = min(speed, self.max_z_velocity)
         duration = distance / speed if speed else 0.
+        self._sync_print_time()
         self.print_time = max(self.print_time, self.reactor.monotonic()) + duration
+        self.kin.note_move(start, end)
         self.moves.append(Move(tuple(start), tuple(end), speed, self.print_time, duration, self.stack_source(),
                                check.axes_d))
         self.commanded_pos[:] = end
@@ -927,13 +988,14 @@ class Toolhead:
         self.printer.send_event("toolhead:manual_move")
 
     def dwell(self, delay):
+        self._sync_print_time()
         self.print_time = max(self.print_time, self.reactor.monotonic()) + max(0., delay)
 
     def wait_moves(self):
         self.reactor.advance(self.print_time)
 
     def get_last_move_time(self):
-        self.print_time = max(self.print_time, self.reactor.monotonic())
+        self._sync_print_time()
         return self.print_time
 
     def flush_step_generation(self):
@@ -1207,23 +1269,6 @@ class StatusOnly:
         return dict(self.status)
 
 
-class IdleTimeout:
-    """idle_timeout's state as macros read it: Printing while a print runs, Ready otherwise."""
-
-    def __init__(self, printer):
-        self.printer = printer
-        self.timeout = 600.
-        printer.lookup_object("gcode").register_command("SET_IDLE_TIMEOUT", self.cmd_SET_IDLE_TIMEOUT)
-
-    def cmd_SET_IDLE_TIMEOUT(self, gcmd):
-        self.timeout = gcmd.get_float("TIMEOUT", self.timeout, above=0.)
-
-    def get_status(self, eventtime):
-        sdcard = self.printer.lookup_object("virtual_sdcard")
-        state = "Printing" if sdcard.is_active() else "Ready"
-        return {"state": state, "printing_time": 0.}
-
-
 def probe_points(printer, points, speed, move_z):
     """QIDI's ProbePointsHelper (probe.py): before each point, up to horizontal_move_z, at the travel speed for the
     first and the probe's lift speed after; to the point; one touch, through homing's probing_move; and up once more
@@ -1253,6 +1298,9 @@ class BedMesh:
         self.mesh_min = config.getfloatlist("mesh_min", count=2)
         self.mesh_max = config.getfloatlist("mesh_max", count=2)
         self.probe_count = config.getintlist("probe_count", (3, 3), count=2)
+        # bed_mesh's BedMeshCalibrate, whose config mesh area vo_bed_soak reads.
+        self.bmc = types.SimpleNamespace(orig_config={"mesh_min": tuple(self.mesh_min),
+                                                       "mesh_max": tuple(self.mesh_max)})
         gcode = printer.lookup_object("gcode")
         gcode.register_command("BED_MESH_CLEAR", self.cmd_BED_MESH_CLEAR)
         gcode.register_command("BED_MESH_PROFILE", self.cmd_BED_MESH_PROFILE)
@@ -1274,6 +1322,10 @@ class BedMesh:
         return [(min_x + j * x_dist if not i % 2 else max_x - j * x_dist, min_y + i * y_dist)
                 for i in range(y_count) for j in range(x_count)]
 
+    def save_profile(self, name):
+        """bed_mesh's ProfileManager.save_profile, which BED_MESH_CALIBRATE calls once the mesh is probed."""
+        self.profiles[name] = {}
+
     def cmd_BED_MESH_CALIBRATE(self, gcmd):
         if gcmd.get_int("ADAPTIVE", 0):
             raise HarnessGap("bed_mesh's ADAPTIVE has no stand-in")
@@ -1289,7 +1341,7 @@ class BedMesh:
         probe_points(self.printer, self.grid(mesh_min, mesh_max, count), self.speed,
                      gcmd.get_float("HORIZONTAL_MOVE_Z", self.horizontal_move_z))
         self.profile_name = gcmd.get("PROFILE", "default")
-        self.profiles[self.profile_name] = {}
+        self.save_profile(self.profile_name)
 
     def get_status(self, eventtime):
         return {"profile_name": self.profile_name, "mesh_min": (0., 0.), "mesh_max": (0., 0.),
