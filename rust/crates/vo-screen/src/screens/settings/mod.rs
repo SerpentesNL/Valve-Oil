@@ -219,6 +219,8 @@ pub enum Act {
     PlayTune,
     /// The load alert's RGB light.
     AlertLight(bool),
+    /// The RGB light breathing when a print finishes.
+    FinishLight(bool),
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
     /// Open a list of choices, or close it.

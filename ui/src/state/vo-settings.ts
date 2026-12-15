@@ -86,6 +86,7 @@ export const VO_SETTINGS: VoSetting[] = [
 
   { name: 'vo_load_alert_tune', group: 'alerts', kind: 'choice', default: 'fanfare', options: LOAD_ALERT_TUNES, test: 'VO_LOAD_ALERT_TEST', when: has('vo_load_alert'), doc: 'qidi-box.md#load-alert' },
   { name: 'vo_load_alert_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_load_alert') && c.objects.includes('neopixel RGB'), doc: 'qidi-box.md#load-alert' },
+  { name: 'vo_finish_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_finish_light') && c.objects.includes('neopixel RGB'), doc: 'print-start.md#finished-print-light' },
 
   { name: 'vo_resonance_sweep', group: 'calibration', kind: 'switch', default: true, when: has('vo_resonance_sweep'), doc: 'tools.md#input-shaper-calibration' },
 

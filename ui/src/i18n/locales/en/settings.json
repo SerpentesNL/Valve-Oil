@@ -773,6 +773,8 @@
     "vo_load_alert_tune_off": "Off",
     "vo_load_alert_light": "Light the RGB light while a load waits",
     "vo_load_alert_light_sub": "Breathes amber while the load waits for filament, then shows green for a moment. Also breathes when a print pauses on its own.",
+    "vo_finish_light": "Breathe the RGB light when a print finishes",
+    "vo_finish_light_sub": "Breathes in this printer's color until the next print starts.",
     "vo_resonance_sweep": "Sweeping resonance test",
     "vo_resonance_sweep_sub": "Input shaper calibration uses the newer sweeping test. Off runs QIDI's test.",
     "vo_box_link_monitor": "Box link monitor",

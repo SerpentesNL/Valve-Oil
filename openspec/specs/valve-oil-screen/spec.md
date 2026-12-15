@@ -404,7 +404,7 @@ While the mounted USB drive holds a Valve Oil USB image for the printer, the VO 
 - **THEN** Settings → Updates shows no USB install offer
 
 ### Requirement: Load alert settings on the touchscreen
-Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, and its RGB light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
+Settings → Printer on the VO screen SHALL offer the load alert's tune, with Play, its RGB light, and the finished print light on the printers where VO UI's Settings → Printer offers them, saved and played with VO UI's commands.
 
 #### Scenario: Choosing a tune
 - **WHEN** an operator picks Robot for the load alert on the VO screen

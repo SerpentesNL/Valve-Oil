@@ -38,7 +38,7 @@ For a full calibration after installation, open **Tune → Full calibration**. I
 With several printers open in one browser, **Settings → General** sets each one apart. They're kept on the printer, so every browser shows them.
 
 - **Printer name** shows in the top bar and in the browser tab's title. While a print runs or is paused, the tab's title starts with its progress. Without a name, the top bar shows the printer's model on wide screens.
-- **Color** replaces Valve Oil's amber on that printer's pages and tab icon. Text in the color is made darker or lighter where it needs to be readable. **Default** puts the amber back. The swatches beside the picker are suggested colors, starting with TubaMakes' orange and red, and the picker takes any other color.
+- **Color** replaces Valve Oil's amber on that printer's pages and tab icon, and is the color the RGB light [breathes when a print finishes](print-start.md#finished-print-light). Text in the color is made darker or lighter where it needs to be readable. **Default** puts the amber back. The swatches beside the picker are suggested colors, starting with TubaMakes' orange and red, and the picker takes any other color.
 - **Icon** takes an SVG file of up to 64 KB and shows it in place of Valve Oil's logo, in the top left of the page and on the browser tab.
 
 ## On a phone's home screen
