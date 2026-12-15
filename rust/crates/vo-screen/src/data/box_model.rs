@@ -156,7 +156,7 @@ fn step_info(step: &str) -> Option<(&'static str, Option<&'static str>)> {
 }
 
 /// `qidiBoxStepSlot`.
-fn step_slot(p: &Printer, step: Option<&str>) -> Option<usize> {
+pub(crate) fn step_slot(p: &Printer, step: Option<&str>) -> Option<usize> {
     let controller = p.status.get("multi_color_controller");
     let field = |a: &str, b: &str| controller.and_then(|c| c.get(a)).and_then(|o| o.get(b)).unwrap_or(&Value::Null);
     match step.and_then(step_info).and_then(|(_, s)| s) {

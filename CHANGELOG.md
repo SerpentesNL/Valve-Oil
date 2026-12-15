@@ -1,6 +1,7 @@
 # Changelog
 
 ## 26.12.06.1
+- After a runout the VO screen shows four Box slots at a time and marks the recommended spool. When you tap a spool, the screen shows your choice right away and tells you when the printer starts loading it or hasn't confirmed the request.
 - The VO screen takes less CPU to scroll Files, Spoolman's spool list, and Settings → Printer, since it redraws only the rows that show. On a Smart 5 a scrolled frame takes 7 to 14% less, and with 500 spools in Spoolman the spool list takes a fifth of what it did. While the printer is busy, a list you drag now follows your finger's latest position.
 - Valve Oil UI's ten screens now share a responsive layout. Home offers Normal and Compact views and an editor for moving, sizing, grouping, and choosing cards at each screen width. Each view's layout is saved separately in this browser; print and filament actions remain available when a print needs attention. See [Arrange Home](docs/valve-oil-ui.md#arrange-home).
 - Valve Oil's Klipper takes less CPU to work out the short lines of dense infill, with the same moves. On a Max 4 it takes about a quarter less in the first 10 mm of a print, where the bed mesh still adjusts each move, and about 15% less above that. The less time each line takes, the less likely the toolhead is to run short of moves in fast infill.

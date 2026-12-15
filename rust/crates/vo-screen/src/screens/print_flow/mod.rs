@@ -113,8 +113,7 @@ pub struct PrintView {
     pub cancel_hold: Option<Instant>,
     /// Resume was sent and Moonraker hasn't answered.
     pub resume_sent: Option<Instant>,
-    /// The slot a runout continue was sent for, until Moonraker answers.
-    pub continuing: Option<(usize, Instant)>,
+    pub recovery: runout::Recovery,
     /// The toolhead on Objects' plate, read from Klipper once a second while it shows (None: as Klipper has it).
     pub toolhead: Option<((f64, f64), Instant)>,
 }
@@ -122,7 +121,7 @@ pub struct PrintView {
 impl PrintView {
     /// The next time something here needs the loop: a run of taps' command, or a held Cancel.
     pub fn due(&self) -> Option<Instant> {
-        self.pending.iter().filter_map(|p| p.due).chain(self.cancel_hold).min()
+        self.pending.iter().filter_map(|p| p.due).chain(self.cancel_hold).chain(self.recovery.frame_at).min()
     }
 
     /// Takes a tapped value; its command goes [`SETTLE_TAPS`] after `now` unless another tap comes.
@@ -166,6 +165,8 @@ pub enum PrintAction {
     LeaveOut(String),
     /// Continue after a runout from a slot.
     Continue(usize),
+    SpoolPage(usize),
+    RetryRunout,
     /// Done with a finished print.
     Done,
     /// Close what's over the screen.

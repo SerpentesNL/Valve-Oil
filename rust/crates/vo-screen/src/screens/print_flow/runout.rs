@@ -1,15 +1,14 @@
-//! Paused after a runout (mockup `runout`, approved 2026-12-06): which slot or spool ran out and the sources
-//! `vo_box_runout_continue` offers to continue from, in its order, each continuing the print with VO UI's
-//! `VO_RUNOUT_CONTINUE`. The one QIDI's reload would pick comes first, and the external spool, after a Box slot
-//! runout, last on a row of its own. Resume tries what ran out again. While a continue or resume runs, every choice
-//! waits.
-
+//! Pick a replacement, then show one operation until printing resumes.
 use super::super::frame::CONTENT;
 use super::super::printing;
 use super::super::Action;
 use super::{PrintAction, PrintView, Runout};
-use crate::data::qbox::{self, Slot, EXTERNAL_SLOT};
 use crate::data::state::State;
+use crate::data::{
+    box_model,
+    printer::Printer,
+    qbox::{self, Slot, EXTERNAL_SLOT},
+};
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
@@ -17,44 +16,77 @@ use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
 
+use std::time::Instant;
+
 const GAP: f32 = 12.0;
 const COLUMN: f32 = 232.0;
-const CHOICE: f32 = 64.0;
 
-/// What the card says under its title: what continuing does, or what's loading.
-fn hint(r: &Runout, label: &str, loading: Option<(usize, String)>, language: crate::data::i18n::Language) -> String {
-    let family = &r.family;
-    match (language, loading) {
-        (crate::data::i18n::Language::Russian, Some((EXTERNAL_SLOT, _))) => {
-            "Сопло нагревается. Вставьте филамент с внешней катушки в печатающую головку; после загрузки печать продолжится.".into()
+const PER_PAGE: usize = 4;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Recovery {
+    pub page: usize,
+    pub pending: Option<(usize, Instant)>,
+    pub refused: Option<String>,
+    pub stale: bool,
+    pub disconnected: bool,
+    pub last_report: Option<Instant>,
+    pub previous_error: String,
+    pub frame_at: Option<Instant>,
+    pub phase: u8,
+}
+
+impl Recovery {
+    pub fn blocked(&self) -> bool {
+        self.pending.is_some() || self.disconnected || self.stale
+    }
+
+    /// Only printer status can replace a pending request with live work. A successful RPC
+    /// may arrive first, including for a load that has merely been queued.
+    pub fn reported(&mut self, p: &Printer, now: Instant) {
+        if self.disconnected {
+            return;
         }
-        (crate::data::i18n::Language::Russian, Some((_, name))) => {
-            format!("Загрузка {name} и продолжение печати…")
+        let Some(r) = super::runout(p) else {
+            *self = Self::default();
+            return;
+        };
+        self.last_report = Some(now);
+        if r.working(p).is_some() || (!r.error.is_empty() && r.error != self.previous_error) {
+            self.pending = None;
+            self.refused = None;
         }
-        (crate::data::i18n::Language::Russian, None) if r.external() && family.is_empty() => {
-            "Для внешней катушки не задан филамент, поэтому доступны все загруженные слоты Box. Можно также загрузить внешнюю катушку и продолжить.".into()
+        if self.pending.is_none() {
+            self.stale = false;
         }
-        (crate::data::i18n::Language::Russian, None) if r.external() => {
-            format!("Продолжите из слота Box с {family} или загрузите внешнюю катушку.")
+    }
+
+    pub fn tick(&mut self, now: Instant, visible: bool, r: &Runout, p: &Printer) -> bool {
+        let was_stale = self.stale;
+        let working = r.working(p).is_some();
+        let waiting = self.pending.is_some();
+        let since = if working { self.last_report } else { self.pending.map(|(_, at)| at) };
+        self.stale =
+            self.disconnected || since.is_some_and(|at| now.saturating_duration_since(at) >= super::BUSY_AT_MOST);
+        if !visible || self.stale || !(working || waiting) || r.task(p).is_some_and(|task| task.paused) {
+            self.frame_at = None;
+        } else if self.frame_at.is_none_or(|at| now >= at) {
+            self.phase = (self.phase + 1) % 16;
+            self.frame_at = Some(now + std::time::Duration::from_millis(125));
+            return true;
         }
-        (crate::data::i18n::Language::Russian, None) if family.is_empty() => {
-            format!("Для филамента {label} не задан материал, поэтому доступны все загруженные слоты. Продолжение повторно попробует {label}.")
-        }
-        (crate::data::i18n::Language::Russian, None) => {
-            format!("Продолжите из слота с {family} любого цвета, с внешней катушки или с новой катушки в {label}. Продолжение повторно попробует {label}.")
-        }
-        (_, Some((EXTERNAL_SLOT, _))) => {
-            "Heating the nozzle. Push the external spool's filament into the toolhead, and the print resumes once it's loaded.".into()
-        }
-        (_, Some((_, name))) => format!("Loading {name} and resuming the print…"),
-        (_, None) if r.external() && family.is_empty() => {
-            "The external spool has no filament set, so every loaded Box slot is offered. Or load the external spool and resume.".into()
-        }
-        (_, None) if r.external() => format!("Continue from a {family} Box slot, or load the external spool and resume."),
-        (_, None) if family.is_empty() => {
-            format!("{label}'s filament has no material set, so every loaded slot is offered. Resume tries {label} again.")
-        }
-        (_, None) => format!("Continue from a {family} slot in any color, the external spool, or a new spool in {label}. Resume tries {label} again."),
+        was_stale != self.stale
+    }
+}
+
+impl Runout {
+    pub fn working(&self, p: &Printer) -> Option<usize> {
+        self.continuing.or_else(|| (p.get("vo_pause_timeout", "resuming").as_bool() == Some(true)).then_some(self.slot))
+    }
+
+    pub fn task(&self, p: &Printer) -> Option<box_model::Task> {
+        let slot = self.continuing?;
+        box_model::task(p).filter(|t| box_model::step_slot(p, t.step.as_deref()) == Some(slot))
     }
 }
 
@@ -84,167 +116,228 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let (card, column) = CONTENT.split_right(COLUMN, GAP);
     widgets::card(ui, card);
     printing::heater_column(ui, column, s);
-    let t = ui.theme;
-    let (ink, ink_2, ink_3) = (t.ink, t.ink_2, t.ink_3);
-    let inner = card.inset(16.0);
-    let b = qbox::derive(&s.printer, s.filament_list.as_ref());
-    let out = b.slot(r.slot);
-    let label = out.map_or_else(|| r.slot.to_string(), |o| o.label.clone());
-    let resuming = s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true) || view.resume_sent.is_some();
-    let loading = r.continuing.or(view.continuing.map(|(slot, _)| slot));
-    let busy = loading.is_some() || resuming;
-
-    // What ran out, and what to do.
-    if let Some(o) = out {
-        // The filament that ran out, drawn as it was loaded.
-        widgets::spool(ui, inner.x + 25.0, inner.y + 25.0, 44.0, o.color, o.color.is_some() || o.present, false);
+    let (inner, footer) = card.inset(16.0).split_bottom(54.0, 10.0);
+    printing::tune_cancel(ui, footer, s);
+    let p = &s.printer;
+    let b = qbox::derive(p, s.filament_list.as_ref());
+    let v = &view.recovery;
+    let working = r.working(p);
+    let stale = !s.connected || v.disconnected || v.stale;
+    if let Some(slot) = working.or(v.pending.map(|(index, _)| index)).or(stale.then_some(r.slot)) {
+        let chosen = b.slot(slot);
+        let live = working.is_some() && !stale;
+        let title = if stale {
+            ui.tr("Resume print")
+        } else if live {
+            ui.tr("Resuming print")
+        } else {
+            ui.tr("Spool selected")
+        };
+        let center = |ui: &mut Ui<Action>, y: f32, text: &str, size, weight, color| {
+            let style = TextStyle::new(size, weight);
+            let text = ui.fit(text, &style, inner.w);
+            let width = ui.measure(&text, &style);
+            widgets::text(
+                ui,
+                inner.center_x() - width / 2.0,
+                inner.y + y - lh(size) / 2.0,
+                lh(size),
+                &text,
+                style,
+                color,
+            );
+        };
+        let t = ui.theme;
+        center(ui, 24.0, title, 22.0, BOLD, t.ink);
+        let (cx, cy) = (inner.center_x(), inner.y + 126.0);
+        widgets::spool(ui, cx, cy, 112.0, chosen.and_then(|sl| sl.color), true, false);
+        center(ui, 126.0, &qbox::slot_label(slot), 22.0, BOLD, t.ink);
+        if !stale && !r.task(p).is_some_and(|task| task.paused) {
+            let angle = v.phase as f32 * std::f32::consts::TAU / 16.0;
+            let points = (0..=16)
+                .map(|i| {
+                    let a = angle + i as f32 * 0.1;
+                    (cx + 65.0 * a.cos(), cy + 65.0 * a.sin())
+                })
+                .collect();
+            ui.push(Step::Polyline { points, color: t.accent, width: 4.0, dash: None });
+        }
+        let name = if slot == EXTERNAL_SLOT {
+            ui.tr("External spool")
+        } else {
+            chosen.and_then(|sl| sl.name.as_deref().or(sl.kind.as_deref())).unwrap_or("")
+        };
+        center(ui, 216.0, name, 17.0, CONTROL, t.ink_2);
+        let task = r.task(p).filter(|_| live);
+        let status = if stale {
+            ui.tr("The printer hasn't confirmed the request").to_owned()
+        } else if !live {
+            ui.tr("Waiting for the printer").to_owned()
+        } else if let Some(task) = &task {
+            box_model::task_text(p, task, s.language())
+        } else {
+            ui.tr("Preparing to resume").to_owned()
+        };
+        let style = TextStyle::new(18.0, BOLD);
+        let lines = widgets::wrap(ui, &status, &style, inner.w, 2);
+        for (i, line) in lines.iter().enumerate() {
+            center(ui, 244.0 + i as f32 * 23.0, line, 18.0, BOLD, if stale { t.warn } else { t.ink });
+        }
+        if !stale {
+            if slot == EXTERNAL_SLOT {
+                center(ui, 291.0, ui.tr("Push its filament in when the nozzle is hot"), 14.0, CONTROL, t.ink_2);
+            } else if let Some(reading) = task.as_ref().and_then(|task| box_model::nozzle_reading(p, task)) {
+                center(ui, 291.0, &reading, 17.0, CONTROL, t.ink_2);
+            }
+        }
+        return;
     }
-    let x = inner.x + 50.0 + GAP;
-    let w = inner.right() - x;
-    let title = if r.external() {
-        ui.tr("The external spool ran out").to_string()
+    let t = ui.theme;
+    let (area, retry) = inner.split_bottom(47.0, 9.0);
+    let label = if r.external() {
+        ui.tr("Resume print").to_string()
     } else {
+        let slot = qbox::slot_label(r.slot);
         match s.language() {
-            crate::data::i18n::Language::English => format!("{label} ran out"),
-            crate::data::i18n::Language::Russian => format!("В {label} закончился филамент"),
+            crate::data::i18n::Language::English => format!("Try {slot} again"),
+            crate::data::i18n::Language::Russian => format!("Повторить попытку с {slot}"),
         }
     };
-    let title_style = TextStyle::new(20.0, BOLD);
-    let title_lines = widgets::wrap(ui, &title, &title_style, w, 2);
-    for (i, line) in title_lines.iter().enumerate() {
-        widgets::text(ui, x, inner.y + i as f32 * lh(20.0), lh(20.0), line, title_style, ink);
-    }
-    let name = |slot: usize| b.slot(slot).map_or_else(|| slot.to_string(), |sl| sl.label.clone());
-    let hint = hint(r, &label, loading.map(|slot| (slot, name(slot))), s.language());
-    let style = TextStyle::new(14.0, 400);
-    let hint_y = inner.y + title_lines.len() as f32 * lh(20.0);
-    let lines = widgets::wrap(ui, &hint, &style, w, 4);
-    for (i, line) in lines.iter().enumerate() {
-        widgets::text(ui, x, hint_y + i as f32 * lh(14.0), lh(14.0), line, style, ink_2);
-    }
-    let mut y = (hint_y + lines.len() as f32 * lh(14.0)).max(inner.y + 50.0) + GAP;
-
-    if !r.error.is_empty() && loading.is_none() {
-        let h = 8.0 + lh(13.0) + 8.0;
-        let box_r = Rect::new(inner.x, y, inner.w, h);
-        ui.push(Step::Box { r: box_r, radius: 8.0, fill: t.bad_tint, ring: None });
-        let style = TextStyle::new(13.0, 400);
-        widgets::text_fit(ui, box_r.x + 10.0, box_r.y + 8.0, lh(13.0), &r.error, style, t.bad, box_r.w - 20.0);
-        y = box_r.bottom() + GAP;
-    }
-
-    // Resume, Tune, Cancel.
-    let row = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
-    let third = (row.w - 2.0 * GAP) / 3.0;
-    let resume = Rect::new(row.x, row.y, third, row.h);
-    if resuming {
-        let label = Label::new(ui.tr("Resuming…"), 16.0).icon(Icon::LoaderCircle, 18.0);
-        widgets::button(ui, resume, ButtonKind::Plain, label, Action::Resume, false);
-    } else if r.external() {
-        let label = Label::new(ui.tr("Resume"), 16.0).icon(Icon::Play, 18.0);
-        widgets::button(ui, resume, ButtonKind::Plain, label, Action::Resume, !busy);
+    widgets::button(
+        ui,
+        retry,
+        ButtonKind::Plain,
+        Label::new(&label, 15.0).icon(Icon::RotateCcw, 19.0),
+        Action::Print(PrintAction::RetryRunout),
+        true,
+    );
+    let area = if r.choices.contains(&EXTERNAL_SLOT) {
+        let (area, ext) = area.split_bottom(58.0, 8.0);
+        if let Some(slot) = b.slot(EXTERNAL_SLOT) {
+            choice(ui, ext, slot, r);
+        }
+        area
     } else {
-        widgets::button(ui, resume, ButtonKind::Plain, Label::new(ui.tr(""), 16.0), Action::Resume, !busy);
-        let fade = if busy { 0.45 } else { 1.0 };
-        let top = resume.center_y() - (lh(16.0) + 11.0 * 1.5) / 2.0;
-        let main = Label::new(ui.tr("Resume"), 16.0).icon(Icon::Play, 18.0);
+        area
+    };
+    let slots: Vec<_> = r.choices.iter().filter(|i| **i != EXTERNAL_SLOT).filter_map(|i| b.slot(*i)).collect();
+    let pages = slots.len().div_ceil(PER_PAGE);
+    let page = v.page.min(pages.saturating_sub(1));
+    let (header, grid) = area.split_top(54.0, 8.0);
+    if pages > 1 {
+        let (x, y) = (header.right() - 138.0, header.y);
+        for (offset, icon, to) in [
+            (0.0, Icon::ArrowLeft, page.checked_sub(1)),
+            (94.0, Icon::ArrowRight, (page + 1 < pages).then_some(page + 1)),
+        ] {
+            if let Some(to) = to {
+                widgets::button(
+                    ui,
+                    Rect::new(x + offset, y, 44.0, 44.0),
+                    ButtonKind::Plain,
+                    Label::new("", 15.0).icon(icon, 20.0),
+                    Action::Print(PrintAction::SpoolPage(to)),
+                    true,
+                );
+            }
+        }
         widgets::centered_label(
             ui,
-            Rect::new(resume.x, top, resume.w, lh(16.0)),
-            &main,
+            Rect::new(x + 44.0, y, 50.0, 44.0),
+            &Label::new(&format!("{}/{}", page + 1, pages), 14.0),
             CONTROL,
-            6.0,
-            ink.with_alpha(fade),
+            0.0,
+            t.ink,
         );
-        let sub = match s.language() {
-            crate::data::i18n::Language::English => format!("tries {label} again"),
-            crate::data::i18n::Language::Russian => format!("снова пробует {label}"),
-        };
-        let sub_style = TextStyle::new(11.0, CONTROL);
-        let fitted = ui.fit(&sub, &sub_style, resume.w - 12.0);
-        let sw = ui.measure(&fitted, &sub_style);
-        let color = ink_3.with_alpha(fade);
-        widgets::text(ui, resume.center_x() - sw / 2.0, top + lh(16.0), 11.0 * 1.5, &fitted, sub_style, color);
     }
-    printing::tune_cancel(ui, Rect::new(resume.right() + GAP, row.y, row.w - third - GAP, row.h), s);
+    let error = v.refused.as_deref().unwrap_or(&r.error);
 
-    // The choices: the Box slots in as many columns as they need, then the external spool across the card.
-    let slots: Vec<&Slot> = r.choices.iter().filter(|i| **i != EXTERNAL_SLOT).filter_map(|i| b.slot(*i)).collect();
-    let external = r.choices.contains(&EXTERNAL_SLOT).then(|| b.slot(EXTERNAL_SLOT)).flatten();
-    let note = if slots.is_empty() {
-        Some((none_offered(r, s.language()), ink_2))
-    } else if r.external() && loading.is_none() {
-        Some((ui.tr("A Box slot loads through the Box hub, so its tube has to reach the toolhead.").to_string(), ink_3))
+    let width = if pages > 1 { header.w - 146.0 } else { header.w };
+    if error.is_empty() {
+        widgets::text_fit(
+            ui,
+            header.x,
+            header.y,
+            26.0,
+            ui.tr("Choose a spool"),
+            TextStyle::new(21.0, BOLD),
+            t.ink,
+            width,
+        );
     } else {
-        None
-    };
-    if let Some((text, color)) = note {
-        let style = TextStyle::new(13.0, 400);
-        for line in widgets::wrap(ui, &text, &style, inner.w, 2) {
-            widgets::text(ui, inner.x, y, lh(13.0), &line, style, color);
-            y += lh(13.0);
+        let style = TextStyle::new(14.0, CONTROL);
+        for (i, line) in widgets::wrap(ui, error, &style, width, 3).iter().enumerate() {
+            widgets::text(ui, header.x, header.y + i as f32 * 18.0, 18.0, line, style, t.bad);
         }
-        y += GAP;
     }
-    let area = Rect::new(inner.x, y, inner.w, row.y - GAP - y);
-    let rows = ((area.h + 8.0) / (CHOICE + 8.0)).floor() as usize;
-    let rows = rows.saturating_sub(external.is_some() as usize).max(1);
-    let mut cols = 2;
-    while slots.len() > rows * cols && cols < 4 {
-        cols += 1;
+    if slots.is_empty() {
+        printing::message_box(ui, grid, &none_offered(r, s.language()), false);
+        return;
     }
-    let cw = (area.w - 8.0 * (cols as f32 - 1.0)) / cols as f32;
-    let shown = slots.len().min(rows * cols);
-    for (i, slot) in slots.iter().take(shown).enumerate() {
-        let (c, rw) = ((i % cols) as f32, (i / cols) as f32);
-        let br = Rect::new(area.x + c * (cw + 8.0), area.y + rw * (CHOICE + 8.0), cw, CHOICE);
-        let suggestion = r.suggested == Some(slot.index);
-        let sub = if slot.index == r.slot {
-            ui.tr("New spool").to_string()
-        } else if suggestion {
-            ui.tr("Same filament").to_string()
-        } else {
-            slot.name.clone().or_else(|| slot.kind.clone()).unwrap_or_else(|| ui.tr("Unknown filament").into())
-        };
-        choice(ui, br, slot, &slot.label, &sub, suggestion, busy, loading == Some(slot.index));
+    let hint = if r.external() {
+        ui.tr("Feed through the Box hub")
+    } else if r.family.is_empty() {
+        ui.tr("Check the material first")
+    } else {
+        ui.tr("Load and resume")
+    };
+    if error.is_empty() {
+        widgets::text_fit(ui, header.x, header.y + 29.0, 22.0, hint, TextStyle::new(14.0, CONTROL), t.ink_2, width);
     }
-    if let Some(ext) = external {
-        let rw = shown.div_ceil(cols) as f32;
-        let br = Rect::new(area.x, area.y + rw * (CHOICE + 8.0), area.w, CHOICE);
-        let sub = ui.tr("Push its filament in when the nozzle is hot");
-        choice(ui, br, ext, ui.tr("External spool"), sub, false, busy, loading == Some(EXTERNAL_SLOT));
+    let visible = &slots[page * PER_PAGE..];
+    let w = if visible.len() == 1 { grid.w } else { (grid.w - 10.0) / 2.0 };
+    let h = (grid.h - 8.0) / 2.0;
+    for (i, slot) in visible.iter().take(PER_PAGE).enumerate() {
+        let rect = Rect::new(grid.x + (i % 2) as f32 * (w + 10.0), grid.y + (i / 2) as f32 * (h + 8.0), w, h);
+        choice(ui, rect, slot, r);
     }
 }
 
-/// A slot to continue from: its spool, label, and a line under it; the suggestion in the accent.
-fn choice(
-    ui: &mut Ui<Action>,
-    r: Rect,
-    slot: &Slot,
-    label: &str,
-    sub: &str,
-    suggestion: bool,
-    busy: bool,
-    loading: bool,
-) {
-    let t = ui.theme;
-    let kind = if suggestion { ButtonKind::Primary } else { ButtonKind::Plain };
+fn choice(ui: &mut Ui<Action>, rect: Rect, slot: &Slot, r: &Runout) {
+    let suggested = r.suggested == Some(slot.index);
     let action = Action::Print(PrintAction::Continue(slot.index));
-    widgets::button(ui, r, kind, Label::new(ui.tr(""), 15.0), action, !busy);
-    let fade = if busy { 0.45 } else { 1.0 };
-    let (ink, sub_ink) = if suggestion { (t.on_accent, t.on_accent.with_alpha(0.8)) } else { (t.ink, t.ink_2) };
-    let (ink, sub_ink) =
-        (ink.with_alpha(fade * ink.a as f32 / 255.0), sub_ink.with_alpha(fade * sub_ink.a as f32 / 255.0));
-    let x = r.x + 12.0;
-    if loading {
-        ui.push(Step::Icon { icon: Icon::LoaderCircle, x: x + 9.0, y: r.center_y() - 9.0, size: 18.0, color: ink });
+    let kind = if suggested && !ui.is_pressed(&action) { ButtonKind::On } else { ButtonKind::Plain };
+    widgets::button(ui, rect, kind, Label::new("", 15.0), action, true);
+    let t = ui.theme;
+    let external = slot.index == EXTERNAL_SLOT;
+    widgets::spool(ui, rect.x + 32.0, rect.center_y(), 46.0, slot.color, !external && slot.present, false);
+    let title = if external {
+        ui.tr("External spool").to_owned()
+    } else if let Some(kind) = &slot.kind {
+        format!("{} · {kind}", slot.label)
     } else {
-        widgets::spool(ui, x + 21.0, r.center_y(), 36.0, slot.color, slot.present, false);
-    }
-    let tx = x + 42.0 + 10.0;
-    let w = r.right() - 12.0 - tx;
-    let (h1, h2) = (15.0 * 1.25, 12.0 * 1.25);
-    let top = r.center_y() - (h1 + h2) / 2.0;
-    widgets::text_fit(ui, tx, top, h1, label, TextStyle::new(15.0, BOLD), ink, w);
-    widgets::text_fit(ui, tx, top + h1, h2, sub, TextStyle::new(12.0, CONTROL), sub_ink, w);
+        slot.label.clone()
+    };
+    let sub = if external {
+        ui.tr("Push its filament in when the nozzle is hot")
+    } else if slot.index == r.slot {
+        ui.tr("New spool")
+    } else if suggested {
+        ui.tr("Recommended")
+    } else {
+        slot.name.as_deref().or(slot.vendor.as_deref()).unwrap_or("")
+    };
+    let x = rect.x + 64.0;
+    let w = rect.w - 74.0;
+    let y = rect.center_y();
+    widgets::text_fit(
+        ui,
+        x,
+        if sub.is_empty() { y - 11.0 } else { y - 22.0 },
+        22.0,
+        &title,
+        TextStyle::new(17.0, BOLD),
+        t.ink,
+        w,
+    );
+    widgets::text_fit(
+        ui,
+        x,
+        y + 1.0,
+        20.0,
+        sub,
+        TextStyle::new(14.0, CONTROL),
+        if suggested { t.accent_ink } else { t.ink_2 },
+        w,
+    );
 }
