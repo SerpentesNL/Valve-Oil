@@ -276,7 +276,7 @@ It is one PR, released as 26.12.15.1. Operators get the fixes listed under `CHAN
 - one touchscreen app after a cut;
 - the Rust services' settings, time zone, clock, and job records on storage before they replace the old file;
 - the part fan off after a cancel, and the exhaust fan off after its cooldown;
-- QIDI's `WIPE_NOZZLE_DROP` and `TEST_STREAM_DELAY` clear of the rear, and a same-slot tool change left without its end ended;
+- QIDI's `WIPE_NOZZLE_DROP` and `TEST_STREAM_DELAY` clear of the rear, `Z_TILT_ADJUST` and `BED_MESH_CALIBRATE` leaving the chute straight forward, and a same-slot tool change left without its end ended;
 - a bed soak that ends on a changed target turning off its other heaters.
 
 To roll back, revert the PR.

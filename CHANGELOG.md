@@ -18,6 +18,7 @@
 - The exhaust fan's cooldown after a print now turns the fan off even when a command or a Box flow is running as it comes due. Before, it stayed on until the next print.
 - QIDI's `WIPE_NOZZLE_DROP` sent away from the waste chute, such as from the cutter, now moves to the chute before it wipes, instead of driving straight back to the wiper from wherever the toolhead is.
 - QIDI's `TEST_STREAM_DELAY` sent with the toolhead behind the bed now comes forward before it sweeps across, instead of sweeping behind the bed.
+- `Z_TILT_ADJUST` and `BED_MESH_CALIBRATE` sent with the toolhead at the waste chute, such as from the console right after a print, now come straight forward out of the chute before moving to the first probe point. Before, they cut diagonally across the area behind the bed, outside the space the toolhead has there on the Plus 5 and Q2.
 - While a print runs or is paused, `TOOL_CHANGE_START` from the console is now refused. A QIDI same-slot tool change left without its end no longer makes the next print skip its moves.
 - A bed soak that ends because something changed one heater's target now turns off the other heaters it had turned on.
 

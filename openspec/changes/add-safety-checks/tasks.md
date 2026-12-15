@@ -7,7 +7,7 @@
 - [x] 1.5 Fix the power-cut and failed-command counterexamples the crash check found, as in design.md's "What the checks found in the installer", "Saved variables", and "Uninstall without an installed state", each with a test cut or failed where it was found.
 - [x] 1.6 Guard the operator's commands during a print in `print_guard.py` and `box_flow_recovery.py`, and make Valve Oil's moves to the chute, wipes, cancel park, and resume put back absolute moves and print start's frame first, as in design.md's "Operator commands during a print". Verify with flow tests and the ordering check.
 - [x] 1.7 Hold the G-code lock through QIDI's power-loss restore, run `on_error_gcode` when it fails, and restart no earlier than the first layer once the record is past it. Record what QIDI's power-loss record holds in `openspec/observations/qidi-platform.md`. Verify with `test_power_loss_resume.py` and the ordering check.
-- [x] 1.8 Fix the other rank-2 counterexamples the ordering check found, the cancel's part fan, the end-of-print exhaust, QIDI's `WIPE_NOZZLE_DROP` and `TEST_STREAM_DELAY` from behind the bed, a same-slot tool change left without its end, and the bed soak's heaters after a changed target. Verify each with a flow test.
+- [x] 1.8 Fix the other rank-2 counterexamples the ordering check found, the cancel's part fan, the end-of-print exhaust, QIDI's `WIPE_NOZZLE_DROP` and `TEST_STREAM_DELAY` from behind the bed, `Z_TILT_ADJUST` and `BED_MESH_CALIBRATE` from the chute, a same-slot tool change left without its end, and the bed soak's heaters after a changed target. Verify each with a flow test.
 
 ## 2. Tests run the printer's code
 

@@ -7,18 +7,6 @@
 # failure of that property in the id's scenario whose finding it matches is the counterexample. An entry must show at
 # PR depth, or a PR-depth run fails it as gone.
 known:
-  - id: "plus5/*/*/*/command:Z_TILT_ADJUST"
-    property: S2.2
-    issue: TBD
-    summary: >-
-      From some positions, the Plus 5's Z_TILT_ADJUST travel reaches X70.7 Y320, on the line of the rear limit and
-      outside X75 to X231.
-  - id: "plus5/*/*/*/command:BED_MESH_CALIBRATE"
-    property: S2.2
-    issue: TBD
-    summary: >-
-      From some positions, the Plus 5's BED_MESH_CALIBRATE travel reaches X73.5 Y320, on the line of the rear limit
-      and outside X75 to X231.
   - id: "*/*/*/*/command:TRY_INTO_EXTRUDER"
     property: S2.3
     issue: TBD
@@ -40,4 +28,7 @@ known:
   - id: "smart5/*/*/*/command:CLEAR_NOZZLE"
     property: S2.9
     issue: TBD
-    summary: CLEAR_NOZZLE, sent with a part on the Smart 5's bed, probes Z on its rear scrape.
+    summary: >-
+      The Smart 5's stock CLEAR_NOZZLE touches the nozzle down once on the wiper pad at X79 Y187, behind the 180 mm
+      bed, to find the pad's height. S2.9 counts any Z probe, wherever it is. Whether the touch can reach a part is
+      for the maintainer to test on the printer.

@@ -305,6 +305,31 @@ class OperatorMoveTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("extruder")["target"], 0.)
                 self.assertEqual(printer.status("heater_bed")["target"], 0.)
 
+    def test_levelling_and_the_mesh_from_the_chute_come_forward_first(self):
+        """Z_TILT_ADJUST and BED_MESH_CALIBRATE travel straight to their first probe point, which from the chute went
+        diagonally through the area behind the bed, on the Plus 5 through the chute's surround left of X75. With X and
+        Y homed they first come straight forward to the bed's rear edge, whoever sends them. Over the bed they start
+        as they always did."""
+        for printer_id in PRINTERS:
+            for script in ("Z_TILT_ADJUST", "BED_MESH_CALIBRATE"):
+                for at in ("chute", (150., 150., 20.)):
+                    printer = FlowPrinter(printer_id, box=BoxSetup())
+                    if script not in printer.lookup_object("gcode").ready_gcode_handlers:
+                        continue
+                    with self.subTest(printer=printer_id, script=script, at=at):
+                        km = printer.lookup_object("gcode_macro _km_globals").variables
+                        start = (*checks.chute(printer), 20.) if at == "chute" else at
+                        printer.idle(at=start)
+                        printer.operator(script)
+                        checks.assert_no_errors(self, printer)
+                        self.assert_in_travel(printer)
+                        first = tuple(printer.toolhead.moves[0].end[:2])
+                        rear_edge = float(km["print_max"][1])
+                        if start[1] > rear_edge:
+                            self.assertEqual(first, (start[0], rear_edge))
+                        else:
+                            self.assertNotEqual(first[1], rear_edge)
+
     def test_homing_and_leveling_run_between_prints_and_inside_the_print(self):
         """The guard holds only during a print: between prints the operator homes and levels as before, and the print
         file's own start G-code homes, levels, and meshes."""

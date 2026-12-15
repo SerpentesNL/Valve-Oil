@@ -59,6 +59,15 @@
 # runout pausing off (VO_FILAMENT_SENSOR ENABLE=0) and Use QIDI Box is off, as
 # RESUME then resumes without the check.
 #
+# Klipper's Z_TILT_ADJUST, BED_MESH_CALIBRATE, and SCREWS_TILT_CALCULATE
+# travel straight from where the toolhead is to their first probe point. From
+# the chute that went diagonally through the area behind the bed, on the Plus 5
+# through the chute's surround left of X75. Valve Oil's own levelling leaves
+# the chute first (_VO_LEAVE_CHUTE), and now every caller's does, the operator's
+# and QIDI's macros included: with X and Y homed, the toolhead comes straight
+# forward to the bed's rear edge before the command runs. Unhomed, the command
+# runs as before and Klipper refuses its moves.
+#
 # The operator's commands are the scripts Klipper's gcode/script endpoint gets
 # from Moonraker: Valve Oil UI, the VO screen, QIDI's touchscreen, and Fluidd's
 # console. A script with a refused line runs none of its lines, so a refused
@@ -107,6 +116,11 @@ OPERATOR_FRAME = ("G91", "G92")
 # Refused while a print runs or is paused: it ends the print without the cancel.
 OPERATOR_PRINT_END = ("SDCARD_RESET_FILE",)
 OPERATOR_RESUME = "RESUME_PRINT"
+# Probing that travels to its points from wherever the toolhead is.
+LEAVE_CHUTE_FIRST = ("Z_TILT_ADJUST", "BED_MESH_CALIBRATE",
+                     "SCREWS_TILT_CALCULATE")
+LEAVE_CHUTE = ("SAVE_GCODE_STATE NAME=vo_leave_chute\n_VO_KNOWN_FRAME\n"
+               "_VO_LEAVE_CHUTE\nRESTORE_GCODE_STATE NAME=vo_leave_chute")
 NO_FILAMENT = ("Load filament before resuming the print. The toolhead's "
                "filament sensor sees none.")
 # Klipper's own split of a line into its command and parameters (gcode.py).
@@ -128,6 +142,11 @@ class PrintGuard:
             original = self.gcode.register_command(name, None)
             if original is not None:
                 self.gcode.register_command(name, self._guarded(name, original),
+                                            desc=self.gcode.gcode_help.get(name))
+        for name in LEAVE_CHUTE_FIRST:
+            original = self.gcode.register_command(name, None)
+            if original is not None:
+                self.gcode.register_command(name, self._leaving_chute(original),
                                             desc=self.gcode.gcode_help.get(name))
         webhooks = self.printer.lookup_object("webhooks", None)
         endpoints = getattr(webhooks, "_endpoints", None)
@@ -221,6 +240,16 @@ class PrintGuard:
                                             None)
         checks = getattr(sensor, "variables", {}).get("pause_enabled", 1)
         return str(variables.get("enable_box", 0)) == "1" or str(checks) != "0"
+
+    def _leaving_chute(self, original):
+        def handler(gcmd):
+            toolhead = self.printer.lookup_object("toolhead")
+            homed = toolhead.get_status(
+                self.printer.get_reactor().monotonic())["homed_axes"]
+            if "x" in homed and "y" in homed:
+                self.gcode.run_script_from_command(LEAVE_CHUTE)
+            return original(gcmd)
+        return handler
 
     def _guarded(self, name, original):
         def handler(gcmd):
