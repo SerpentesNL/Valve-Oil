@@ -2,6 +2,7 @@
 
 ## 26.12.14.1
 - The front prime line now ends in front of the part the print starts on, instead of at the left edge of the whole first layer, so the nozzle no longer crosses the bed to reach the first part. It still runs 10 mm in front of everything on the first layer. Copy the new start G-code into your slicer to get it, or update from the OrcaCloud bundle once it has it. Files you've already sliced keep their line where it was. See [Slicer start G-code](docs/install.md#slicer-start-g-code) and [issue #719](https://github.com/thelegendtubaguy/valve-oil/issues/719).
+- The VO screen's Control → Lights no longer shows RGB light controls on the Q2, which has no RGB light. Valve Oil UI already hid them.
 
 ## 26.12.06.1
 - The VO screen takes less CPU to scroll Files, Spoolman's spool list, and Settings → Printer, since it redraws only the rows that show. On a Smart 5 a scrolled frame takes 7 to 14% less, and with 500 spools in Spoolman the spool list takes a fifth of what it did. While the printer is busy, a list you drag now follows your finger's latest position.
