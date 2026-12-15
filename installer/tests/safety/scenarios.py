@@ -141,14 +141,34 @@ def _ask_password(run: Run) -> None:
         sudo.authenticate_sudo(run=run.host, environ=printer.env, reporter=run.reporter, input_stream=Operator(run))
 
 
+def _update_folder(run: Run, environ, input_stream) -> None:
+    """What the command line does before an install, uninstall, or restore: QIDI's update folder put back when QIDI's
+    Offline Update emptied it (update_folder.restore_for_run)."""
+    from installer.runtime import update_folder
+
+    printer = run.printer
+    update_folder.restore_for_run(printer.paths, printer.manifest, reporter=run.reporter, environ=environ,
+                                  input_stream=input_stream, run=run.host, urlopen=run.urlopen())
+
+
+def _install(run: Run, *, environ, input_stream, host=None) -> None:
+    """The command line's install (cli.py): the update folder put back, the install, and Valve Oil's copy of QIDI's
+    update folder refreshed at the end."""
+    from installer.runtime.cli import _refresh_update_folder_copy
+
+    printer = run.printer
+    _update_folder(run, environ, input_stream)
+    run_install(printer.paths, printer.manifest, run.reporter, urlopen=run.urlopen(), environ=environ,
+                system_options=SystemOptimizationCliOptions(), auto_updates=None, run=host or run.host,
+                input_stream=input_stream)
+    _refresh_update_folder_copy(printer.paths, printer.manifest, run.reporter)
+
+
 def install(run: Run) -> None:
     """`./install.sh --yes` as the operator runs it: system optimizations on, automatic updates as they were."""
     _start(run)
     _ask_password(run)
-    printer = run.printer
-    run_install(printer.paths, printer.manifest, run.reporter, urlopen=run.urlopen(), environ=printer.env,
-                system_options=SystemOptimizationCliOptions(), auto_updates=False, run=run.host,
-                input_stream=Operator(run))
+    _install(run, environ=run.printer.env, input_stream=Operator(run))
 
 
 def uninstall(run: Run) -> None:
@@ -157,6 +177,7 @@ def uninstall(run: Run) -> None:
     _ask_password(run)
     printer = run.printer
     compatibility = load_supported_upgrade_sources(REPO_ROOT / "installer/supported_upgrade_sources.yaml")
+    _update_folder(run, printer.env, Operator(run))
     run_uninstall(printer.paths, printer.manifest, compatibility, run.reporter, input_stream=Operator(run),
                   urlopen=run.urlopen(), environ=printer.env, run=run.host)
 
@@ -172,13 +193,11 @@ def migrate(run: Run) -> None:
 
 def restore(run: Run) -> None:
     """`./restore.sh`, choosing the newest backup and confirming."""
-    from installer.runtime import update_folder
     from installer.runtime.restore_helper import run_restore_helper
 
     _start(run)
     printer = run.printer
-    update_folder.restore_for_run(printer.paths, printer.manifest, reporter=run.reporter, environ=printer.env,
-                                  input_stream=Operator(run))
+    _update_folder(run, printer.env, Operator(run))
     run_restore_helper(printer.paths, printer.manifest, input_stream=Operator(run), reporter=run.reporter,
                        urlopen=run.urlopen(), run=run.host, environ=printer.env)
 
@@ -241,9 +260,7 @@ class _Updates:
             try:
                 _start(child)
                 printer = child.printer
-                run_install(printer.paths, printer.manifest, child.reporter, urlopen=child.urlopen(),
-                            environ={**printer.env, **passed}, system_options=SystemOptimizationCliOptions(),
-                            run=self.host, input_stream=None)
+                _install(child, environ={**printer.env, **passed}, input_stream=None, host=self.host)
             except InstallerError as exc:
                 auto_update.record_installer_failure(printer.paths, {**printer.env, **passed}, exc.message)
                 return subprocess.CompletedProcess(argv, 1, "", exc.message)
@@ -315,9 +332,7 @@ def usb_install(run: Run) -> None:
     usb_env = {**printer.env, qidi_package.USB_DRIVE_ENV: str(printer.root / "media/usb"), USB_ORIGIN_ENV: "1"}
     # The launcher's sudoers drop-in lets the printer's user run sudo without a password for the unit's life.
     with _AsRoot(run):
-        run_install(printer.paths, printer.manifest, run.reporter, urlopen=run.urlopen(), environ=usb_env,
-                    system_options=SystemOptimizationCliOptions(), auto_updates=False, run=run.host,
-                    input_stream=None)
+        _install(run, environ=usb_env, input_stream=None)
 
 
 # ---- refusals by design -----------------------------------------------------------------------------------------------
@@ -390,10 +405,34 @@ class Scenario:
         return self.firmware or FIRMWARE[self.printer]
 
 
-def scenarios() -> list[Scenario]:
+def check_run_list() -> list[str]:
+    """Where the run list and openspec/contracts/safety/start-states.yaml disagree: its start states against the
+    builders (start_states.check_contract), its operations against `OPERATIONS`, and each `NOT_RUN` and `REFUSALS`
+    pair against both."""
+    import yaml
+
     problems = start_states.check_contract()
+    listed = [entry["name"] for entry in
+              (yaml.safe_load(start_states.START_STATES_FILE.read_text(encoding="utf-8")) or {}).get("operations")
+              or ()]
+    for name in listed:
+        if name not in OPERATIONS:
+            problems.append(f"start-states.yaml lists the operation {name!r}, which scenarios.py doesn't run")
+    for name in OPERATIONS:
+        if name not in listed:
+            problems.append(f"scenarios.py runs the operation {name!r}, which start-states.yaml doesn't list")
+    for table, pairs in (("NOT_RUN", NOT_RUN), ("REFUSALS", REFUSALS)):
+        for operation, state in pairs:
+            if operation not in OPERATIONS or state not in start_states.START_STATES:
+                problems.append(f"{table} names {operation!r} from {state!r}, which isn't an operation and start "
+                                f"state")
+    return problems
+
+
+def scenarios() -> list[Scenario]:
+    problems = check_run_list()
     if problems:
-        raise ValueError("openspec/contracts/safety/start-states.yaml and start_states.py disagree:\n  "
+        raise ValueError("openspec/contracts/safety/start-states.yaml and the run list disagree:\n  "
                          + "\n  ".join(problems))
     found = []
     for printer in PRINTERS:

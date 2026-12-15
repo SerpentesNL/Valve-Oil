@@ -3,13 +3,32 @@
 # fails while this list and the builders disagree, so a new start state needs a builder. The code owner reviews every
 # change to this file. See README.md.
 #
-# An update is `install` from a state with Valve Oil installed. A tltg-era install and an operator's link are states
-# here; the name migration and the USB drive are operations.
+# `operations` lists the lifecycle operations, which installer/tests/safety/scenarios.py `OPERATIONS` runs. Every
+# operation runs on every printer from every start state the printer has, except the pairs scenarios.py `NOT_RUN`
+# lists with the reason an operator can't reach them. A tltg-era install and an operator's link are start states; the
+# name migration and the USB drive are operations.
+operations:
+  - name: install
+    text: "`./install.sh` from the bundle in ~/valve-oil, answering yes. From an installed state it is a manual update."
+  - name: auto_update
+    text: The hourly check with automatic updates on and a newer release published, which installs it as root.
+  - name: update_now
+    text: Update now in Valve Oil UI, which installs the newest release as root.
+  - name: uninstall
+    text: "`./install.sh --uninstall`, answering yes."
+  - name: restore
+    text: "`./restore.sh`, restoring the newest backup."
+  - name: usb_install
+    text: The USB drive's install, from the launcher's unpack of the drive's bundle to the installer's USB mode.
+  - name: migrate
+    text: The move from the tltg names, which every run starts with, on its own.
 start_states:
   - name: stock
     builder: build_stock
     printers: [max4, plus5, smart5]
-    text: QIDI's firmware as shipped, without Valve Oil.
+    text: >-
+      QIDI's firmware as shipped, without Valve Oil, with the operator's own input shaper calibration in printer.cfg's
+      SAVE_CONFIG block.
   - name: no_sudo
     builder: build_stock
     printers: [q2]
@@ -33,6 +52,12 @@ start_states:
       QIDI's firmware package installed over Valve Oil, as QIDI's offline update runs it: the config folder replaced
       with QIDI's but for the files its preinst keeps, saved variables the printer lacks added, and Klipper, Moonraker,
       Fluidd, and the touchscreen app put back. Valve Oil's units and files outside QIDI's folders stay.
+  - name: earlier_usb
+    builder: build_earlier_usb
+    printers: [max4, plus5, smart5, q2]
+    text: >-
+      QIDI's firmware package installed over Valve Oil, then an earlier release's USB drive: QIDI's offline update of
+      the drive's hand-off package emptied QIDI's update folder, and that release's hand-off didn't put it back (#565).
   - name: operator_link
     builder: build_operator_link
     printers: [max4, plus5, smart5, q2]

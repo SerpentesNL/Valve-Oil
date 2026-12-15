@@ -12,7 +12,7 @@ Everything else, the UI included, ranks below both. When the safe choice for one
 ## Files
 
 - `properties.yaml`: each property with its id, rank, and plain sentence, and the exceptions with their reasons.
-- `start-states.yaml`: the states operators reach that every lifecycle operation and flow starts from, each with the builder that makes it.
+- `start-states.yaml`: the lifecycle operations, and the states operators reach that every operation and flow starts from, each with the builder that makes it.
 - `unreached.yaml`: installer call sites that can change the printer and that no scenario reaches, each with the reason.
 - `known.yaml`: counterexamples whose fixes are still landing, each with its replay id and issue. The check warns on each and fails once one stops happening, so the entry goes with its fix.
 

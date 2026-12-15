@@ -687,6 +687,18 @@ class HostCommands:
             return ""
         raise UnmodelledCommand(f"Unexpected host command: {argv}")
 
+    def _dpkg_query(self, argv, *, input=None):
+        # `dpkg-query -W -f ${Version} <package>`, read from dpkg's status file under the root.
+        if len(argv) != 5 or argv[1:4] != ["-W", "-f", "${Version}"]:
+            raise UnmodelledCommand(f"Unexpected host command: {argv}")
+        status = self.root / "var/lib/dpkg/status"
+        text = status.read_text(encoding="utf-8") if status.exists() else ""
+        for block in text.split("\n\n"):
+            fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+            if fields.get("Package") == argv[4] and fields.get("Status", "").endswith(" installed"):
+                return fields.get("Version", "")
+        raise _Failed(f"dpkg-query: no packages found matching {argv[4]}\n", 1)
+
     def _dpkg_deb(self, argv, *, input=None):
         if len(argv) >= 3 and argv[1] == "-f":
             fields = _deb_fields(self.path(argv[2]))
@@ -895,7 +907,7 @@ class HostCommands:
     HANDLERS: dict[str, Callable] = {
         "install": _install, "mv": _mv, "ln": _ln, "rm": _rm, "rmdir": _rmdir, "cp": _cp, "mkdir": _mkdir,
         "chmod": _chmod_command, "chown": _chown_command, "sync": _sync, "dd": _dd, "cat": _cat,
-        "dpkg": _dpkg, "dpkg-deb": _dpkg_deb, "systemctl": _systemctl, "systemd-run": _systemd_run,
+        "dpkg": _dpkg, "dpkg-deb": _dpkg_deb, "dpkg-query": _dpkg_query, "systemctl": _systemctl, "systemd-run": _systemd_run,
         "timedatectl": _timedatectl, "mount": _mount, "findmnt": _findmnt, "/usr/sbin/sshd": _sshd,
         "resolvconf": _resolvconf, "rmmod": _rmmod, "udevadm": _udevadm,
     }

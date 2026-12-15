@@ -26,6 +26,28 @@ class CaseIdTests(unittest.TestCase):
             Case.parse("crash/install-max4-stock/cut-")
 
 
+class RunListTests(unittest.TestCase):
+    def test_the_contract_and_the_run_list_agree(self):
+        self.assertEqual(scenarios.check_run_list(), [])
+
+    def test_every_operation_runs_on_every_printer_from_every_start_state_it_can_reach(self):
+        import yaml
+
+        contract = yaml.safe_load(start_states.START_STATES_FILE.read_text(encoding="utf-8"))
+        operations = [entry["name"] for entry in contract["operations"]]
+        run = {(item.operation, item.printer, item.start) for item in scenarios.scenarios()}
+        for state in contract["start_states"]:
+            for printer in state["printers"]:
+                for operation in operations:
+                    with self.subTest(operation=operation, printer=printer, start=state["name"]):
+                        if (operation, state["name"]) in scenarios.NOT_RUN:
+                            self.assertNotIn((operation, printer, state["name"]), run)
+                        else:
+                            self.assertIn((operation, printer, state["name"]), run)
+        self.assertEqual({printer for _operation, printer, _start in run}, set(start_states.PRINTERS))
+        self.assertEqual(len(run), len(scenarios.scenarios()))
+
+
 class CutChoiceTests(unittest.TestCase):
     def test_pr_depth_cuts_the_first_and_last_change_of_each_stack_and_after_the_last(self):
         loop, other = ("a.py:1 in f", "b.py:9 in g"), ("a.py:5 in h",)

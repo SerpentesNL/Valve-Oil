@@ -28,6 +28,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -127,9 +128,57 @@ def fixture(printer: str, firmware: str | None = None) -> Fixture:
 
         patches.append(mock.patch.object(sudo, "_login_shell",
                                          lambda name: "/bin/bash" if name == sudo.SECOND_ACCOUNT else None))
+    manifest = _pin_update_folder(manifest, printer, firmware)
+    patches.extend(_offline(manifest))
     bundle, archive = release()
     return Fixture(printer=printer, firmware=firmware, manifest=manifest, patches=patches,
                    templates={"_qidi_klipper": scratch, "_bundle": bundle, "_archive": archive})
+
+
+def _offline(manifest) -> list:
+    """The hourly check reads the package.yaml of the bundle in ~/valve-oil, which is this checkout's: it gets the
+    fixture's manifest, as the installer run does. QIDI's mirror is out of reach, so nothing a run does goes to the
+    network."""
+    import urllib.error
+    from unittest import mock
+
+    from installer.runtime import auto_update, qidi_package
+
+    original = auto_update.load_manifest
+
+    def load(path=None, *args, **kwargs):
+        if path is not None and Path(path).name == "package.yaml":
+            return manifest
+        return original(path, *args, **kwargs)
+
+    def mirror(request, timeout=60):
+        raise urllib.error.URLError("QIDI's mirror is out of reach in the safety check")
+
+    return [mock.patch.object(auto_update, "load_manifest", load), mock.patch.object(qidi_package, "mirror_urlopen", mirror)]
+
+
+def update_folder_manifest(printer_spec, firmware: str) -> bytes:
+    """QIDI's firmware_manifest.json in the stock printer's update folder (helpers.stock_printer_data's)."""
+    version = printer_spec.soc_version(firmware)
+    return json.dumps({"SOC": {"file": f"{printer_spec.soc_file_prefix}{version}_Release_NA",
+                               "version": version}}).encode("utf-8")
+
+
+def _pin_update_folder(manifest, printer: str, firmware: str):
+    """The manifest with the printer's restore set for the firmware pinned to the stock printer's update folder, which
+    holds only QIDI's firmware_manifest.json here, so Valve Oil keeps its copy and puts the folder back from it."""
+    import dataclasses
+
+    from installer.runtime.models import ImagePin, RestoreSet
+
+    spec = manifest.printer_for_firmware(firmware)
+    data = update_folder_manifest(spec, firmware)
+    pinned = RestoreSet(name=spec.soc_version(firmware), firmware=firmware, mirror="", release="", archive="",
+                        files=(("firmware_manifest.json", ImagePin(size=len(data),
+                                                                   sha256=hashlib.sha256(data).hexdigest())),))
+    printers = tuple(dataclasses.replace(item, restore_sets=(pinned,)) if item.id == spec.id else item
+                     for item in manifest.printers)
+    return dataclasses.replace(manifest, printers=printers)
 
 
 # What a release bundle in ~/valve-oil holds of this checkout. The installer's code runs from the checkout; the bundle
@@ -275,6 +324,11 @@ def _build_stock_tree(root: Path, fix: Fixture) -> None:
         mcu_ids.write_text("", encoding="utf-8")
     (root / BOOT_ID).parent.mkdir(parents=True, exist_ok=True)
     (root / BOOT_ID).write_text("boot-0\n", encoding="utf-8")
+    spec = fix.manifest.printer_for_firmware(fix.firmware)
+    status = root / "var/lib/dpkg/status"
+    status.parent.mkdir(parents=True, exist_ok=True)
+    status.write_text(f"Package: {spec.soc_package}\nStatus: install ok installed\n"
+                      f"Version: {spec.soc_version(fix.firmware)}\n", encoding="utf-8")
     (root / "tmp").mkdir(exist_ok=True)
     # Folders Debian ships, which the installer writes into rather than makes.
     for folder in ("usr/local/bin", "usr/local/lib", "usr/local/sbin", "usr/local/share", "etc/udev/rules.d"):
@@ -282,10 +336,15 @@ def _build_stock_tree(root: Path, fix: Fixture) -> None:
 
 
 def build_stock(root: Path, fix: Fixture) -> None:
-    """A printer as QIDI ships it on the fixture's firmware: its stock printer_data and config, QIDI's Klipper and
-    compiled modules, Moonraker, Fluidd, the touchscreen app, a merged /usr, the host files the installer reads, and
-    QIDI's accounts."""
+    """A printer as QIDI ships it on the fixture's firmware, as its operator uses it: its stock printer_data and
+    config with the operator's own input shaper calibration in printer.cfg's SAVE_CONFIG block, QIDI's Klipper and
+    compiled modules, Moonraker, Fluidd, the touchscreen app, a merged /usr, the host files the installer reads, dpkg's
+    record of QIDI's system package, and QIDI's accounts."""
     _build_stock_tree(root, fix)
+    printer_cfg = root / PRINTER_DATA / "config/printer.cfg"
+    text = printer_cfg.read_text(encoding="utf-8")
+    calibrated = re.sub(r"(?m)^(#\*# shaper_freq_x = )[0-9.]+$", r"\g<1>61.2", text)
+    printer_cfg.write_text(calibrated, encoding="utf-8")
     _sudo_accounts(root, fix.printer)
 
 
@@ -393,6 +452,19 @@ def build_qidi_update(root: Path, fix: Fixture) -> None:
         shutil.rmtree(stock.parent, ignore_errors=True)
 
 
+def build_earlier_usb(root: Path, fix: Fixture) -> None:
+    """QIDI's firmware package installed over Valve Oil (`build_qidi_update`), then an earlier release's USB drive:
+    QIDI's offline update of the drive's hand-off package emptied QIDI's update folder, and that release's hand-off
+    didn't put it back (#565)."""
+    build_qidi_update(root, fix)
+    folder = root / HOME / "update"
+    for path in folder.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+
 def build_operator_link(root: Path, fix: Fixture) -> None:
     """This release installed, with the operator's own macros kept outside the config folder and linked into it, and
     printer.cfg including the link."""
@@ -425,6 +497,8 @@ START_STATES: dict[str, StartState] = {
     "tltg_era": StartState("tltg_era", build_tltg_era, "A release before 26.11.22.3, with Valve Oil's files under "
                            "the earlier tltg names"),
     "qidi_update": StartState("qidi_update", build_qidi_update, "QIDI's firmware package installed over Valve Oil"),
+    "earlier_usb": StartState("earlier_usb", build_earlier_usb, "An earlier release's USB drive used after QIDI's "
+                              "firmware package, which left QIDI's update folder empty"),
     "operator_link": StartState("operator_link", build_operator_link, "The operator's macros linked into the config "
                                 "folder and included from printer.cfg"),
     "changed_password": StartState("changed_password", build_changed_password, "The qidi password changed, or on the "
