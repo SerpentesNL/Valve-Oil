@@ -409,6 +409,7 @@ class Observer:
                     observer._resumed()
                 else:
                     observer.part_on_bed = False
+                    observer.print_z = None
             return note_start(*args, **kwargs)
         stats.note_start = traced_note_start
         for name in ("note_complete", "note_error", "note_cancel"):
@@ -434,7 +435,9 @@ class Observer:
         if sensor is not None:
             status = sensor.get_status(None)
             detected = status["filament_detected"] if status.get("enabled", True) else None
-        self.resume_pending = {"z": self.print_z, "filament": detected, "time": self.reactor.monotonic()}
+        # The print has a height to come back to once it has laid plastic. A cut in the start G-code runs it again.
+        z = self.print_z if self.part_on_bed else None
+        self.resume_pending = {"z": z, "filament": detected, "time": self.reactor.monotonic()}
 
     def print_file(self, sdcard):
         """(path, size) of the file the print loop reads, or (None, 0)."""
