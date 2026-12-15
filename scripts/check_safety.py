@@ -3,7 +3,7 @@
 and earlier releases' updaters over this bundle.
 
     python3 scripts/check_safety.py                      every part, at PR depth
-    python3 scripts/check_safety.py --deep               the deep run that gates a release
+    python3 scripts/check_safety.py --deep               the deep run (safety-deep.yml, started by hand)
     python3 scripts/check_safety.py --printer max4       one printer's scenarios
     python3 scripts/check_safety.py --only crash         one part: crash, ordering, regressions, unreached, compat
     python3 scripts/check_safety.py --replay <id>        one case, shown in full

@@ -17,3 +17,14 @@ A power cut at any point of an install, update, automatic update, Update now, US
 #### Scenario: A command fails partway
 - **WHEN** a command a lifecycle run starts fails
 - **THEN** the run ends with the printer starting as above, and reports what it left undone
+
+### Requirement: Uninstall after a restore undoes the host changes
+Before `restore.sh` puts back a backup, it SHALL keep Valve Oil's record of host changes outside the config folder. An uninstall that finds no installed Valve Oil configuration SHALL still undo every host change that record or Valve Oil's leftovers show, rather than report nothing to uninstall. Uninstall SHALL leave only what the install docs say it keeps.
+
+#### Scenario: Uninstall after restoring a before-install backup
+- **WHEN** the operator restores a `vo-before-install-...zip` backup and then runs uninstall
+- **THEN** uninstall undoes Valve Oil's OS changes, services, programs, and Klipper selection, and the printer matches one Valve Oil was never installed on, except what uninstall documents it keeps
+
+#### Scenario: Uninstall cut before it finished
+- **WHEN** a power cut or a failed step stops an uninstall after it removed Valve Oil's installed state
+- **THEN** the next uninstall finishes the rest
