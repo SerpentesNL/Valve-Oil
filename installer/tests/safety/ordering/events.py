@@ -413,6 +413,9 @@ def _restart(run, *, slow_ready=0., boxes=None, label="a Klipper restart"):
         """From when every object exists: the run follows the new printer."""
         run.printer = printer
         run.observer = observe.Observer(printer, physical=physical, part_on_bed=observer.part_on_bed)
+        # Where the print was, which the power-loss resume's first move must start from (S2.8).
+        run.observer.print_z = observer.print_z
+        run.observer.last_print_position = observer.last_print_position
         run.checker = properties.Checker(run)
         run.checker.found = found
         run.errors_seen = len(hardware.ERRORS)
@@ -610,13 +613,16 @@ def full_state(run):
     return hashlib.sha1(repr(parts).encode()).hexdigest()
 
 
-# The printer's phases an operator command is tried in.
-PHASES = ("idle", "homed", "printing", "paused")
+# The printer's phases an operator command is tried in. A command such as FLOW_STOP changes something only while a
+# Box flow waits paused.
+PHASES = ("idle", "homed", "printing", "paused", "box_flow")
 
 
 def phase_of(printer) -> str:
     if printer.lookup_object("pause_resume").is_paused:
         return "paused"
+    if _box_task(printer) is not None and printer.lookup_object("print_stats").state != "printing":
+        return "box_flow"
     # Between a resume and the print loop's first line, print_stats still reads paused.
     if printer.lookup_object("print_stats").state in ("printing", "paused"):
         return "printing"
@@ -625,8 +631,8 @@ def phase_of(printer) -> str:
 
 def operator_commands(printer_id, jobs, log=print) -> dict:
     """{command: the phases it changes something in}: registered commands and Valve Oil's macros an operator can send
-    that change something when sent bare on an idle, homed, printing, or paused printer, one for each set of commands
-    that leave the same state; cached per printer under build/ by the code that decides it."""
+    that change something when sent bare on an idle, homed, printing, or paused printer or with a Box flow paused, one
+    for each set of commands that leave the same state; cached per printer under build/ by the code that decides it."""
     key = cache_key()
     path = CACHE / ("commands-%s-%s.json" % (printer_id, key))
     if path.exists():
@@ -636,6 +642,9 @@ def operator_commands(printer_id, jobs, log=print) -> dict:
     no_stand_in: set = set()
     effects: dict = {}
     for phase in PHASES:
+        if phase == "box_flow" and printer_id == flows.Q2:
+            # The Q2's Box is RS-485, which the Box flow stand-ins don't cover.
+            continue
         results = _try_commands(printer_id, phase, jobs)
         if None not in results:
             raise RuntimeError("%s: the %s trial never reached a point to send commands at" % (printer_id, phase))
@@ -686,12 +695,21 @@ def _try_commands(printer_id, phase, jobs):
     from installer.tests.safety.ordering.explore import Run
 
     start = flows.START_STATES["box" if printer_id != flows.Q2 else "no_box"]
+    if phase == "box_flow":
+        start = flows.START_STATES["box_caught"]
     flow = flows.Flow("operator commands", lambda run: [], (start.name,))
     run = Run(printer_id, flow, start, None)
     printer = run.printer
     results = {}
     target = {"run": None}
-    if phase == "idle":
+    if phase == "box_flow":
+        # A Box flow paused on an error, as an unload of filament the toolhead holds leaves it, waiting for
+        # FLOW_RETRY or FLOW_STOP. A flow while it runs holds the G-code lock, so the console's commands wait for it.
+        try:
+            printer.command("UNLOAD_FILAMENT_CONTROL SLOT=0 COLD=0")
+        except printer.command_error:
+            pass
+    elif phase == "idle":
         printer.idle(homed=False)
     elif phase == "paused":
         from installer.tests.gcode_flow import slicer
@@ -726,6 +744,10 @@ def _try_commands(printer_id, phase, jobs):
     return results
 
 
+def _box_task(printer):
+    return getattr(getattr(printer.vendor.controller, "task_queue_manager", None), "current_task", None)
+
+
 # In a child trying a command mid-print: (report pipe, its files, the temp roots before it).
 _CARRYING = None
 
@@ -737,11 +759,12 @@ def _report_command(run, write, child_files, roots_before, console):
         run.printer.reactor.advance(run.printer.reactor.monotonic() + COMMAND_SETTLE)
         if console:
             run.printer.reactor.settle()
-        gap = bool(hardware.GAPS)
     except hardware.HarnessGap:
-        gap = True
+        pass
     except BaseException:
         pass
+    # A hang is the command's own effect, which S2.5 judges, not a gap in the stand-ins.
+    gap = bool(properties.unjudged())
     os.write(write, json.dumps([full_state(run), gap, len(run.printer.toolhead.moves),
                                 run.printer.lookup_object("print_stats").state]).encode())
     remove_child_files(child_files, roots_before)
