@@ -60,6 +60,12 @@
 # print. T_MANAGER now runs only while a print is running or paused; otherwise
 # it says to load the slot instead.
 #
+# A tool change to a tool whose slot is on no connected Box, such as T4 with
+# one Box, saves the tool and pauses with QDE_004_027, and the resume's
+# TRY_RESUME_PRINT then looks the slot up and shuts Klipper down. Sent by the
+# operator, or anything but the print file, during a print, it's refused
+# before QIDI's code saves the tool.
+#
 # Box loads with Use QIDI Box off: QIDI's LOAD_FILAMENT_CONTROL of a Box
 # slot ignores enable_box, so with the Box's tube taken off for the external
 # spool a load from any client fed the slot's filament out of the hub
@@ -1919,6 +1925,10 @@ class BoxFlowRecovery:
     # ------------------------------------------------------------ tool change
     def cmd_T_MANAGER(self, gcmd):
         if self._print_state() in ("printing", "paused"):
+            refused = self._tool_on_no_box(gcmd)
+            if refused is not None:
+                logging.info("vo_box_flow_recovery: %s", refused)
+                raise gcmd.error(refused)
             try:
                 self._start_moving("_tool_change")
                 with self._fan_scope():
@@ -1936,6 +1946,30 @@ class BoxFlowRecovery:
         logging.info("vo_box_flow_recovery: %s", message)
         gcmd.respond_info(message)
         return None
+
+    def _tool_on_no_box(self, gcmd):
+        """The refusal of a tool change to a tool whose slot is on no
+        connected Box, unless the print file sent it; else None."""
+        adapter = getattr(self.controller, "box_adapter", None)
+        tracker = self._tracker()
+        if type(adapter).__name__ != "BoxAdapterV1" or tracker is None:
+            return None
+        variables = tracker.variables()
+        if str(variables.get("enable_box", 0)) != "1":
+            return None
+        sdcard = self.printer.lookup_object("virtual_sdcard", None)
+        from_file = getattr(sdcard, "is_cmd_from_sd", None)
+        if callable(from_file) and from_file():
+            return None
+        tool = gcmd.get_int("T")
+        slot = str(variables.get("value_t%d" % (tool,)) or "slot%d" % (tool,))
+        if slot in tracker.slots:
+            return None
+        if slot == EXTERNAL_SLOT:
+            return ("T%d not run: it uses the external spool, which QIDI's "
+                    "tool change can't load." % (tool,))
+        return ("T%d not run: it uses %s, which is on no connected QIDI Box."
+                % (tool, slot_label(slot)))
 
     # ------------------------------------------------------------ chute wipes
     @contextlib.contextmanager

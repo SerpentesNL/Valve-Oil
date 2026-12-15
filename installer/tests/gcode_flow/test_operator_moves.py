@@ -14,7 +14,8 @@ PRINTERS = (*FIRMWARE, "q2")
 # Refused while a print runs or is paused: QIDI's touchscreen, Fluidd, and the console send each of these.
 MOVES = ("G28", "G28 X Y", "g28 z", "G29", "BED_MESH_CALIBRATE", "Z_TILT_ADJUST", "MOVE_SCREW1", "move_screw4",
          "M4029", "M4030", "M4031", "M4032", "N12 G28", "M901", "OPTIMIZED_PRINT_START_HOME", "PREPARE_FILAMENT_DRY",
-         "RESTORE_FACTORY_SETTINGS", "VO_PROBE_ACCURACY_CENTER", "VO_WIPE_AND_SCRAPE_NOZZLE")
+         "RESTORE_FACTORY_SETTINGS", "VO_PROBE_ACCURACY_CENTER", "VO_WIPE_AND_SCRAPE_NOZZLE", "TRY_INTO_EXTRUDER",
+         "FILAMENT_IN_OUT_HOTEND T=1")
 # Refused while a print runs, and not while it is paused, where RESUME goes back to the print and puts its frame back.
 FRAME = ("G91", "G92", "G92 X0 Y0", "G92 Z5", "G91\nG1 X10 F6000\nG90", "PARK", "G27", "CLEAR_NOZZLE",
          "CUT_FILAMENT_1")
@@ -149,6 +150,66 @@ class OperatorMoveTests(checks.FlowTestCase):
                     self.assert_in_travel(printer)
                     ends[left] = printer.toolhead.get_position()[:2]
                     self.assertEqual(ends[left], ends[""])
+
+    def test_the_operators_file_reset_waits_for_the_print_to_end(self):
+        """SDCARD_RESET_FILE from the operator ended a running or paused print without the cancel, so its heaters
+        stayed on. During the print it's refused and the print goes on; once it has ended, the Done of Valve Oil UI and
+        the VO screen, and Fluidd's reset, send it as before."""
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                sent = send_mid_print(printer, ("SDCARD_RESET_FILE",))
+                self.assertEqual(sent["SDCARD_RESET_FILE"], "SDCARD_RESET_FILE can't run while a print is running or "
+                                                            "paused. Cancel the print first.")
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertIsNone(operator(printer, "SDCARD_RESET_FILE"))
+                self.assertEqual(printer.status("print_stats")["state"], "standby")
+                paused = FlowPrinter(printer_id, box=BoxSetup())
+                paused.start_print(slicer.print_with_pause("orca", printer_id).text, nozzle=220.)
+                self.assertRegex(operator(paused, "SDCARD_RESET_FILE") or "", "running or paused")
+                self.assertEqual(paused.status("print_stats")["state"], "paused")
+                self.assertIsNone(operator(paused, "CANCEL_PRINT"))
+                self.assertEqual(paused.status("print_stats")["state"], "cancelled")
+
+    def test_a_tool_on_no_box_is_refused_during_a_print(self):
+        """With one Box, T4 to T15 name slots on no Box. Sent by the operator while paused, QIDI's tool change saved
+        the tool, and the resume looked its slot up and shut Klipper down. It's refused before QIDI's code saves the
+        tool, and the print resumes on its own. A tool on the Box still runs."""
+        for printer_id in FIRMWARE:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup(**LOADED))
+                printer.set_filament_detected(True)
+                printer.start_print(slicer.print_with_pause("orca", printer_id).text, nozzle=220.)
+                self.assertTrue(printer.status("pause_resume")["is_paused"])
+                tool = printer.variables().get("extrude_state")
+                for script, refusal in (("T4", "T4 not run: it uses 2A, which is on no connected QIDI Box."),
+                                        ("T15", "T15 not run: it uses 4D, which is on no connected QIDI Box."),
+                                        ("T_MANAGER T=9", "T9 not run: it uses 3B, which is on no connected QIDI Box.")):
+                    self.assertEqual(operator(printer, script), refusal)
+                self.assertEqual(printer.variables().get("extrude_state"), tool)
+                printer.responses.lines.clear()
+                self.assertIsNone(operator(printer, "T0"))
+                self.assertIsNone(operator(printer, "RESUME"))
+                printer.reactor.advance(printer.reactor.monotonic())
+                checks.assert_no_errors(self, printer)
+                self.assertFalse(printer.is_shutdown())
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+
+    def test_the_chute_wipe_sent_from_over_the_bed_wipes_at_the_chute(self):
+        """The Smart 5's wipe runs along Y at the toolhead's X, so VO_WIPE_NOZZLE_DROP and the end G-code's staged
+        wipe, sent from over the bed, drove behind the bed outside the chute's window. The wipe moves to the chute
+        first on every printer."""
+        for printer_id in PRINTERS:
+            for script in ("VO_WIPE_NOZZLE_DROP", "VO_WIPE_NOZZLE_DROP PATTERN=MIXED",
+                           "OPTIMIZED_END_STAGED_NOZZLE_WIPE START_TEMP=0 FINAL_TEMP=300"):
+                for at in ((20., 20., 20.), (150., 150., 20.)):
+                    with self.subTest(printer=printer_id, script=script, at=at):
+                        printer = FlowPrinter(printer_id, box=BoxSetup(**LOADED))
+                        printer.idle(at=at)
+                        printer.operator(script)
+                        checks.assert_no_errors(self, printer)
+                        self.assert_in_travel(printer)
+                        self.assertIn(checks.chute(printer), [tuple(move.end[:2]) for move in printer.toolhead.moves])
 
     def test_homing_and_leveling_run_between_prints_and_inside_the_print(self):
         """The guard holds only during a print: between prints the operator homes and levels as before, and the print

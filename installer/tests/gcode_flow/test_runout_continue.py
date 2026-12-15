@@ -335,6 +335,35 @@ class RunoutContinueTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("extruder")["target"], PRINT_TEMPERATURE)
                 self.assertEqual(printer.status("vo_box_runout_continue")["runout"], False)
 
+    def test_the_operators_resume_print_waits_for_filament_as_resume_does(self):
+        """RESUME_PRINT, the last step of QIDI's resume, sent by the operator on a runout pause went back to the print
+        with no filament at the toolhead. It's refused while the toolhead's sensor sees none, with the print paused
+        where it was, and the slot's continue then resumes it. With external-spool runout pausing turned off and no
+        Box in use it resumes, as RESUME does."""
+        for printer_id in FIRMWARE:
+            with self.subTest(printer=printer_id):
+                printer, _ = self.runout(printer_id)
+                self.settle(printer)
+                moves = len(printer.toolhead.moves)
+                try:
+                    printer.operator("RESUME_PRINT")
+                except printer.command_error as error:
+                    refusal = str(error)
+                else:
+                    refusal = ""
+                self.assertEqual(refusal, "Load filament before resuming the print. The toolhead's filament sensor "
+                                          "sees none.")
+                self.assertTrue(printer.status("pause_resume")["is_paused"])
+                self.assertEqual(len(printer.toolhead.moves), moves)
+                printer.responses.lines.clear()
+                self.continue_from(printer, 1)
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+        printer = self.external_runout("max4")
+        printer.command("VO_FILAMENT_SENSOR ENABLE=0")
+        printer.operator("RESUME_PRINT")
+        self.assertFalse(printer.status("pause_resume")["is_paused"])
+
     def test_later_changes_to_the_tool_use_the_new_slot(self):
         """After the continue the print changes to T1 (2C) and back to T0, which loads 1B, not the empty 1A."""
         filaments = [slicer.Filament(temperature=220), slicer.Filament(temperature=220)]

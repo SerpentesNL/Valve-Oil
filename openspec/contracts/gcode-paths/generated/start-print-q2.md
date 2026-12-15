@@ -282,7 +282,7 @@ Forbidden patterns:
 
 Condition: `all Valve Oil starts`
 
-Source: `installer/klipper/macros/filament.cfg:246-345`
+Source: `installer/klipper/macros/filament.cfg:249-348`
 
 Direct visible macro calls in branch slice:
 
@@ -307,7 +307,7 @@ Forbidden patterns:
 
 Condition: `Box enabled and either no Box attached (prints from the external spool and leaves the Box off), the USB Box stack loaded with the start tool's slot on no connected USB Box, or filament at the toolhead with the Box hub clear (the external spool's; a print with no tool changes prints from it, others pause to ask before any Box motion, and RESUME prints every filament from it); a later start on a Box slot or normal end turns the Box back on`
 
-Source: `installer/klipper/macros/filament.cfg:277-340`
+Source: `installer/klipper/macros/filament.cfg:280-343`
 
 Direct visible macro calls in branch slice:
 
@@ -351,7 +351,7 @@ Forbidden patterns:
 
 Condition: `vo_keep_loaded_between_prints == 1 and retained physical state is proven`
 
-Source: `installer/klipper/macros/filament.cfg:346-394`
+Source: `installer/klipper/macros/filament.cfg:349-397`
 
 Direct visible macro calls in branch slice:
 
@@ -403,7 +403,7 @@ Forbidden patterns:
 
 Condition: `box_enabled and retention is disabled or retained physical state is not proven`
 
-Source: `installer/klipper/macros/filament.cfg:395-449`
+Source: `installer/klipper/macros/filament.cfg:398-452`
 
 Direct visible macro calls in branch slice:
 
@@ -459,7 +459,7 @@ Forbidden patterns:
 
 Condition: `!box_available || !enable_box || start tool on no connected USB Box`
 
-Source: `installer/klipper/macros/filament.cfg:450-503`
+Source: `installer/klipper/macros/filament.cfg:453-506`
 
 Direct visible macro calls in branch slice:
 
@@ -634,18 +634,20 @@ Forbidden patterns:
 
 ### chute_wipe_and_drop_dispatch
 
-Condition: `PATTERN=MIXED selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop`
+Condition: `Moves to the chute first, from wherever the toolhead is; PATTERN=MIXED then selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop`
 
-Source: `installer/klipper/macros/filament.cfg:196-202`
+Source: `installer/klipper/macros/filament.cfg:198-205`
 
 Direct visible macro calls in branch slice:
 
+- `_VO_CHUTE_APPROACH`
 - `_VO_START_PRE_SCRAPE_WIPE`
 - `_VO_WIPE_NOZZLE`
 - `_VO_CHUTE_DROP`
 
 Ordered invariants:
 
+- `_VO_CHUTE_APPROACH`
 - `{% if params.PATTERN|default("FAST")|upper == "MIXED" %}`
 - `_VO_START_PRE_SCRAPE_WIPE`
 - `{% else %}`
@@ -741,7 +743,7 @@ Forbidden patterns:
 
 Condition: `external-spool start, with optional vendor chute cleanup guarded by Box object availability`
 
-Source: `installer/klipper/macros/filament.cfg:227-242`
+Source: `installer/klipper/macros/filament.cfg:230-245`
 
 Direct visible macro calls in branch slice:
 
@@ -776,7 +778,7 @@ Forbidden patterns:
 
 Condition: `fresh Box or external-spool scrape complete and vendor chute cleanup object available`
 
-Source: `installer/klipper/macros/filament.cfg:206-211`
+Source: `installer/klipper/macros/filament.cfg:209-214`
 
 Direct visible macro calls in branch slice:
 
@@ -801,7 +803,7 @@ Forbidden patterns:
 
 Condition: `PRE_SCRAPE=1 selects mixed-speed start wiping; omitted or zero retains fast non-start cleanup`
 
-Source: `installer/klipper/macros/filament.cfg:696-742`
+Source: `installer/klipper/macros/filament.cfg:699-745`
 
 Direct visible macro calls in branch slice:
 
