@@ -23,7 +23,7 @@ REPO_URL = re.compile(r"https://github\.com/thelegendtubaguy/valve-oil/(?:blob|t
 MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
 CODE_DOC_LINK = re.compile(r"[\"'`/](?:docs/)?([a-z0-9-]+\.md)#([\w-]+)[\"'`]")
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
-SKIP_DIRS = {".git", "node_modules", "openspec", "stock", ".agents", "build", "dist"}
+SKIP_DIRS = {".git", "node_modules", "openspec", "stock", ".agents", "build", "dist", "target"}
 
 HISTORY = re.compile(r"\b(?:before|since|until|from) (?:v?26\.\d+\.\d+\.\d+|26\.\d+)|"
                      r"\b26\.\d+\.\d+\.\d+ (?:and|or) (?:later|newer|earlier|older)|releases? (?:before|after) 26\.", re.IGNORECASE)
@@ -33,6 +33,8 @@ STATE_VARIABLES = {
     "vo_box_hub_slot": "the slot whose filament is in the Box hub",
     "vo_spoolman_spools": "each slot's Spoolman spool, set with VO_SPOOLMAN_SLOT",
     "vo_spoolman_tags": "each spool tag's Spoolman spool",
+    "vo_spoolman_untracked": "VO_SPOOLMAN_SLOT SPOOL=0: the new tag each slot goes without a spool for",
+    "vo_spoolman_auto_create": "VO_SPOOLMAN_SLOT AUTO_CREATE: whether new spools are created, and their starting grams (0 for the catalog)",
 }
 # VO_ macros only other macros call. They predate the _VO_ rule; new ones are named _VO_ instead.
 INTERNAL_COMMANDS = {

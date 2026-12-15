@@ -33,7 +33,7 @@ Forbidden patterns:
 
 Condition: `the print is running and the toolhead sensor still reads empty`
 
-Source: `installer/klipper/macros/filament.cfg:82-104`
+Source: `installer/klipper/macros/filament.cfg:82-100`
 
 Direct visible macro calls in branch slice:
 
@@ -47,7 +47,6 @@ Ordered invariants:
 - `PAUSE`
 - `M118 Filament run out`
 - `{% if box_enabled %}`
-- `AUTO_RELOAD_FILAMENT`
 - `SET_PRINT_SUB_STATUS SUB_STATUS=box_filament_exhausted`
 - `SET_PRINT_SUB_STATUS SUB_STATUS=ext_filament_exhausted`
 
@@ -58,20 +57,24 @@ Forbidden patterns:
 
 ### resume_by_filament_source
 
-Condition: `the print is paused`
+Condition: `the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first`
 
-Source: `installer/klipper/macros/filament.cfg:482-508`
+Source: `installer/klipper/macros/filament.cfg:579-609`
 
 Direct visible macro calls in branch slice:
 
 - `g28`
+- `_VO_START_SPOOL_CHOICE`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `m109`
 - `RESUME_PRINT`
 
 Ordered invariants:
 
-- `{% if box_enabled %}`
+- `{% if printer["gcode_macro _VO_START_SPOOL_CHOICE"].pending %}`
+- `_VO_START_SPOOL_CHOICE`
+- `{% elif box_enabled %}`
+- `{% set resume_temp = rp.saved_extruder_temp|default(rp.etemp|default(0))|float %}`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `M109 S{resume_temp}`
 - `TRY_RESUME_PRINT`

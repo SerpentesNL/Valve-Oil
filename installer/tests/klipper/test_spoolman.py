@@ -9,25 +9,35 @@ from installer.tests.klipper_fakes import CommandError, Reactor, load_extra
 spoolman = load_extra("spoolman")
 
 FIRST, SECOND, THIRD = "1a2b3c4d", "5e6f7a8b", "9c0d1e2f"  # tag hashes, as vo_box_rfid names tags
+FIRST_UID, SECOND_UID = "60F20C3B", "04A2B3C4D5E6F7"  # their UIDs, which vo_box_rfid passes for Spoolman
 
 
 class SaveVariables:
+    """Klipper's saved variables. Every save, SAVE_VARIABLE or a QIDI Box module's, leaves a new dict."""
+
     def __init__(self, variables):
         self.allVariables = variables
 
+    def save(self, name, value):
+        self.allVariables = dict(self.allVariables, **{name: value})
+
     def cmd_SAVE_VARIABLE(self, gcmd):
-        self.allVariables[gcmd.params["VARIABLE"]] = ast.literal_eval(gcmd.params["VALUE"])
+        self.save(gcmd.params["VARIABLE"], ast.literal_eval(gcmd.params["VALUE"]))
 
 
 class Webhooks:
-    """Moonraker's spoolman_set_active_spool, once Moonraker connects with a [spoolman] section."""
+    """Moonraker's spoolman_set_active_spool, once Moonraker connects with a [spoolman] section, and the installer's
+    patch's vo_spoolman_find_tag, once finds_tags is set."""
 
     def __init__(self):
-        self.connected, self.active, self.calls = True, None, 0
+        self.connected, self.finds_tags, self.active, self.calls, self.finds = True, False, None, 0, []
 
     def call_remote_method(self, method, **params):
-        if not self.connected:
+        if not self.connected or (method == spoolman.FIND_TAG_METHOD and not self.finds_tags):
             raise CommandError("Remote method '%s' not registered" % (method,))
+        if method == spoolman.FIND_TAG_METHOD:
+            self.finds.append(params)
+            return
         self.active, self.calls = params["spool_id"], self.calls + 1
 
 
@@ -36,6 +46,9 @@ class Gcmd:
 
     def __init__(self, **params):
         self.params = dict((name, str(value)) for name, value in params.items())
+
+    def get(self, name, default=None):
+        return self.params.get(name, default)
 
     def get_int(self, name, default=None, minval=None, maxval=None):
         return int(self.params[name]) if name in self.params else default
@@ -86,9 +99,15 @@ class SpoolmanTests(unittest.TestCase):
     def slot(self, **params):
         self.printer.commands["VO_SPOOLMAN_SLOT"](Gcmd(**params))
 
-    def read(self, slot, tag):
-        """vo_box_rfid's report of QIDI's read of a slot: the accepted tag, or None."""
-        self.printer.handlers[spoolman.SLOT_READ_EVENT](slot, tag)
+    def read(self, slot, tag, uid=None):
+        """vo_box_rfid's report of QIDI's read of a slot: the accepted tag and its UID, or None."""
+        self.printer.handlers[spoolman.SLOT_READ_EVENT](slot, tag, uid)
+
+    def answer(self, spool, **params):
+        """Moonraker's answer to the oldest lookup not yet answered: the spool Spoolman links the tag to, or 0."""
+        find = self.printer.webhooks.finds.pop(0)
+        self.printer.commands["_VO_SPOOLMAN_TAG"](Gcmd(SLOT=find["slot"], TAG=find["tag"], SPOOL=spool,
+                                                    READ=find["request"], **params))
 
     def tick(self):
         for timer in list(self.printer.reactor.timers):
@@ -108,7 +127,7 @@ class SpoolmanTests(unittest.TestCase):
         self.assertEqual(self.status(module)["spools"], {"slot1": 30})
         self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
         self.assertIn("1A", Printer.console[-1])
-        self.printer.save_variables.allVariables["last_load_slot"] = "slot0"  # the auto-reload
+        self.printer.save_variables.save("last_load_slot", "slot0")  # the auto-reload
         self.tick()
         self.assertIsNone(self.printer.webhooks.active)
 
@@ -118,6 +137,41 @@ class SpoolmanTests(unittest.TestCase):
         self.assertEqual(self.status(module)["needs_spool"], [])
         self.read(0, FIRST)
         self.assertEqual(self.status(module)["spools"], {"slot0": 63, "slot1": 30})
+
+    def test_without_tracking_stops_a_new_tag_asking_until_the_slot_reads_another(self):
+        """Without tracking sent SPOOL=0, which left the unlinked tag waiting, so the slot stayed New spool. The choice
+        lasts through reads of the same tag and a restart. Another tag asks again, and a spool given later still
+        becomes the tag's spool."""
+        module = self.module(vo_spoolman_spools={"slot1": 30})
+        self.read(0, FIRST)
+        self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
+        self.slot(SLOT=0, SPOOL=0)
+        self.assertEqual(self.status(module)["needs_spool"], [])
+        self.assertIn("1A goes without a spool", Printer.console[-1])
+        self.read(0, FIRST)
+        self.assertEqual(self.status(module)["needs_spool"], [])
+        restarted = spoolman.load_config(types.SimpleNamespace(get_printer=lambda: self.printer))
+        self.assertEqual(self.status(restarted)["needs_spool"], [])
+        self.read(0, SECOND)
+        self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
+
+        self.slot(SLOT=0, SPOOL=0)
+        self.slot(SLOT=0, SPOOL=63)
+        self.assertEqual(self.printer.save_variables.allVariables["vo_spoolman_untracked"], {})
+        self.slot(SLOT=0, SPOOL=0)
+        self.read(0, SECOND)
+        self.assertEqual(self.status(module)["spools"], {"slot0": 63, "slot1": 30}, "the tag is 63's")
+        # Unassigning a spool whose tag is known is not Without tracking.
+        self.assertEqual(self.printer.save_variables.allVariables["vo_spoolman_untracked"], {})
+
+    def test_reset_forgets_slots_left_without_tracking(self):
+        module = self.module(vo_spoolman_spools={"slot1": 30})
+        self.read(0, FIRST)
+        self.slot(SLOT=0, SPOOL=0)
+        self.slot(RESET=1)
+        self.slot(SLOT=1, SPOOL=30)
+        self.read(0, FIRST)
+        self.assertEqual(self.status(module)["needs_spool"], ["slot0"])
 
     def test_a_tagged_spool_takes_its_spool_to_the_slot_its_tag_is_read_in(self):
         """Moving a spool between slots needs no picking: its tag brings its spool, which leaves the slot it was in,
@@ -129,7 +183,7 @@ class SpoolmanTests(unittest.TestCase):
         self.slot(SPOOL=30)  # Fluidd's Change spool, which the Moonraker patch passes on for the loaded slot
         self.read(2, FIRST)
         self.assertEqual(self.status(module)["spools"], {"slot1": 30, "slot2": 63})
-        self.printer.save_variables.allVariables["last_load_slot"] = "slot2"
+        self.printer.save_variables.save("last_load_slot", "slot2")
         self.tick()
         self.assertEqual(self.printer.webhooks.active, 63)
         self.read(0, SECOND)
@@ -165,7 +219,147 @@ class SpoolmanTests(unittest.TestCase):
         self.slot(SPOOL=30)
         self.slot(RESET=1)
         self.read(1, THIRD)
-        self.assertEqual(self.status(module), {"loaded_slot": "slot1", "spools": {}, "needs_spool": []})
+        self.assertEqual(self.status(module), {"loaded_slot": "slot1", "spools": {}, "needs_spool": [], "tag_reads": {},
+                                               "auto_create": False, "starting_weight": 0})
+
+    def test_clearing_the_last_spool_clears_the_active_spool(self):
+        """A spool cleared from the loaded slot, as the last spool anywhere, stayed Moonraker's active spool, so
+        everything extruded afterwards kept charging it, and RESET left it active the same way. The cleared state
+        behaves as a fresh one afterwards: the active spool is left alone."""
+        self.module(vo_spoolman_spools={"slot1": 30})
+        self.slot(SPOOL=31)  # Fluidd's Change spool, which the Moonraker patch passes on for the loaded slot
+        self.assertEqual(self.printer.webhooks.active, 31)
+        self.slot(SLOT=1, SPOOL=0)
+        self.assertIsNone(self.printer.webhooks.active)
+        self.printer.webhooks.active = 12  # picked by hand afterwards, as on a printer without slot spools
+        self.tick()
+        self.assertEqual((self.printer.webhooks.active, self.printer.webhooks.calls), (12, 2))
+        self.slot(SPOOL=32)
+        self.slot(RESET=1)
+        self.assertIsNone(self.printer.webhooks.active)
+        self.assertIn("No spool is active.", Printer.console[-1])
+        self.slot(RESET=1)  # nothing was following the loaded slot, so nothing was cleared
+        self.assertNotIn("No spool is active.", Printer.console[-1])
+
+    def test_a_tag_linked_in_spoolman_brings_its_spool_the_first_time(self):
+        """Issue 679: a tag linked to a spool in Spoolman still had to be given its spool once in Valve Oil. Spoolman's
+        link now gives the slot its spool at the first read, even with no slot spools yet, and is kept for reads while
+        Spoolman is away."""
+        module = self.module()
+        self.printer.webhooks.finds_tags = True
+        self.read(0, FIRST, FIRST_UID)
+        lookup, = self.printer.webhooks.finds
+        self.assertEqual((lookup["slot"], lookup["tag"], lookup["uid"], lookup["weight"]), (0, FIRST, FIRST_UID, None))
+        self.answer(146)
+        self.assertEqual(self.status(module)["spools"], {"slot0": 146})
+        self.assertEqual(Printer.console, ["Spoolman: 1A is spool 146, from its tag in Spoolman."])
+        self.printer.save_variables.save("last_load_slot", "slot0")
+        self.tick()
+        self.assertEqual(self.printer.webhooks.active, 146)
+
+        self.printer.webhooks.finds_tags = False  # Moonraker restarting, or no longer patched
+        self.read(2, FIRST, FIRST_UID)
+        self.assertEqual(self.status(module)["spools"], {"slot2": 146})
+
+    def test_spoolmans_link_wins_over_the_one_valve_oil_learned(self):
+        """A tag moved to another spool in Spoolman follows Spoolman; Valve Oil's link is used until it answers."""
+        module = self.module(vo_spoolman_spools={"slot1": 30})
+        self.read(0, FIRST)
+        self.slot(SLOT=0, SPOOL=63)
+        self.printer.webhooks.finds_tags = True
+        self.read(0, FIRST, FIRST_UID)
+        self.answer(30)
+        self.assertEqual(self.status(module)["spools"], {"slot0": 30})
+        self.assertIn("taken off 1B", Printer.console[-1])
+        self.read(0, FIRST, FIRST_UID)
+        self.answer(0)  # unlinked in Spoolman since: the link Spoolman gave last stands
+        self.assertEqual(self.status(module)["spools"], {"slot0": 30})
+
+    def test_a_tag_spoolman_doesnt_know_asks_for_its_spool_once_spoolman_answers(self):
+        """A new tag's request to choose a spool waits for Spoolman, so it isn't printed and then contradicted, and is
+        printed when Spoolman has no spool for it or doesn't answer in time. A late answer still counts."""
+        module = self.module(vo_spoolman_spools={"slot1": 30, "slot3": 31})
+        self.printer.webhooks.finds_tags = True
+        self.read(1, SECOND, SECOND_UID)
+        self.assertEqual((Printer.console, self.status(module)["needs_spool"]), ([], []))
+        self.answer(0)
+        self.assertIn("1B has a spool with a new tag", Printer.console[-1])
+        self.assertEqual(self.status(module)["needs_spool"], ["slot1"])
+
+        Printer.console.clear()
+        self.read(2, THIRD, "0BADCAFE")
+        self.printer.reactor.now += spoolman.FIND_TAG_SECONDS
+        self.tick()
+        self.assertEqual(len(Printer.console), 1)
+        self.assertIn("1C has a spool with a new tag", Printer.console[-1])
+        self.assertEqual(self.status(module)["needs_spool"], ["slot1", "slot2"])
+        self.answer(12)
+        self.assertEqual(self.status(module)["spools"], {"slot2": 12, "slot3": 31})
+        self.assertEqual(Printer.console[-1], "Spoolman: 1C is spool 12, from its tag in Spoolman.")
+
+    def test_an_answer_for_a_read_since_replaced_changes_nothing(self):
+        """Spoolman's answer can come after the spool moved to another slot, the slot read again, or the operator
+        chose the slot's spool."""
+        module = self.module(vo_spoolman_spools={"slot1": 30})
+        self.printer.webhooks.finds_tags = True
+        self.read(0, FIRST, FIRST_UID)
+        self.read(3, FIRST, FIRST_UID)
+        self.answer(63)
+        self.answer(64)
+        self.read(2, THIRD, "0BADCAFE")
+        self.slot(SLOT=2, SPOOL=41)
+        self.answer(65)
+        self.read(1, SECOND, SECOND_UID)
+        self.read(1, None)
+        self.answer(66)
+        self.assertEqual(self.status(module)["spools"], {"slot2": 41, "slot3": 64})
+
+    def test_missing_weight_leaves_the_new_spool_for_manual_selection(self):
+        module = self.module()
+        self.printer.webhooks.finds_tags = True
+        self.slot(AUTO_CREATE=1)
+        self.assertTrue(self.status(module)["auto_create"])
+        self.assertEqual(self.status(module)["starting_weight"], 0)
+        self.read(1, FIRST, FIRST_UID)
+        self.read(1, FIRST, FIRST_UID)
+        self.answer(72)  # superseded by the second read
+        self.assertEqual(module.spools(), {})
+        self.answer(0)
+        self.assertEqual(self.status(module)["tag_reads"], {})
+        self.assertEqual(self.status(module)["needs_spool"], ["slot1"])
+        self.assertEqual(self.printer.webhooks.finds, [])
+        self.slot(SLOT=1, SPOOL=71)
+        self.assertEqual(self.printer.webhooks.finds[0]["link"], 71)
+        self.answer(71)
+        self.assertEqual(self.printer.webhooks.active, 71)
+        self.read(2, FIRST, FIRST_UID)
+        self.assertIsNone(self.printer.webhooks.finds[0]["weight"])
+        self.assertNotIn(FIRST_UID, str(self.status(module)) + str(self.printer.save_variables.allVariables))
+
+    def test_manual_choice_and_reset_supersede_registration(self):
+        module = self.module()
+        self.printer.webhooks.finds_tags = True
+        self.slot(AUTO_CREATE=1, WEIGHT=1000)
+        self.assertEqual(self.status(module)["starting_weight"], 1000)
+        self.read(1, FIRST, FIRST_UID)
+        self.assertEqual(self.printer.webhooks.finds[0]["weight"], 1000)
+        self.slot(SLOT=1, SPOOL=31)
+        self.answer(72)
+        self.assertEqual(module.spools(), {1: 31})
+        self.assertEqual(self.printer.webhooks.finds[0]["link"], 31)
+        self.slot(RESET=1)
+        self.answer(31)
+        self.assertEqual(module.spools(), {})
+        self.slot(AUTO_CREATE=0)
+        self.assertFalse(self.status(module)["auto_create"])
+        self.read(1, FIRST, FIRST_UID)
+        self.assertIsNone(self.printer.webhooks.finds[0]["weight"])
+        # Turning creation back on keeps the starting weight. WEIGHT=0 goes back to the catalog's.
+        self.assertEqual(self.status(module)["starting_weight"], 1000)
+        self.slot(AUTO_CREATE=1)
+        self.assertEqual((self.status(module)["auto_create"], self.status(module)["starting_weight"]), (True, 1000))
+        self.slot(AUTO_CREATE=1, WEIGHT=0)
+        self.assertEqual(self.status(module)["starting_weight"], 0)
 
     def test_moonraker_unavailable_retries_without_errors(self):
         self.module(vo_spoolman_spools={"slot1": 30})

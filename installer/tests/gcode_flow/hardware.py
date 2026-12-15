@@ -21,8 +21,8 @@ from dataclasses import dataclass, field
 
 NEVER = 9999999999999999.
 # How fast the stand-in heaters heat and cool, in degrees per second, and the room they cool to.
-HEAT_RATE = {"extruder": 4., "heater_bed": 1., "chamber": .2}
-COOL_RATE = {"extruder": 1.5, "heater_bed": .2, "chamber": .05}
+HEAT_RATE = {"extruder": 4., "heater_bed": 1., "chamber": .2, "box": .1}
+COOL_RATE = {"extruder": 1.5, "heater_bed": .2, "chamber": .05, "box": .02}
 AMBIENT = 25.
 # The longest a heater wait may take before the harness reports it would never finish, in seconds.
 LONGEST_WAIT = 3600.
@@ -104,6 +104,15 @@ class Reactor:
         self.timers.append(timer)
         return timer
 
+    def register_callback(self, callback, waketime=NOW):
+        """Run `callback(eventtime)` once at `waketime`, as Klipper's reactor does."""
+        def once(eventtime):
+            self.unregister_timer(timer)
+            callback(eventtime)
+            return self.NEVER
+        timer = self.register_timer(once, waketime)
+        return timer
+
     def update_timer(self, timer, waketime):
         timer.waketime = waketime
 
@@ -150,22 +159,116 @@ class Reactor:
 
 
 class Buttons:
-    """Klipper's buttons: keeps each registered button's handler for the harness to press."""
+    """Klipper's buttons: keeps each registered button's handler for the harness to press. register_buttons keeps
+    each MCU's callbacks as Klipper's MCU_buttons does, as (mask, shift, callback), so a module that swaps a callback
+    there is the one pressed."""
 
     def __init__(self, config):
         self.handlers = {}
+        self.mcu_buttons = {}
 
     def register_debounce_button(self, pin, callback, config):
         self.handlers[config.get_name()] = callback
+
+    def register_buttons(self, pins, callback):
+        mcu_name, _, pin = pins[0].partition(":")
+        mcu = self.mcu_buttons.setdefault(mcu_name, types.SimpleNamespace(callbacks=[], pins=[]))
+        mcu.callbacks.append((1 << len(mcu.pins), len(mcu.pins), callback))
+        mcu.pins.append(pins[0])
+
+    def press(self, pin, state, eventtime):
+        """The button on PIN changes to STATE: its callback runs as a reactor callback runs it."""
+        mcu = self.mcu_buttons[pin.partition(":")[0]]
+        mcu.callbacks[mcu.pins.index(pin)][2](eventtime, state)
+
+
+class Trapq:
+    """A C motion queue: the moves appended, with when each starts and ends and how far it goes."""
+
+    def __init__(self, name):
+        self.name = name
+        self.moves: list = []
+
+    def travel(self, until):
+        """mm moved by UNTIL, partway through a move that's running."""
+        return sum(move.travel(until) for move in self.moves)
+
+
+class TrapqMove:
+    """One trapezoidal move: accelerating from start_v to cruise_v, cruising, and decelerating back, along AXIS (+1
+    or -1)."""
+
+    def __init__(self, start, accel_t, cruise_t, decel_t, axis, start_v, cruise_v, accel):
+        self.start, self.end = start, start + accel_t + cruise_t + decel_t
+        self.accel_t, self.cruise_t, self.decel_t = accel_t, cruise_t, decel_t
+        self.axis, self.start_v, self.peak, self.accel = axis, start_v, cruise_v, accel
+        self.distance = self.travel(self.end)
+
+    def travel(self, until):
+        t = min(max(until - self.start, 0.), self.end - self.start)
+        accel_t = min(t, self.accel_t)
+        mm = self.start_v * accel_t + .5 * self.accel * accel_t ** 2
+        cruise_t = min(max(t - self.accel_t, 0.), self.cruise_t)
+        mm += self.peak * cruise_t
+        decel_t = max(t - self.accel_t - self.cruise_t, 0.)
+        mm += self.peak * decel_t - .5 * self.accel * decel_t ** 2
+        return self.axis * mm
+
+
+class StepGeneration:
+    """Klipper's C helper (chelper's ffi) and v0.14's motion_queuing for motion queues a Valve Oil module appends
+    to: each queue keeps its moves. Steps are taken as generated up to the reactor's clock."""
+
+    def __init__(self, reactor):
+        self.reactor = reactor
+        self.count = 0
+        self.trapq_append_calls = 0
+
+    # chelper's ffi
+    def gc(self, obj, free):
+        return obj
+
+    def free(self, obj):
+        pass
+
+    trapq_free = free
+
+    def trapq_alloc(self):
+        self.count += 1
+        return Trapq("vo-%d" % self.count)
+
+    def cartesian_stepper_alloc(self, axis):
+        self.count += 1
+        return "vo-sk-%d" % self.count
+
+    def trapq_append(self, trapq, start, accel_t, cruise_t, decel_t, pos_x, pos_y, pos_z, axis_x, axis_y, axis_z,
+                     start_v, cruise_v, accel):
+        trapq.moves.append(TrapqMove(start, accel_t, cruise_t, decel_t, axis_x, start_v, cruise_v, accel))
+
+    def trapq_finalize_moves(self, trapq, free_time, clear_history_time):
+        pass
+
+    # motion_queuing
+    def allocate_trapq(self):
+        return self.trapq_alloc()
+
+    def calc_step_gen_restart(self, est_print_time):
+        return est_print_time
+
+    def note_mcu_movequeue_activity(self, mq_time, is_step_gen=True):
+        pass
+
+    def wipe_trapq(self, trapq):
+        pass
 
 
 class Webhooks:
     def __init__(self, printer):
         self.printer = printer
-        self.endpoints = {}
+        self._endpoints = {}
 
     def register_endpoint(self, path, callback, *args, **kwargs):
-        self.endpoints[path] = callback
+        self._endpoints[path] = callback
 
     def get_status(self, eventtime):
         message, state = self.printer.get_state_message()
@@ -413,6 +516,15 @@ class Kinematics:
                 "axis_minimum": gcode.Coord(*[r[0] for r in self.ranges], 0.),
                 "axis_maximum": gcode.Coord(*[r[1] for r in self.ranges], 0.)}
 
+    def clear_homing_state(self, clear_axes):
+        """Valve Oil's Klipper (v0.14)."""
+        for axis in clear_axes:
+            self.toolhead.homed.discard(axis.lower())
+
+    def note_z_not_homed(self):
+        """QIDI's Klipper."""
+        self.toolhead.homed.discard("z")
+
     def check_move(self, move):
         for i, axis in enumerate("xyz"):
             if not move.axes_d[i]:
@@ -441,6 +553,9 @@ class Toolhead:
         self.commanded_pos = [0., 0., 0., 0.]
         self.homed: set[str] = set()
         self.print_time = self.reactor.monotonic()
+        # What a Valve Oil slot move is placed after; steps are taken as generated up to the clock.
+        self.last_flush_time = self.min_restart_time = 0.
+        self.kin_flush_delay = 0.001
         self.moves: list[Move] = []
         self.extruder = None
         self.stack_source = lambda: ()
@@ -612,6 +727,7 @@ class StepperEnable:
     def __init__(self, printer):
         self.printer = printer
         self.enabled = {"extruder": True}
+        self.slot_lines: dict = {}
         gcode = printer.lookup_object("gcode")
         gcode.register_command("SET_STEPPER_ENABLE", self.cmd_SET_STEPPER_ENABLE)
         gcode.register_command("M84", self.cmd_M84)
@@ -630,7 +746,30 @@ class StepperEnable:
         return {"steppers": dict(self.enabled)}
 
     def lookup_enable(self, name):
+        if name in self.slot_lines:
+            return self.slot_lines[name]
         raise self.printer.config_error("Unknown stepper '%s'" % (name,))
+
+    def add_slot(self, name):
+        """A QIDI Box slot motor's enable line, which Valve Oil's slot moves switch."""
+        self.slot_lines[name] = _EnableLine()
+
+
+class _EnableLine:
+    def __init__(self):
+        self.enabled = False
+        self.events: list = []
+
+    def is_motor_enabled(self):
+        return self.enabled
+
+    def motor_enable(self, print_time):
+        self.enabled = True
+        self.events.append(("on", print_time))
+
+    def motor_disable(self, print_time):
+        self.enabled = False
+        self.events.append(("off", print_time))
 
 
 class ForceMove:
@@ -690,6 +829,31 @@ class OutputPin:
 
     def get_status(self, eventtime):
         return {"value": self.value}
+
+
+class _HostMcu:
+    """An MCU whose print time is the host's clock, as the stand-in toolhead's is."""
+
+    def estimated_print_time(self, eventtime):
+        return eventtime
+
+    def get_mcu(self):
+        return self
+
+
+class PwmCyclePin(OutputPin):
+    """[pwm_cycle_time beeper], which vo_beeper sets the beeper's pin up as. changes holds what vo_beeper scheduled,
+    as (print time, value, cycle time)."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.mcu_pin = _HostMcu()
+        self.last_cycle_time = 0.1
+        self.changes = []
+
+    def _set_pin(self, print_time, value, cycle_time):
+        self.value, self.last_cycle_time = value, cycle_time
+        self.changes.append((print_time, value, cycle_time))
 
 
 class Led:
@@ -758,11 +922,14 @@ def probe_points(printer, points, speed, move_z):
 
 class BedMesh:
     """bed_mesh. BED_MESH_CALIBRATE probes a zigzag grid from mesh_min to mesh_max, or from the MESH_MIN, MESH_MAX,
-    and PROBE_COUNT QIDI's BED_MESH_CALIBRATE macro passes for the printed area, as QIDI's bed_mesh.py does."""
+    and PROBE_COUNT QIDI's BED_MESH_CALIBRATE macro passes for the printed area, as QIDI's bed_mesh.py does. The
+    saved meshes it reports are the [bed_mesh <name>] sections SAVE_CONFIG wrote and the ones calibrated since."""
 
     def __init__(self, printer, config):
         self.printer = printer
         self.profile_name = ""
+        self.profiles = {section.get_name().split(None, 1)[1]: {}
+                         for section in config.get_prefix_sections("bed_mesh ")}
         self.speed = config.getfloat("speed", 50.)
         self.horizontal_move_z = config.getfloat("horizontal_move_z", 5.)
         self.mesh_min = config.getfloatlist("mesh_min", count=2)
@@ -804,10 +971,11 @@ class BedMesh:
         probe_points(self.printer, self.grid(mesh_min, mesh_max, count), self.speed,
                      gcmd.get_float("HORIZONTAL_MOVE_Z", self.horizontal_move_z))
         self.profile_name = gcmd.get("PROFILE", "default")
+        self.profiles[self.profile_name] = {}
 
     def get_status(self, eventtime):
         return {"profile_name": self.profile_name, "mesh_min": (0., 0.), "mesh_max": (0., 0.),
-                "probed_matrix": [[]], "mesh_matrix": [[]], "profiles": {}}
+                "probed_matrix": [[]], "mesh_matrix": [[]], "profiles": dict(self.profiles)}
 
 
 def register_bed_commands(printer, heater):

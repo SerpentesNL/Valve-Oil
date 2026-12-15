@@ -3,14 +3,14 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, House, Move3d, Lock, LockOpen, Pipette, Power, SlidersHorizontal, Snowflake } from 'lucide-react'
 import { MenuButton, Stepper, confirm } from '../ui'
-import { NumberInput, Slider, jog as jogAxis, send, useHomedAxes, usePercent, useZOffset } from '../control/common'
+import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
 import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZUp, type ZEnd } from '../control/Move'
 import { BoxTools } from '../box/BoxTools'
 import { printer, useHasCommand, usePrinter } from '../../state/printer'
 import { useUiSetting } from '../settings/fluidd'
-import { useBox } from '../../state/box'
+import { useBoxSelect } from '../box/use-box-select'
 import { toast } from '../toast'
 import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
@@ -24,24 +24,25 @@ const E_LENGTHS = [5, 10, 25, 50]
 
 const sign = (v: number, d: number) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 
-export function ToolheadCard({ className = '' }: { className?: string }) {
+export function ToolheadCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
   const homed = useHomedAxes()
   const printing = usePrinting()
   const ctx = printing ? 'printing' : 'idle'
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   const [free, setFree] = useMoveUnhomed(printing, missing.length === 0)
   const fold = usePhoneFold('toolhead')
+  const open = grouped || fold.open
   return (
-    <section className={`card th ${fold.open ? '' : 'folded'} ${className}`}>
+    <section className={`card th ${open ? '' : 'folded'} ${className}`}>
       <h3 className="card-title">
-        <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>
-        {fold.open && (
+        {!grouped && <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>}
+        {open && (
           <span className="aside flex items-center gap-1">
             <MoreMenu />
           </span>
         )}
       </h3>
-      {fold.open && (
+      {open && (
         <>
           <Readout homed={homed} printing={printing} />
           <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
@@ -169,8 +170,13 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
               </span>
             </button>
           ))}
-          <span className="flex-1" />
-          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={printing} onClick={() => tracked('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
+          {/* Reserve the conditional labels' width without adding visible or focusable controls. */}
+          <span className="action-width" aria-hidden="true">
+            <span>{t('home.toolhead.no_homing')}</span>
+            <span>{t('home.toolhead.unhomed')}</span>
+            <span>{t('control.toolhead.motors_off')}</span>
+          </span>
+          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={printing} onClick={() => sendHome('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
             <House size={15} />
             <span>{t('tune.shared.home_all')}</span>
           </button>
@@ -194,13 +200,13 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             </button>
           )}
         </div>
-        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing} onJog={move} onHome={() => tracked('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
+        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing} onJog={move} onHome={() => sendHome('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
         <div className="zrock" role="group" aria-label={t('control.toolhead.move_z')}>
           {zCap(zUp > 0)}
           {zEnd(zUp > 0 ? ends.down : ends.up, <ArrowUpToLine size={14} />)}
           {jogZ(zUp * big, <ChevronsUp size={15} />, zTitle(zUp * big))}
           {jogZ(zUp * small, <ArrowUp size={14} />, zTitle(zUp * small))}
-          <button className="home" disabled={printing} onClick={() => tracked('G28 Z')} title={t('control.toolhead.home_z')}>
+          <button className="home" disabled={printing} onClick={() => sendHome('G28 Z')} title={t('control.toolhead.home_z')}>
             <House size={14} /> Z
           </button>
           {jogZ(-zUp * small, <ArrowDown size={14} />, zTitle(-zUp * small))}
@@ -220,7 +226,10 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
  * every axis homed and only a motors-off clears that again; without it the printer would trust the made-up position.
  */
 let inflight = 0
-/** Sends G-code and counts it until Klipper finishes it, so an unhomed move can't queue behind a home it would undo. */
+/**
+ * Sends an unhomed move and counts it until Klipper finishes it. A move waits for these and for homes (`homing`), so
+ * it can't queue behind a home it would undo.
+ */
 function tracked(script: string) {
   inflight++
   return send(script).finally(() => inflight--)
@@ -228,7 +237,7 @@ function tracked(script: string) {
 
 function unhomedMove(axis: 'X' | 'Y' | 'Z', d: number) {
   const st = printer.get().status
-  if (inflight > 0 || st.idle_timeout?.state === 'Printing') return toast(t('home.toolhead.wait_last'), 'error')
+  if (inflight > 0 || homing() || st.idle_timeout?.state === 'Printing') return toast(t('home.toolhead.wait_last'), 'error')
   const th = st.toolhead ?? {}
   const homed = (th.homed_axes as string | undefined) ?? ''
   // Homed since the last render: jog it the normal way.
@@ -261,18 +270,23 @@ function useMoveUnhomed(printing: boolean, allHomed: boolean) {
 
 // ---- Extrude ----
 function useExtruder() {
-  const ext = usePrinter((s) => s.status.extruder ?? {})
+  // The temperature in whole degrees, as shown, so its decimals don't re-render the card.
+  const temp = usePrinter((s) => {
+    const v = s.status.extruder?.temperature as number | undefined
+    return v == null ? undefined : Math.round(v)
+  })
+  const ready = usePrinter((s) => (s.status.extruder?.can_extrude as boolean | undefined) ?? false)
   const min = usePrinter((s) => (s.settings.extruder?.min_extrude_temp as number | undefined) ?? 170)
-  return { temp: ext.temperature as number | undefined, ready: (ext.can_extrude as boolean | undefined) ?? false, min }
+  return { temp, ready, min }
 }
 
 function ExtrudeSummary() {
-  const box = useBox()
+  // Only the loaded tool, so the summary re-renders when it changes and not with every printer update.
+  const activeTool = useBoxSelect((box) => (box.managesTools ? (box.toolButtons.find((b) => b.active)?.tool ?? null) : null))
   const { temp, ready, min } = useExtruder()
-  const active = box.managesTools ? box.toolButtons.find((b) => b.active) : undefined
   return (
     <>
-      {active && `${t('home.toolhead.tool_loaded', { tool: active.tool })} · `}
+      {activeTool != null && `${t('home.toolhead.tool_loaded', { tool: activeTool })} · `}
       {ready ? t('home.toolhead.nozzle_temp', { temp: Math.round(temp ?? 0) }) : t('home.toolhead.nozzle_below', { min })}
     </>
   )

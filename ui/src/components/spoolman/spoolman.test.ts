@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { applySocketMessage, isLoopback, selectableSpools, slotSpools, spoolChecks, spoolmanSocketUrl, spoolmanUrl, toSpool, unwrapProxy, type RawSpool } from './spoolman'
+import { assignmentKey, isLoopback, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
+
+it('uses the printer registration settings and keeps catalog weight separate from an explicit starting weight', () => {
+  expect(registration({ spools: {} })).toBeNull()
+  expect(registration({ auto_create: false, starting_weight: 0 })).toEqual({ on: false, grams: 0 })
+  expect(registration({ auto_create: true, starting_weight: 750 })).toEqual({ on: true, grams: 750 })
+  expect(registrationCommand(false)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=0')
+  expect(registrationCommand(true)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1')
+  expect(registrationCommand(true, '750')).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=750')
+  for (const entry of ['', '0']) expect(registrationCommand(true, entry)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=0')
+  for (const entry of ['-1', '1.5', '100001', '5 SLOT=1']) expect(registrationCommand(true, entry)).toBeNull()
+})
 
 const vendor = { id: 1, registered: '2025-01-01T00:00:00Z', name: 'QIDI', empty_spool_weight: 180 }
 const filament = { id: 1, registered: '2025-01-01T00:00:00Z', density: 1.24, diameter: 1.75, name: 'PLA Basic', material: 'PLA', vendor, weight: 1000, color_hex: '1d1d1f' }
@@ -27,9 +38,9 @@ describe('toSpool', () => {
 
 describe('unwrapProxy', () => {
   it('reads v2 responses, v2 errors, and bare v1 responses', () => {
-    expect(unwrapProxy({ response: [1], error: null })).toEqual({ response: [1], error: null })
-    expect(unwrapProxy({ response: null, error: { message: 'Spoolman unreachable' } })).toEqual({ response: null, error: 'Spoolman unreachable' })
-    expect(unwrapProxy([1])).toEqual({ response: [1], error: null })
+    expect(unwrapProxy({ response: [1], error: null })).toEqual([1])
+    expect(() => unwrapProxy({ response: null, error: { message: 'Spoolman unreachable' } })).toThrow('Spoolman unreachable')
+    expect(unwrapProxy([1])).toEqual([1])
   })
 })
 
@@ -39,31 +50,13 @@ describe("Spoolman's address", () => {
     expect(spoolmanUrl('http://localhost:7912', 'http://localhost:7125')).toBe('http://localhost:7912/')
     expect(spoolmanUrl('https://spoolman.lan/', 'http://192.168.1.50')).toBe('https://spoolman.lan/')
     expect(spoolmanUrl(undefined, 'http://192.168.1.50')).toBeUndefined()
+    expect(spoolmanUrl('https://inventory.example/store', 'https://printer.example')).toBe('https://inventory.example/store')
+    expect(spoolmanUrl('https://user@inventory.example', 'https://printer.example')).toBeUndefined()
   })
 
   it('knows loopback addresses', () => {
     for (const h of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]', '::ffff:127.0.0.1', '::ffff:7f00:1']) expect(isLoopback(h), h).toBe(true)
     for (const h of ['192.168.1.50', 'spoolman.lan', '::ffff:c0a8:132', '128.0.0.1']) expect(isLoopback(h), h).toBe(false)
-  })
-
-  it("opens Spoolman's websocket under its API path", () => {
-    expect(spoolmanSocketUrl('http://192.168.1.50:7912/')).toBe('ws://192.168.1.50:7912/api/v1/')
-    expect(spoolmanSocketUrl('https://host/spoolman')).toBe('wss://host/spoolman/api/v1/')
-  })
-})
-
-describe('applySocketMessage', () => {
-  const list = [raw({ id: 1 }), raw({ id: 2 })]
-  it('adds, updates, and deletes spools', () => {
-    expect(applySocketMessage(list, { type: 'added', resource: 'spool', payload: raw({ id: 3 }) }).map((s) => s.id)).toEqual([1, 2, 3])
-    expect(applySocketMessage(list, { type: 'updated', resource: 'spool', payload: raw({ id: 2, used_weight: 300 }) })[1].used_weight).toBe(300)
-    expect(applySocketMessage(list, { type: 'deleted', resource: 'spool', payload: raw({ id: 1 }) }).map((s) => s.id)).toEqual([2])
-  })
-  it('carries filament and vendor edits onto their spools', () => {
-    const f = applySocketMessage(list, { type: 'updated', resource: 'filament', payload: { ...filament, name: 'PLA Matte' } })
-    expect(f.every((s) => s.filament.name === 'PLA Matte')).toBe(true)
-    const v = applySocketMessage(list, { type: 'updated', resource: 'vendor', payload: { ...vendor, name: 'Qidi Tech' } })
-    expect(v[0].filament.vendor?.name).toBe('Qidi Tech')
   })
 })
 
@@ -117,5 +110,29 @@ describe('slotSpools', () => {
     expect([...s.needsSpool]).toEqual([3])
     expect(slotSpools({ loaded_slot: null, spools: {} })).toEqual({ loadedSlot: null, spools: new Map(), needsSpool: new Set() })
     expect(slotSpools(undefined)).toBeNull()
+  })
+})
+
+describe('assignmentKey', () => {
+  const status = { loaded_slot: 'slot1', spools: { slot0: 1, slot1: 2 }, needs_spool: ['slot3'], auto_create: false, starting_weight: 0 }
+  const key = (over: Record<string, unknown> = {}) => assignmentKey(slotSpools({ ...status, ...over }))
+
+  it('ignores registration settings', () => {
+    expect(key({ auto_create: true, starting_weight: 750 })).toBe(key())
+  })
+
+  it("changes with the loaded slot, a slot's spool or the slots needing a spool", () => {
+    for (const over of [{ loaded_slot: 'slot0' }, { loaded_slot: null }, { spools: { slot0: 1, slot1: 3 } }, { spools: { slot0: 1 } }, { needs_spool: [] }, { needs_spool: ['slot3', 'slot4'] }])
+      expect(key(over)).not.toBe(key())
+    expect(assignmentKey(null)).toBeNull()
+  })
+})
+
+describe('wholeGrams', () => {
+  it('takes whole grams from 0 to the most the spool holds', () => {
+    expect(wholeGrams('0', 1000)).toBe(0)
+    expect(wholeGrams(' 420 ', 1000)).toBe(420)
+    expect(wholeGrams('1000', 1000)).toBe(1000)
+    for (const text of ['', '1001', '-1', '12.5', '1e3', 'abc']) expect(wholeGrams(text, 1000)).toBeNull()
   })
 })

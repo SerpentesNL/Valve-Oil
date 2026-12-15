@@ -27,20 +27,22 @@ class Printer(harness.Host):
 
     failure: "unknown-app" or "unknown-boot" (the first read finds an image or bootloader nothing admits), "transfer",
     "interrupt", "fell-back", "end-unconfirmed", or "end-unconfirmed-stock" (how the write ends), "readback" (the write
-    reports success and the board still holds QIDI's image), or "restore" (Klipper won't start again).
+    reports success and the board still holds QIDI's image), or "restore" (Klipper won't start again), or "no-answer" (the THR answers no read).
     rescue: how the tool's rescue of an unfinished write ends: "patched" (it finishes the write), "stock" (the board
     runs QIDI's image), or "fail".
     timer: whether the automatic-update timer is installed.
+    superseded: the index of the manifest's earlier build the board runs, if any.
     """
 
-    def __init__(self, manifest, stock, boot, *, patched=False, superseded=False, failure=None, timer=True,
+    def __init__(self, manifest, stock, boot, *, patched=False, superseded=None, failure=None, timer=True,
                  rescue="patched", gcc=True):
         states = {service: 'active' for service in protocol.SERVICES if timer or not service.endswith('.timer')}
         states['qidi-client.service'] = 'inactive'
         super().__init__(states, fail_start='klipper.service' if failure == 'restore' else None, gcc=gcc)
         self.manifest = manifest
         self.stock, self.boot = stock, boot
-        self.image = patch_thr(stock, manifest) if patched else harness.superseded_image(stock) if superseded else stock
+        self.image = (patch_thr(stock, manifest) if patched else stock if superseded is None
+                      else harness.superseded_image(stock, superseded))
         self.transfer_backups = []
         self.failure = failure
         self.transfers = 0
@@ -52,18 +54,29 @@ class Printer(harness.Host):
         self.state = 'standby'
         self.idle_state = 'Ready'
         self.restarting_queries = 0
+        # Klipper's state: "ready", stopped in "error" or "shutdown" with stopped_message, or "startup".
+        self.klipper = 'ready'
+        self.stopped_message = "mcu 'THR': Unable to connect\nOnce the underlying issue is corrected, use the"
         self.targets = {'extruder': 0, 'heater_bed': 0, 'heater_generic chamber': 0, 'heater_generic extra': 0}
 
-    def urlopen(self, *args, **kwargs):
+    def urlopen(self, url, *args, **kwargs):
         if self.restarting_queries:
             self.restarting_queries -= 1
             raise OSError('Klippy not connected')
+        if url.endswith('/printer/info'):
+            message = self.stopped_message if self.klipper in ('error', 'shutdown') else ''
+            info = {'state': self.klipper, 'state_message': message, 'process_id': 1234}
+            return io.BytesIO(json.dumps({'result': info}).encode())
+        if self.klipper != 'ready':
+            # A Klipper that isn't ready has no printer objects to report.
+            return io.BytesIO(json.dumps({'result': {'status': {'webhooks': {'state': self.klipper}}}}).encode())
         status = {'print_stats': {'state': self.state}, 'webhooks': {'state': 'ready'},
                   'idle_timeout': {'state': self.idle_state}, 'heaters': {'available_heaters': list(self.targets)}}
         status.update({name: {'target': value} for name, value in self.targets.items()})
         thr = self.manifest['thr']
-        status['mcu THR'] = {'mcu_version': thr['patched_version'] if protocol.digest(self.image) == thr['patched_sha256']
-                             else thr['stock_version']}
+        versions = {thr['patched_sha256']: thr['patched_version'],
+                    **{entry['sha256']: entry['version'] for entry in thr['superseded']}}
+        status['mcu THR'] = {'mcu_version': versions.get(protocol.digest(self.image), thr['stock_version'])}
         return io.BytesIO(json.dumps({'result': {'status': status}}).encode())
 
     def tool(self, command, **kwargs):
@@ -73,6 +86,8 @@ class Printer(harness.Host):
         assert command[1].endswith('/scripts/flash_thr_firmware.py'), command
         if command[2] == 'snapshot':
             self.snapshots += 1
+            if self.failure == 'no-answer':
+                return result(1)
             destination = Path(command[command.index('--output-dir') + 1])
             destination.mkdir()
             image, boot = self.image, self.boot
@@ -124,13 +139,13 @@ class Printer(harness.Host):
 
 class ThrFirmwareFlowTests(unittest.TestCase):
     def fixture(self, *, profile=protocol.thr_bootloaders.FIRST, **kwargs):
-        manifest, stock, boot = harness.synthetic_manifest('max4-thr-valve-oil-v1.json')
+        manifest, stock, boot = harness.synthetic_manifest('max4-thr-valve-oil-v2.json')
         paths, reporter = harness.printer_home(
             'thr-firmware-flow-', config={}, firmware=harness.qidi_firmware(),
             bundle={'scripts/flash_thr_firmware.py': '# the Printer fake answers for the tool',
                     'installer/system/vo_thr_catch.py': (REPO_ROOT / 'installer/system/vo_thr_catch.py').read_text(),
                     'installer/system/vo_thr_catch.c': (REPO_ROOT / 'installer/system/vo_thr_catch.c').read_text(),
-                    'firmware/max4-thr-valve-oil-v1.json': json.dumps(manifest)})
+                    'firmware/max4-thr-valve-oil-v2.json': json.dumps(manifest)})
         printer = Printer(manifest, stock, boot, **kwargs)
         printer.profile = replace(profile, sha256=protocol.digest(boot))
         units = paths.printer_data_root.parent / 'systemd'
@@ -181,20 +196,24 @@ class ThrFirmwareFlowTests(unittest.TestCase):
                         self.assertEqual(printer.states, printer.original)
 
     def test_earlier_fix_is_updated_from_qidi_stock_image(self):
-        paths, printer, reporter = self.fixture(superseded=True)
-        with self.assertRaises(thr_firmware.ThrFirmwareError):
-            self.execute(paths, printer, reporter)
-        self.assertEqual((printer.transfers, printer.states), (0, printer.original))
-        self.assertFalse((paths.printer_data_root / THR_RECOVERY_MARKER).exists())
-        update = paths.printer_data_root.parent / 'update'
-        update.mkdir()
-        (update / 'QD_MAX4_THR_02.02.01.08_20260303.bin').write_bytes(printer.stock)
-        self.execute(paths, printer, reporter)
-        self.assertEqual(printer.transfers, 1)
-        self.assertEqual(printer.transfer_backups, [printer.manifest['thr']['stock_sha256']])
-        self.assertEqual(protocol.digest(printer.image), printer.manifest['thr']['patched_sha256'])
-        self.assertEqual(printer.states, printer.original)
-        self.assertFalse((paths.printer_data_root / THR_RECOVERY_MARKER).exists())
+        # 02.02.01.08-valve-oil.1, without the CS1237 wait limit, and max4-thr-lis2dw-fifo-v1, which reports QIDI's
+        # version.
+        for superseded in (0, 1):
+            with self.subTest(superseded=superseded):
+                paths, printer, reporter = self.fixture(superseded=superseded)
+                with self.assertRaises(thr_firmware.ThrFirmwareError):
+                    self.execute(paths, printer, reporter)
+                self.assertEqual((printer.transfers, printer.states), (0, printer.original))
+                self.assertFalse((paths.printer_data_root / THR_RECOVERY_MARKER).exists())
+                update = paths.printer_data_root.parent / 'update'
+                update.mkdir()
+                (update / 'QD_MAX4_THR_02.02.01.08_20260303.bin').write_bytes(printer.stock)
+                self.execute(paths, printer, reporter)
+                self.assertEqual(printer.transfers, 1)
+                self.assertEqual(printer.transfer_backups, [printer.manifest['thr']['stock_sha256']])
+                self.assertEqual(protocol.digest(printer.image), printer.manifest['thr']['patched_sha256'])
+                self.assertEqual(printer.states, printer.original)
+                self.assertFalse((paths.printer_data_root / THR_RECOVERY_MARKER).exists())
 
     def test_unsafe_preconditions_and_unknown_images_never_program(self):
         for case in ('printing', 'paused', 'unknown-state', 'chamber-hot', 'extra-heater-hot', 'malformed-target', 'unknown-app', 'never-ready'):
@@ -549,16 +568,30 @@ class ThrFirmwareScriptTests(ThrFirmwareFlowTests.__base__):
         self.assertEqual((printer.image, printer.states), (printer.stock, printer.original))
 
     def test_a_board_reporting_qidis_version_is_read_since_the_earlier_fix_reports_it_too(self):
-        for superseded in (False, True):
+        for superseded in (None, 1):
             with self.subTest(superseded=superseded):
                 paths, printer, reporter = self.fixture(superseded=superseded)
-                if superseded:
-                    update = paths.printer_data_root.parent / 'update'
-                    update.mkdir()
-                    (update / 'QD_MAX4_THR_02.02.01.08_20260303.bin').write_bytes(printer.stock)
+                self.assertEqual(printer.manifest['thr']['superseded'][1]['version'],
+                                 printer.manifest['thr']['stock_version'])
+                if superseded is not None:
+                    self.qidi_image_in_update(paths, printer)
                 self.assertEqual(self.script(paths, printer, reporter, 'restore'), 0)
-                self.assertEqual((printer.image, printer.transfers), (printer.stock, int(superseded)))
+                self.assertEqual((printer.image, printer.transfers), (printer.stock, int(superseded is not None)))
                 self.assertEqual(printer.states, printer.original)
+
+    def test_a_board_on_the_earlier_valve_oil_build_is_restored_or_updated(self):
+        for action in ('status', 'restore', 'install'):
+            with self.subTest(action=action):
+                paths, printer, reporter = self.fixture(superseded=0)
+                earlier = printer.manifest['thr']['superseded'][0]['version']
+                self.assertEqual(earlier, '02.02.01.08-valve-oil.1')
+                self.qidi_image_in_update(paths, printer)
+                self.assertEqual(self.script(paths, printer, reporter, action), 0)
+                self.assertIn(earlier, reporter.stream.getvalue())
+                image = {'status': harness.superseded_image(printer.stock), 'restore': printer.stock,
+                         'install': patch_thr(printer.stock, printer.manifest)}[action]
+                self.assertEqual((printer.image, printer.transfers, printer.states),
+                                 (image, int(action != 'status'), printer.original))
 
     def test_a_restore_that_falls_back_has_written_qidis_image(self):
         paths, printer, reporter = self.fixture(patched=True, failure='fell-back')
@@ -588,6 +621,44 @@ class ThrFirmwareScriptTests(ThrFirmwareFlowTests.__base__):
                 printer.state, printer.targets['heater_generic chamber'] = 'standby', 0
                 self.assertEqual(self.script(paths, printer, reporter, 'restore'), 0)
                 self.assertEqual(printer.image, printer.stock)
+
+    def test_restore_goes_ahead_while_klipper_is_stopped(self):
+        for klipper, after in itertools.product(('error', 'shutdown'), ('ready', 'error')):
+            with self.subTest(klipper=klipper, after=after):
+                # A THR that doesn't connect stops Klipper, and the restore can still reach its bootloader.
+                paths, printer, reporter = self.fixture(patched=True)
+                self.qidi_image_in_update(paths, printer)
+                printer.klipper = klipper
+
+                def restored(kwargs, after=after):
+                    printer.klipper = after
+                printer.on_transfer = restored
+                self.assertEqual(self.script(paths, printer, reporter, 'restore'), 0)
+                self.assertEqual((printer.image, printer.transfers, printer.states),
+                                 (printer.stock, 1, printer.original))
+                self.assertFalse((paths.printer_data_root / THR_RECOVERY_MARKER).exists())
+                output = reporter.stream.getvalue()
+                self.assertIn("Klipper is stopped (mcu 'THR': Unable to connect)", output)
+                self.assertEqual("Klipper is still stopped (mcu 'THR': Unable to connect)." in output,
+                                 after == 'error')
+
+    def test_a_stopped_klipper_starts_only_a_restore(self):
+        for case in ('install', 'starting', 'no-answer'):
+            with self.subTest(case=case):
+                paths, printer, reporter = self.fixture(patched=case != 'install',
+                                                        failure='no-answer' if case == 'no-answer' else None)
+                self.qidi_image_in_update(paths, printer)
+                printer.klipper = 'startup' if case == 'starting' else 'error'
+                with self.assertRaises(thr_firmware.ThrFirmwareError) as raised:
+                    self.script(paths, printer, reporter, 'install' if case == 'install' else 'restore')
+                self.assertEqual((printer.transfers, printer.states), (0, printer.original))
+                self.assertFalse((paths.printer_data_root / THR_RECOVERY_MARKER).exists())
+                if case == 'no-answer':
+                    # The THR didn't answer, so nothing is written, and the services run again.
+                    self.assertEqual(printer.tool_runs, 1)
+                    self.assertRegex(raised.exception.message, r'see recovery files: \S+\. THR firmware was not changed\.$')
+                else:
+                    self.assertEqual((printer.service_changes, printer.tool_runs), (0, 0))
 
     def test_install_puts_valve_oils_image_back_after_a_restore(self):
         paths, printer, reporter = self.fixture(patched=True)

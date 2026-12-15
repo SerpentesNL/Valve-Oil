@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, Ellipsis, Fan, Flame, Snowflake, Thermometer } from 'lucide-react'
 import { CancelButton, Card, Dialog, Empty, Field, MenuButton } from '../ui'
 import { TempChart } from '../TempChart'
-import { Columns, Note, objectLabel, send } from './common'
+import { Note, objectLabel, pickObjects, send } from './common'
 import { isActive, useJobActive, usePrinting } from '../../state/job'
 import { TargetStepper, startTarget } from './TargetStepper'
 import { boxHeaterNumber, heaterGcode, heaterParam, targetError, targetRange, type HeaterConfig } from './heaters'
@@ -10,7 +10,8 @@ import { encodeGcodeParamValue, gcode } from './gcode'
 import { attempt } from '../toast'
 import { printer, useHasCommand, usePrinter } from '../../state/printer'
 import { applyPreset, usePresets } from '../../state/presets'
-import { boxHeaterMax, useBox } from '../../state/box'
+import { boxHeaterMax } from '../../state/box'
+import { useBoxSelect } from '../box/use-box-select'
 import { navigate } from '../../lib/router'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -25,19 +26,9 @@ export function heaterLabel(obj: string) {
   return objectLabel(obj)
 }
 
-/** The Temperatures tab: the chart, every heater's target, temperature fans, and sensors. */
-export function TempsTab() {
-  return (
-    <div className="grid grid-cols-1 gap-3.5">
-      <div className="h-[300px]">
-        <TempChart className="h-full" />
-      </div>
-      <Columns left={<HeatersCard />}>
-        <TemperatureFansCard />
-        <SensorsCard />
-      </Columns>
-    </div>
-  )
+/** Temperature history, independent of heater controls. */
+export function TemperatureChartCard() {
+  return <div className="h-[300px]"><TempChart className="h-full" /></div>
 }
 
 /** Presets and Cool down, beside the tabs. */
@@ -73,8 +64,8 @@ export function TempsActions() {
   )
 }
 
-function HeatersCard() {
-  const heaters = usePrinter((s) => s.objects.filter((o) => o === 'extruder' || o === 'heater_bed' || o.startsWith('heater_generic ')))
+export function HeatersCard() {
+  const heaters = usePrinter((s) => pickObjects(s.objects, 'heaters', (objects) => objects.filter((o) => o === 'extruder' || o === 'heater_bed' || o.startsWith('heater_generic '))))
   const plain = heaters.filter((o) => boxHeaterNumber(o) == null)
   const box = heaters.filter((o) => boxHeaterNumber(o) != null)
   return (
@@ -90,13 +81,13 @@ function HeatersCard() {
   )
 }
 
-// One useBox for all Box heaters, for their filament limits.
+// The Box heaters' filament limits, read together, which re-render the rows only when a limit changes.
 function BoxHeaterRows({ objs }: { objs: string[] }) {
-  const box = useBox()
+  const limits = useBoxSelect((box) => objs.map((o) => boxHeaterMax(box, boxHeaterNumber(o)!, Infinity)))
   return (
     <>
-      {objs.map((o) => {
-        const limit = boxHeaterMax(box, boxHeaterNumber(o)!, Infinity)
+      {objs.map((o, i) => {
+        const limit = limits[i]
         return <HeaterRow key={o} obj={o} boxLimit={Number.isFinite(limit) ? limit : null} />
       })}
     </>
@@ -202,8 +193,8 @@ function CalibrateDialog({ obj, kind, onClose }: { obj: string; kind: 'pid' | 'm
   )
 }
 
-function TemperatureFansCard() {
-  const fans = usePrinter((s) => s.objects.filter((o) => o.startsWith('temperature_fan ') && !o.slice(16).startsWith('_')))
+export function TemperatureFansCard() {
+  const fans = usePrinter((s) => pickObjects(s.objects, 'temperature fans', (objects) => objects.filter((o) => o.startsWith('temperature_fan ') && !o.slice(16).startsWith('_'))))
   if (!fans.length) return null
   return (
     <Card title={t('control.temps.temperature_fans')} icon={<Fan size={14} />}>
@@ -234,8 +225,8 @@ export function TemperatureFanRow({ obj }: { obj: string }) {
   )
 }
 
-function SensorsCard() {
-  const sensors = usePrinter((s) => s.objects.filter((o) => (o.startsWith('temperature_sensor ') || o.startsWith('temperature_probe ')) && !o.split(' ')[1].startsWith('_')))
+export function SensorsCard() {
+  const sensors = usePrinter((s) => pickObjects(s.objects, 'sensors', (objects) => objects.filter((o) => (o.startsWith('temperature_sensor ') || o.startsWith('temperature_probe ')) && !o.split(' ')[1].startsWith('_'))))
   return (
     <Card title={t('control.temps.sensors')} icon={<Thermometer size={14} />}>
       {sensors.length ? (

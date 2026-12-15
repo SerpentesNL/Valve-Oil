@@ -43,7 +43,6 @@
         "PAUSE",
         "M118 Filament run out",
         "{% if box_enabled %}",
-        "AUTO_RELOAD_FILAMENT",
         "SET_PRINT_SUB_STATUS SUB_STATUS=box_filament_exhausted",
         "SET_PRINT_SUB_STATUS SUB_STATUS=ext_filament_exhausted"
       ],
@@ -55,12 +54,15 @@
     {
       "name": "resume_by_filament_source",
       "source_macro": "RESUME",
-      "condition": "the print is paused",
+      "condition": "the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first",
       "slice": {
         "start": "{% if printer['pause_resume'].is_paused|int == 1 %}"
       },
       "must_include_order": [
-        "{% if box_enabled %}",
+        "{% if printer[\"gcode_macro _VO_START_SPOOL_CHOICE\"].pending %}",
+        "_VO_START_SPOOL_CHOICE",
+        "{% elif box_enabled %}",
+        "{% set resume_temp = rp.saved_extruder_temp|default(rp.etemp|default(0))|float %}",
         "OPTIMIZED_MOVE_TO_TRASH",
         "M109 S{resume_temp}",
         "TRY_RESUME_PRINT",

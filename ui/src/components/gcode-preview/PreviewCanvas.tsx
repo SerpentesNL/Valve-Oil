@@ -1,5 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react'
 import { buildLayerPaths } from './gcode-preview'
+import { LayerPathBuilder, pieceText, type PathPiece } from './layer-paths'
+import { useOnScreen, usePageVisible } from '../visibility'
 import type { BBox, BuildLayerPathsOptions, Layer, LayerPaths, ParsedGcode, Point } from './types'
 import type { PreviewSettings } from './settings'
 import { t } from '../../i18n'
@@ -7,6 +9,11 @@ import { t } from '../../i18n'
 // The top-down layer view, drawn on a canvas. Layer paths are built once as SVG path data (the Fluidd fork's
 // buildLayerPaths) and turned into Path2D objects, so panning and zooming only re-strokes cached paths: smooth on a
 // slow tablet even with a large layer. Coordinates are millimetres; the view maps them to CSS pixels.
+//
+// What changes only with the layer, the view, or the settings (the bed, parts, the grey previous and current layers) and
+// the current layer's extrusions are kept drawn on a canvas of their own. While following a print, each update strokes
+// only its new extrusions onto it, and the view copies it and draws the rest on top, so an update's cost doesn't grow
+// with the layer. Nothing is drawn while the view is off screen or the tab is hidden.
 
 export type ExcludeObject = { name: string; center?: number[]; polygon?: number[][]; excluded: boolean; current: boolean }
 
@@ -67,8 +74,17 @@ function cssVars(): Record<string, string> {
 }
 
 export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>(function PreviewCanvas(props, ref) {
-  const { data, layers, layer, moveEnd, settings, objects, interactive = true, fitPrint, bed, bounds, isDark } = props
+  const { data, layers, settings, objects, interactive = true, fitPrint, bed, bounds, isDark } = props
   const wrap = useRef<HTMLDivElement>(null)
+  // Off screen, the view keeps the layer and move it last showed, building and drawing nothing until it's seen again.
+  const pageVisible = usePageVisible()
+  const onScreen = useOnScreen(wrap)
+  const shown = pageVisible && onScreen
+  const shownRef = useRef(shown)
+  shownRef.current = shown
+  const held = useRef({ layer: props.layer, moveEnd: props.moveEnd })
+  if (shown) held.current = { layer: props.layer, moveEnd: props.moveEnd }
+  const { layer, moveEnd } = held.current
   const canvas = useRef<HTMLCanvasElement>(null)
   const view = useRef<View>({ s: 1, tx: 0, ty: 0 })
   const size = useRef({ w: 0, h: 0 })
@@ -82,8 +98,12 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
   const prev = useMemo(() => (settings.showPreviousLayer ? greyLayer(data, layers, layer - 1) : null), [data, layers, layer, settings.showPreviousLayer])
   const active = useMemo(() => (settings.showCurrentLayer ? greyLayer(data, layers, layer) : null), [data, layers, layer, settings.showCurrentLayer])
   const next = useMemo(() => (settings.showNextLayer ? greyLayer(data, layers, layer + 1) : null), [data, layers, layer, settings.showNextLayer])
+  // While following a print the current layer grows a few moves per status update. The pieces built so far are kept,
+  // in the order built, and the new moves add pieces of their own, so the cached drawing strokes only those. They're
+  // built again only for another layer, settings, or a step back.
+  const following = useRef<{ data: ParsedGcode; layers: readonly Layer[]; layer: number; options: string; b: LayerPathBuilder; pieces: [string, Path2D][]; moves: Path2D | null } | null>(null)
   const current = useMemo(() => {
-    if (!layers.length) return { paths: EMPTY_PATHS, extrusions: [] as [string, Path2D][], moves: null as Path2D | null }
+    if (!layers.length) return { paths: EMPTY_PATHS as Pick<LayerPaths, 'retractions' | 'unretractions' | 'toolhead' | 'tool'>, run: null, pieces: [] as [string, Path2D][], count: 0, moves: null as Path2D | null }
     const options: BuildLayerPathsOptions = {
       colorBy: settings.colorMode,
       speedRange: data.speedRange,
@@ -93,16 +113,31 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
       includeRetractions: settings.showRetractions,
       includeTools: true,
     }
-    const paths = buildLayerPaths(data.moves, layers[layer]?.move ?? 0, moveEnd, options)
-    return {
-      paths,
-      extrusions: Object.entries(paths.extrusions).map(([group, d]) => [group, new Path2D(d)] as [string, Path2D]),
-      moves: paths.moves ? new Path2D(paths.moves) : null,
+    const key = JSON.stringify(options)
+    let f = following.current
+    if (!f || f.data !== data || f.layers !== layers || f.layer !== layer || f.options !== key || moveEnd < f.b.end) {
+      f = { data, layers, layer, options: key, b: new LayerPathBuilder(data.moves, layers[layer]?.move ?? 0, options), pieces: [], moves: null }
+      following.current = f
     }
+    const b = f.b
+    const extend = (path: Path2D | null | undefined, p: PathPiece) => {
+      if (!path) return new Path2D(b.text(p.key))
+      path.addPath(new Path2D(pieceText(p)))
+      return path
+    }
+    for (const p of b.advance(moveEnd)) {
+      if (p.key === 'moves') f.moves = extend(f.moves, p)
+      else f.pieces.push([p.key, new Path2D(pieceText(p))])
+    }
+    return { paths: b.marks(), run: f, pieces: f.pieces, count: f.pieces.length, moves: f.moves }
   }, [data, layers, layer, moveEnd, settings.colorMode, settings.showExtrusions, settings.showMoves, settings.showRetractions])
   const parts = useMemo(() => data.parts.map((p) => outline(p.polygon.map((pt) => [pt.x, pt.y]))), [data.parts])
   const objectPaths = useMemo(() => (objects ?? []).filter((o) => o.polygon?.length && o.center && o.center.length >= 2).map((o) => ({ ...o, path: outline(o.polygon!) })), [objects])
   const colorsCss = useMemo(cssVars, [isDark])
+  const hasObjects = objectPaths.length > 0
+  // A new value whenever what the cached drawing holds, other than the view and the current layer's pieces, changes.
+  const statics = useMemo(() => ({}), [colorsCss, fx, fy, settings, bed, parts, hasObjects, prev, active, props.colors, isDark])
+  const cache = useRef<{ canvas: HTMLCanvasElement; view: string; statics: object; run: object | null; drawn: number } | null>(null)
 
   // ---- view ----
   const fitRect = useCallback(
@@ -144,82 +179,111 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
   // ---- drawing ----
   const draw = useCallback(() => {
     frame.current = 0
+    if (!shownRef.current) return
     const c = canvas.current
     if (!c) return
     const ctx = c.getContext('2d')
     if (!ctx) return
     const dpr = window.devicePixelRatio || 1
-    const { w, h } = size.current
     const { s, tx, ty } = view.current
     const css = colorsCss
     const tone = (o: ExcludeObject) => (o.excluded ? css.red : o.current ? css.blue : css.green)
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, w, h)
-    ctx.setTransform(dpr * s * fx, 0, 0, dpr * s * fy, dpr * tx, dpr * ty)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
     const px = 1 / s
     const extrusionWidth = Math.max(settings.extrusionLineWidth, 1.1 * px)
-
-    if (settings.drawBackground) {
-      const { x, y } = bed
-      ctx.fillStyle = css.inset
-      ctx.fillRect(x.min, y.min, x.max - x.min, y.max - y.min)
-      // Fluidd's 10 mm squares, hidden when too dense to read.
-      if (s * 10 >= 6) {
-        ctx.beginPath()
-        for (let gx = Math.ceil(x.min / 10) * 10; gx <= x.max; gx += 10) (ctx.moveTo(gx, y.min), ctx.lineTo(gx, y.max))
-        for (let gy = Math.ceil(y.min / 10) * 10; gy <= y.max; gy += 10) (ctx.moveTo(x.min, gy), ctx.lineTo(x.max, gy))
-        ctx.strokeStyle = css.line
-        ctx.lineWidth = px
-        ctx.stroke()
-      }
-      ctx.strokeStyle = css.lineStrong
-      ctx.lineWidth = px
-      ctx.strokeRect(x.min, y.min, x.max - x.min, y.max - y.min)
-    }
-
-    if (settings.drawOrigin) {
-      const len = 10 * Math.max(1, 3 * px)
-      ctx.lineWidth = 1.5 * px
-      ctx.globalAlpha = 0.6
-      ctx.strokeStyle = '#ff3b30'
-      ctx.beginPath()
-      ctx.moveTo(0, 0)
-      ctx.lineTo(len, 0)
-      ctx.stroke()
-      ctx.strokeStyle = '#34c759'
-      ctx.beginPath()
-      ctx.moveTo(0, 0)
-      ctx.lineTo(0, len)
-      ctx.stroke()
-      ctx.globalAlpha = 1
-    }
-
-    if (settings.showParts && !objectPaths.length && parts.length) {
-      ctx.fillStyle = css.ink3
-      ctx.globalAlpha = 0.2
-      for (const p of parts) ctx.fill(p)
-      ctx.globalAlpha = 1
-    }
-
     const grey = isDark ? 'lightgrey' : '#555'
-    const strokeGrey = (p: Path2D | null, color = grey) => {
+    const toView = (g: CanvasRenderingContext2D) => {
+      g.setTransform(dpr * s * fx, 0, 0, dpr * s * fy, dpr * tx, dpr * ty)
+      g.lineCap = 'round'
+      g.lineJoin = 'round'
+    }
+    const strokeGrey = (g: CanvasRenderingContext2D, p: Path2D | null, color = grey) => {
       if (!p) return
-      ctx.strokeStyle = color
-      ctx.globalAlpha = 0.6
-      ctx.lineWidth = extrusionWidth
-      ctx.stroke(p)
-      ctx.globalAlpha = 1
+      g.strokeStyle = color
+      g.globalAlpha = 0.6
+      g.lineWidth = extrusionWidth
+      g.stroke(p)
+      g.globalAlpha = 1
     }
-    strokeGrey(prev)
-    strokeGrey(active)
 
-    ctx.lineWidth = extrusionWidth
-    for (const [group, p] of current.extrusions) {
-      ctx.strokeStyle = props.colors[group] ?? grey
-      ctx.stroke(p)
+    // The cached drawing: drawn again whole for another view, size, layer, or setting, else given only the new pieces.
+    const cached = (cache.current ??= { canvas: document.createElement('canvas'), view: '', statics: {}, run: null, drawn: 0 })
+    const b = cached.canvas.getContext('2d')
+    if (!b) return
+    const viewKey = `${c.width}x${c.height} ${dpr} ${s} ${tx} ${ty}`
+    if (cached.view !== viewKey || cached.statics !== statics || cached.run !== current.run || cached.drawn > current.count) {
+      if (cached.canvas.width !== c.width) cached.canvas.width = c.width
+      if (cached.canvas.height !== c.height) cached.canvas.height = c.height
+      b.setTransform(1, 0, 0, 1, 0, 0)
+      b.clearRect(0, 0, c.width, c.height)
+      toView(b)
+      drawStatics(b)
+      cached.view = viewKey
+      cached.statics = statics
+      cached.run = current.run
+      cached.drawn = 0
     }
+    if (cached.drawn < current.count) {
+      b.lineWidth = extrusionWidth
+      for (let i = cached.drawn; i < current.count; i++) {
+        const [group, p] = current.pieces[i]
+        b.strokeStyle = props.colors[group] ?? grey
+        b.stroke(p)
+      }
+      cached.drawn = current.count
+    }
+
+    function drawStatics(g: CanvasRenderingContext2D) {
+      if (settings.drawBackground) {
+        const { x, y } = bed
+        g.fillStyle = css.inset
+        g.fillRect(x.min, y.min, x.max - x.min, y.max - y.min)
+        // Fluidd's 10 mm squares, hidden when too dense to read.
+        if (s * 10 >= 6) {
+          g.beginPath()
+          for (let gx = Math.ceil(x.min / 10) * 10; gx <= x.max; gx += 10) (g.moveTo(gx, y.min), g.lineTo(gx, y.max))
+          for (let gy = Math.ceil(y.min / 10) * 10; gy <= y.max; gy += 10) (g.moveTo(x.min, gy), g.lineTo(x.max, gy))
+          g.strokeStyle = css.line
+          g.lineWidth = px
+          g.stroke()
+        }
+        g.strokeStyle = css.lineStrong
+        g.lineWidth = px
+        g.strokeRect(x.min, y.min, x.max - x.min, y.max - y.min)
+      }
+
+      if (settings.drawOrigin) {
+        const len = 10 * Math.max(1, 3 * px)
+        g.lineWidth = 1.5 * px
+        g.globalAlpha = 0.6
+        g.strokeStyle = '#ff3b30'
+        g.beginPath()
+        g.moveTo(0, 0)
+        g.lineTo(len, 0)
+        g.stroke()
+        g.strokeStyle = '#34c759'
+        g.beginPath()
+        g.moveTo(0, 0)
+        g.lineTo(0, len)
+        g.stroke()
+        g.globalAlpha = 1
+      }
+
+      if (settings.showParts && !hasObjects && parts.length) {
+        g.fillStyle = css.ink3
+        g.globalAlpha = 0.2
+        for (const p of parts) g.fill(p)
+        g.globalAlpha = 1
+      }
+
+      strokeGrey(g, prev)
+      strokeGrey(g, active)
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, c.width, c.height)
+    ctx.drawImage(cached.canvas, 0, 0)
+    toView(ctx)
+
     if (current.moves) {
       ctx.strokeStyle = 'gray'
       ctx.lineWidth = Math.max(settings.moveLineWidth, 0.6 * px)
@@ -254,7 +318,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
     marks(current.paths.unretractions, 'green', false)
 
     // Fluidd draws the next layer light grey in both themes; the light theme's darker grey keeps it visible there.
-    strokeGrey(next, isDark ? 'lightgrey' : grey)
+    strokeGrey(ctx, next, isDark ? 'lightgrey' : grey)
 
     // End of the drawn path.
     if (layers.length) {
@@ -315,7 +379,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
         ctx.stroke()
       }
     }
-  }, [colorsCss, fx, fy, settings, bed, parts, objectPaths, prev, active, next, current, props.colors, props.toolhead, props.onExclude, isDark, layers.length])
+  }, [colorsCss, fx, fy, settings, bed, parts, hasObjects, objectPaths, prev, active, next, current, statics, props.colors, props.toolhead, props.onExclude, isDark, layers.length])
 
   const schedule = useCallback(() => {
     if (!frame.current) frame.current = requestAnimationFrame(() => drawRef.current())
@@ -323,6 +387,10 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
   const drawRef = useRef(draw)
   drawRef.current = draw
   useEffect(schedule, [draw, schedule])
+  // Back on screen, the view draws what it held back.
+  useEffect(() => {
+    if (shown) schedule()
+  }, [shown, schedule])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   function toScreen(x: number, y: number): [number, number] {

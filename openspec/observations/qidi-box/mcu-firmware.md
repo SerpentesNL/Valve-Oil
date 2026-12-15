@@ -35,6 +35,19 @@ EOF
 
 This dictionary is the authoritative command surface of the box MCU: 92 command message ids, 45 response ids, 1 non-response output id, all build constants, and all `shutdown()` string ids. The remainder of this file is derived from it plus targeted disassembly of the handler bodies it names.
 
+## Q2 image `02.03.01.13`
+
+**Static-recovered** (2026-12-11, QIDI's `QD_Q2_BOX_02.03.01.13_20251127.bin`, 33,776 bytes, SHA-256 `c09aa5e0…`, from the Q2 `01.01.03.02` and `01.01.03.04` packages, compared with `QD_MAX4_BOX_02.03.01.21`; nothing run). The image has the same link base, toolchain, and Klipper lineage. Its compressed data dictionary is at address `0x0800EEFC` and decompresses to JSON whose `version` is `KLP_MCU_MKS_V2_1.1.3`, so Klipper reports that string, not `02.03.01.13`, as the Box's `mcu_version`. The USB product string is `QIDI_BOX_V2_1.1.3`, where `02.03.01.21`'s is `QIDI_BOX_V2_1.2.1`; the manufacturer and VID:PID are the same. Neither image holds a serial-number string, so both build it at run time, which Klipper's STM32 USB code does from the chip's unique ID. The `/dev/serial/by-id` name therefore changes with the image, and its serial part is expected to stay; that is **unresolved** until a Box is flashed between the two.
+
+Against `02.03.01.21`'s dictionary:
+
+- `config` is identical (MCU, `CLOCK_FREQ`, `ADC_MAX`, `PWM_MAX`, `BUS_PINS_*`, `RESERVE_PINS_*`, `INITIAL_PINS`), and so are the `pin`, `spi_bus`, `i2c_bus`, and `sdio_bus` enumerations. Only `static_string_id` numbering differs.
+- All 81 commands and 34 responses of `02.03.01.13` are in `02.03.01.21` under the same format strings, including the same FM17550 set. `02.03.01.21` adds `mcb_config`, `mcb_config_stepper`, `mcb_auto_start`, `mcb_auto_abort`, `mcb_query`, `check_queue_empty`, `get_last_step_clk`, `get_last_step_dir`, `set_last_step_clk`, `set_limit_a`, `stepper_abort`, and `irq_button_query`, with the `MCB_*`, `last_step_clk`, `stepper_queue_empty`, and `STEP-set_last_step` responses and the `Move queue overflow` output.
+
+`scripts/check_box_firmware.py --carried-image` repeats this comparison.
+
+**Runtime-confirmed** (2026-12-07, one Q2 on `01.01.03.04`, read with `scripts/capture_board_firmware.py`): the Box application was the `02.03.01.13` image byte for byte, behind bootloader `64962da8…`, the build Max 4 Boxes run.
+
 ## Build constants
 
 | Constant | Value |
@@ -178,6 +191,32 @@ The practical consequence is that an AHT20 or I2C bus fault on the box degrades 
 **Static-recovered.** `Move queue overflow` is an `output()` message, not a shutdown reason. `move_alloc` (`0x080095e4`) masks interrupts, and when the pool is empty it sends that output and returns NULL without unmasking them. `queue_step`, `queue_digital_out` and `queue_pwm_out` then drop the command, and interrupts stay masked until the next code that unmasks them. Mainline shuts the MCU down here. The host budgets the Box's move slots for its own commands only; auto-feed queues its chunks of up to 128 steps in the same pool. No operator `klippy.log` has a `#output: Move queue overflow` line.
 
 **Static-recovered.** `stepper_load_next` (`0x0800b400`) and the step event (`0x0800b49c`) move a step that is already due to now plus the step pulse time, so the `Stepper too far in past` shutdown (`0x0800b4f4`) can't trigger: steps scheduled in the past run back to back.
+
+## Move pool
+
+**Static-recovered.** `finalize_config` (`0x08009690` in `02.03.01.21`, `0x080095b8` in `02.03.01.13`) sizes the move pool as the free heap divided by the largest move item, capped at 8192. The heap runs from the end of `.bss` (`0x200004c4` in `02.03.01.21`, `0x20000428` in `02.03.01.13`) to `0x2000fe00`, and the item is 16 bytes, so an MCU with no objects would get 3987 moves on `02.03.01.21` and 3997 on `02.03.01.13`. The Valve Oil build uses the same `.bss` as `02.03.01.21`, so it gets the same count for the same objects.
+
+**Emulated** (both images' own config handlers and `finalize_config`, called as Klipper's config commands call them). Heap bytes per object are 72 for a stepper, 52 for a digital output, 40 for an endstop, 36 for a trsync, 44 for an analog input, 20 for an SPI device, 16 for an I2C device, 248 for an FM17550 reader, 80 for a six-button group, and 8304 for `mcb_config`, which holds auto-feed's plan of up to 1024 chunks. Auto-feed's device alone takes 519 moves' worth of heap. With the objects `config/box.cfg` gives a one-Box printer's Box, the pool comes to 3304 moves on `02.03.01.21` with auto-feed configured, 3316 for Box 1 of two (no hub endstops), 3824 on the same image without auto-feed, and 3834 on `02.03.01.13`, which has no auto-feed. The Q2's `box.cfg` has no `[box_autofeed]`, so a Q2 Box gets the larger pool on either image, and no auto-feed shares it.
+
+**Runtime-confirmed (2026-12-11, a Max 4 with one USB Box).** `klippy.log` reported `Configured MCU 'mcu_box1' (3293 moves)`, 11 moves below the emulated count, so QIDI's host configures a few objects more than `box.cfg` names.
+
+**Static-recovered (QIDI's Klipper source, `mcu.py` and `stepcompress.c`, the same on all four printers).** Klipper keeps one steppersync per MCU, with `move_count` minus one reserved slot per digital or PWM output. Every stepper on that MCU draws from this one budget. A `queue_step` counts against it from when it is sent until the step clock where the previous move on its stepper ends, which is when the Box loads it and frees the slot, so several slot steppers moving at once share the budget and the host never has more moves outstanding than it allows. QIDI's toolhead keeps 2 to 3 s of moves buffered (`BUFFER_TIME_LOW` 2.0, `BUFFER_TIME_HIGH` 3.0), so a slot move shorter than that can be in the Box's pool whole.
+
+**Emulated** (QIDI's host `stepcompress.c`, `itersolve.c` and `trapq.c` built from the Max 4 tree and run, 25 µs `max_stepper_error`, `rotation_distance` 13.6 at 16 microsteps, about 235 steps per mm). One slot move compresses to these `queue_step` commands. The lower count is with the whole move flushed at once, the higher with a flush every 50 ms.
+
+| Move | Steps | Time | `queue_step` |
+|---|---:|---:|---:|
+| 50 mm at 80 mm/s, accel 50 (QIDI's grab, `do_move(50, 80, 50)`, peaks at 50 mm/s) | 11,765 | 2.0 s | 90–103 |
+| 50 mm at 80 mm/s, accel 100 | 11,765 | 1.4 s | 88–95 |
+| −50 mm at 80 mm/s, accel 50 (drying roll) | 11,765 | 2.0 s | 90–103 |
+| −100 mm at 80 or 100 mm/s, accel 50 | 23,529 | 2.8 s | 148–169 |
+| −260 mm at 80 mm/s, accel 50 (QIDI's park after unload) | 61,176 | 4.9 s | 177–230 |
+
+The cruise at 80 mm/s or 100 mm/s compresses to a few commands, so the acceleration and deceleration ramps make up nearly all of them.
+
+**Emulated** (`02.03.01.21` and the Valve Oil build, command handlers and timer dispatch, auto-feed armed on slot 0 at QIDI's stock 100 mm/s and 120 mm with the buffer signal on). With slot 0 otherwise idle, auto-feed queues one chunk at a time, and none waited in the slot's queue at any timer dispatch, so a feed holds at most one pool entry. With the 90 `queue_step` commands of a 50 mm grab queued at once for each of one or three other slots while feeds ran, and for four slots with auto-feed armed and the buffer signal off, the lowest free count was the pool less 89 per moving slot (the first move of each is loaded at once). Three slots each running 149 commands of a 100 mm move backward at 80 mm/s while feeds ran left the pool less 148 per slot. No `Move queue overflow` was sent in any run, every slot ran out its moves, and feeds kept starting while the other slots moved. Auto-feed's gate in the Valve Oil build reads only the bound slot's queue, so other slots' moves don't hold a feed back. The pile-up described under Shutdown reasons needs Klipper moves queued on the slot auto-feed is bound to.
+
+**Static-recovered.** The Box firmware sets no motor current. `[box_stepper slotN]` has no TMC section, the host configures no `tmcuart`, and the only analog inputs are the two NTC sensors, so the Box measures neither motor current nor supply voltage. The current each slot draws, and whether the Box supply carries two to four slot motors with the heater on, are **Unresolved** without a measurement. Each step is two timer events (the step pin toggles, `0x0800b49c`), so four slots at 80 mm/s and a feed at 100 mm/s ask for about 99,000 steps per second. Because the timer dispatcher has no lateness shutdown, an overloaded Box would starve its task loop and reset through the watchdog. Whether that rate fits the 84 MHz MCU is **Unresolved**.
 
 ## Reset reason
 

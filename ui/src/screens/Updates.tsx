@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleCheck, Cpu, Download, ExternalLink, Info, LoaderCircle, TriangleAlert } from 'lucide-react'
-import { Card, Dialog, PageHeader, Notice } from '../components/ui'
-import { LanOnly } from '../components/settings/LanOnly'
-import { JobView, RunningBox } from '../components/settings/Addons'
+import { CircleCheck, Cpu, Download, ExternalLink, Info, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Card, Dialog, Notice } from '../components/ui'
+import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { JobView, RunningBox } from '../components/settings/job-view'
 import { fmtDateTime, fmtTime, PendingToggleRow } from '../components/settings/common'
-import { InstallStepsCard, InstallerLogsCard } from '../components/updates/Install'
+import { InstallStepsCard, InstallerLogsCard, dismissedInstall, visibleInstall } from '../components/updates/Install'
 import { ReportRow } from '../components/updates/Report'
 import { UninstallRow } from '../components/updates/Uninstall'
 import { client } from '../state/printer'
+import { href } from '../lib/router'
+import { useMedia } from '../lib/browser'
+import { UTC_ZONE, zoneLabel } from '../components/settings/time-zone'
 import {
   VO_UPDATE_NOW_BLOCKERS,
   voBrowserTimezone,
@@ -27,7 +30,10 @@ import {
 } from '../qidi/vo-status'
 import {
   autoUpdateDisabled,
+  checkNow,
+  checkNowDisabled,
   clearAutoUpdateError,
+  clearCheckNowError,
   clearExperimentalError,
   clearUpdateNowError,
   clearWindowError,
@@ -157,44 +163,56 @@ export function UpdatesScreen() {
   useEffect(watchValveOil, [])
   const s = useValveOil()
   const view = useValveOilView()
+  const wide = useMedia('(min-width: 1024px)')
+  const extraWide = useMedia('(min-width: 1280px)')
+  const [dismissedInstallId, setDismissedInstallId] = useState(dismissedInstall)
+  const columns = !wide ? 1 : extraWide ? 5 : 2
+  const left = extraWide ? 3 : 1
 
-  if (!view) {
-    const text = reconnecting(s) ? reconnectText(s) : s.unavailable ? t('updates.unavailable') : t('updates.loading')
-    return (
-      <div className="grid content-start gap-3.5">
-        <PageHeader title={t('updates.title')} />
+  const progress = s.status?.progress ?? null
+  const hasSteps = !!view && visibleInstall(progress, dismissedInstallId)
+  const ids = !view ? ['status'] : [
+    ...(hasSteps ? ['steps'] : []),
+    'release', ...(view.boards.length ? ['boards'] : []), 'logs',
+  ]
+  const placements: Placement[] = ids.map((id, y) => ({
+    id, x: wide && (id === 'boards' || id === 'logs') ? left : 0,
+    y, width: wide ? id === 'status' || id === 'steps' ? columns : id === 'boards' || id === 'logs' ? columns - left : left : 1,
+    sizing: 'intrinsic',
+  }))
+  const grid = { mode: 'flow' as const, columns, gap: 14, placements }
+  const definition: PageDefinition<'updates'> = {
+    route: 'updates', title: t('updates.title'),
+    allowedKinds: ['status', 'steps', 'release', 'boards', 'logs'],
+    blocks: ['status', 'steps', 'release', 'boards', 'logs'].map((id) => ({ id, kind: 'region', widget: id })),
+    registry: {
+      status: { kind: 'region', render: () => (
         <Card>
           <div className="flex items-start gap-2.5 text-ink-2">
             {reconnecting(s) ? <LoaderCircle size={16} className="spin mt-0.5 flex-none" /> : <Info size={16} className="mt-0.5 flex-none text-ink-3" />}
-            <span>{text}</span>
+            <span>{reconnecting(s) ? reconnectText(s) : s.unavailable ? t('updates.unavailable') : t('updates.loading')}</span>
           </div>
-          {s.expectUpdate && reconnecting(s) && <div className="mt-2 font-medium text-warn">{DONT_POWER_OFF}</div>}
+          {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{DONT_POWER_OFF}</div>}
         </Card>
-      </div>
-    )
+      ) },
+      steps: { kind: 'region', render: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} /> },
+      release: { kind: 'region', render: () => view && <ValveOilCard s={s} view={view} /> },
+      boards: { kind: 'region', render: () => view && <BoardsCard view={view} /> },
+      logs: { kind: 'region', render: () => <InstallerLogsCard progress={progress} /> },
+    },
+    template: { id: 'updates', sizes: { desktop: grid, tablet: grid, phone: grid } },
   }
-
-  return (
-    <div className="grid grid-cols-1 content-start gap-3.5">
-      <PageHeader title={t('updates.title')} />
-      <div className="grid grid-cols-1 content-start items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <InstallStepsCard progress={s.status?.progress ?? null} />
-        <ValveOilCard s={s} view={view} />
-        <div className="grid grid-cols-1 content-start gap-3.5">
-          <BoardsCard view={view} />
-          <InstallerLogsCard progress={s.status?.progress ?? null} />
-        </div>
-      </div>
-    </div>
-  )
+  return <DashboardPage definition={definition} />
 }
 
 // The hours offered when a window is first set, before it's saved.
 const SUGGESTED_HOURS: VoUpdateWindowHours = { start: 2, end: 6 }
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
+const isUtc = (zone: string | null) => zone == null || zone === 'UTC' || zone === UTC_ZONE
 const sameHours = (a: VoUpdateWindowHours | null, b: VoUpdateWindowHours | null) => (a == null || b == null ? a === b : a.start === b.start && a.end === b.end)
 
-/** The hours automatic updates start in, and the timezone they're read in; edits are kept here until saved. */
+/** The hours automatic updates start in, read in the printer's time zone, which Settings → General sets; edits are kept
+ * here until saved. */
 function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUpdateWindow; disabled: boolean; pending: boolean; error: string }) {
   // undefined while not edited; null for any time.
   const [draft, setDraft] = useState<VoUpdateWindowHours | null | undefined>(undefined)
@@ -202,8 +220,9 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
   const hours = draft === undefined ? window.hours : draft
   const changed = draft !== undefined && !sameHours(draft, window.hours)
   const valid = hours == null || voUpdateWindowValid(hours)
-  // A window saved without a timezone is saved with this browser's.
-  const savesBrowserTimezone = window.timezone == null && browser != null
+  // A window saved while the printer is on UTC is saved with this browser's zone, which the printer takes while
+  // nothing has set its zone.
+  const savesBrowserTimezone = isUtc(window.timezone) && browser != null && !isUtc(browser)
   const wasPending = useRef(pending)
   useEffect(() => {
     // Saved: show the window as the printer now has it.
@@ -211,23 +230,10 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
     wasPending.current = pending
   }, [pending, error])
 
-  const timezoneText = (() => {
-    if (changed && savesBrowserTimezone) return t('updates.window.timezone.this_browser', { timezone: browser })
-    if (window.timezone == null) return t('updates.window.timezone.utc')
-    const timezone = window.timezone
-    switch (window.timezone_source) {
-      case 'lookup':
-        return t('updates.window.timezone.lookup', { timezone })
-      case 'operator':
-        return t('updates.window.timezone.operator', { timezone })
-      case 'browser':
-        return timezone === browser ? t('updates.window.timezone.this_browser', { timezone }) : t('updates.window.timezone.browser', { timezone })
-      default:
-        return t('updates.window.timezone.other', { timezone })
-    }
-  })()
-  // This browser's timezone, when the window is read in another; not while the hours are being edited.
-  const offeredTimezone = browser != null && !changed && browser !== (window.timezone ?? 'UTC') ? browser : null
+  const timezoneText =
+    changed && savesBrowserTimezone
+      ? t('updates.window.timezone.this_browser', { timezone: browser })
+      : t('updates.window.timezone.printer', { timezone: zoneLabel(window.timezone ?? UTC_ZONE) })
   const setHours = (change: Partial<VoUpdateWindowHours>) => setDraft({ ...(hours ?? SUGGESTED_HOURS), ...change })
   const save = () => {
     if (!changed || !valid) return
@@ -252,11 +258,9 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
           {hours && (
             <div className="text-[12.5px] text-ink-3">
               {timezoneText}
-              {offeredTimezone && (
-                <button className="ml-1 cursor-pointer border-0 bg-transparent p-0 font-medium text-accent hover:underline disabled:opacity-45" disabled={disabled} onClick={() => void setUpdateWindow({ timezone: offeredTimezone })}>
-                  {t('updates.window.use_timezone', { timezone: offeredTimezone })}
-                </button>
-              )}
+              <a className="ml-1 font-medium text-accent hover:underline" href={href('settings', 'general')}>
+                {t('updates.window.change_timezone')}
+              </a>
             </div>
           )}
         </div>
@@ -350,8 +354,6 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
       <PendingToggleRow title={t('updates.card.auto')} sub={t('updates.card.auto_sub')} pending={s.autoUpdateRequest != null} checked={s.autoUpdateRequest ?? s.status?.auto_update.enabled === true} disabled={autoUpdateDisabled(s)} onChange={setAutoUpdate} />
       <PendingToggleRow title={t('updates.card.experimental')} sub={t('updates.card.experimental_sub')} pending={s.experimentalRequest != null} checked={s.experimentalRequest ?? s.status?.auto_update.experimental === true} disabled={autoUpdateDisabled(s) || s.status?.auto_update.experimental == null} onChange={setExperimentalUpdates} />
       {view.updateWindow && <UpdateWindow window={view.updateWindow} disabled={autoUpdateDisabled(s)} pending={s.windowPending} error={s.windowError} />}
-      {/* QIDI's setting, through Moonraker; it hides itself while Moonraker is down or isn't QIDI's. */}
-      <LanOnly className="mt-2 border-t border-line pt-2" />
 
       <div className="sep my-2" />
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-1">
@@ -410,7 +412,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
 
       <UninstallRow s={s} />
 
-      {view.checkedAt && <div className="mt-3 border-t border-line pt-2 text-[12px] text-ink-3">{t('updates.card.last_checked', { time: fmtDateTime(view.checkedAt) })}</div>}
+      <CheckNowRow s={s} view={view} />
 
       <Dialog
         open={confirm}
@@ -444,6 +446,34 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         )}
       </Dialog>
     </Card>
+  )
+}
+
+/** When the printer last checked for updates, and Check now, which checks without installing anything. */
+function CheckNowRow({ s, view }: { s: ValveOilState; view: VoStatusView }) {
+  const check = view.checkNow
+  if (!check && !view.checkedAt) return null
+  const checking = !!check?.checking || s.checkNowPending
+  const when = checking ? t('updates.card.checking_now') : view.checkedAt ? t('updates.card.last_checked', { time: fmtDateTime(view.checkedAt) }) : t('updates.card.never_checked')
+  return (
+    <div className="mt-3 grid gap-2 border-t border-line pt-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className={`min-w-0 flex-1 text-[12px] ${checking ? 'shimmer text-ink-2' : 'text-ink-3'}`}>{when}</div>
+        {check && (
+          <button className="btn btn-sm" disabled={checkNowDisabled(s)} onClick={() => void checkNow()}>
+            {checking ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
+            {t('updates.card.check_now')}
+          </button>
+        )}
+      </div>
+      {check && !checking && !check.allowed && !view.updating && <div className="text-right text-[12px] text-ink-3">{blockedText(check.blockedBy)}</div>}
+      {check?.failed != null && !checking && <Notice tone="warn">{check.failed ? t('updates.card.check_now_failed_message', { message: check.failed }) : t('updates.card.check_now_failed')}</Notice>}
+      {s.checkNowError && (
+        <Notice tone="bad" onClose={clearCheckNowError}>
+          {s.checkNowBlockedBy.length > 0 ? t('updates.card.check_now_blocked', { reasons: blockedText(s.checkNowBlockedBy) }) : t('updates.card.check_now_error', { error: s.checkNowError })}
+        </Notice>
+      )}
+    </div>
   )
 }
 

@@ -209,22 +209,38 @@ class BedMesh:
         factor = self.get_z_factor(newpos[2])
         if self.z_mesh is None or not factor:
             # No mesh calibrated, or mesh leveling phased out.
-            x, y, z = newpos[:3]
             if self.log_fade_complete:
                 self.log_fade_complete = False
                 logging.info(
                     "bed_mesh fade complete: Current Z: %.4f fade_target: %.4f "
-                    % (z, self.fade_target))
-            self.toolhead.move([x, y, z + self.fade_target] + newpos[3:], speed)
+                    % (newpos[2], self.fade_target))
+            pos = list(newpos)
+            pos[2] += self.fade_target
+            self.toolhead.move(pos, speed)
         else:
-            self.splitter.build_move(self.last_position, newpos, factor)
-            while not self.splitter.traverse_complete:
-                split_move = self.splitter.split()
-                if split_move:
-                    self.toolhead.move(split_move, speed)
-                else:
-                    raise self.gcode.error(
-                        "Mesh Leveling: Error splitting move ")
+            splitter = self.splitter
+            last = self.last_position
+            dx = newpos[0] - last[0]
+            dy = newpos[1] - last[1]
+            dz = newpos[2] - last[2]
+            if not splitter.move_check_distance < math.sqrt(
+                    dx*dx + dy*dy + dz*dz):
+                # Valve Oil: a move no longer than move_check_distance isn't
+                # split, so it goes out as split() would end it, with the Z
+                # offset at its end, without setting up the split.
+                splitter.z_factor = factor
+                pos = list(newpos)
+                pos[2] += splitter._calc_z_offset(pos)
+                self.toolhead.move(pos, speed)
+            else:
+                splitter.build_move(last, newpos, factor)
+                while not splitter.traverse_complete:
+                    split_move = splitter.split()
+                    if split_move:
+                        self.toolhead.move(split_move, speed)
+                    else:
+                        raise self.gcode.error(
+                            "Mesh Leveling: Error splitting move ")
         self.last_position[:] = newpos
     def get_status(self, eventtime=None):
         return self.status
@@ -1271,12 +1287,15 @@ class MoveSplitter:
         self.next_pos = tuple(next_pos)
         self.current_pos = list(prev_pos)
         self.z_factor = factor
-        self.z_offset = self._calc_z_offset(prev_pos)
+        # Valve Oil: the Z offset at the start is only compared against
+        # while a long move is traversed, so split() looks it up there.
+        self.z_offset = None
         self.traverse_complete = False
         self.distance_checked = 0.
         axes_d = [np - pp for np, pp in zip(self.next_pos, self.prev_pos)]
         self.total_move_length = math.sqrt(sum([d*d for d in axes_d[:3]]))
-        self.axis_move = [not isclose(d, 0., abs_tol=1e-10) for d in axes_d]
+        # Valve Oil: as "not isclose(d, 0., abs_tol=1e-10)", for finite d
+        self.axis_move = [abs(d) > 1e-10 for d in axes_d]
     def _calc_z_offset(self, pos):
         z = self.z_mesh.calc_z(pos[0], pos[1])
         offset = self.fade_offset
@@ -1297,6 +1316,8 @@ class MoveSplitter:
                 # X and/or Y axis move, traverse if necessary
                 while self.distance_checked + self.move_check_distance \
                         < self.total_move_length:
+                    if self.z_offset is None:
+                        self.z_offset = self._calc_z_offset(self.prev_pos)
                     self.distance_checked += self.move_check_distance
                     self._set_next_move(self.distance_checked)
                     next_z = self._calc_z_offset(self.current_pos)
@@ -1425,13 +1446,44 @@ class ZMesh:
     def get_y_coordinate(self, index):
         return self.mesh_y_min + self.mesh_y_dist * index
     def calc_z(self, x, y):
-        if self.mesh_matrix is not None:
-            tbl = self.mesh_matrix
-            tx, xidx = self._get_linear_index(x + self.mesh_offsets[0], 0)
-            ty, yidx = self._get_linear_index(y + self.mesh_offsets[1], 1)
-            z0 = lerp(tx, tbl[yidx][xidx], tbl[yidx][xidx+1])
-            z1 = lerp(tx, tbl[yidx+1][xidx], tbl[yidx+1][xidx+1])
-            return lerp(ty, z0, z1)
+        tbl = self.mesh_matrix
+        if tbl is not None:
+            # Valve Oil: _get_linear_index() and lerp() written out, and the
+            # clamps as comparisons, which give what min() and max() do,
+            # NaN included.
+            mesh_offsets = self.mesh_offsets
+            coord = x + mesh_offsets[0]
+            mesh_min = self.mesh_x_min
+            mesh_dist = self.mesh_x_dist
+            xidx = math.floor((coord - mesh_min) / mesh_dist)
+            if xidx < 0:
+                xidx = 0
+            elif xidx > self.mesh_x_count - 2:
+                xidx = self.mesh_x_count - 2
+            tx = (coord - (mesh_min + mesh_dist * xidx)) / mesh_dist
+            if not tx > 0.:
+                tx = 0.
+            elif tx > 1.:
+                tx = 1.
+            coord = y + mesh_offsets[1]
+            mesh_min = self.mesh_y_min
+            mesh_dist = self.mesh_y_dist
+            yidx = math.floor((coord - mesh_min) / mesh_dist)
+            if yidx < 0:
+                yidx = 0
+            elif yidx > self.mesh_y_count - 2:
+                yidx = self.mesh_y_count - 2
+            ty = (coord - (mesh_min + mesh_dist * yidx)) / mesh_dist
+            if not ty > 0.:
+                ty = 0.
+            elif ty > 1.:
+                ty = 1.
+            row0 = tbl[yidx]
+            row1 = tbl[yidx+1]
+            omtx = 1. - tx
+            z0 = omtx * row0[xidx] + tx * row0[xidx+1]
+            z1 = omtx * row1[xidx] + tx * row1[xidx+1]
+            return (1. - ty) * z0 + ty * z1
         else:
             # No mesh table generated, no z-adjustment
             return 0.

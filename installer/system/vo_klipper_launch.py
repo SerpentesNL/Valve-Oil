@@ -19,13 +19,11 @@ error, it starts QIDI's command unchanged. Each start is recorded in printer_dat
 `--check` prints whether Valve Oil's Klipper can run here and what the next start would run, as JSON, and starts and
 writes nothing. Each `reason` is a sentence shown to operators as it is; `code` names it for programs.
 """
-import hashlib
 import json
 import os
 import stat
 import sys
 import time
-import uuid
 
 DEFAULTS = {
     "python": "/home/qidi/klippy-env/bin/python",
@@ -71,6 +69,8 @@ def _same(path, record):
             return False
         if status.st_mtime_ns == record["mtime_ns"]:
             return True
+        # Imported here: a file whose time is unchanged needs no hashing, and this runs at every Klipper start.
+        import hashlib
         digest = hashlib.sha256()
         with open(path, "rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 20), b""):
@@ -267,13 +267,15 @@ def main(argv=None, paths=None, execv=os.execv, execve=os.execve):
     try:
         decision = decide(paths)
         if decision["running"] == "valve_oil":
-            found = [index for index, argument in enumerate(argv) if argument == paths["qidi_klippy_py"]]
+            # The Q2's stock klipper.env names it through /home/mks, a link to /home/qidi.
+            names = {paths["qidi_klippy_py"], paths["qidi_klippy_py"].replace("/home/qidi/", "/home/mks/", 1)}
+            found = [index for index, argument in enumerate(argv) if argument in names]
             if len(found) != 1:
                 decision.update(running="qidi", code="arguments_unrecognized")
             else:
                 command = list(qidi)
                 command[found[0] + 1] = os.path.join(paths["tree_root"], "klippy", "klippy.py")
-                decision.update(launch_id=uuid.uuid4().hex, attempts=decision["attempts"] + 1)
+                decision.update(launch_id=os.urandom(16).hex(), attempts=decision["attempts"] + 1)
     except Exception:
         decision = _error()
     try:

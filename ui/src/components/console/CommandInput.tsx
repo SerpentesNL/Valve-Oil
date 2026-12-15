@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useStore } from '../../lib/store'
 import { useConnected } from '../../state/printer'
@@ -39,7 +39,7 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
     }
   }, [focusReq])
 
-  const { matches } = completions(value, caret, names)
+  const { matches } = useMemo(() => completions(value, caret, names), [value, caret, names])
   const shown = open ? matches.slice(0, 8) : []
   const cmd = currentCommand(value, caret)
   const cmdHelp = help[cmd]?.split('\n')[0]
@@ -130,6 +130,7 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
       <form className="flex items-end gap-1.5" onSubmit={(e) => (e.preventDefault(), send())}>
         <textarea
           ref={field}
+          data-home-console-command={compact ? '' : undefined}
           className={`field resize-none font-mono leading-[1.45] ${compact ? 'text-[12.5px]' : 'text-[13px]'}`}
           rows={Math.min(8, lines)}
           placeholder={t('console.input.placeholder')}

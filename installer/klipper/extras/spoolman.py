@@ -5,7 +5,8 @@
 # in the saved variable vo_spoolman_spools, and makes the loaded slot's
 # spool the active one whenever the slot QIDI records as loaded changes.
 # A loaded slot without a spool makes no spool active, so its filament isn't
-# charged to another slot's spool. With no spools or tags saved, the active
+# charged to another slot's spool. Clearing the last spool or tag makes no
+# spool active too. After that, with no spools or tags saved, the active
 # spool is left alone, as without this module.
 #
 # Spool tags: vo_box_rfid reports each of QIDI's slot reads with the hash of
@@ -14,9 +15,20 @@
 # saved in vo_spoolman_tags. A spool given to a slot becomes its tag's spool.
 # A tag read into a slot gives the slot its spool; a tag with no spool yet
 # clears the slot's spool, so the spool that was there isn't charged for the
-# new one, and the slot is listed as needing a spool. A read that finds no
+# new one, and the slot is listed as needing a spool. SPOOL=0 for such a slot
+# (Without tracking in both UIs) leaves it without one, saved in
+# vo_spoolman_untracked, until the slot reads another tag. A read that finds no
 # tag changes no spool, as untagged spools are told apart only by hand.
 # A spool is in one slot at a time: giving it to a slot takes it off another.
+#
+# Spoolman 0.27 and later link tags to spools by UID. Each read with a tag
+# also asks Moonraker's Spoolman component, which the installer patches, for
+# the spool Spoolman links that UID to, and Moonraker answers with
+# _VO_SPOOLMAN_TAG. A spool Spoolman names becomes the tag's spool and goes
+# to the slot, unless the slot has read again or been given a spool since.
+# With no answer, or no spool, the read stands as above. The read's console
+# message waits for the answer, up to FIND_TAG_SECONDS, so it isn't
+# contradicted a moment later; an answer after that still counts.
 #
 # VO_SPOOLMAN_SLOT SLOT=<n> SPOOL=<id> sets a slot's spool; SPOOL=0 clears
 # it. Without SLOT it sets the loaded slot's spool, which is how the
@@ -24,13 +36,19 @@
 # parameters it lists the spools.
 
 import logging
+import os
 
+AUTO_VARIABLE = "vo_spoolman_auto_create"
 SPOOLS_VARIABLE = "vo_spoolman_spools"
 TAGS_VARIABLE = "vo_spoolman_tags"
+UNTRACKED_VARIABLE = "vo_spoolman_untracked"
 EXTERNAL_SLOT = 16
 SET_ACTIVE_METHOD = "spoolman_set_active_spool"
 SLOT_READ_EVENT = "vo_box_rfid:slot_read"
+FIND_TAG_METHOD = "vo_spoolman_find_tag"
+FIND_TAG_SECONDS = 15.0
 CHECK_INTERVAL = 0.5
+HEX_DIGITS = "0123456789ABCDEF"
 UNSET = object()
 
 
@@ -61,10 +79,22 @@ class Spoolman:
         self.gcode = self.printer.lookup_object("gcode")
         self.webhooks = self.printer.lookup_object("webhooks")
         self.synced = UNSET
+        # The saved variables the last sync found nothing left to do for.
+        # Every save replaces them, so while they are the same object the
+        # check twice a second has nothing to do.
+        self.settled = None
         self.timer = None
+        # Slots whose tag Spoolman was asked about: slot -> [tag, the read's
+        # console message, when to stop holding it back], the last two None
+        # once that time has passed.
+        self.finding = {}
+        # Only the current read can link a manual choice. Never save a UID.
+        self.reads = {}
+        self.requests = {}
         self.gcode.register_command(
             "VO_SPOOLMAN_SLOT", self.cmd_VO_SPOOLMAN_SLOT,
             desc="Set or list the Spoolman spool for each QIDI Box slot")
+        self.gcode.register_command("_VO_SPOOLMAN_TAG", self.cmd_VO_SPOOLMAN_TAG)
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler(SLOT_READ_EVENT, self._slot_read)
 
@@ -105,6 +135,23 @@ class Spoolman:
                     slots[slot] = tag
         return links, slots
 
+    def untracked(self):
+        """The new tag each slot was set to go without a spool for, by
+        number. A slot reading another tag asks for a spool again."""
+        saved = self._variables().get(UNTRACKED_VARIABLE)
+        untracked = {}
+        if isinstance(saved, dict):
+            for key, tag in saved.items():
+                slot = _slot_number(key)
+                if slot is not None and isinstance(tag, str) and tag:
+                    untracked[slot] = tag
+        return untracked
+
+    def _save_untracked(self, untracked):
+        if untracked != self.untracked():
+            self._save_variable(UNTRACKED_VARIABLE, dict(
+                ("slot%d" % slot, tag) for slot, tag in sorted(untracked.items())))
+
     def _save_variable(self, name, value):
         save_vars = self.printer.lookup_object("save_variables")
         gcmd = self.gcode.create_gcode_command(
@@ -136,19 +183,36 @@ class Spoolman:
         return _slot_number(variables.get("last_load_slot", "slot16"))
 
     def needs_spool(self, spools=None, tags=None):
-        """Slots holding a tag that belongs to no spool, with no spool given,
-        while any slot has a spool or any tag belongs to one."""
+        """Slots holding a tag that belongs to no spool, with no spool given
+        and Spoolman's answer no longer awaited, while any slot has a spool
+        or any tag belongs to one, or registration is on. A slot set to go
+        without a spool for its tag isn't listed."""
         spools = self.spools() if spools is None else spools
         links, slots = self.tags() if tags is None else tags
-        if not spools and not links:
+        if not spools and not links and self._auto_weight() is None:
             return []
+        untracked = self.untracked()
         return sorted(slot for slot, tag in slots.items()
-                      if tag and tag not in links and slot not in spools)
+                      if tag and tag not in links and slot not in spools
+                      and untracked.get(slot) != tag and not self._holding(slot))
+
+    def _holding(self, slot):
+        """Whether SLOT's read is still held back for Spoolman's answer."""
+        finding = self.finding.get(slot)
+        return finding is not None and finding[2] is not None
 
     # ------------------------------------------------------------ following
     def _check(self, eventtime):
         if self.printer.is_shutdown():
             return self.reactor.NEVER
+        for finding in self.finding.values():
+            if finding[2] is not None and finding[2] <= eventtime:
+                # No answer yet: the read stands as it was made.
+                message, finding[1:] = finding[1], [None, None]
+                if message:
+                    self.gcode.respond_info(message)
+        if self.settled is not None and self.settled is self._variables():
+            return eventtime + CHECK_INTERVAL
         try:
             self.sync()
         except Exception:
@@ -156,16 +220,25 @@ class Spoolman:
         return eventtime + CHECK_INTERVAL
 
     def sync(self):
+        variables = self.settled = self._variables()
         spools = self.spools()
-        if not spools and not self.tags()[0]:
-            self.synced = UNSET
-            return
-        slot = self.loaded_slot()
-        if slot is None:
-            return
-        spool = spools.get(slot)
-        if self.synced == (slot, spool):
-            return
+        empty = not spools and not self.tags()[0]
+        if empty:
+            # No spool or tag is left. From now on the active spool is left
+            # alone, as without this module, but the spool this module made
+            # active is cleared first: with no binding left, it would keep
+            # taking the extrusion.
+            if self.synced is UNSET:
+                return
+            slot, spool = self.synced[0], None
+        else:
+            slot = self.loaded_slot()
+            if slot is None:
+                return
+            spool = spools.get(slot)
+            if self.synced == (slot, spool):
+                return
+        self.settled = None
         try:
             self.webhooks.call_remote_method(SET_ACTIVE_METHOD,
                                              spool_id=spool)
@@ -173,7 +246,8 @@ class Spoolman:
             # Moonraker isn't connected or has no [spoolman] section; try
             # again on the next check.
             return
-        self.synced = (slot, spool)
+        self.synced = UNSET if empty else (slot, spool)
+        self.settled = variables
         logging.info("vo_spoolman: %s loaded, active spool %s",
                      slot_label(slot), spool)
 
@@ -187,20 +261,60 @@ class Spoolman:
         spools[slot] = spool
         return moved
 
-    def _slot_read(self, slot, tag):
+    def _slot_read(self, slot, tag, uid=None, profile=None):
         """vo_box_rfid's report of QIDI's read of SLOT: the accepted tag's
-        hash, or None."""
+        hash and its UID as hex, or None for both."""
         try:
             message = self._apply_read(slot, tag)
         except Exception:
             logging.exception("vo_spoolman: slot %s's tag read failed", slot_label(slot))
             return
-        if message:
+        for other, read in list(self.reads.items()):
+            if other == slot or read[0] == tag:
+                del self.reads[other]
+                self.finding.pop(other, None)
+                self.requests.pop(other, None)
+        asked = False
+        if (type(slot) is int and 0 <= slot < EXTERNAL_SLOT and isinstance(tag, str) and tag
+                and isinstance(uid, str) and 8 <= len(uid) <= 20 and not len(uid) % 2
+                and all(c in HEX_DIGITS for c in uid)):
+            self.reads[slot] = (tag, uid, profile)
+            weight = self._auto_weight() if slot not in self.spools() else None
+            asked = self._find_tag(slot, message, weight=weight, report=True)
+        if not asked and message:
             self.gcode.respond_info(message)
         logging.info("vo_spoolman: %s read %s%s", slot_label(slot),
                      "tag %s" % (tag,) if tag else "no tag",
                      "; %s" % (message,) if message else "")
         self.sync()
+
+    def _registration(self):
+        """(whether new spools are created, the starting weight in grams or 0 for
+        the catalog's), the weight kept while creation is off."""
+        saved = self._variables().get(AUTO_VARIABLE)
+        saved = saved if isinstance(saved, dict) else {}
+        weight = saved.get("weight")
+        return saved.get("on") is True, weight if type(weight) is int and 0 <= weight <= 100000 else 0
+
+    def _auto_weight(self):
+        # None disables registration. Zero uses only the catalog weight.
+        on, weight = self._registration()
+        return weight if on else None
+
+    def _find_tag(self, slot, message=None, weight=None, link=None, report=False):
+        tag, uid, profile = self.reads[slot]
+        request = os.urandom(8).hex()
+        try:
+            self.webhooks.call_remote_method(FIND_TAG_METHOD, slot=slot, tag=tag, uid=uid,
+                                             request=request, profile=profile, weight=weight, link=link,
+                                             report=report)
+        except self.printer.command_error:
+            # Moonraker has no [spoolman] section, isn't connected, or
+            # doesn't have the installer's patch.
+            return False
+        self.requests[slot] = request
+        self.finding[slot] = [tag, message, self.reactor.monotonic() + FIND_TAG_SECONDS]
+        return True
 
     def _apply_read(self, slot, tag):
         if not isinstance(slot, int) or not 0 <= slot < EXTERNAL_SLOT:
@@ -236,13 +350,54 @@ class Spoolman:
         self._save(spools, (links, slots))
         return message
 
+    def _apply_spoolman_tag(self, slot, tag, spool):
+        """Spoolman links TAG, read in SLOT, to SPOOL: make SPOOL the tag's
+        spool and the slot's. Returns the console message, if any."""
+        spools = self.spools()
+        links, slots = self.tags()
+        if slots.get(slot) != tag:
+            return None  # RESET=1, or the tag was read in another slot since
+        links[tag] = spool
+        message = None
+        if spools.get(slot) != spool:
+            moved = self._give(spools, slot, spool)
+            message = "Spoolman: %s is spool %d, from its tag in Spoolman%s." % (
+                slot_label(slot), spool,
+                "; taken off %s" % (", ".join(slot_label(s) for s in moved),) if moved else "")
+        self._save(spools, (links, slots))
+        logging.info("vo_spoolman: Spoolman links %s's tag %s to spool %d", slot_label(slot), tag, spool)
+        return message
+
+    def cmd_VO_SPOOLMAN_TAG(self, gcmd):
+        """Moonraker's answer to FIND_TAG_METHOD: the spool Spoolman links
+        the tag read in SLOT to, or SPOOL=0 for none."""
+        slot = gcmd.get_int("SLOT", minval=0, maxval=EXTERNAL_SLOT - 1)
+        tag = gcmd.get("TAG").lower()
+        spool = gcmd.get_int("SPOOL", 0, minval=0)
+        finding = self.finding.get(slot)
+        request = gcmd.get("READ", "").lower()
+        if finding is None or finding[0] != tag or request != self.requests.get(slot):
+            return  # superseded, even if the same tag was read again
+        del self.finding[slot]
+        message = self._apply_spoolman_tag(slot, tag, spool) if spool else None
+        self.requests.pop(slot, None)
+        if gcmd.get_int("CHECK", 0):
+            message = "Spoolman: check the spool and tag for %s in Spoolman before trying again." % slot_label(slot)
+        if message or finding[1]:
+            gcmd.respond_info(message or finding[1])
+        self.sync()
+
     def get_status(self, eventtime):
         slot = self.loaded_slot()
         spools = self.spools()
+        on, weight = self._registration()
         return {
+            "auto_create": on,
+            "starting_weight": weight,
             "loaded_slot": None if slot is None else "slot%d" % slot,
             "spools": dict(("slot%d" % slot, spool)
                            for slot, spool in spools.items()),
+            "tag_reads": {"slot%d" % s: value for s, value in self.requests.items()},
             "needs_spool": ["slot%d" % slot for slot in self.needs_spool(spools)],
         }
 
@@ -250,12 +405,31 @@ class Spoolman:
     def cmd_VO_SPOOLMAN_SLOT(self, gcmd):
         spools = self.spools()
         if gcmd.get_int("RESET", 0, minval=0, maxval=1):
+            following = self.synced is not UNSET
+            self.finding.clear()
+            self.reads.clear()
+            self.requests.clear()
             self._save({}, ({}, {}))
+            self._save_untracked({})
             self.sync()
+            cleared = following and self.synced is UNSET
             gcmd.respond_info("Spoolman: cleared every slot's spool and "
-                              "every tag's spool. The active spool no "
-                              "longer follows the loaded slot.")
+                              "every tag's spool. %sThe active spool no "
+                              "longer follows the loaded slot."
+                              % ("No spool is active. " if cleared else ""))
             return
+        auto = gcmd.get_int("AUTO_CREATE", None, minval=0, maxval=1)
+        weight = gcmd.get_int("WEIGHT", None, minval=0, maxval=100000)
+        if auto is not None:
+            saved = self._registration()[1] if weight is None else weight
+            self._save_variable(AUTO_VARIABLE, {"on": auto == 1, "weight": saved})
+            self.requests.clear()
+            self.finding.clear()
+            self.reads.clear()
+            gcmd.respond_info("Spoolman: automatic registration %s." % ("on" if auto else "off",))
+            return
+        if weight is not None:
+            raise gcmd.error("Spoolman: set the starting weight with AUTO_CREATE=1 WEIGHT=<grams>.")
         spool = gcmd.get_int("SPOOL", None, minval=0)
         if spool is None:
             gcmd.respond_info(self._listing(spools))
@@ -267,6 +441,11 @@ class Spoolman:
                 raise gcmd.error("Spoolman: no slot is recorded as loaded; "
                                  "name one with SLOT=")
         links, slots = self.tags()
+        untracked = self.untracked()
+        waiting = slot in self.needs_spool(spools, (links, slots))
+        self.finding.pop(slot, None)
+        self.requests.pop(slot, None)
+        untracked.pop(slot, None)
         if spool:
             moved = self._give(spools, slot, spool)
             tag = slots.get(slot)
@@ -277,11 +456,21 @@ class Spoolman:
             message = "Spoolman: %s is spool %d%s." % (
                 slot_label(slot), spool,
                 "; taken off %s" % (", ".join(slot_label(s) for s in moved),) if moved else "")
+        elif waiting:
+            # Without tracking: the slot stops asking for a spool until it
+            # reads another tag.
+            untracked[slot] = slots[slot]
+            message = ("Spoolman: %s goes without a spool. It asks for one again when it reads another tag."
+                       % (slot_label(slot),))
         else:
             spools.pop(slot, None)
             message = "Spoolman: %s has no spool." % (slot_label(slot),)
         self._save(spools, (links, slots))
+        self._save_untracked(untracked)
         self.sync()
+        if spool and self._auto_weight() is not None and slot in self.reads:
+            self._find_tag(slot, link=spool)
+        self.reads.pop(slot, None)
         gcmd.respond_info(message)
 
     def _listing(self, spools):

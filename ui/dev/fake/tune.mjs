@@ -97,6 +97,7 @@ const COMMANDS = {
   BED_MESH_CLEAR: 'Clear the Mesh so no z-adjustment is made',
   BED_MESH_OUTPUT: 'Retrieve interpolated grid of probed z-points',
   SAVE_CONFIG: 'Overwrite config file and restart',
+  M4029: 'QIDI full bed leveling, including nozzle cleaning, Z tilt and the whole-bed mesh',
   SAVE_CONFIG_QD: 'Overwrite config file without restarting',
   Z_TILT_ADJUST: 'Adjust the Z tilt',
   SCREWS_TILT_CALCULATE: 'Tool to help adjust bed leveling screws by calculating the number of turns to level it.',
@@ -346,14 +347,30 @@ export function install(fake) {
     })
   }
 
-  async function saveConfig() {
-    // What SAVE_CONFIG writes becomes the config Klipper starts with.
-    for (const [section, values] of Object.entries(pending.items)) {
-      if (section === 'input_shaper') for (const [k, v] of Object.entries(values)) SETTINGS.input_shaper[k] = k.startsWith('shaper_freq') ? Number(v) : v
-      if (section === 'probe_air') SETTINGS.probe_air.z_offset = Number(values.z_offset)
+  // SAVE_CONFIG RESTART=0: printer.cfg written, Klipper's settings unchanged until it restarts.
+  function savePending() {
+    const { input_shaper, probe_air } = pending.items
+    if (probe_air) SETTINGS.probe_air.z_offset = Number(probe_air.z_offset)
+    if (input_shaper) {
+      for (const [key, value] of Object.entries(input_shaper)) {
+        SETTINGS.input_shaper[key] = key.startsWith('shaper_freq') ? Number(value) : value
+      }
+      set('vo_macro_status', { input_shaper: { loaded: true, unshaped_axes: '', saved: true } })
+      const warnings = st().vo_printer_warnings.warnings.filter((w) => !w.id.startsWith('input_shaper_'))
+      set('vo_printer_warnings', { warnings })
     }
     pending.items = {}
     pending.removed = false
+  }
+
+  function saveWithoutRestart() {
+    savePending()
+    publishPending()
+    pushConsole('// Saved without restarting.')
+  }
+
+  async function saveConfig() {
+    savePending()
     pushConsole('// fake: SAVE_CONFIG wrote printer.cfg; Klipper restarts')
     fake.state.klippy = 'startup'
     fake.broadcast('notify_klippy_disconnected', [])
@@ -679,8 +696,27 @@ export function install(fake) {
       case 'BED_MESH_OUTPUT':
         pushConsole('// Mesh Leveling Probed Z positions:\n' + meshStatus().probed_matrix.map((r) => '// ' + r.map((v) => v.toFixed(6)).join(' ')).join('\n'))
         return true
+      case 'M4029':
+        set('extruder', { target: 200 })
+        set('heater_bed', { target: 60 })
+        try {
+          await home()
+          pushConsole('// QIDI: nozzle cleaned')
+          await zTilt()
+          await calibrateMesh('default')
+          const origin = [...st().gcode_move.homing_origin]
+          origin[2] = 0
+          set('gcode_move', { homing_origin: origin })
+          if (p.R === '0') saveWithoutRestart()
+          else await saveConfig()
+        } finally {
+          set('extruder', { target: 0 })
+          set('heater_bed', { target: 0 })
+        }
+        return true
       case 'SAVE_CONFIG':
-        await saveConfig()
+        if (p.RESTART === '0') saveWithoutRestart()
+        else await saveConfig()
         return true
       case 'SAVE_CONFIG_QD':
       case 'VO_SAVE_CONFIG_QD':
@@ -760,6 +796,19 @@ export function install(fake) {
       case 'SHAPER_CALIBRATE':
         await shaperCalibrate(p.AXIS)
         return true
+      case 'VO_SHAKETUNE_APPLY': {
+        // vo_shaketune: SET_INPUT_SHAPER for the session, and the values stored for SAVE_CONFIG
+        const a = String(p.AXIS ?? '').toLowerCase()
+        if (a !== 'x' && a !== 'y') throw rpcError('AXIS must be X or Y')
+        const save = { ...(pending.items.input_shaper ?? {}), [`shaper_type_${a}`]: String(p.SHAPER).toLowerCase(), [`shaper_freq_${a}`]: Number(p.FREQ).toFixed(1) }
+        if (p.DAMPING) save[`damping_ratio_${a}`] = Number(p.DAMPING).toFixed(3)
+        pending.items.input_shaper = save
+        fake.shaketune?.useShaper(a, String(p.SHAPER).toLowerCase(), Number(p.FREQ), p.DAMPING ? Number(p.DAMPING) : null)
+        pushConsole(`// Input shaper ${a.toUpperCase()}: ${save[`shaper_type_${a}`].toUpperCase()} at ${save[`shaper_freq_${a}`]} Hz.`)
+        if (p.SAVE === '1') saveWithoutRestart()
+        else (publishPending(), pushConsole('// SAVE_CONFIG saves it to printer.cfg.'))
+        return true
+      }
       case 'VO_BED_SOAK':
         await startSoak(p)
         return true
@@ -834,7 +883,7 @@ export function install(fake) {
       configfile: { ...(status.configfile ?? {}), save_config_pending: pending.removed || Object.keys(pending.items).length > 0, save_config_pending_items: { ...pending.items }, warnings: [] },
     })
     status.toolhead = { axis_minimum: [-2, -5, -5, 0], axis_maximum: [392, 410, 342, 0], ...status.toolhead }
-    status.vo_macro_status = { box_available: true, vendor_flow: true, loaded_slot: 'slot1', max_accel: 30000, ...status.vo_macro_status, input_shaper: { loaded: true, unshaped_axes: '', saved: true } }
+    status.vo_macro_status = { box_available: true, vendor_flow: true, loaded_slot: 'slot1', max_accel: 30000, ...status.vo_macro_status, input_shaper: { loaded: true, unshaped_axes: '', saved: !status.vo_printer_warnings.warnings.some((w) => w.id === 'input_shaper_uncalibrated') } }
     if (scenario === 'bed-soak' && soak.state !== 'running') setTimeout(() => startSoak({ BED: '100', CHAMBER: '45', PROBE_COUNT: '5' }), 500)
   })
 }

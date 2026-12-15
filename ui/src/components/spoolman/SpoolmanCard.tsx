@@ -1,25 +1,16 @@
-// Fluidd's Spoolman card: the active spool and how much is left on it, Change spool, and why live updates from Spoolman
-// aren't working. With Valve Oil's vo_spoolman module it also lists each QIDI Box slot's spool.
+// Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
 import { Card, SectionLabel } from '../ui'
 import { fmtAgo } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
-import { ensureSpool, startSpoolman, useSpoolman, type SocketDiagnostic } from './store'
+import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
-import { fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
-import { t, type MessageKey } from '../../i18n'
+import { assignmentKey, fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
+import { t } from '../../i18n'
 import { usePhoneFold } from '../home-deck/fold'
-
-// Fluidd's wording, with the page named for this UI instead of Fluidd.
-const LIVE_UPDATES: Record<SocketDiagnostic, MessageKey> = {
-  cors: 'spoolman.live.cors',
-  'mixed-content': 'spoolman.live.mixed_content',
-  unreachable: 'spoolman.live.unreachable',
-  reachable: 'spoolman.live.reachable',
-}
 
 const sentence = (parts: (string | null)[]) => {
   const text = parts.filter(Boolean).join(' · ')
@@ -31,37 +22,37 @@ const slotTarget = (slot: number) => (slot === QIDI_BOX_EXTERNAL_SLOT ? t('spool
  * Shown only while Moonraker has its Spoolman component loaded. `slots` lists each Box slot's spool when Valve Oil's
  * vo_spoolman module reports them (on by default).
  */
-export function SpoolmanCard({ className = '', slots = true }: { className?: string; slots?: boolean }) {
+export function SpoolmanCard({ className = '', slots = true, grouped = false }: { className?: string; slots?: boolean; grouped?: boolean }) {
   const enabled = usePrinter((s) => !!s.server?.components.includes('spoolman'))
   useEffect(() => {
-    if (enabled) startSpoolman()
+    if (enabled) return startSpoolman()
   }, [enabled])
   if (!enabled) return null
-  return <SpoolmanCardBody className={className} showSlots={slots} />
+  return <SpoolmanCardBody className={className} showSlots={slots} grouped={grouped} />
 }
 
-function SpoolmanCardBody({ className, showSlots }: { className: string; showSlots: boolean }) {
+function SpoolmanCardBody({ className, showSlots, grouped }: { className: string; showSlots: boolean; grouped: boolean }) {
   const connected = useSpoolman((s) => s.connected)
   const error = useSpoolman((s) => s.error)
   const raw = useSpoolman((s) => s.spools)
   const activeId = useSpoolman((s) => s.activeSpool)
   const url = useSpoolman((s) => s.url)
-  const diagnostic = useSpoolman((s) => s.socketDiagnostic)
   const spoolmanModule = usePrinter((s) => s.status.vo_spoolman)
   const klippyReady = usePrinter((s) => s.klippy === 'ready')
   const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined
+  // The selection opens while Spoolman can't be read, to say why and try again, as the VO screen's spool page does.
   const [open, setOpen] = useState(false)
+  // The selection dialog is built once first opened, so a card that never opens it doesn't read its settings.
+  const [opened, setOpened] = useState(false)
+  if (open && !opened) setOpened(true)
   // Set when a slot's row opened the selection, for that slot's spool rather than the active one.
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
 
-  // The active spool or a slot's spool may be archived, so missing from the list; read those one by one.
-  useEffect(() => {
-    if (!connected) return
-    for (const id of [activeId, ...(perSlot?.spools.values() ?? [])]) if (id != null) ensureSpool(id)
-  }, [connected, activeId, perSlot])
+  const assignments = assignmentKey(perSlot)
+  useEffect(refreshAssignments, [assignments])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null
@@ -79,13 +70,12 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
   return (
     <Card
       className={className}
-      fold={fold}
-      title="Spoolman"
+      fold={grouped ? undefined : fold}
+      title={grouped ? undefined : 'Spoolman'}
       icon={<Disc3 size={14} />}
       aside={
         <button
           className="btn btn-sm"
-          disabled={!connected}
           onClick={() => {
             setChoice(null)
             setOpen(true)
@@ -95,7 +85,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
         </button>
       }
     >
-      {connected && diagnostic && <Note tone="warn">{t(LIVE_UPDATES[diagnostic])}</Note>}
+      {grouped && <button className="btn btn-sm mb-2" disabled={!connected} onClick={() => { setChoice(null); setOpen(true) }}>{t('spoolman.change_spool')}</button>}
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
@@ -124,7 +114,7 @@ function SpoolmanCardBody({ className, showSlots }: { className: string; showSlo
           </div>
         </div>
       )}
-      <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />
+      {opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
     </Card>
   )
 }

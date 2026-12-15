@@ -1,13 +1,15 @@
 // Parses a G-code (or sliced 3MF) file off the main thread. Ported from the Valve Oil Fluidd fork
 // (src/workers/parseGcode.worker.ts), with download progress added for 3MF archives.
 import type { ParsedGcode } from '../components/gcode-preview/types'
-import parseGcode from './parseGcode'
+import parseGcode, { LargeGcode } from './parseGcode'
 import { PreviewError, type PreviewErrorCode } from './preview-error'
 
 export type ParseGcodeWorkerRequestMessage = {
   action: 'parse'
   url: string
   fileSize: number
+  /** G-code larger than this, in bytes, isn't parsed; the worker answers `large` instead. */
+  askAbove?: number
 }
 
 export type ParseGcodeWorkerResultMessage = { action: 'result' } & ParsedGcode
@@ -15,6 +17,7 @@ export type ParseGcodeWorkerResultMessage = { action: 'result' } & ParsedGcode
 export type ParseGcodeWorkerResponseMessage =
   | { action: 'progress'; filePosition: number }
   | { action: 'download'; received: number; total: number }
+  | { action: 'large'; size: number }
   | ParseGcodeWorkerResultMessage
   | { action: 'error'; error?: string; code?: PreviewErrorCode; vars?: Record<string, string | number> }
 
@@ -36,7 +39,7 @@ self.onmessage = async (event: MessageEvent<ParseGcodeWorkerRequestMessage>) => 
 
   try {
     if (message.action === 'parse') {
-      const result = await parseGcode(message.url, message.fileSize, (filePosition) => post({ action: 'progress', filePosition }), sendDownload)
+      const result = await parseGcode(message.url, message.fileSize, (filePosition) => post({ action: 'progress', filePosition }), sendDownload, message.askAbove)
 
       post(
         { action: 'result', ...result },
@@ -46,6 +49,7 @@ self.onmessage = async (event: MessageEvent<ParseGcodeWorkerRequestMessage>) => 
       )
     }
   } catch (e) {
+    if (e instanceof LargeGcode) return post({ action: 'large', size: e.size })
     console.error('[ParseGcode] error in worker', e)
 
     // The main thread shows a known error by its code, in the UI's language.

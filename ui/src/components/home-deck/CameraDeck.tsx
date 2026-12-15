@@ -7,7 +7,8 @@ import { LivePreview } from '../gcode-preview/LivePreview'
 import { useJobActive } from '../../state/job'
 import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
-import { CameraView, camMaxWidth, cameraRatio, useWebcams, type Webcam } from '../../screens/Home'
+import { CameraView, camMaxWidth, cameraRatio } from '../camera/CameraView'
+import type { Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
 
@@ -20,8 +21,8 @@ function saved(): string[] {
   }
 }
 
-export function CameraDeck() {
-  const cams = useWebcams()
+export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
+  const cams = list ?? []
   const printing = useJobActive()
   const [names, setNames] = useState<string[]>(saved)
   const [stored, pickView] = useStored<'camera' | 'layers'>('vo-home-view', 'camera')
@@ -38,7 +39,8 @@ export function CameraDeck() {
     .slice(0, 2)
   if (!shown.length && cams[0]) shown.push(cams[0])
 
-  if (!cams.length && !printing) return null
+  // Until the camera list is known, nothing: Layers would download and parse the print's file for a camera to replace.
+  if (list == null || (!cams.length && !printing)) return null
   const layers = printing && (!cams.length || view === 'layers')
   const toggle = printing && cams.length > 0 && (
     <div className="absolute top-2.5 right-2.5 z-10">

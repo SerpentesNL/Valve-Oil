@@ -1,6 +1,7 @@
-// QIDI Box extras beyond the core fake's Box: Valve Oil's turn spools while heating (vo_box_spool_roll), spool
+// QIDI Box extras beyond the core fake's Box: Valve Oil's spool turning while a Box heats (vo_box_spool_roll), spool
 // tags the Box read (info_from_rfid), the active tool (extrude_state), per-slot load and unload motion
-// (VO_BOX_MOTION SLOT=), and QIDI's filament list (qidi_filament_config/filament-0.4.json) that the Filaments tab
+// (VO_BOX_MOTION SLOT=), the slots a print uses and ejecting another slot's filament while it prints
+// (vo_box_spare_slots, VO_BOX_SLOT_EJECT), and QIDI's filament list (qidi_filament_config/filament-0.4.json) that the Filaments tab
 // reads and writes back whole.
 
 // More of QIDI's 01.01.07.01 filament list, beside the core fake's seven. Fields as the real file has them.
@@ -71,13 +72,14 @@ export function install(fake) {
     EJECT_FILAMENT_CONTROL: 'Eject a Box slot',
     READ_RFID: "Read a Box slot's RFID tag",
     T_MANAGER: 'Change tool',
+    VO_BOX_SLOT_EJECT: "Eject a Box slot's filament the print doesn't use",
   })
 
   fake.status((s) => {
     const v = s.save_variables.variables
-    v.vo_box_spool_roll = 1
     v.extrude_state = 1
-    s.vo_box_spool_roll = { enabled: true, rolling: null }
+    s.vo_box_spool_roll = { rolling: null }
+    s.vo_box_spare_slots = { print_slots: null, moving: [], queued: [] }
     // 1A and 2B were set from their spools' tags.
     for (const [b, i] of [
       [0, 0],
@@ -152,6 +154,23 @@ export function install(fake) {
     pushConsole(`// Box motion for slot ${p.SLOT} saved.`)
     return true
   }
+  // VO_BOX_SLOT_EJECT SLOT=<n>: backs a slot the print doesn't use out of its inlet in 3 seconds, while printing.
+  fake.gcode((C, p) => {
+    if (C !== 'VO_BOX_SLOT_EJECT') return false
+    const slot = Number(p.SLOT)
+    const spare = st().vo_box_spare_slots
+    if (st().print_stats.state !== 'printing') throw rpcError('VO_BOX_SLOT_EJECT runs only while printing')
+    if (spare.print_slots?.includes(slot)) throw rpcError(`Slot ${slot} is in the print`)
+    if (st()[`box_stepper slot${slot}`]?.runout_button !== 0) throw rpcError(`Slot ${slot} has no filament`)
+    set('vo_box_spare_slots', { moving: [...spare.moving, slot] })
+    setTimeout(() => {
+      set(`box_stepper slot${slot}`, { runout_button: 1 })
+      set('vo_box_spare_slots', { moving: st().vo_box_spare_slots.moving.filter((m) => m !== slot) })
+      pushConsole(`// Ejected slot ${slot}.`)
+    }, 3000)
+    return true
+  })
+
   const handlers = fake.handle({})
   const core = handlers['printer.gcode.script']
   fake.handle({
@@ -161,16 +180,15 @@ export function install(fake) {
     },
   })
 
-  // Keep derived status in step with what the core changes: the spool roll follows its saved variable, and while a Box
-  // heats it turns each empty slot's spool in turn; slot motion follows the global settings.
+  // Keep derived status in step with what the core changes: while a Box heater has a target, each of its empty slots
+  // turns its spool in turn; slot motion follows the global settings.
   let tick = 0
   setInterval(() => {
     const s = st()
     if (!s.save_variables) return
     tick++
-    const enabled = Number(vars().vo_box_spool_roll ?? 0) === 1
     let rolling = null
-    if (enabled && tick % 8 < 3) {
+    if (tick % 8 < 3) {
       const empty = []
       for (let b = 1; b <= Number(vars().box_count ?? 0); b++) {
         if (!(s[`heater_generic heater_box${b}`]?.target > 0)) continue
@@ -179,7 +197,11 @@ export function install(fake) {
       if (empty.length) rolling = empty[Math.floor(tick / 8) % empty.length]
     }
     const r = s.vo_box_spool_roll
-    if (r && (r.enabled !== enabled || r.rolling !== rolling)) set('vo_box_spool_roll', { enabled, rolling })
+    if (r && r.rolling !== rolling) set('vo_box_spool_roll', { rolling })
+    // The scenarios' prints use 1B and 2B.
+    const spare = s.vo_box_spare_slots
+    const printSlots = ['printing', 'paused'].includes(s.print_stats?.state) ? [1, 5] : null
+    if (spare && JSON.stringify(spare.print_slots) !== JSON.stringify(printSlots)) set('vo_box_spare_slots', { print_slots: printSlots })
     const m = s.vo_box_feed_motion
     if (m?.slots) {
       const before = JSON.stringify(m.slots)

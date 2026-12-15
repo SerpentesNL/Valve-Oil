@@ -144,9 +144,9 @@ def terminal_goes_away(reporter):
     return hang_up, seen
 
 
-def superseded_image(stock):
-    """An earlier build of this project's fix."""
-    return b"\x01" + stock[1:]
+def superseded_image(stock, index=0):
+    """An earlier build of this project's fix: the manifest's superseded entry `index`."""
+    return bytes([0x01 if index == 0 else 0x10 + index]) + stock[1:]
 
 
 def predecessor_image(stock):
@@ -154,13 +154,20 @@ def predecessor_image(stock):
     return b"\x02" + stock[1:-224]
 
 
+def carried_image(stock):
+    """QIDI's image a printer's package carries in place of the stock image, shorter than it as the Q2's Box
+    02.03.01.13 is."""
+    return b"\x04" + stock[1:-5616]
+
+
 def synthetic_manifest(name):
     """The board manifest firmware/<name>, pinned to a stand-in for QIDI's image, which the repository doesn't hold.
 
     The stand-in is zeros except where the manifest's patches expect QIDI's bytes, so the project's patcher and the
-    tools' hash checks run on it as they do on the real image. The manifest admits one earlier build of the fix
-    (superseded_image), one QIDI predecessor where the real manifest names any (predecessor_image), and, where it
-    lists bootloaders, only the returned one. Returns (manifest, stock image, bootloader).
+    tools' hash checks run on it as they do on the real image. The manifest admits each earlier build of the fix
+    (superseded_image), one QIDI predecessor where the real manifest names any (predecessor_image), one carried image
+    where it names any (carried_image), and, where it lists bootloaders, only the returned one. Returns (manifest,
+    stock image, bootloader).
     """
     manifest = json.loads((REPO_ROOT / "firmware" / name).read_text())
     spec = next(manifest[board] for board in ("box", "mcu", "thr") if board in manifest)
@@ -180,11 +187,15 @@ def synthetic_manifest(name):
     spec["stock_sha256"] = hashlib.sha256(stock).hexdigest()
     spec["patched_sha256"] = hashlib.sha256(patched).hexdigest()
     if spec.get("superseded"):
-        spec["superseded"] = [{**spec["superseded"][0], "sha256": hashlib.sha256(superseded_image(stock)).hexdigest()}]
+        spec["superseded"] = [{**entry, "sha256": hashlib.sha256(superseded_image(stock, index)).hexdigest()}
+                              for index, entry in enumerate(spec["superseded"])]
     if spec.get("predecessors"):
         earlier = predecessor_image(stock)
         spec["predecessors"] = [{"version": spec["predecessors"][0]["version"], "size": len(earlier),
                                  "sha256": hashlib.sha256(earlier).hexdigest()}]
+    if spec.get("carried"):
+        carried = carried_image(stock)
+        spec["carried"] = [{**spec["carried"][0], "size": len(carried), "sha256": hashlib.sha256(carried).hexdigest()}]
     boot = bytearray(range(256)) * 128
     if "bootloaders" in manifest:
         # The stand-in keeps the inert bytes the manifest's first build declares, holding the build's own values.

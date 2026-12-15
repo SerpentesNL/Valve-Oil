@@ -15,11 +15,14 @@ export type PreviewFile = {
   /** The file's modified time when it was loaded, so a re-uploaded file loads again. */
   modified: number
   size: number
-  phase: 'download' | 'parse' | 'ready' | 'error' | 'cancelled'
+  /** `large`: the G-code inside a 3MF is above the size the load was allowed, so it waits for a tap. */
+  phase: 'download' | 'parse' | 'ready' | 'error' | 'cancelled' | 'large'
   /** Bytes downloaded of a 3MF, which arrives whole before its G-code is read. */
   received: number
   /** Position reached in the file, in bytes of `size`. */
   parsed: number
+  /** The G-code's size, once known to be above the load's limit. */
+  gcodeSize?: number
   data: ParsedGcode | null
   error: string | null
   /** What went wrong, when the worker knows: preview.errors.<code>, with its values. */
@@ -27,7 +30,25 @@ export type PreviewFile = {
   errorVars?: Record<string, string | number>
 }
 
-const KEEP = 2
+/** The device's memory in GB as the browser tells it (Chrome, up to 8), else a guess: a phone or tablet 2, else 8. */
+function deviceMemoryGb(): number {
+  if (typeof navigator === 'undefined') return 8
+  const reported = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  if (typeof reported === 'number' && reported > 0) return reported
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 2 : 8
+}
+
+/**
+ * Files above this many bytes wait for a tap before the preview screen loads them. Parsing holds about one and a
+ * half times the file in memory at its peak and keeps three quarters of it, so a big file can crash a phone's tab.
+ */
+export function askAboveBytes(): number {
+  const gb = deviceMemoryGb()
+  return (gb >= 8 ? 200 : gb >= 4 ? 100 : 50) * 1024 * 1024
+}
+
+// Two files stay loaded (the printing one and another looked at), one on a device with little memory.
+const keep = () => (deviceMemoryGb() >= 4 ? 2 : 1)
 const files = createStore<PreviewFile[]>([])
 const workers = new Map<string, Worker>()
 
@@ -40,25 +61,40 @@ function stop(path: string) {
   workers.delete(path)
 }
 
-/** Downloads and parses a file in a worker, replacing an earlier load of the same path. */
-export function loadGcode(path: string, size: number, modified: number) {
+/**
+ * Downloads and parses a file in a worker, replacing an earlier load of the same path. With `askAbove`, G-code larger
+ * than that many bytes, as a 3MF's can be well beyond its download, stops as `large` before it's parsed.
+ */
+export function loadGcode(path: string, size: number, modified: number, askAbove?: number) {
   stop(path)
   const entry: PreviewFile = { path, modified, size, phase: /\.3mf$/i.test(path) ? 'download' : 'parse', received: 0, parsed: 0, data: null, error: null }
   files.set((all) => {
     const rest = all.filter((f) => f.path !== path)
-    // Drop the oldest beyond KEEP, along with any parse still running for it.
-    for (const old of rest.slice(KEEP - 1)) stop(old.path)
-    return [entry, ...rest.slice(0, KEEP - 1)]
+    // Drop the oldest beyond the number kept, along with any parse still running for it.
+    const n = keep()
+    for (const old of rest.slice(n - 1)) stop(old.path)
+    return [entry, ...rest.slice(0, n - 1)]
   })
 
   const worker = new Worker(new URL('../../workers/parseGcode.worker.ts', import.meta.url), { type: 'module' })
   workers.set(path, worker)
+  // Parse progress comes a hundred times a file; a few updates a second are shown.
+  let shown = 0
   worker.onmessage = (event: MessageEvent<ParseGcodeWorkerResponseMessage>) => {
     if (workers.get(path) !== worker) return
     const m = event.data
     // The worker reports the served size first; progress is measured against it.
     if (m.action === 'download') update(path, { received: m.received, size: m.total || size })
-    else if (m.action === 'progress') update(path, { phase: 'parse', parsed: m.filePosition })
+    else if (m.action === 'large') {
+      stop(path)
+      update(path, { phase: 'large', gcodeSize: m.size })
+    }
+    else if (m.action === 'progress') {
+      const now = performance.now()
+      if (now - shown < 100 && shown) return
+      shown = now
+      update(path, { phase: 'parse', parsed: m.filePosition })
+    }
     else if (m.action === 'result') {
       stop(path)
       const { action: _, ...data } = m
@@ -72,7 +108,9 @@ export function loadGcode(path: string, size: number, modified: number) {
     stop(path)
     update(path, { phase: 'error', error: e.message || t('preview.load.failed_detail') })
   }
-  const message: ParseGcodeWorkerRequestMessage = { action: 'parse', url: client.fileUrl('gcodes', path), fileSize: size }
+  // The modified time in the URL lets the browser keep the file. A reload or another tab takes it from the browser's
+  // cache rather than Moonraker, and a file uploaded again under the same name is a new URL.
+  const message: ParseGcodeWorkerRequestMessage = { action: 'parse', url: `${client.fileUrl('gcodes', path)}?v=${modified}`, fileSize: size, askAbove }
   worker.postMessage(message)
 }
 
@@ -89,13 +127,15 @@ export function usePreviewFile(path: string | null): PreviewFile | null {
 
 /**
  * Loads `path` when it isn't loaded yet or has changed since (`modified` from Moonraker's metadata), while `enabled`.
- * A failed or cancelled load stays so until loaded again by hand.
+ * A failed or cancelled load stays so until loaded again by hand. G-code above `askAbove` bytes waits for a tap, unless
+ * a later caller allows that size.
  */
-export function useAutoLoad(path: string | null, size: number | undefined, modified: number | undefined, enabled = true) {
+export function useAutoLoad(path: string | null, size: number | undefined, modified: number | undefined, enabled = true, askAbove?: number) {
   const file = usePreviewFile(path)
   useEffect(() => {
     if (!enabled || !path || size == null || modified == null) return
-    if (file && file.modified === modified) return
-    loadGcode(path, size, modified)
-  }, [enabled, path, size, modified, file])
+    const allowedNow = file?.phase === 'large' && (askAbove == null || (file.gcodeSize ?? Infinity) <= askAbove)
+    if (file && file.modified === modified && !allowedNow) return
+    loadGcode(path, size, modified, askAbove)
+  }, [enabled, path, size, modified, file, askAbove])
 }

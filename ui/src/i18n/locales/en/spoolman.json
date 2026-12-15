@@ -25,12 +25,6 @@
   "loaded": "loaded",
   "target_external": "The spool you select becomes the external spool's spool.",
   "target_slot": "The spool you select becomes {{slot}}'s spool.",
-  "live": {
-    "cors": "Live updates from Spoolman aren't working. Spoolman is blocking this page's browser origin - check your Spoolman configuration to allow it.",
-    "mixed_content": "Live updates from Spoolman aren't working. This page is served over HTTPS but the Spoolman address uses HTTP, so the browser blocks the direct connection.",
-    "unreachable": "Live updates from Spoolman aren't working. This browser can't reach the Spoolman server directly.",
-    "reachable": "Live updates from Spoolman aren't working. The direct connection to Spoolman failed for an unknown reason."
-  },
   "row": {
     "vendor": "Vendor",
     "material": "Material",
@@ -45,9 +39,12 @@
     "never": "Never"
   },
   "select": {
+    "auto_create": "Auto-create spools from tags",
+    "starting_weight": "Starting weight (g)",
+    "catalog": "Catalog",
+    "grams_range": "Enter a whole number from 0 to 100000. Use 0 for the catalog weight.",
     "title": "Spool selection",
     "manage": "Manage spools",
-    "select": "Select",
     "search": "Search",
     "search_label": "Search spools",
     "sort_by": "Sort by",
@@ -57,10 +54,22 @@
     "sort_descending": "Sort descending",
     "all_materials": "All materials",
     "none": "No spools found",
+    "try_again": "Try again",
+    "empty": "No available spools in Spoolman",
+    "refresh": "Refresh list",
+    "clear_filters": "Clear filters",
+    "unassign": "Unassign spool",
+    "without_tracking": "Without tracking",
     "last_used": "Last used {{ago}}",
     "never_used": "Never used",
     "confirm": "Confirm",
     "continue": "Continue"
+  },
+  "weight": {
+    "edit": "Set filament left",
+    "title": "Filament left on spool #{{id}}",
+    "range": "0 to {{max}} g",
+    "set": "Set"
   },
   "sort": {
     "filament_name": "Filament",

@@ -16,39 +16,12 @@
 
 .deck-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 
-.deck { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.deck > .col { display: contents; }
-.deck .card { min-height: 0; }
-@media (min-width: 768px) { .deck { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
-@media (min-width: 100rem) {
-  .deck { min-height: max(100%, 740px); align-items: stretch; }
-  .deck-4 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr); }
-  .deck > .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-  .deck .grow { flex: 1 1 0; min-height: auto; display: flex; flex-direction: column; }
-  .deck .grow > .grow-body { flex: 1 1 0; min-height: 0; overflow: auto; contain: size; }
-  /* In four columns the last card of each column stretches, so the columns end together. */
-  .half-cols > .col > .card:last-child:not(.folded), .deck > .col > .card:last-child:not(.folded) { flex-grow: 1; }
-}
-
-/* The left half: the camera across two columns, two columns of cards under it. */
-.deck > .half { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.half-cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; }
-.half-cols > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-@media (min-width: 768px) {
-  .deck > .half { grid-column: span 2; }
-  .half-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-/* Below the four columns the macros scroll in a box of their own, and the camera spans the screen, so it stops at about
-   half the screen's height, keeping its shape. */
-@media not (min-width: 100rem) {
-  .deck .grow > .grow-body { max-height: 340px; overflow: auto; }
-  .deck { --cam-max-h: min(55vh, 480px); }
-}
-
 /* Mockup B's toolhead card. */
 .th .card-title { margin-bottom: 10px; }
-.th-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 12px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
-.th-readout label { display: flex; align-items: center; gap: 4px; padding-left: 10px; border-radius: 9px; }
+.th-readout { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 12px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
+/* One row of X, Y and Z while 390.00 and 390.000 fit, then Z wraps rather than clipping. */
+.th-readout label { flex: 1 1 96px; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 10px; border-radius: 9px; }
+.th-readout label:last-child { flex-basis: 106px; }
 .th-readout label:hover { background: var(--hover); }
 .th-readout .ax { font-size: 12px; font-weight: 800; color: var(--accent-ink); }
 .th-readout .ax.warn { color: var(--ink-3); text-decoration: line-through; }
@@ -64,10 +37,10 @@
 .th-head[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .th-head:disabled { cursor: default; }
 .th-head:disabled .chev { opacity: 0.35; }
-.th-head .sum { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.th-head .sum { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 12px; font-weight: 500; color: var(--ink-3); }
 .th-body { padding: 0 0 14px; }
 
-.th-move { display: grid; grid-template-columns: 74px minmax(0, 1fr) 64px; align-items: center; gap: 10px; }
+.th-move { display: grid; grid-template-columns: minmax(74px, min-content) minmax(0, 1fr) 64px; align-items: center; gap: 10px; }
 .th-move .jw { max-width: 280px; justify-self: center; }
 .zrock { display: flex; flex-direction: column; gap: 2px; align-self: stretch; justify-content: center; }
 .zrock .cap, .steprock .cap { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); text-align: center; padding: 2px 0; }
@@ -133,7 +106,9 @@
 .steprock { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
 .steprock > button { display: grid; justify-items: center; gap: 0; padding: 6px 2px; border: 0; background: var(--inset); color: var(--ink-3); line-height: 1.15; }
 .steprock > button b { font-size: 12px; font-weight: 700; }
-.steprock > button span { font-size: 10.5px; }
+.steprock > button span, .steprock > .action-width { font-size: 10.5px; }
+.steprock > .action-width { display: grid; flex: 1; height: 0; min-height: 0; padding: 0 2px; visibility: hidden; font-weight: 700; }
+.steprock > .action-width > span { grid-area: 1 / 1; height: 0; }
 .steprock > button:nth-of-type(1) { border-radius: 10px 10px 3px 3px; }
 .steprock > button:nth-of-type(3) { border-radius: 3px 3px 10px 10px; }
 .steprock > button:hover { color: var(--ink); background: var(--hover-2); }
@@ -257,7 +232,13 @@
   background: linear-gradient(90deg, transparent, var(--glow), transparent); filter: blur(1px); opacity: 0;
   animation: fr-run 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.3s);
 }
-.fr-stop.on i { animation: fr-pulse 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.3s + 0.25s); }
+/* The pulse is a glow behind the stop that grows and fades in, then out. It animates transform and opacity, which the
+   browser runs without repainting the page each frame. */
+.fr-stop i { position: relative; }
+.fr-stop.on i::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 9px 3px var(--glow); opacity: 0;
+  animation: fr-pulse 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.3s + 0.25s);
+}
 @keyframes fr-run {
   0% { transform: translateX(-60%); opacity: 0; }
   15% { opacity: 1; }
@@ -265,13 +246,13 @@
   50%, 100% { transform: translateX(185%); opacity: 0; }
 }
 @keyframes fr-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px var(--glow); }
-  20% { box-shadow: 0 0 0 2px var(--glow), 0 0 9px 3px var(--glow); }
-  45% { box-shadow: 0 0 0 2px var(--glow); }
+  0%, 45%, 100% { transform: scale(0.6); opacity: 0; }
+  20% { transform: none; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fr-seg.on::after { animation: none; opacity: 0; }
-  .fr-stop.on i { animation: none; box-shadow: 0 0 0 2px var(--glow), 0 0 6px 1px var(--glow); }
+  .fr-stop.on i { box-shadow: 0 0 0 2px var(--glow), 0 0 6px 1px var(--glow); }
+  .fr-stop.on i::after { animation: none; opacity: 0; }
 }
 .fr-stop.skip { opacity: .45; text-decoration: line-through; }
 

@@ -1,13 +1,13 @@
 name: Bug report
-description: Something went wrong installing, updating, printing, or in Valve Oil UI or Fluidd.
+description: Something went wrong installing, updating, printing, with the QIDI Box, or in Valve Oil UI or Fluidd.
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting this. The more of this form you fill in, the faster it can be fixed.
-        For QIDI Box loads, unloads, and ejects, use the **QIDI Box problem** form instead.
+        Thanks for reporting this. The quickest way in is **Report a problem → Open an issue** in Valve Oil UI (**Updates**) or Fluidd (**Settings → Valve Oil**). It fills in this form and downloads the support bundle to attach below.
+        Testing a dev prerelease? Report what failed here, and pick **Dev prerelease** under how you installed.
 
   - type: checkboxes
     id: checks
@@ -27,6 +27,7 @@ body:
         - QIDI Max 4
         - QIDI Plus 5
         - QIDI Smart 5
+        - QIDI Q2
         - Other (say which below)
     validations:
       required: true
@@ -35,12 +36,24 @@ body:
     id: printer_details
     attributes:
       label: Printer details
-      description: Run the block in [Printer details](https://github.com/thelegendtubaguy/valve-oil/blob/main/docs/troubleshooting.md#printer-details) over SSH and paste everything it prints. It only reads files.
+      description: Filled in by **Report a problem**. Otherwise, run the block in [Printer details](https://github.com/thelegendtubaguy/valve-oil/blob/main/docs/troubleshooting.md#printer-details) over SSH and paste everything it prints. It only reads files.
       render: text
       placeholder: |
         Valve Oil: 26.11.05.1 installed 2026-11-05T07:21:35Z
         SOC: 01.01.07.01 (QD_MAX4_SOC_01.01.07.01_20261016_Release_NA)
         ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_source
+    attributes:
+      label: How did you install Valve Oil?
+      options:
+        - Release install command from the README
+        - Dev prerelease
+        - Not installed yet
+        - Not sure
     validations:
       required: true
 
@@ -59,6 +72,8 @@ body:
         - Print start (cleaning, scrape, prime line)
         - During a print
         - Filament change during a print
+        - QIDI Box load, unload, or eject
+        - QIDI Box heater, drying, or connection
         - Pause, resume, or cancel
         - End of print
         - Valve Oil UI
@@ -69,30 +84,13 @@ body:
     validations:
       required: true
 
-  - type: dropdown
-    id: install_source
-    attributes:
-      label: How did you install Valve Oil?
-      options:
-        - Release install command from the README
-        - Dev prerelease
-        - Not installed yet
-        - Not sure
-    validations:
-      required: true
-
   - type: textarea
     id: what_happened
     attributes:
       label: What happened?
-      description: Describe what the printer, installer, Valve Oil UI, or Fluidd did, step by step, and where it stopped. Include anything that moved, made noise, or looked wrong.
-    validations:
-      required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: What did you expect to happen?
+      description: |
+        What the printer, installer, Valve Oil UI, or Fluidd did, step by step, where it stopped, and what you expected instead. Include anything that moved, made noise, or looked wrong.
+        For a QIDI Box problem, say which Box and slot (as on the QIDI Box card), the filament and spool, where the filament stopped, and whether the print paused, stopped, or carried on.
     validations:
       required: true
 
@@ -100,30 +98,19 @@ body:
     id: steps
     attributes:
       label: How can it be made to happen again?
-      description: The steps from a known state, such as an idle printer after a restart.
+      description: The steps from a known state, such as an idle printer after a restart, and whether it happens every time.
       placeholder: |
-        1. Home all axes from Fluidd
+        1. Home all axes from Valve Oil UI
         2. Start a print sliced with ...
         3. ...
     validations:
       required: false
 
-  - type: dropdown
-    id: frequency
-    attributes:
-      label: How often does it happen?
-      options:
-        - Every time
-        - Sometimes
-        - Once so far
-    validations:
-      required: true
-
   - type: textarea
     id: messages
     attributes:
       label: Error messages
-      description: The exact text from the installer, Fluidd's console, or the touchscreen, including any error codes such as QDC_... Copy it rather than retyping it.
+      description: The exact text from the installer, the console, the QIDI Box card, or the touchscreen, including any error codes such as QDC_... Copy it rather than retyping it.
       render: text
     validations:
       required: false
@@ -134,20 +121,11 @@ body:
       label: Slicer and start G-code
       description: For print problems, how the file was sliced.
       options:
-        - Not a print problem
         - OrcaSlicer with the OrcaCloud bundle
         - OrcaSlicer with G-code copied from this repo
         - QIDI Studio with G-code copied from this repo
         - QIDI's stock G-code
         - Other (say which below)
-    validations:
-      required: true
-
-  - type: input
-    id: slicer_version
-    attributes:
-      label: Slicer version and printer profile
-      placeholder: "OrcaSlicer 2.4.0, Qidi X-Max 4 0.4 nozzle - Valve Oil"
     validations:
       required: false
 
@@ -161,7 +139,7 @@ body:
         - More than one USB Box
         - RS-485 Box, buffer, or filament rack
     validations:
-      required: true
+      required: false
 
   - type: checkboxes
     id: hardware
@@ -172,6 +150,7 @@ body:
         - label: Spoolman set up
         - label: I changed printer.cfg or QIDI's macros myself
         - label: I changed files in config/vo-macros myself
+        - label: I changed QIDI Box load or unload settings, PTFE tubes, or how a Box connects (USB hub or extension)
         - label: Other mods (say which below)
 
   - type: textarea
@@ -180,11 +159,11 @@ body:
       label: Logs and files
       description: |
         Drag files in here. See [Logs](https://github.com/thelegendtubaguy/valve-oil/blob/main/docs/troubleshooting.md#logs) for where to find them.
-        - **Best: the support bundle.** In Valve Oil UI (**Updates**) or Fluidd (**Settings → Valve Oil**), click **Report a problem → Open an issue**. It downloads `valve-oil-support-….zip` to your browser's downloads folder, with `klippy.log`, `moonraker.log`, and Valve Oil's reports, and opens this form filled in.
-        - **Printing or Klipper problems without the bundle:** `klippy.log`, taken right after the problem, before restarting Klipper.
+        - **Best: the support bundle.** **Report a problem → Open an issue** downloads `valve-oil-support-….zip` to your browser's downloads folder, with `klippy.log`, `moonraker.log`, and Valve Oil's reports.
+        - **Printing, Klipper, or QIDI Box problems without the bundle:** `klippy.log`, taken right after the problem, before restarting Klipper. With RS-485 Box hardware, add `vo_box485_report.json`, written by `VO_RS_BOX_REPORT`.
         - **Install, update, or uninstall problems:** the full installer output, or `journalctl -u vo-auto-update.service` for automatic updates (`tltg-optimized-auto-update.service` for an update from a release before 26.11.22.3).
         - **Print problems:** the sliced `.gcode` or `.gcode.3mf`, zipped.
-        - **Fluidd problems:** a screenshot and `moonraker.log`.
+        - **UI and QIDI Box problems:** a screenshot or photo, such as the QIDI Box card or where the filament stopped.
     validations:
       required: true
 

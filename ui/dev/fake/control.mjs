@@ -60,7 +60,7 @@ export function install(fake) {
       'heater_fan hotend_fan': { speed: scenario === 'printing' ? 1 : 0, rpm: scenario === 'printing' ? 14200 : 0 },
       'controller_fan chamber_fan': { speed: 0, rpm: 0 },
       'controller_fan board_fan': { speed: 1, rpm: 6100 },
-      'output_pin beeper': { value: 0 },
+      'pwm_cycle_time beeper': { value: 0 },
       'output_pin polar_cooler': { value: 0 },
       'neopixel RGB': { color_data: Array.from({ length: 25 }, () => [0, 0, 0, 0]) },
       'temperature_sensor Chamber_Thermal_Protection_Sensor': { temperature: 31.4, measured_min_temp: 24.1, measured_max_temp: 47.9 },
@@ -102,7 +102,7 @@ export function install(fake) {
     'controller_fan chamber_fan': { max_power: 1, heater: ['chamber'] },
     'controller_fan board_fan': { max_power: 1 },
     'output_pin caselight': { pwm: false, value: 1, shutdown_value: 0 },
-    'output_pin beeper': { pwm: false, value: 0, shutdown_value: 0 },
+    'pwm_cycle_time beeper': { pin: 'PC2', value: 0, shutdown_value: 0, scale: 1, cycle_time: 0.1 },
     'output_pin polar_cooler': { pwm: false, value: 0, shutdown_value: 0 },
     'neopixel rgb': { chain_count: 25, color_order: ['GRB'], initial_red: 0, initial_green: 0, initial_blue: 0 },
     'filament_switch_sensor filament_switch_sensor': { pause_on_runout: false, runout_gcode: '\nVO_FILAMENT_SENSOR_RUNOUT', insert_gcode: '\nVO_FILAMENT_SENSOR_INSERTED' },
@@ -303,9 +303,6 @@ export function install(fake) {
         set('gcode_macro SET_PRINT_STATS_INFO', { pause_at_layer: { enable: p.ENABLE !== '0', layer: Number(p.LAYER ?? v.pause_at_layer.layer), call: p.MACRO ?? v.pause_at_layer.call } })
         return true
       }
-      case 'SAVE_CONFIG':
-        pushConsole('// fake: SAVE_CONFIG would restart Klipper here.')
-        return true
       case 'Z_TILT_ADJUST':
       case 'SCREWS_TILT_CALCULATE':
         if (s.toolhead.homed_axes !== 'xyz') throw fake.rpcError('Must home before probe')

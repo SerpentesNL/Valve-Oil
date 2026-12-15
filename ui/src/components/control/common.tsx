@@ -1,13 +1,47 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
-import { MenuButton } from '../ui'
+import { draftField, MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
-import { clampJog, moveGcode } from './gcode'
+import { createStore, useStore } from '../../lib/store'
+import { clampJog, jogFrom, moveGcode, type SentJog } from './gcode'
+import { printerValueReplacesDraft } from './step-burst'
 import { t } from '../../i18n'
 import './control.css'
 
 /** Runs G-code, logging it to the console and toasting a failure. */
 export const send = (gcode: string) => attempt(() => runGcode(gcode))
+
+// Homes this page sent that Klipper hasn't finished. Klipper marks an axis homed as its home starts, so homed_axes
+// can't say whether a home is done.
+const homesRunning = createStore(0)
+
+/** Counts a home as running until `run` settles. */
+export function whileHoming<T>(run: () => Promise<T>): Promise<T> {
+  homesRunning.set((n) => n + 1)
+  return run().finally(() => homesRunning.set((n) => n - 1))
+}
+
+/** Sends a home (G28) like `send`, and counts it as running until Klipper finishes or refuses it. */
+export function sendHome(gcode: string) {
+  return whileHoming(() => send(gcode))
+}
+
+/** Whether a home sent with `sendHome` is still running. */
+export const homing = () => homesRunning.get() > 0
+export const useHoming = () => useStore(homesRunning, (n) => n > 0)
+
+// Lists picked from Klipper's object list, kept until the list changes (at a Klipper start), since selectors run on
+// every printer update.
+const picked = new WeakMap<string[], Map<string, string[]>>()
+
+/** `pick(objects)`, worked out once per object list. `key` names the pick, and must differ between picks. */
+export function pickObjects(objects: string[], key: string, pick: (objects: string[]) => string[]) {
+  let byKey = picked.get(objects)
+  if (!byKey) picked.set(objects, (byKey = new Map()))
+  let list = byKey.get(key)
+  if (!list) byKey.set(key, (list = pick(objects)))
+  return list
+}
 
 /** The axes Klipper has homed, such as 'xyz'. */
 export const useHomedAxes = () => usePrinter((s) => (s.status.toolhead?.homed_axes as string | undefined) ?? '')
@@ -22,13 +56,19 @@ export const useZOffset = () => usePrinter((s) => (s.status.gcode_move?.homing_o
  * Jogs an axis by a relative distance, shortened to stay within the axis limits. Says so instead of moving when the
  * toolhead is already at the end of travel. Rates are mm/s.
  */
-export function jog(axis: 'X' | 'Y' | 'Z', distance: number, rate: number, clientMacro: string | null) {
+export async function jog(axis: 'X' | 'Y' | 'Z', distance: number, rate: number, clientMacro: string | null) {
   const th = printer.get().status.toolhead ?? {}
   const i = 'XYZ'.indexOf(axis)
-  const d = clampJog(th.position?.[i], distance, th.axis_minimum?.[i], th.axis_maximum?.[i])
+  const reported = th.position?.[i] as number | undefined
+  const from = jogFrom(i, reported, lastJog, Date.now())
+  const d = clampJog(from, distance, th.axis_minimum?.[i], th.axis_maximum?.[i])
   if (d === 0) return toast(t('control.end_of_travel', { axis }), 'error')
-  return send(moveGcode({ [axis]: d }, rate, false, clientMacro))
+  const sent: SentJog | null = from == null ? null : { axis: i, from: reported, to: from + d, at: Date.now() }
+  lastJog = sent
+  // A jog Klipper refused didn't move, so the next one starts from the report again.
+  if ((await send(moveGcode({ [axis]: d }, rate, false, clientMacro))) === undefined && lastJog === sent) lastJog = null
 }
+let lastJog: SentJog | null = null
 
 /** How far a finger moves sideways before a slider takes it as a drag. */
 const TOUCH_SLOP_PX = 10
@@ -69,23 +109,48 @@ export function Slider({
   presets?: number[]
 }) {
   const [draft, setDraftState] = useState<number | null>(null)
+  const [controlPending, setControlPending] = useState(false)
   // The draft as of the last event, for the pointer handlers, which can run before React renders it.
   const latest = useRef<number | null>(null)
   const setDraft = (v: number | null) => {
     latest.current = v
     setDraftState(v)
   }
+  const input = useRef<HTMLInputElement>(null)
+  const drag = useRef<SliderDrag | null>(null)
+  // Arrow keys move the slider at once and send once they stop, as a drag sends on release.
+  const keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopKeys = () => {
+    if (keyTimer.current) clearTimeout(keyTimer.current)
+    keyTimer.current = null
+  }
   useEffect(() => {
+    if (!printerValueReplacesDraft(drag.current != null, keyTimer.current != null)) return
     latest.current = null
     setDraftState(null)
   }, [value])
+  // The value and handler as of the last render, for a commit the key timer makes later.
+  const now = useRef({ value, onCommit })
+  now.current = { value, onCommit }
   const commit = () => {
+    stopKeys()
+    setControlPending(false)
     const v = latest.current
-    if (v != null && v !== value) onCommit(v)
+    if (v != null && v !== now.current.value) now.current.onCommit(v)
     else setDraft(null)
   }
-  const input = useRef<HTMLInputElement>(null)
-  const drag = useRef<SliderDrag | null>(null)
+  const keyUp = () => {
+    stopKeys()
+    setControlPending(true)
+    keyTimer.current = setTimeout(commit, 400)
+  }
+  // Keys pressed just before the slider goes, as when its dialog closes, are still sent.
+  useEffect(
+    () => () => {
+      if (keyTimer.current) commit()
+    },
+    [],
+  )
   const snap = (v: number) => Math.min(max, Math.max(min, min + Math.round((v - min) / step) * step))
   const track = () => {
     const r = input.current!.getBoundingClientRect()
@@ -95,6 +160,7 @@ export function Slider({
     if (disabled || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return
     const mouse = e.pointerType === 'mouse'
     drag.current = { pointer: e.pointerId, mouse, x: e.clientX, y: e.clientY, from: value, dragging: mouse }
+    setControlPending(true)
     if (!mouse) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -123,16 +189,18 @@ export function Slider({
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     drag.current = null
+    setControlPending(false)
     if (d.dragging) commit()
   }
   const cancel = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer !== e.pointerId) return
     drag.current = null
+    setControlPending(false)
     setDraft(null)
   }
   const shown = draft ?? value
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3" data-home-control-pending={controlPending || undefined}>
       <div className={`vo-range-hit min-w-0 flex-1 ${disabled ? 'disabled' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         <input
           ref={input}
@@ -145,9 +213,9 @@ export function Slider({
           value={shown}
           disabled={disabled}
           style={{ ['--fill' as string]: `${((shown - min) / (max - min || 1)) * 100}%` }}
-          onChange={(e) => setDraft(Number(e.target.value))}
-          onKeyUp={commit}
-          onBlur={() => latest.current != null && !drag.current && commit()}
+          onChange={(e) => { setControlPending(true); setDraft(Number(e.target.value)) }}
+          onKeyUp={keyUp}
+          onBlur={(e) => { if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-home-edit-entry]')) && latest.current != null && !drag.current) commit() }}
         />
       </div>
       {presets && !disabled ? (
@@ -163,12 +231,6 @@ export function Slider({
       )}
     </div>
   )
-}
-
-/** Keys for a field that edits a draft: Enter applies it (by leaving the field), Escape drops it. */
-export const draftKeys = (setDraft: (draft: null) => void) => (e: KeyboardEvent) => {
-  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-  if (e.key === 'Escape') (setDraft(null), (e.target as HTMLInputElement).blur())
 }
 
 /** A small number input that applies on Enter or when it loses focus, and shows the printer's value otherwise. */
@@ -204,19 +266,8 @@ export function NumberInput({
       value={draft ?? value.toFixed(digits)}
       onFocus={(e) => !readOnly && (setDraft(value.toFixed(digits)), e.target.select())}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={draftKeys(setDraft)}
+      {...draftField(value.toFixed(digits), setDraft, commit)}
     />
-  )
-}
-
-/** A Control tab's two columns: the first card on the left, the rest stacked on the right; one column on a narrow screen. */
-export function Columns({ left, children }: { left: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
-      {left}
-      <div className="grid min-w-0 grid-cols-1 gap-3.5">{children}</div>
-    </div>
   )
 }
 

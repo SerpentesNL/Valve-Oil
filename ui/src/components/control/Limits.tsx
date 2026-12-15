@@ -1,20 +1,11 @@
 import type { ReactNode } from 'react'
 import { Gauge, ScanLine, Undo2 } from 'lucide-react'
 import { Card, Empty, Stepper, Toggle } from '../ui'
-import { Columns, Note, objectLabel, send } from './common'
+import { Note, objectLabel, send } from './common'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
 
-/** The Limits tab: printer limits, runout sensors, and firmware retraction where the printer has it. */
-export function LimitsTab() {
-  return (
-    <Columns left={<LimitsCard />}>
-      <RunoutCard />
-      <RetractCard />
-    </Columns>
-  )
-}
 
 /** A labelled stepper with the configured value to go back to. */
 function Limit({ label, value, reset, unit, step, min, max, digits = 0, onSet }: { label: ReactNode; value: number; reset: number; unit: string; step: number; min: number; max: number; digits?: number; onSet: (v: number) => void }) {
@@ -37,7 +28,11 @@ function Limit({ label, value, reset, unit, step, min, max, digits = 0, onSet }:
 }
 
 export function LimitsCard() {
-  const th = usePrinter((s) => s.status.toolhead ?? {})
+  // Only the limits. The toolhead's other fields change with every status, and the card would re-render each time.
+  const th = usePrinter((s) => {
+    const h = s.status.toolhead ?? {}
+    return { max_velocity: h.max_velocity, max_accel: h.max_accel, square_corner_velocity: h.square_corner_velocity, minimum_cruise_ratio: h.minimum_cruise_ratio, max_accel_to_decel: h.max_accel_to_decel } as Record<string, unknown>
+  })
   const cfg = usePrinter((s) => s.settings.printer ?? {})
   const velocity = (cfg.max_velocity as number | undefined) ?? 100
   const accel = (cfg.max_accel as number | undefined) ?? 100

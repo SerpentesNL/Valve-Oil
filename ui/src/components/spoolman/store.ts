@@ -1,221 +1,281 @@
-// Spoolman state, as the Fluidd fork's Spoolman store keeps it: the active spool from Moonraker, the spool list through
-// Moonraker's Spoolman proxy, and live spool changes from Spoolman's own websocket, with why that websocket failed.
 import { createStore, useStore } from '../../lib/store'
 import { client, printer, runGcode } from '../../state/printer'
-import { isActive } from '../../state/job'
+import { RpcError } from '../../moonraker/client'
+import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
-import { applySocketMessage, spoolmanSocketUrl, spoolmanUrl, unwrapProxy, type RawSpool, type SocketMessage, type SpoolmanInfo } from './spoolman'
+import { isSpool, slotSpools, isSpoolId, spoolChange, spoolmanUrl, unwrapProxy, type RawSpool } from './spoolman'
 
-/** Why Spoolman's websocket failed, as Fluidd's diagnoseHttpEndpoint finds it. */
-export type SocketDiagnostic = 'mixed-content' | 'cors' | 'reachable' | 'unreachable'
-
-export type SpoolmanState = {
-  /** The spool list loaded, so Spoolman is reachable through Moonraker. */
+type SpoolmanState = {
   connected: boolean
-  /** Moonraker's proxy error, when the spool list couldn't be loaded. */
   error: string | null
   spools: readonly RawSpool[]
   activeSpool: number | null
-  info: SpoolmanInfo | null
-  /** Spoolman's address as the browser reaches it, from moonraker.conf. */
+  version: string | null
   url: string | null
-  socketOpen: boolean
-  socketDiagnostic: SocketDiagnostic | null
+  catalogReady: boolean
+  /** The last read failed, or Moonraker said it can't reach Spoolman. */
+  failed: boolean
 }
 
-const store = createStore<SpoolmanState>({ connected: false, error: null, spools: [], activeSpool: null, info: null, url: null, socketOpen: false, socketDiagnostic: null })
-
+const empty: SpoolmanState = { connected: false, error: null, spools: [], activeSpool: null, version: null, url: null, catalogReady: false, failed: false }
+const store = createStore(empty)
+export const getSpoolman = store.get
 export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
   return useStore(store, selector)
 }
-
 const patch = (p: Partial<SpoolmanState>) => store.set((s) => ({ ...s, ...p }))
 
-function proxyGet<T>(path: string) {
-  return client.call<unknown>('server.spoolman.proxy', { request_method: 'GET', path, use_v2_response: true }).then((r) => unwrapProxy<T>(r))
+// Only for a Moonraker that doesn't forward Spoolman's spool changes.
+const REFRESH_MS = 30_000
+
+class InvalidSpoolmanResponse extends TypeError {
+  constructor() {
+    super(t('spoolman.unavailable'))
+  }
 }
 
-async function loadActive() {
-  try {
-    const r = await client.call<{ spool_id: number | null }>('server.spoolman.get_spool_id')
-    patch({ activeSpool: r.spool_id ?? null })
-  } catch {}
+async function proxy(path: string) {
+  const reply = await client.call('server.spoolman.proxy', { request_method: 'GET', path, use_v2_response: true })
+  return unwrapProxy(reply)
 }
 
-async function loadSpools() {
-  let r: Awaited<ReturnType<typeof proxyGet<RawSpool[]>>>
+/** The spool, null when Spoolman has none by that ID, or undefined when its reply isn't one. */
+async function readSpool(id: number) {
   try {
-    r = await proxyGet<RawSpool[]>('/v1/spool')
+    const spool = await proxy(`/v1/spool/${id}`)
+    if (spool === null || (isSpool(spool) && spool.id === id)) return spool
+    return undefined
   } catch (e) {
-    r = { response: null, error: errorText(e) }
+    if (e instanceof RpcError && e.code === 404) return null
+    throw e
   }
-  if (r.error != null || !Array.isArray(r.response)) {
-    patch({ connected: false, error: r.error })
-    return
-  }
-  patch({ spools: r.response, connected: true, error: null })
-  openSocket()
 }
 
-async function loadInfo() {
-  try {
-    const r = await proxyGet<SpoolmanInfo>('/v1/info')
-    if (r.response) patch({ info: r.response })
-  } catch {}
+function assignedIds() {
+  const slots = slotSpools(printer.get().status.vo_spoolman)
+  const ids = new Set(slots?.spools.values())
+  const { activeSpool } = store.get()
+  if (activeSpool != null) ids.add(activeSpool)
+  return ids
 }
 
-async function loadUrl() {
-  try {
-    const r = await client.call<{ config: { spoolman?: { server?: string } } }>('server.config')
-    patch({ url: spoolmanUrl(r.config.spoolman?.server, client.httpBase) ?? null })
-  } catch {}
+function apply(rows: Map<number, RawSpool>, id: number, spool: RawSpool | null) {
+  if (spool) rows.set(id, spool)
+  else rows.delete(id)
 }
 
-/**
- * Refreshes one spool through the proxy: the active spool when it isn't in the list (archived, or added while the
- * websocket was down), and its weight during a print when Spoolman's websocket can't report it.
- */
-async function refreshSpool(id: number) {
-  try {
-    const r = await proxyGet<RawSpool>(`/v1/spool/${id}`)
-    if (!r.response) return
-    const spool = r.response
-    store.set((s) => {
-      const i = s.spools.findIndex((x) => x.id === spool.id)
-      const spools = [...s.spools]
-      if (i >= 0) spools[i] = spool
-      else spools.push(spool)
-      return { ...s, spools }
-    })
-  } catch {}
-}
+let session: Inventory | undefined
+let pickers = 0
 
-async function init() {
-  loadActive()
-  loadInfo()
-  // The websocket opens once the spools load, and needs the address first.
-  await loadUrl()
-  await loadSpools()
-}
+// One lifetime per link. A late reply cannot publish into another printer's inventory.
+class Inventory {
+  timer?: ReturnType<typeof setTimeout>
+  private changes?: Map<number, RawSpool | null>
+  private queued = false
+  private activeRevision = 0
+  // Moonraker forwards Spoolman's spool changes, so nothing needs polling.
+  private live = false
+  // A refresh came while the page was hidden.
+  private missed = false
 
-// ---- Spoolman's own websocket, for spool changes Moonraker doesn't pass on ----
-let socket: WebSocket | null = null
-let diagnoseAbort: AbortController | null = null
-
-function openSocket() {
-  const url = store.get().url
-  if (!url) return
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return
-  let ws: WebSocket
-  try {
-    ws = new WebSocket(spoolmanSocketUrl(url))
-  } catch {
-    patch({ socketOpen: false, socketDiagnostic: 'unreachable' })
-    return
-  }
-  socket = ws
-  let opened = false
-  ws.onopen = () => {
-    opened = true
-    diagnoseAbort?.abort()
-    patch({ socketOpen: true, socketDiagnostic: null })
-  }
-  ws.onclose = () => {
-    if (socket !== ws) return
-    socket = null
-    patch({ socketOpen: false })
-    if (!opened) diagnose(url)
-  }
-  ws.onmessage = (e) => {
-    let msg: SocketMessage
+  /** Asks Moonraker whether it reaches Spoolman and forwards its changes, then reads the inventory. */
+  async start() {
+    let status: { spoolman_connected?: unknown; vo_spool_changes?: unknown } | undefined
     try {
-      msg = JSON.parse(String(e.data))
-    } catch {
+      status = await client.call('server.spoolman.status')
+    } catch {}
+    if (session !== this) return
+    // Nothing is read until Moonraker says Spoolman is back.
+    if (status?.spoolman_connected === false) {
+      session = undefined
+      return void patch({ failed: true })
+    }
+    this.live = status?.vo_spool_changes === true
+    if (!document.hidden) void this.links()
+    void this.refresh()
+  }
+
+  /** The page is back in view: what was missed while hidden, a read that failed, or the polling. */
+  visible() {
+    const { connected } = store.get()
+    if (!connected) void this.links()
+    if (this.missed || !this.live || !connected) void this.refresh()
+  }
+
+  async links() {
+    // Management links are optional. Neither request gates the inventory.
+    const config = client.call<{ config: { spoolman?: { server?: string } } }>('server.config')
+    const info = proxy('/v1/info')
+    const [address, version] = await Promise.allSettled([config, info])
+    if (session !== this) return
+    if (address.status === 'fulfilled') patch({ url: spoolmanUrl(address.value.config?.spoolman?.server, client.httpBase) ?? null })
+    if (version.status === 'fulfilled') {
+      const v = version.value
+      if (v && typeof v === 'object' && 'version' in v && typeof v.version === 'string') patch({ version: v.version })
+    }
+  }
+
+  async active(method: 'server.spoolman.get_spool_id' | 'server.spoolman.post_spool_id', params?: Record<string, unknown>) {
+    const revision = ++this.activeRevision
+    const result = await client.call<{ spool_id: number | null }>(method, params)
+    if (session !== this || revision !== this.activeRevision) return
+    if (result?.spool_id !== null && !isSpoolId(result?.spool_id)) throw new InvalidSpoolmanResponse()
+    patch({ activeSpool: result.spool_id })
+    if (method === 'server.spoolman.post_spool_id') refreshAssignments()
+  }
+
+  setActive(id: unknown) {
+    if (id !== null && !isSpoolId(id)) return
+    this.activeRevision++
+    patch({ activeSpool: id })
+    if (id != null) refreshAssignments()
+  }
+
+  changed(value: unknown) {
+    const change = spoolChange(value)
+    if (!change) return
+    const { id, spool } = change
+    this.changes?.set(id, spool)
+    if (!store.get().connected) return
+    const rows = new Map(store.get().spools.map((s) => [s.id, s]))
+    apply(rows, id, spool)
+    patch({ spools: [...rows.values()] })
+  }
+
+  async refresh() {
+    clearTimeout(this.timer)
+    if (session !== this) return
+    if (document.hidden) return void (this.missed = true)
+    this.missed = false
+    if (this.changes) {
+      this.queued = true
       return
     }
-    store.set((s) => ({ ...s, spools: applySocketMessage(s.spools, msg) }))
+    const changes = new Map<number, RawSpool | null>()
+    this.changes = changes
+    const { connected, spools } = store.get()
+    const full = !connected || pickers > 0
+    try {
+      if (!full && !assignedIds().size) return
+      const active = !connected ? this.active('server.spoolman.get_spool_id') : undefined
+      const [list] = await Promise.all([full ? proxy('/v1/spool') : spools, active])
+      if (session !== this) return
+      if (!Array.isArray(list)) throw new InvalidSpoolmanResponse()
+      // A spool Spoolman sent in a shape this page can't show is left out, not the whole list.
+      const rows = new Map(list.filter(isSpool).map((s) => [s.id, s]))
+      // Archived assignments are absent from the regular list. Never poll past assignments.
+      const ids = [...assignedIds()].filter((id) => !changes.has(id) && (!full || !rows.has(id)))
+      const details = await Promise.allSettled(ids.map(readSpool))
+      for (const [i, detail] of details.entries()) {
+        const id = ids[i]
+        if (changes.has(id)) continue
+        if (detail.status === 'rejected') throw detail.reason
+        if (detail.value !== undefined) apply(rows, id, detail.value)
+      }
+      if (session !== this) return
+      // Only the last event per ID matters, including a deletion during a detail read.
+      for (const [id, spool] of changes) apply(rows, id, spool)
+      patch({ spools: [...rows.values()], connected: true, error: null, catalogReady: full && pickers > 0, failed: false })
+    } catch (e) {
+      if (session === this) patch({ connected: false, error: e instanceof InvalidSpoolmanResponse ? null : errorText(e), catalogReady: false, failed: true })
+    } finally {
+      this.changes = undefined
+      if (session === this) this.schedule()
+    }
+  }
+
+  // A refresh asked for during a read runs after it. Polling is only for a Moonraker that doesn't forward changes, and
+  // never while Spoolman can't be read.
+  private schedule() {
+    if (this.queued) {
+      this.queued = false
+      this.timer = setTimeout(() => void this.refresh(), 0)
+    } else if (!this.live && store.get().connected && (pickers || assignedIds().size)) {
+      this.timer = setTimeout(() => void this.refresh(), REFRESH_MS)
+    }
   }
 }
 
-function closeSocket() {
-  const ws = socket
-  socket = null
-  ws?.close()
-  patch({ socketOpen: false })
+function connect(online: boolean) {
+  clearTimeout(session?.timer)
+  session = undefined
+  // Moonraker is there but says it can't reach Spoolman.
+  store.set(!online && client.state === 'open' ? { ...empty, failed: true } : empty)
+  if (!online || client.state !== 'open') return
+  session = new Inventory()
+  void session.start()
+}
+
+export function refreshAssignments() {
+  const { connected } = store.get()
+  if (connected && assignedIds().size) void session?.refresh()
+}
+
+/** Spool selection's Try again and Refresh list: reads Spoolman again, asking Moonraker first when it couldn't reach it. */
+export function retrySpoolman() {
+  if (client.state !== 'open') return
+  patch({ failed: false, error: null })
+  if (session) void session.refresh()
+  else connect(true)
+}
+
+export function watchCatalog() {
+  if (++pickers === 1) void session?.refresh()
+  return () => {
+    if (--pickers === 0) patch({ catalogReady: false })
+  }
+}
+
+let cards = 0
+let unsubscribe: () => void
+export function startSpoolman() {
+  if (++cards === 1) {
+    const visibility = () => {
+      if (!document.hidden) session?.visible()
+    }
+    const off = [
+      client.onState((state) => connect(state === 'open')),
+      client.on('notify_active_spool_set', ([data]) => {
+        if (data && typeof data === 'object' && 'spool_id' in data) session?.setActive(data.spool_id)
+      }),
+      client.on('notify_vo_spoolman_changed', ([event]) => session?.changed(event)),
+      client.on('notify_spoolman_status_changed', ([data]) => {
+        if (data && typeof data === 'object' && 'spoolman_connected' in data && typeof data.spoolman_connected === 'boolean') {
+          connect(data.spoolman_connected)
+        }
+      }),
+    ]
+    document.addEventListener('visibilitychange', visibility)
+    unsubscribe = () => {
+      document.removeEventListener('visibilitychange', visibility)
+      for (const stop of off) stop()
+      connect(false)
+    }
+    connect(client.state === 'open')
+  }
+  return () => {
+    if (--cards === 0) unsubscribe()
+  }
+}
+
+export async function setActiveSpool(id: number | null) {
+  if (!session) throw new Error(t('spoolman.unavailable'))
+  await session.active('server.spoolman.post_spool_id', id == null ? {} : { spool_id: id })
 }
 
 /**
- * Fluidd's diagnoseHttpEndpoint: a page served over HTTPS can't reach an HTTP Spoolman; a probe that fails with CORS
- * but succeeds without it means Spoolman refuses this page's origin; failing both means it's unreachable from here.
+ * Sets the filament left on a spool, in grams, and puts the spool Spoolman returns into the list. Spoolman refuses it
+ * when it knows neither the spool's nor its filament's initial weight, and its message is thrown. A spool deleted in
+ * Spoolman leaves the list.
  */
-async function diagnose(url: string) {
-  if (location.protocol === 'https:' && url.startsWith('http://')) return patch({ socketDiagnostic: 'mixed-content' })
-  diagnoseAbort?.abort()
-  const abort = (diagnoseAbort = new AbortController())
-  const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(5000)])
-  const probe = `${url.replace(/\/+$/, '')}/api/v1/info?t=${Date.now()}`
-  try {
-    await fetch(probe, { signal, cache: 'no-cache' })
-    return patch({ socketDiagnostic: 'reachable' })
-  } catch {
-    if (abort.signal.aborted) return
-  }
-  try {
-    await fetch(probe, { signal, mode: 'no-cors', cache: 'no-cache' })
-    patch({ socketDiagnostic: 'cors' })
-  } catch {
-    if (!abort.signal.aborted) patch({ socketDiagnostic: 'unreachable' })
-  }
-}
-
-// ---- actions ----
-
-/** Sets Moonraker's active spool; with vo_spoolman it also becomes the loaded slot's spool. Null clears it. */
-export async function setActiveSpool(id: number | null) {
-  const r = await client.call<{ spool_id: number | null }>('server.spoolman.post_spool_id', id == null ? {} : { spool_id: id })
-  patch({ activeSpool: r?.spool_id ?? id })
+export async function setSpoolWeight(id: number, grams: number) {
+  const reply = await client.call('server.spoolman.proxy', { request_method: 'PATCH', path: `/v1/spool/${id}`, body: { remaining_weight: grams }, use_v2_response: true })
+  const spool = unwrapProxy(reply)
+  if (spool === null) session?.changed({ resource: 'spool', type: 'deleted', payload: { id } })
+  else if (isSpool(spool) && spool.id === id) session?.changed({ resource: 'spool', type: 'updated', payload: spool })
 }
 
 /** Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. */
 export async function setSlotSpool(slot: number, id: number | null) {
   await runGcode(`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`)
-}
-
-export function ensureSpool(id: number) {
-  if (!store.get().spools.some((s) => s.id === id)) refreshSpool(id)
-}
-
-// ---- lifecycle: started by the first card, kept for the page ----
-let started = false
-const PRINT_POLL_MS = 30000
-
-export function startSpoolman() {
-  if (started) return
-  started = true
-  if (client.state === 'open') init()
-  client.onState((st) => {
-    if (st === 'open') init()
-    else {
-      closeSocket()
-      patch({ connected: false, error: null, activeSpool: null, spools: [], info: null, url: null })
-    }
-  })
-  client.on('notify_active_spool_set', (p) => {
-    const id = (p[0] as { spool_id?: number | null } | undefined)?.spool_id ?? null
-    patch({ activeSpool: id })
-    if (id != null) ensureSpool(id)
-  })
-  client.on('notify_spoolman_status_changed', (p) => {
-    const ok = !!(p[0] as { spoolman_connected?: boolean } | undefined)?.spoolman_connected
-    // Connected: reload, and connected is set once the spools arrive. Gone: say so now.
-    if (ok) init()
-    else (patch({ connected: false }), closeSocket())
-  })
-  // Without Spoolman's websocket the remaining weight would stay where it was when the page opened, so during a print
-  // the active spool is read again through Moonraker now and then. Fluidd doesn't; it shows the stale weight.
-  setInterval(() => {
-    const s = store.get()
-    const state = printer.get().status.print_stats?.state
-    if (s.connected && !s.socketOpen && s.activeSpool != null && isActive(state)) refreshSpool(s.activeSpool)
-  }, PRINT_POLL_MS)
 }
