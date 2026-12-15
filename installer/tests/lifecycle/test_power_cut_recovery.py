@@ -4,7 +4,8 @@ able to finish: the printer is never left where every install and uninstall refu
 PowerCutRecoveryTests stop a run in a child process with os._exit at a chosen moment, with no rollback, cleanup, or
 finally block, as a power cut does, then run what the operator would run next and check the printer ends as QIDI's.
 That keeps every write the kernel hadn't flushed. UnflushedPowerCutTests also lose those, as the printer's file system
-does (openspec/observations/qidi-platform.md), for the steps that put a bundle in ~/valve-oil.
+does (openspec/observations/qidi-platform.md), for the steps that put a bundle in ~/valve-oil and move the macros
+folder to its Valve Oil name.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from installer.runtime import auto_update, bootstrap, bundle_swap, klipper_cfg
+from installer.runtime import auto_update, bootstrap, bundle_swap, earlier_names, klipper_cfg
 from installer.runtime.cli import resolve_runtime_paths
 from installer.runtime.compatibility import load_supported_upgrade_sources
 from installer.runtime.errors import UnfinishedInstallError
@@ -395,6 +396,36 @@ class UnflushedPowerCutTests(unittest.TestCase):
         bundle_swap.remove_leftovers(target)
         self.assertEqual(_tree(target), old)
         self.assertEqual(sorted(path.name for path in home.iterdir()), ["printer_data", "valve-oil"])
+
+    def test_the_macros_move_leaves_printer_cfg_including_a_folder_that_is_there(self):
+        # Releases before 26.11.22.3 named the folder tltg-optimized-macros.
+        from installer.runtime.cli import resolve_runtime_paths
+
+        printer_cfg = "[include printer_base.cfg]\n%s\n\n[printer]\nkinematics: corexy\n"
+
+        def setup():
+            root = temp_path("power-cut-names-") / "printer_data"
+            (root / earlier_names.EARLIER_MACROS).mkdir(parents=True)
+            (root / earlier_names.EARLIER_MACROS / "macros.cfg").write_text("[gcode_macro VO]\n", encoding="utf-8")
+            (root / "config/printer.cfg").write_text(printer_cfg % earlier_names.EARLIER_INCLUDE, encoding="utf-8")
+            paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ={"VO_PRINTER_DATA_ROOT": str(root)})
+            return root, (paths,)
+
+        def check(root, cut):
+            text = (root / "config/printer.cfg").read_text(encoding="utf-8")
+            included = [folder for include, folder in ((earlier_names.EARLIER_INCLUDE, earlier_names.EARLIER_MACROS),
+                                                       (earlier_names.INCLUDE, earlier_names.MACROS))
+                        if include in text.splitlines() and (root / folder / "macros.cfg").is_file()]
+            self.assertEqual(len(included), 1, text)
+            self.assertEqual((root / included[0] / "macros.cfg").read_text(encoding="utf-8"), "[gcode_macro VO]\n")
+            # The next run finishes the move.
+            paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ={"VO_PRINTER_DATA_ROOT": str(root)})
+            earlier_names.migrate_printer_data(paths)
+            self.assertEqual((root / "config/printer.cfg").read_text(encoding="utf-8"), printer_cfg % earlier_names.INCLUDE)
+            self.assertFalse((root / earlier_names.EARLIER_MACROS).exists())
+            self.assertTrue((root / earlier_names.MACROS / "macros.cfg").is_file())
+
+        self.assertGreater(self._cut_everywhere(setup, earlier_names.migrate_printer_data, check), 3)
 
 
 def _stop_at(moment) -> None:
