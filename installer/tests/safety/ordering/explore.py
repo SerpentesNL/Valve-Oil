@@ -335,6 +335,7 @@ class Explorer:
         # most of the parent's memory.
         if self._slots is None or self._slots[0] is not point:
             self._slots = (point, event_sources.path_slots(run.printer))
+        offset = event_sources.print_file_offset(run.printer)
         sys.stdout.flush()
         sys.stderr.flush()
         read, write = os.pipe()
@@ -352,7 +353,7 @@ class Explorer:
         self.roots_before = event_sources.temp_roots()
         event_sources.alarm_in_child(event_sources.CHILD_SECONDS, lambda: (self.child_files, self.roots_before))
         try:
-            self._become_child(run, point, event)
+            self._become_child(run, point, event, offset)
         except run.printer.command_error:
             # The injected Klipper error, raised into the command running.
             raise
@@ -360,8 +361,8 @@ class Explorer:
             self.child_report(run, "crash", detail=traceback.format_exc()[-4000:])
         # The child carries the flow on from here; it reports once it stops or the flow ends.
 
-    def _become_child(self, run, point, event):
-        self.child_files = event_sources.isolate_files(run, self._slots[1])
+    def _become_child(self, run, point, event, offset):
+        self.child_files = event_sources.isolate_files(run, self._slots[1], offset)
         run.injected = event
         run.baseline_states = self.baseline_states
         run.point_label = point.label

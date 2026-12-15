@@ -511,11 +511,22 @@ def _restart(run, *, slow_ready=0., boxes=None, label="a Klipper restart"):
     run.checker.check(final=True)
 
 
-def isolate_files(run, slots=None):
+def print_file_offset(printer):
+    """The open print file's offset, which a parent reads just before it forks: parent and child share the open file,
+    so once the parent's print reads on, the child would find the offset the parent moved it to and skip lines."""
+    current = getattr(printer.lookup_object("virtual_sdcard"), "current_file", None)
+    try:
+        return os.lseek(current.fileno(), 0, os.SEEK_CUR) if current is not None else None
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def isolate_files(run, slots=None, offset=None):
     """A forked child shares its printer's files with the parent and every other child: Klipper's save_variables
     reads its file back after each save, and a print reads its file as it goes. Give the child a copy of
     printer_data of its own, point the printer's objects at it, and move the open print file's descriptor to the
-    copy under the same number and offset. Returns the copy's folder, for child_exit to remove.
+    copy under the same number, at `offset`, what print_file_offset gave in the parent before the fork. Returns the
+    copy's folder, for child_exit to remove.
 
     `slots` is what path_slots(run.printer) gave in the parent just before the fork, which saves the child walking
     the printer's objects again; without it the child walks them."""
@@ -535,9 +546,9 @@ def isolate_files(run, slots=None):
             descriptor = current.fileno()
         except (OSError, ValueError):
             descriptor = None
-        if descriptor is not None:
+        if descriptor is not None and offset is not None:
             private = os.open(new_text + name[len(old_text):], os.O_RDONLY)
-            os.lseek(private, os.lseek(descriptor, 0, os.SEEK_CUR), os.SEEK_SET)
+            os.lseek(private, offset, os.SEEK_SET)
             os.dup2(private, descriptor)
             os.close(private)
     return new_base
@@ -859,6 +870,7 @@ def _fork_commands(run, commands, results, jobs, console, carry_on=False):
         reap(jobs - 1)
         sys.stdout.flush()
         sys.stderr.flush()
+        offset = print_file_offset(run.printer)
         read, write = os.pipe()
         gc.freeze()
         pid = os.fork()
@@ -870,7 +882,7 @@ def _fork_commands(run, commands, results, jobs, console, carry_on=False):
         roots_before, child_files = temp_roots(), None
         alarm_in_child(COMMAND_SECONDS, lambda: (child_files, roots_before))
         try:
-            child_files = isolate_files(run)
+            child_files = isolate_files(run, offset=offset)
             run.printer.reactor.scheduler = None
             hardware.GAPS.clear()
             # The baseline goes the same way with nothing to run, so only the command's own effect differs.
