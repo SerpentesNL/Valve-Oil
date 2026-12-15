@@ -414,7 +414,8 @@ class Replayer(Explorer):
     """Runs one case in this process: the flow, and the one event at the one point the replay id names."""
 
     def __init__(self, replay):
-        super().__init__(jobs=1)
+        # Every event a point offers, as the deep run tries them, so an id from either depth replays.
+        super().__init__(deep=True, jobs=1)
         self.printer_id, self.flow_name, self.start_name, self.point, self.event_key = replay.split("/", 4)
 
     def replay(self):

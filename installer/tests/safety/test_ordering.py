@@ -131,6 +131,29 @@ class OrderingCheckTests(unittest.TestCase):
                 self.assertEqual((result.status, sorted((v["property"], v["message"]) for v in result.violations)),
                                  one[replay])
 
+    def test_a_deep_case_replays_with_a_command_the_pr_depth_phases_leave_out(self):
+        """The deep run sends every operator command at every boundary, not only in the phases it changes something
+        in, and its cases replay alone to the same verdict."""
+        flow = flows.Flow("two lines", lambda run: [
+            ("start position", flows._ready_to_print),
+            flows.print_text("two lines", "G1 X155 Y150 E0.5 F3000\nG1 X160 Y150 E0.5 F3000\n")], ("no_box",))
+        flows.FLOWS[flow.name] = flow
+        self.addCleanup(flows.FLOWS.pop, flow.name)
+        # M104 changes something only on an idle printer, so PR depth wouldn't send it during the print.
+        commands = {"M104": ["idle"]}
+        explorer = explore.Explorer(deep=True, jobs=4)
+        explorer.operator_commands[PRINTER] = commands
+        explorer.run_flow(PRINTER, flow, flows.START_STATES["no_box"])
+        explorer._reap(0)
+        printing = sorted((result.replay, result.status) for result in explorer.results
+                          if result.event == "operator sends M104" and result.point.startswith("L."))
+        self.assertTrue(printing)
+        for replay, status in printing[:3]:
+            with self.subTest(replay=replay):
+                replayer = explore.Replayer(replay)
+                replayer.operator_commands[PRINTER] = commands
+                self.assertEqual(replayer.replay().status, status)
+
     def test_the_wall_clock_runs_on_the_simulated_clock(self):
         """While the check runs a flow, time.time() is a fixed epoch plus the printer's clock, so a module that reads
         it, such as box_heat for its end times, reads the same in every run."""
