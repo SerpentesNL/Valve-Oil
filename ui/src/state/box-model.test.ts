@@ -5,9 +5,9 @@ import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft
 
 type Status = PrinterState['status']
 
-const NO_LISTS: Lists = { legacy: null, database: null, databaseError: false }
-// Firmware 01.01.07.01's filament database, read from the printer.
-const DATABASE: Lists = { legacy: null, database: [{ id: 'QF001', name: 'PLA Rapido', type: 'PLA', vendor: 'QIDI' }], databaseError: false }
+const NO_LISTS: Lists = { database: null, databaseError: false }
+// Valve Oil's filament library, read from its service.
+const DATABASE: Lists = { database: [{ id: 'QFA01', name: 'QIDI PLA Rapido', type: 'PLA', vendor: 'QIDI', nozzleMax: 240 }], databaseError: false }
 
 // Valve Oil's own Box commands, as Klipper lists them when Valve Oil is installed.
 const VALVE_OIL_COMMANDS = ['VO_CUT_FILAMENT', 'VO_BOX_SLOT_JOG', 'VO_BOX_RFID_WRITE']
@@ -204,9 +204,17 @@ describe('deriveBox', () => {
     expect([installed.canCut, installed.canCold, installed.canJog, installed.canWriteTag]).toEqual([true, true, true, true])
   })
 
-  it('writes tags only with the firmware filament database, whose IDs the tags carry', () => {
+  it('writes tags only with the filament library, whose IDs the tags carry', () => {
     expect(box({ commands: VALVE_OIL_COMMANDS, lists: NO_LISTS }).canWriteTag).toBe(false)
     expect(box({ controller: false, commands: VALVE_OIL_COMMANDS, lists: DATABASE }).canWriteTag).toBe(false)
+  })
+
+  it("keeps a slot holding an earlier firmware's numeric ID editable, as a filament the library lacks", () => {
+    const b = box({ lists: DATABASE, variables: { filament_slot0: 5, vendor_slot0: 1, color_slot0: 3 } })
+    expect(slotByIndex(b, 0)).toMatchObject({ filamentId: '5', name: null, type: null, vendor: null, color: null })
+    expect(b.canEditFilament).toBe(true)
+    // Without the library, slots can't be edited, whatever QIDI's numbered list holds.
+    expect(box({ controller: false, lists: DATABASE }).canEditFilament).toBe(false)
   })
 
   it('reads the tool map in the form the mapping command saves it, skipping tools with no slot', () => {

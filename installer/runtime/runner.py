@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 import subprocess
 import time
 import urllib.error
 import urllib.request
 from dataclasses import replace
 
-from . import earlier_names
+from . import earlier_names, filament_library, filaments_service
 from .addons_cli import maybe_update_installed_addons
 from . import (boot_logo, boot_path, camera, errors, klipper_cfg, klipper_tree, messages, patches, printer_disruption,
                probe_offset_reset,
@@ -352,6 +353,9 @@ def run_install(
                 for patch in manifest.install.source_patches
             ),
             external_firmware=detected_firmware,
+            # Valve Oil's filament library, and QIDI's filament files as found until an install puts them back to
+            # stock (filament_library.py).
+            extra_members=filament_library.backup_members(paths.printer_data_root, env),
         )
         if prior_state is None:
             mark_install_started(paths, manifest.package.version)
@@ -383,6 +387,8 @@ def run_install(
             dry_run=True,
         )
         reporter.emit_install_dry_run(plan=plan)
+        reporter.line("Filament library dry-run:")
+        reporter.line(filament_library.dry_run_line(paths.printer_data_root))
         maybe_emit_system_dry_run(
             paths=paths,
             manifest=manifest,
@@ -577,6 +583,7 @@ def _execute_install(
     saved_variables_written: dict[str, str] = {}
     klipper_before = _klipper_process(paths, urlopen=urlopen)
     host_started = False
+    filaments = filament_library.Outcome()
     try:
         if prior_state is not None and system_ledger_needs_migration(prior_state.system_ledger):
             prior_state = _replace_legacy_system_ledger(
@@ -604,6 +611,10 @@ def _execute_install(
             tracked_files=len(touched_files),
             tracked_trees=1,
         )
+        # Set up before any Klipper file changes and before Klipper restarts, so the new Klipper modules find the
+        # library with what the operator had in QIDI's filament files imported and those files back to stock.
+        _prepare_filament_library(paths=paths, manifest=manifest, detected_firmware=detected_firmware, environ=environ,
+                                  backup_zip_path=backup_zip_path, journal=journal, reporter=reporter, outcome=filaments)
 
         # Saved variables go through Klipper. A Klipper halted on an error, on a printer that has Valve Oil, may be
         # halted by Valve Oil's own files: it gets the Klipper files first and a restart, before anything else.
@@ -777,6 +788,9 @@ def _execute_install(
             run=run,
             urlopen=urlopen,
             applied=journal.commit,
+            # The filament library service rereads the database and rewrites the touchscreen's copy only when it starts,
+            # and every install replaces the shipped filaments.
+            restart_units=(filaments_service.UNIT,),
         )
         journal.commit()
         clear_install_started(paths)
@@ -791,6 +805,13 @@ def _execute_install(
             message=getattr(exc, "message", str(exc)),
             rollback_started=journal.write_started,
         )
+        if not journal.committed:
+            # The library goes back with the rest, and the journal puts QIDI's filament files back as found.
+            try:
+                filament_library.undo(paths.printer_data_root, filaments)
+            except (sqlite3.Error, OSError) as undo_error:
+                reporter.line(f"Valve Oil's filament library couldn't be put back as it was ({undo_error}). The next "
+                              "install updates it.")
         if journal.write_started and not journal.committed:
             journal.rollback_or_raise(
                 exc, backup_label=plan.backup_label, backup_zip_path=backup_zip_path
@@ -881,6 +902,21 @@ def _execute_install(
     record_installed_build(paths)
     return result
 
+
+
+def _prepare_filament_library(*, paths, manifest, detected_firmware, environ, backup_zip_path, journal, reporter,
+                              outcome: filament_library.Outcome) -> None:
+    try:
+        filament_library.prepare(
+            printer_data_root=paths.printer_data_root, config_root=paths.config_root,
+            installer_root=paths.installer_root, environ=environ,
+            printer=manifest.printer_for_firmware(detected_firmware), firmware=detected_firmware,
+            backup=backup_zip_path, journal=journal, outcome=outcome)
+    except (sqlite3.Error, OSError) as exc:
+        raise InstallerError(f"Valve Oil's filament library at {filament_library.database_path(paths.printer_data_root)} "
+                             f"couldn't be set up ({exc}).") from exc
+    for line in outcome.lines:
+        reporter.line(line)
 
 
 def _update_saved_variables(*, paths, reporter, new_install, journal, written, urlopen) -> None:

@@ -392,8 +392,6 @@ export function install(fake) {
   file('config', 'vo-macros/cooling.cfg', COOLING, 1)
   file('config', 'vo-macros/start_print.cfg', START_END.replace('PRINT_START]', 'VO_PRINT_START]'), 1)
   file('config', 'KAMP/Adaptive_Meshing.cfg', '[gcode_macro _KAMP_Settings]\nvariable_mesh_margin: 0\ngcode:\n', 60)
-  // The core serves this one (the Box screen reads it); listed here, content left to it.
-  file('config', 'qidi_filament_config/filament-0.4.json', null, 5)
   // ---- read-only roots ----
   file('config_examples', 'example-corexy.cfg', EXAMPLE_COREXY, 400)
   file('config_examples', 'example-cartesian.cfg', EXAMPLE_COREXY.replace(/corexy/g, 'cartesian'), 400)

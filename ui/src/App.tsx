@@ -23,7 +23,7 @@ import { homeEditing } from './lib/home-interaction'
 import type { DashboardRoutes } from './dashboard/model'
 import { client, usePrinter } from './state/printer'
 import { useJobActive, useResuming, jobProgress } from './state/job'
-import { useBoxBusy, useBoxPresent } from './state/box'
+import { useBoxBusy } from './state/box'
 import { useWarnings } from './state/warnings'
 import { shaperWarning, supportsCalibration } from './components/tune/full-calibration'
 import { Toasts, attempt } from './components/toast'
@@ -93,7 +93,6 @@ export function App() {
   const route = useRoute()
   const conn = usePrinter((s) => s.conn)
   const klippy = usePrinter((s) => s.klippy)
-  const boxPresent = useBoxPresent()
   // Klipper has answered on this page before, or on the last one in this browser (its saved state), with its objects
   // and the commands it knows, which decide some buttons (Cut, In and Out). Both stay through a restart.
   const hadKlipper = usePrinter((s) => s.objects.length > 0 && s.commands.length > 0)
@@ -102,17 +101,16 @@ export function App() {
   // was open drops (with the strip above), so a phone waking or a Wi-Fi blip doesn't rebuild every screen.
   const wasOpen = usePrinter((s) => s.wasOpen)
   const keepScreens = hadKlipper && (wasOpen || (conn === 'connecting' && !connLost))
-  const shown: Route = route === 'filaments' && !boxPresent && klippy === 'ready' ? 'home' : route
   // Uninstalling removes Valve Oil UI itself, so nothing else on the page is used until it ends.
   const uninstalling = useUninstallShown()
   useApplyIdentity()
 
-  const Screen = SCREENS[shown]
+  const Screen = SCREENS[route]
   let body: ReactNode
   // Updates talks to Valve Oil's status service, not Moonraker, so it stays up while an update restarts Moonraker.
-  if (shown !== 'updates' && conn !== 'open' && !keepScreens) body = <NotReady title={conn === 'connecting' ? t('app.conn.connecting') : t('app.conn.unreachable')} detail={t('app.conn.trying', { url: client.wsUrl })} />
+  if (route !== 'updates' && conn !== 'open' && !keepScreens) body = <NotReady title={conn === 'connecting' ? t('app.conn.connecting') : t('app.conn.unreachable')} detail={t('app.conn.trying', { url: client.wsUrl })} />
   // On a fresh page, wait for Klipper's first answer, so the screen doesn't draw empty and then rearrange itself.
-  else if (shown !== 'updates' && klippy === 'unknown' && !hadKlipper) body = <Loading className="py-16" size={24} />
+  else if (route !== 'updates' && klippy === 'unknown' && !hadKlipper) body = <Loading className="py-16" size={24} />
   // Every other screen stays up while Klipper restarts or is stopped, as in Fluidd: it shows what Klipper last
   // reported, the camera keeps running, and the strip above says what Klipper is doing.
   else body = <Suspense fallback={<Loading className="py-16" size={24} />}><Screen /></Suspense>
@@ -124,11 +122,11 @@ export function App() {
           <PrinterLogo height={40} />
         </a>
         {NAV.map((n) => (
-          <RailItem key={n.route} item={n} on={shown === n.route} />
+          <RailItem key={n.route} item={n} on={route === n.route} />
         ))}
         <div className="mt-auto" />
         {NAV_END.map((n) => (
-          <RailItem key={n.route} item={n} on={shown === n.route} />
+          <RailItem key={n.route} item={n} on={route === n.route} />
         ))}
         <a href={fluiddUrl()} className="rail-item" title={t('app.nav.open_fluidd')}>
           <ExternalLink size={18} />
@@ -139,15 +137,15 @@ export function App() {
         <TopBar />
         <UpdateBanner />
         <Warnings />
-        {klippy !== 'ready' && klippy !== 'unknown' && conn === 'open' && shown !== 'updates' && <KlippyStrip />}
-        {conn !== 'open' && connLost && keepScreens && shown !== 'updates' && <ConnStrip />}
+        {klippy !== 'ready' && klippy !== 'unknown' && conn === 'open' && route !== 'updates' && <KlippyStrip />}
+        {conn !== 'open' && connLost && keepScreens && route !== 'updates' && <ConnStrip />}
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="h-full p-3.5 pb-24 md:p-[18px] md:pb-[18px]">
             {/* A screen that can't load, as after an update under this tab, doesn't take the rest of the page with it. */}
-            <LoadBoundary key={shown}>{body}</LoadBoundary>
+            <LoadBoundary key={route}>{body}</LoadBoundary>
           </div>
         </div>
-        <MobileNav nav={NAV} route={shown} />
+        <MobileNav nav={NAV} route={route} />
       </main>
       <Toasts />
       {/* Uploads started on any screen keep showing their progress here. */}

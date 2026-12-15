@@ -614,7 +614,7 @@ fn same_as_lists_the_other_slots_holding_filament_and_copies_one() {
 fn in_use_shows_each_color_once_with_every_slot_holding_it() {
     let (s, v) = load("box-slot-edit-four-boxes.json");
     let b = model::derive(&s);
-    let used = edit::in_use(&s, &b);
+    let used = edit::in_use(&b);
     let find = |hex: u32| used.iter().find(|(c, _)| *c == Color::hex(hex)).map(|(_, l)| l.as_str());
     assert_eq!(find(0x000000), Some("2B 3B 3D"));
     assert_eq!(find(0x33373D), Some("1A 3C"));
@@ -643,70 +643,40 @@ fn the_color_page_shows_the_whole_palette_and_names_the_pick() {
     assert!(texts(&s, &v).iter().any(|t| t == "Custom #D9B44A"));
 }
 
-/// Firmware before 01.01.07.01: no controller, QIDI's numbered list, and the slots' saved IDs.
-fn legacy() -> (State, View) {
-    let (mut s, mut v) = load("box.json");
-    s.printer.status.remove("multi_color_controller");
-    s.printer.status.remove("box_extras");
-    s.printer.objects.retain(|o| o != "multi_color_controller" && o != "box_extras");
-    s.filament_db = None;
-    s.filament_list = Some(crate::data::qbox::parse_filament_list(
-        "[fila1]\nfilament = PLA\n[fila2]\nfilament = PLA Matte\n[fila3]\nfilament = PETG\n\
-         [colordict]\n1 = #FFFFFF\n2 = #000000\n5 = #E5484D\n\
-         [vendor_list]\n1 = QIDI\n2 = Generic\n",
-    ));
-    set_vars(
-        &mut s,
-        &[
-            ("filament_slot0", json!(3)),
-            ("color_slot0", json!(2)),
-            ("vendor_slot0", json!(2)),
-            ("filament_slot1", json!(1)),
-            ("color_slot1", json!(1)),
-            ("vendor_slot1", json!(1)),
-            ("filament_slot2", json!(2)),
-            ("color_slot2", json!("#123456")),
-            ("vendor_slot2", json!(1)),
-        ],
-    );
-    v.qbox.page = Page::Slots;
-    act(&mut v, &mut s, BoxAction::Edit(1));
-    (s, v)
-}
-
+/// A slot whose saved filament the library doesn't have, such as an earlier firmware's number, without the
+/// firmware's resolved filament for it.
 #[test]
-fn earlier_firmware_keeps_qidis_lists_and_adds_same_as_and_in_use() {
-    let (mut s, mut v) = legacy();
-    assert!(!model::derive(&s).has_controller);
-    let offered = targets(&s, &v);
-    for step in [Step::Filament, Step::Brand, Step::Color] {
-        assert!(offered.contains(&BoxAction::Step(step).into()), "{step:?}");
-    }
-    assert!(!offered.contains(&BoxAction::Step(Step::Material).into()));
-    // In use offers only colors QIDI's list can save.
+fn a_slot_whose_filament_isnt_in_the_library_shows_unknown_and_takes_a_new_pick() {
+    let (mut s, mut v) = load("box.json");
+    s.printer.status.insert("multi_color_controller".into(), json!({"box": {}, "extra": {}}));
+    s.printer.status.remove("box_extras");
+    set_vars(&mut s, &[("filament_slot1", json!(3)), ("color_slot1", json!(5))]);
+    v.qbox.page = Page::Slots;
+    v.qbox.selected = Some(1);
     let b = model::derive(&s);
-    let used = edit::in_use(&s, &b);
-    assert_eq!(used, vec![(Color::hex(0x000000), "1A".to_string()), (Color::hex(0xFFFFFF), "1B".to_string())]);
-    // Same as copies the vendor too.
-    act(&mut v, &mut s, BoxAction::SameAs(0));
-    assert_eq!(
-        scripts(&act(&mut v, &mut s, BoxAction::Save)),
-        vec!["SAVE_VARIABLE VARIABLE=filament_slot1 VALUE=3\nSAVE_VARIABLE VARIABLE=vendor_slot1 VALUE=2\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=2"]
-    );
-    // Brand and Filament are QIDI's numbered lists, and each pick returns.
-    let (mut s, mut v) = legacy();
-    act(&mut v, &mut s, BoxAction::Step(Step::Filament));
-    assert!(targets(&s, &v).contains(&BoxAction::Filament("2".into()).into()));
-    act(&mut v, &mut s, BoxAction::Filament("2".into()));
-    act(&mut v, &mut s, BoxAction::Step(Step::Brand));
-    act(&mut v, &mut s, BoxAction::Brand("2".into()));
-    act(&mut v, &mut s, BoxAction::Step(Step::Color));
+    assert!(b.has_controller && b.can_edit_filament);
+    let slot = b.base.slot(1).unwrap();
+    assert_eq!((slot.name.as_deref(), slot.filament_id.as_deref(), slot.color), (None, Some("3"), None));
+    assert!(texts(&s, &v).iter().any(|t| t == "Unknown filament"));
+    // Its page picks nothing until a library filament is picked, which Save writes as a QF ID.
+    act(&mut v, &mut s, BoxAction::Edit(1));
+    assert_eq!(edit(&v).picked.filament, None);
+    assert!(scripts(&act(&mut v, &mut s, BoxAction::Save)).is_empty());
+    act(&mut v, &mut s, BoxAction::Edit(1));
+    act(&mut v, &mut s, BoxAction::Family("PLA".into()));
     act(&mut v, &mut s, BoxAction::Color(Color::hex(0xE5484D)));
-    assert_eq!(edit(&v).step, None);
+    let picked = edit(&v).picked.filament.clone().expect("a PLA");
+    assert!(picked.starts_with("QF"));
     assert_eq!(
         scripts(&act(&mut v, &mut s, BoxAction::Save)),
-        vec!["SAVE_VARIABLE VARIABLE=filament_slot1 VALUE=2\nSAVE_VARIABLE VARIABLE=vendor_slot1 VALUE=2\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=5"]
+        vec![format!(
+            "SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='\"{picked}\"'\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['E5484D']\""
+        )]
     );
+    // A QF ID the library lacks shows the same way.
+    set_vars(&mut s, &[("filament_slot1", json!("QFJ99"))]);
+    v.qbox.page = Page::Slots;
+    assert!(texts(&s, &v).iter().any(|t| t == "Unknown filament"));
 }
 
 /// box.json printing with 1A and 1B in the print, and Valve Oil's spare slots and tag writes.

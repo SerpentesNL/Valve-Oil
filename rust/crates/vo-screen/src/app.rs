@@ -19,7 +19,6 @@ use crate::data::format;
 use crate::data::job::{FileMeta, PastJob};
 use crate::data::moonraker::{self, Incoming, Moonraker};
 use crate::data::printer::{self as data_printer, Asleep, Klippy};
-use crate::data::qbox::{self as data_qbox, FilamentList};
 use crate::data::state::{Spool, SpoolList, State, Thumb};
 use crate::data::thumbs::{self, Decoded};
 use crate::gfx::geom::Rect;
@@ -48,6 +47,9 @@ pub const UNSUPPORTED_PANEL: u8 = 78;
 const WAIT_SHOWN: Duration = Duration::from_millis(3500);
 /// How often the printer's name, accent, and icon are read again, since Moonraker doesn't announce changes to them.
 const IDENTITY_EVERY: Duration = Duration::from_secs(60);
+/// How often the filament library's copy is looked at for a change, which `vo-services filaments` makes by writing a
+/// new file.
+const LIBRARY_EVERY: Duration = Duration::from_secs(5);
 /// How long a subscription that would leave something out waits before it's sent, so leaving Move and coming back,
 /// or a page that shows for a moment, doesn't make Klipper send every client's whole status twice.
 const NARROW_AFTER: Duration = Duration::from_secs(1);
@@ -64,9 +66,8 @@ pub enum Event {
     Moonraker(Incoming),
     Touch(Touch, Instant),
     Thumb(String, Option<Decoded>),
-    FilamentList(Option<FilamentList>),
-    /// QIDI's firmware filament database: None when it couldn't be read or isn't JSON.
-    FilamentDb(Option<Vec<crate::data::filaments::Filament>>),
+    /// The filament library's copy and its modified time: None when it couldn't be read or isn't JSON.
+    FilamentDb(Option<Vec<crate::data::filaments::Filament>>, Option<std::time::SystemTime>),
     /// A line from the control file (`VO_SCREEN_CONTROL`), for measuring: `tap X Y`, or `standby`.
     Control(String),
     /// A Files picture decoded.
@@ -235,6 +236,9 @@ pub struct App {
     sampler: pace::Sampler,
     loading: HashSet<String>,
     roots: HashMap<String, PathBuf>,
+    /// The modified time of the filament library's copy as last read, and when it's next looked at.
+    library_read: Option<std::time::SystemTime>,
+    library_at: Option<Instant>,
     /// When Settings' screensaver drawings are next checked, after new data for them or as they come into view.
     saver_previews_at: Option<Instant>,
     /// Next animation tick for Control → Lights RGB effect previews.
@@ -316,6 +320,8 @@ impl App {
             sampler: pace::Sampler::new(started),
             loading: HashSet::new(),
             roots: HashMap::new(),
+            library_read: None,
+            library_at: None,
             saver_previews_at: None,
             light_preview_at: None,
             drag: None,
@@ -416,6 +422,7 @@ impl App {
             self.system_tick(now);
             self.clock_tick(now);
             self.subscription_tick(now);
+            self.library_tick(now);
         }
     }
 
@@ -692,16 +699,11 @@ impl App {
                     self.dirty = true;
                 }
             }
-            Event::FilamentList(list) => {
-                self.loading.remove("filament-list");
-                self.state.filament_list = list;
-                self.dirty = true;
-            }
             Event::Files(decoded) => self.files_done(decoded),
-            Event::FilamentDb(db) => {
+            Event::FilamentDb(db, modified) => {
                 self.loading.remove("filament-db");
-                self.state.filament_db_error = db.as_ref().is_none_or(|d| d.is_empty());
-                self.state.filament_db = db;
+                self.library_read = modified;
+                self.state.set_filament_db(db);
                 self.dirty = true;
             }
             Event::Status(reply) => self.status_reply(reply),
@@ -1322,6 +1324,8 @@ impl App {
             }
             Req::Settings => {
                 self.state.printer.set_settings(&v["status"]["configfile"]["settings"]);
+                // The extruder's max_temp decides which filaments the pickers offer.
+                self.state.offer_filaments();
                 self.caselight_settings_ready();
             }
             Req::TempStore => self.state.printer.load_temperature_store(&v),
@@ -1721,36 +1725,43 @@ impl App {
             .ok();
     }
 
-    /// QIDI's filament list, which names slots on firmware before 01.01.07.01, and its firmware filament database,
-    /// which a slot's filament page offers on 01.01.07.01. Both are read from Moonraker's `config` root after every
-    /// Klipper start, as Klipper and QIDI's app read them then.
+    /// The filament library's copy, which a slot's filament page offers. Read after every Klipper start, as Klipper
+    /// reads its filaments then, and again whenever the copy changes.
     fn load_filament_list(&mut self) {
-        let Some(root) = self.roots.get("config").cloned() else { return };
-        if !self.box_or_controller() {
+        if self.box_or_controller() {
+            self.load_library();
+        }
+    }
+
+    fn load_library(&mut self) {
+        if !self.state.printer.has("multi_color_controller") || !self.loading.insert("filament-db".into()) {
             return;
         }
-        if self.loading.insert("filament-list".into()) {
-            let (tx, path) = (self.tx.clone(), root.join(crate::data::filaments::LEGACY_LIST_PATH));
-            std::thread::Builder::new()
-                .name("filament-list".into())
-                .stack_size(128 * 1024)
-                .spawn(move || {
-                    let list = std::fs::read_to_string(path).ok().map(|t| data_qbox::parse_filament_list(&t));
-                    let _ = tx.send(Event::FilamentList(list));
-                })
-                .ok();
+        self.library_at = Some(Instant::now() + LIBRARY_EVERY);
+        let tx = self.tx.clone();
+        std::thread::Builder::new()
+            .name("filament-db".into())
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                // Streamed from the file: a few fields of each filament are kept.
+                let file = std::fs::File::open(paths::host(crate::data::filaments::DATABASE_PATH)).ok();
+                let modified = file.as_ref().and_then(|f| f.metadata().ok()).and_then(|m| m.modified().ok());
+                let db = file.and_then(crate::data::filaments::read_database);
+                let _ = tx.send(Event::FilamentDb(db, modified));
+            })
+            .ok();
+    }
+
+    /// Reads the filament library again when its copy's modified time isn't the one read, once it has been read.
+    fn library_tick(&mut self, now: Instant) {
+        if self.library_at.is_none_or(|at| now < at) {
+            return;
         }
-        if self.state.printer.has("multi_color_controller") && self.loading.insert("filament-db".into()) {
-            let (tx, path) = (self.tx.clone(), root.join(crate::data::filaments::DATABASE_PATH));
-            std::thread::Builder::new()
-                .name("filament-db".into())
-                .stack_size(256 * 1024)
-                .spawn(move || {
-                    // Streamed from the file: the database is half a megabyte of slicer settings, a few fields kept.
-                    let db = std::fs::File::open(path).ok().and_then(crate::data::filaments::read_database);
-                    let _ = tx.send(Event::FilamentDb(db));
-                })
-                .ok();
+        self.library_at = Some(now + LIBRARY_EVERY);
+        let modified =
+            std::fs::metadata(paths::host(crate::data::filaments::DATABASE_PATH)).and_then(|m| m.modified()).ok();
+        if modified != self.library_read {
+            self.load_library();
         }
     }
 }
@@ -2084,10 +2095,10 @@ mod tests {
         assert_eq!(box_edit(&app).same_as_x, 200.0);
         assert_eq!(box_edit(&app).picked, picked, "a drag picks no slot");
         // It stops at the last card, the external spool, with all of it in view.
-        assert!(offered(&app, BoxAction::SameAs(data_qbox::EXTERNAL_SLOT)).is_none());
+        assert!(offered(&app, BoxAction::SameAs(crate::data::qbox::EXTERNAL_SLOT)).is_none());
         box_drag(&mut app, (300.0, 118.0), (-3000.0, 118.0));
         assert_eq!(box_edit(&app).same_as_x, 24.0 + 15.0 * 164.0 + 14.0 * 8.0 - 716.0);
-        let ext = offered(&app, BoxAction::SameAs(data_qbox::EXTERNAL_SLOT)).expect("the external spool");
+        let ext = offered(&app, BoxAction::SameAs(crate::data::qbox::EXTERNAL_SLOT)).expect("the external spool");
         assert!(ext.right() <= 800.0 - 12.0 + 0.01 && ext.w == 164.0, "{ext:?}");
         // The cards scrolled under the rail can't be tapped there.
         assert!(app.hits.iter().all(|(r, a)| !matches!(a, Action::Box(BoxAction::SameAs(_))) || r.x >= 84.0));
@@ -2128,8 +2139,10 @@ mod tests {
                 name: format!("Bambu PLA Extra {i}"),
                 kind: "PLA".into(),
                 vendor: "Bambu".into(),
+                nozzle_max: Some(230),
             });
         }
+        app.state.offer_filaments();
         app.draw(Instant::now());
         assert!(offered(&app, BoxAction::Filament("QFZ929".into())).is_none());
         let picked = box_edit(&app).picked.clone();

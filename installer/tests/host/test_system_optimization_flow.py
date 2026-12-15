@@ -28,7 +28,7 @@ from installer.runtime import fluidd_box_filaments as fluidd_patch
 from installer.runtime import moonraker_allowed_services, moonraker_spoolman, moonraker_used_extruders
 from installer.runtime import moonraker_speedups
 from installer.runtime import addons_service
-from installer.runtime import auto_update, ssh_console, status_service
+from installer.runtime import auto_update, filaments_service, ssh_console, status_service
 from installer.runtime import remote_screen
 from installer.runtime import adb_usb_only
 from installer.runtime import cpu_governor
@@ -252,6 +252,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 remote_screen.UNIT,
                 addons_service.UNIT,
                 status_service.UNIT,
+                filaments_service.UNIT,
                 ssh_console.SOCKET,
                 auto_update.TIMER_NAME,
                 box_monitor.UNIT,
@@ -373,10 +374,11 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertEqual([path.read_text(encoding="utf-8") for path in monitor_files],
                              [box_monitor.MONITOR_PAYLOAD.read_text(encoding="utf-8"), box_monitor.UNIT_CONTENT,
                               box_monitor.RULE_CONTENT])
+            # Valve Oil's filament library replaced the link to QIDI's filament files.
             filament_config = manifest.system_optimizations.fluidd_filament_config
             filament_link = printer_root / filament_config.link
-            self.assertEqual(os.readlink(filament_link), filament_config.target)
-            self.assertIn(FILAMENT_CONFIG_OPERATION, state.system_ledger["restore_preimages"])
+            self.assertFalse(filament_link.is_symlink())
+            self.assertNotIn(FILAMENT_CONFIG_OPERATION, state.system_ledger["restore_preimages"])
             # The card keeps the layout ID dashboards were saved with, and connects to the Printer screen route.
             self.assertIn(b"VoScreenCard:VoScreenCard", fluidd.read_bytes())
             self.assertIn(b'{id:"vo-screen-card",enabled:!0,collapsed:!0}', fluidd.read_bytes())
@@ -500,7 +502,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertFalse(paths.reboot_recommended_path.exists())
             self.assertEqual(fluidd.read_bytes(), fluidd_current)
             self.assertEqual(reconciled["restore_preimages"][FLUIDD_BOX_OPERATION], fluidd_preimage)
-            self.assertEqual(os.readlink(filament_link), filament_config.target)
+            self.assertFalse(filament_link.is_symlink())
             # Updates remove the Python screen service an earlier package version installed.
             prior_server = remote_screen.SERVER_MARKER.encode() + b"print('earlier screen service')\n"
             screen_server.write_bytes(prior_server)
@@ -1342,7 +1344,6 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         drifted = moonraker.read_bytes() + b"\n# operator modification outside the patched class\n"
         moonraker.write_bytes(drifted)
         filament_link = printer_root / manifest.system_optimizations.fluidd_filament_config.link
-        filament_link.unlink()
         filament_link.symlink_to("/home/qidi/operator_filaments")
         state = load_installed_state(printer_root / manifest.state_file)
         cache_policy = {**state.system_ledger, "policy": {"system_optimizations": "disabled", "ai_detection": "unset"}}
@@ -1374,9 +1375,11 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         self.assertTrue(zram.is_dir())
         self.assertFalse((system_root / zram_swap.UNIT_FILE.lstrip("/")).exists())
 
-    def test_other_links_to_the_filament_folder_go_and_uninstall_puts_them_back(self):
-        """Moonraker watches a folder once, so an operator's own link to QIDI's filament folder beside the installer's
-        raises its "roots overlap" notice. Install and update remove such links, and uninstall puts them back."""
+    def test_an_update_removes_the_filament_link_and_puts_back_the_operators_links(self):
+        """Valve Oil's filament library replaces QIDI's filament files for editing (openspec/changes/
+        add-valve-oil-filament-library, fluidd "The installer's link to QIDI's filament files is removed"). An update
+        from a release that linked config/qidi_filament_config to them removes that link, only while it still points at
+        QIDI's folder, and puts back the operator's own links that release removed for overlapping it."""
         printer_root = copy_base_runtime(homing_patched=True)
         system_root = fake_system_root(include_moonraker_cache=True, include_filament_config=True)
         host_run = fake_host_run(system_root)
@@ -1391,24 +1394,33 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         config = manifest.system_optimizations.fluidd_filament_config
         filament_link = printer_root / config.link
         folder = filament_link.parent
-        # Named as the Q2 owner who saw the notice named theirs; another, unrelated link stays.
-        operator_link = folder / "qidi_filaments"
-        operator_link.symlink_to(config.target + "/")
+        run_install(
+            paths, manifest, PlainReporter(io.StringIO()), input_stream=io.StringIO("yes\nno\n"),
+            urlopen=moonraker_urlopen(saved_variables_path=paths.config_root / "saved_variables.cfg"), environ=env,
+            run=host_run,
+        )
+        self.assertFalse(filament_link.is_symlink())
+        # As the earlier release left it: its link, and its record of the operator's link it removed (named as the Q2
+        # owner who saw Moonraker's overlap notice named theirs). Another, unrelated link stays as it is.
+        filament_link.symlink_to(config.target)
+        first = {"name": "qidi_filaments", "target": config.target + "/"}
         unrelated = folder / "timelapse_frames"
         unrelated.symlink_to("/home/qidi/QIDI_Client/resource/model_config")
-        first = {"name": "qidi_filaments", "target": config.target + "/"}
+        state = load_installed_state(printer_root / manifest.state_file)
+        earlier = copy.deepcopy(state.system_ledger)
+        earlier["restore_preimages"][FILAMENT_CONFIG_OPERATION] = {"path": config.link, "exists": False,
+                                                                   "duplicates": [first]}
+        write_installed_state(printer_root / manifest.state_file, _replace_system_ledger(state, earlier))
 
-        # A failure after the link went rolls the run back with the operator's link in place.
-        with mock.patch.object(system_optimizations.filament_config, "create_link", side_effect=OSError("disk full")):
-            with self.assertRaises(SystemOptimizationApplyError):
-                apply_system_optimizations(
-                    paths=paths, spec=manifest.system_optimizations, ledger={},
-                    reporter=PlainReporter(io.StringIO()), input_stream=None, environ=env,
-                    source="install", block_qidi_updates=True, run=host_run, urlopen=moonraker_urlopen(),
-                )
-        self.assertEqual(os.readlink(operator_link), config.target + "/")
-        self.assertFalse(filament_link.is_symlink())
-        self.assertFalse(_journal_path(paths).exists())
+        dry_run = io.StringIO()
+        system_optimizations.maybe_emit_system_dry_run(
+            paths=paths, manifest=manifest, reporter=PlainReporter(dry_run),
+            prior_state=load_installed_state(printer_root / manifest.state_file),
+            cli_options=SystemOptimizationCliOptions(), environ=env, block_qidi_updates=None, run=host_run,
+        )
+        self.assertIn(f"would remove {config.link}, the link to QIDI's filament files", dry_run.getvalue())
+        self.assertIn("would put back config/qidi_filaments, your link to QIDI's filament files", dry_run.getvalue())
+        self.assertTrue(filament_link.is_symlink())
 
         report = io.StringIO()
         run_install(
@@ -1416,51 +1428,30 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             urlopen=moonraker_urlopen(saved_variables_path=paths.config_root / "saved_variables.cfg"), environ=env,
             run=host_run,
         )
-        self.assertFalse(operator_link.is_symlink())
-        self.assertEqual(os.readlink(filament_link), config.target)
+        self.assertFalse(filament_link.is_symlink())
+        self.assertEqual(os.readlink(folder / "qidi_filaments"), config.target + "/")
         self.assertEqual(os.readlink(unrelated), "/home/qidi/QIDI_Client/resource/model_config")
-        self.assertIn("Removed config/qidi_filaments, another link to the QIDI filament database.", report.getvalue())
+        self.assertIn(f"Removed {config.link}, the link to QIDI's filament files.", report.getvalue())
         state = load_installed_state(printer_root / manifest.state_file)
-        self.assertEqual(state.system_ledger["restore_preimages"][FILAMENT_CONFIG_OPERATION],
-                         {"path": config.link, "exists": False, "duplicates": [first]})
+        self.assertNotIn(FILAMENT_CONFIG_OPERATION, state.system_ledger["restore_preimages"])
 
-        # One made after the install goes on the next update, and uninstall puts back both.
-        later = folder / "filaments"
-        later.symlink_to(config.target)
-        dry_run = io.StringIO()
-        system_optimizations.maybe_emit_system_dry_run(
-            paths=paths, manifest=manifest, reporter=PlainReporter(dry_run), prior_state=state,
-            cli_options=SystemOptimizationCliOptions(), environ=env, block_qidi_updates=None, run=host_run,
-        )
-        self.assertIn("would remove config/filaments, another link to the QIDI filament database", dry_run.getvalue())
-        self.assertTrue(later.is_symlink())
-        policy = {**state.system_ledger, "policy": {"system_optimizations": "disabled", "ai_detection": "unset"}}
+        # An entry at the link's name that isn't the installer's link is the operator's and stays, through updates and
+        # uninstall.
+        filament_link.symlink_to("/home/qidi/operator_filaments")
         reconciled = apply_system_optimizations(
-            paths=paths, spec=manifest.system_optimizations, ledger=policy,
+            paths=paths, spec=manifest.system_optimizations,
+            ledger={**state.system_ledger, "policy": {"system_optimizations": "disabled", "ai_detection": "unset"}},
             reporter=PlainReporter(io.StringIO()), input_stream=None, environ=env,
             source="auto_update_reconcile", block_qidi_updates=True, run=host_run, urlopen=moonraker_urlopen(),
         )
-        self.assertFalse(later.is_symlink())
-        self.assertEqual(os.readlink(filament_link), config.target)
-        self.assertEqual(reconciled["restore_preimages"][FILAMENT_CONFIG_OPERATION],
-                         {"path": config.link, "exists": False,
-                          "duplicates": [first, {"name": "filaments", "target": config.target}]})
-        # Nothing left to remove: the next run changes nothing.
-        again = apply_system_optimizations(
-            paths=paths, spec=manifest.system_optimizations, ledger=copy.deepcopy(reconciled),
-            reporter=PlainReporter(io.StringIO()), input_stream=None, environ=env,
-            source="auto_update_reconcile", block_qidi_updates=True, run=host_run, urlopen=moonraker_urlopen(),
-        )
-        self.assertEqual(again["restore_preimages"][FILAMENT_CONFIG_OPERATION],
-                         reconciled["restore_preimages"][FILAMENT_CONFIG_OPERATION])
-        write_installed_state(printer_root / manifest.state_file, _replace_system_ledger(state, again))
+        self.assertEqual(os.readlink(filament_link), "/home/qidi/operator_filaments")
+        self.assertNotIn(FILAMENT_CONFIG_OPERATION, reconciled["restore_preimages"])
         run_uninstall(
             paths, manifest, compatibility, PlainReporter(io.StringIO()), input_stream=io.StringIO("yes\nyes\nno\n"),
             urlopen=moonraker_urlopen(), environ=env, run=host_run,
         )
-        self.assertFalse(filament_link.is_symlink())
-        self.assertEqual(os.readlink(operator_link), config.target + "/")
-        self.assertEqual(os.readlink(later), config.target)
+        self.assertEqual(os.readlink(filament_link), "/home/qidi/operator_filaments")
+        self.assertEqual(os.readlink(folder / "qidi_filaments"), config.target + "/")
         self.assertEqual(os.readlink(unrelated), "/home/qidi/QIDI_Client/resource/model_config")
 
     def test_install_sets_the_time_zone_once_and_uninstall_puts_it_back(self):

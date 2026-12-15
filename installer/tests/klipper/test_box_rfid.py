@@ -287,6 +287,7 @@ class Printer:
         self.slot7 = types.SimpleNamespace(r_endstop_state=1, stepper_name="slot7", reactor=self.reactor)
         self.jog = Jog(self)
         self.events = []
+        self.library = None
 
     def is_shutdown(self):
         return self.shutdown
@@ -308,7 +309,8 @@ class Printer:
 
     def lookup_object(self, name, default=None):
         return {"gcode": self, "multi_color_controller": self.controller, "save_variables": self.save_variables,
-                "box_stepper slot7": self.slot7, "vo_box_slot_jog": self.jog}.get(name, default)
+                "box_stepper slot7": self.slot7, "vo_box_slot_jog": self.jog,
+                "vo_filament_library": self.library}.get(name, default)
 
     def register_command(self, name, handler, desc=None):
         previous = self.commands.pop(name, None)
@@ -343,15 +345,15 @@ class Jog:
 
 
 class Config:
-    def __init__(self, printer, directory, max_temp=None, record=None, **paths):
-        self.printer, self.directory, self.max_temp, self.record = printer, directory, max_temp, record
+    def __init__(self, printer, directory, max_temp=None, **paths):
+        self.printer, self.directory, self.max_temp = printer, directory, max_temp
         self.paths = paths
 
     def get_printer(self):
         return self.printer
 
     def get(self, name, default=None):
-        return {"database_dir": str(self.directory), "removed_record": self.record, **self.paths}.get(name) or default
+        return {"database_dir": str(self.directory), **self.paths}.get(name) or default
 
     def getfloat(self, name, default=None):
         return self.max_temp if name == "max_temp" else default
@@ -367,6 +369,21 @@ def entry(filament_id, vendor="QIDI", nozzle=(190, 240)):
     return {"type": "PLA", "filament_id": filament_id, "filament_vendor": vendor, "nozzle_temperature": list(nozzle)}
 
 
+class Library:
+    """vo_filament_library: entries() gives a new dict each time the library is read again, and None while it
+    can't be read."""
+
+    def __init__(self, entries):
+        self.data = entries
+
+    def entries(self):
+        return self.data
+
+    def by_id(self, filament_id):
+        return next(({"id": filament_id, "name": name, "entry": value} for name, value in (self.data or {}).items()
+                     if value["filament_id"] == filament_id), None)
+
+
 class BoxRfidTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="box-rfid-"))
@@ -375,16 +392,23 @@ class BoxRfidTests(unittest.TestCase):
         self.database.mkdir()
         self.existing = {"QIDI PLA Basic": entry("QFA00"), "Generic PLA": entry("QFA90", "Generic"),
                          "Elegoo PLA": entry("QFA94", "Elegoo"), "Mine": entry("QFX00", "Mine")}
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            (self.database / f"filament-{nozzle}.json").write_text(json.dumps(self.existing))
+        # QIDI's own list, which only a printer whose filament library can't be read decodes against.
+        (self.database / "filament-0.4.json").write_text(json.dumps(self.existing))
+        # The filament library: QIDI's list and the vendors' filaments Valve Oil ships.
+        self.library = Library({**self.existing, "Anycubic PLA High Speed": entry("QFX16", "Anycubic"),
+                                "Bambu PLA Silk": entry("QFZ27", "Bambu"),
+                                "Creality Hyper PLA": entry("QFW27", "Creality")})
+
+    def add_to_library(self, **entries):
+        self.library.data = {**self.library.data, **entries}
 
     def module(self, tag=None, firmware="02.03.01.21-valve-oil.1", max_temp=None):
         self.reader = Reader(tag)
         self.rfid = BoxRfid(Mcu(self.reader, firmware))
         self.printer = Printer(self.rfid, self.root)
-        record = str(self.root / box_rfid.REMOVED_RECORD)
+        self.printer.library = self.library
         (self.root / "boot_id").write_text("this boot\n")
-        module = box_rfid.load_config(Config(self.printer, self.database, max_temp, record,
+        module = box_rfid.load_config(Config(self.printer, self.database, max_temp,
                                              skip_marker=str(self.root / box_rfid.SKIP_INIT_READ),
                                              boot_id_path=str(self.root / "boot_id")))
         self.printer.handlers["klippy:connect"]()
@@ -402,79 +426,32 @@ class BoxRfidTests(unittest.TestCase):
     def reports(self):
         return sorted(self.root.glob("vo_rfid_*.json"))
 
-    def test_catalog_adds_only_missing_filaments_and_never_changes_existing_ones(self):
-        self.module()
-        catalog = box_rfid.CATALOG["filaments"]
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            entries = json.loads((self.database / f"filament-{nozzle}.json").read_text())
-            for name, value in self.existing.items():
-                self.assertEqual(entries[name], value)
-            expected = {name for name, item in catalog.items() if nozzle in item["nozzles"]
-                        and name not in self.existing and item["entry"]["filament_id"] != "QFX00"}
-            self.assertEqual(set(entries) - set(self.existing), expected)
-            ids = [value["filament_id"] for value in entries.values()]
-            self.assertEqual(len(ids), len(set(ids)))
+    def test_tags_decode_against_the_library_and_qidis_list_only_while_it_cant_be_read(self):
+        """Valve Oil no longer writes QIDI's filament files, so a vendor tag decodes to the filament library's
+        entry, and to QIDI's own list only on a printer whose library can't be read, as QIDI's Box code then uses."""
         before = {path: path.read_bytes() for path in self.database.iterdir()}
-        self.module()
+        self.module(Tag("ntag", ANYCUBIC))
+        self.assertEqual(self.qidi_read()["data"][:2], b"X" + bytes([16]))
+        self.library.data = None
+        self.assertEqual(self.qidi_read()["data"][:2], b"A" + bytes([90]))  # QIDI's list has Generic PLA
         self.assertEqual(before, {path: path.read_bytes() for path in self.database.iterdir()})
+        self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["boot_id", "filament_config"])
 
-    def test_filaments_above_the_nozzle_limit_leave_the_list_until_the_nozzle_reaches_them(self):
-        # Issue #414: the Smart 5's nozzle stops at 315 C, and QIDI's Box loads heat to a filament's maximum, so
-        # QIDI's PPS-CF (300-350) and PET-CF (280-320) and the catalog's Bambu PPS-CF (310-340) failed every load.
-        qidi = {"QIDI PLA Basic": entry("QFA00"), "QIDI PPS-CF": entry("QFP01", nozzle=(300, 350)),
-                "QIDI PET-CF": entry("QFT01", nozzle=("280", "320")), "Generic PLA": entry("QFA90", "Generic"),
-                "Mine": entry("QFM01", "Mine", nozzle=(200, 315))}
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            (self.database / f"filament-{nozzle}.json").write_text(json.dumps(qidi))
-        catalog = box_rfid.CATALOG["filaments"]
-        too_hot = {name for name, item in catalog.items() if item["entry"]["nozzle_temperature"][1] > 315}
-        self.assertIn("Bambu PPS-CF", too_hot)
-
-        module = self.module(max_temp=315.)
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            entries = json.loads((self.database / f"filament-{nozzle}.json").read_text())
-            self.assertEqual([name for name in entries if name in qidi],
-                             ["QIDI PLA Basic", "Generic PLA", "Mine"])
-            self.assertFalse(too_hot & set(entries))
-            self.assertTrue(all(int(value["nozzle_temperature"][1]) <= 315 for value in entries.values()))
-        self.assertEqual(module.get_status(0)["filaments_removed"]["0.4"], ["QIDI PPS-CF", "QIDI PET-CF"])
-        before = {path: path.read_bytes() for path in self.database.iterdir()}
-        record = (self.root / box_rfid.REMOVED_RECORD).read_bytes()
-        self.module(max_temp=315.)
-        self.assertEqual(before, {path: path.read_bytes() for path in self.database.iterdir()})
-        self.assertEqual(record, (self.root / box_rfid.REMOVED_RECORD).read_bytes())
-
-        # A firmware update puts QIDI's list back; the next start moves them out again.
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            (self.database / f"filament-{nozzle}.json").write_text(json.dumps(qidi))
-        self.module(max_temp=315.)
-        self.assertEqual(before, {path: path.read_bytes() for path in self.database.iterdir()})
-
-        # A nozzle that reaches them gets them back where they were, and the catalog's too.
-        self.module(max_temp=375.)
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            entries = json.loads((self.database / f"filament-{nozzle}.json").read_text())
-            self.assertEqual([name for name in entries if name in qidi], list(qidi))
-            self.assertEqual({name: entries[name] for name in qidi}, qidi)
-            expected = {name for name in too_hot if nozzle in catalog[name]["nozzles"]}
-            self.assertEqual(expected & set(entries), expected)
-        self.assertFalse((self.root / box_rfid.REMOVED_RECORD).exists())
-
-    def test_without_a_record_nothing_is_moved_out(self):
-        (self.root / box_rfid.REMOVED_RECORD).write_text("{not json")
-        hot = dict(self.existing, **{"QIDI PPS-CF": entry("QFP01", nozzle=(300, 350))})
-        (self.database / "filament-0.4.json").write_text(json.dumps(hot))
-        self.module(max_temp=315.)
-        entries = json.loads((self.database / "filament-0.4.json").read_text())
-        self.assertIn("QIDI PPS-CF", entries)
-        self.assertNotIn("Bambu PPS-CF", entries)
+    def test_tag_decode_leaves_out_filaments_beyond_the_nozzle(self):
+        """Issue #414: the Smart 5's nozzle stops at 315 C, and QIDI's Box loads heat to a filament's maximum, so a
+        tag that decoded to a filament above it failed every load. Such a filament isn't a tag's match, and one the
+        nozzle reaches is."""
+        self.add_to_library(**{"Anycubic PLA High Speed": entry("QFX16", "Anycubic", nozzle=(300, "350"))})
+        self.module(Tag("ntag", ANYCUBIC), max_temp=315.)
+        self.assertEqual(self.qidi_read()["data"][:2], b"A" + bytes([90]))  # Generic PLA
+        self.module(Tag("ntag", ANYCUBIC), max_temp=375.)
+        self.assertEqual(self.qidi_read()["data"][:2], b"X" + bytes([16]))
 
     def test_vendor_tags_become_qidi_blocks_for_their_database_entries(self):
         self.module(Tag("ntag", ANYCUBIC))
         block = self.qidi_read()["data"]
         self.assertTrue(box_rfid.qidi_block_valid(block))
         self.assertEqual(block[:6], b"X" + bytes([16, 0x11]) + bytes.fromhex("e10600"))
-        self.assertEqual(box_rfid.CATALOG["filaments"]["Anycubic PLA High Speed"]["entry"]["filament_id"], "QFX16")
         # A tag that leaves the field mid-read reads as no tag, so QIDI keeps polling.
         self.reader.lost_after = len(self.reader.log) + 2
         self.assertEqual(self.qidi_read(), {"oid": 21, "status": 0, "data": b""})
@@ -483,7 +460,7 @@ class BoxRfidTests(unittest.TestCase):
         self.assertEqual(self.qidi_read()["data"][:6], b"A" + bytes([94, 0x11]) + bytes.fromhex("ff0000"))
         # Bambu tags open with keys from their UID; both of a two-color spool's colors are kept.
         self.module(Tag("classic", blocks=BAMBU_BLOCKS, bambu=True))
-        silk = box_rfid.CATALOG["filaments"][box_rfid.CATALOG["bambu_ids"]["GFA05"]]["entry"]["filament_id"]
+        silk = self.library.data[box_rfid.CATALOG["bambu_ids"]["GFA05"]]["filament_id"]
         self.assertEqual(self.qidi_read()["data"][:9],
                          silk[2].encode() + bytes([int(silk[3:]), 0x12]) + bytes.fromhex("ec008cff4d0a"))
         self.reader.lost_after = len(self.reader.log) + 5  # past the logins with the two QIDI keys and Creality's
@@ -495,8 +472,7 @@ class BoxRfidTests(unittest.TestCase):
         self.assertEqual(self.qidi_read()["data"][:3], silk[2].encode() + bytes([int(silk[3:]), 0x12]))
         # A Bambu filament the catalog lacks falls back to the brand's base material.
         newer = {**BAMBU_BLOCKS, 1: b"A99-K0\0\0GFA99\0\0\0", 4: b"PLA Future".ljust(16, b"\0")}
-        self.existing["Bambu PLA"] = entry("QFL30", "Bambu")
-        (self.database / "filament-0.4.json").write_text(json.dumps(self.existing))
+        self.add_to_library(**{"Bambu PLA": entry("QFL30", "Bambu")})
         self.module(Tag("classic", blocks=newer, bambu=True))
         self.assertEqual(self.qidi_read()["data"][:3], b"L" + bytes([30, 0x12]))
         self.assertEqual(self.reports(), [])
@@ -656,13 +632,13 @@ class BoxRfidTests(unittest.TestCase):
         self.assertEqual(bytes(ntag.memory[16:32]), box_rfid.qidi_block("QFX00", ["FF0000", "00FF00"]))
         self.assertEqual(self.qidi_read()["data"][:2], b"X\x00")
         # Another printer with that name under another ID gives the slot its own ID.
-        for nozzle in ("0.2", "0.4", "0.6", "0.8"):
-            (self.database / f"filament-{nozzle}.json").write_text(json.dumps({**self.existing, "Mine": entry("QFX07", "Mine")}))
+        self.add_to_library(Mine=entry("QFX07", "Mine"))
         module = self.module(ntag)
         self.assertEqual(self.qidi_read()["data"][:2], b"X\x07")
         # Rewriting without the name clears it, so the ID on the tag counts again.
         test(ACTION="WRITE", FILAMENT="QFA90", COLORS="FFFFFF")
         self.assertEqual(bytes(ntag.memory[16:64]), box_rfid.qidi_block("QFA90", ["FFFFFF"]) + bytes(32))
+        self.add_to_library(Mine=entry("QFX00", "Mine"))
         # A blank MIFARE Classic 1K tag: blocks 4-6, which QIDI's own read takes.
         classic = Tag("classic")
         self.module(classic)
@@ -716,7 +692,7 @@ class BoxRfidTests(unittest.TestCase):
         blocks = {4 + i: CREALITY_BLOCKS[16 * i:16 * i + 16] for i in range(3)}
         creality = Tag("classic", key=CREALITY_KEY, block4=blocks[4], blocks=blocks)
         module = self.module(creality)
-        hyper = box_rfid.CATALOG["filaments"]["Creality Hyper PLA"]["entry"]["filament_id"]
+        hyper = self.library.data["Creality Hyper PLA"]["filament_id"]
         self.assertEqual(self.qidi_read()["data"][:6], hyper[2].encode() + bytes([int(hyper[3:]), 0x11])
                          + bytes.fromhex("ff6600"))
         # A Creality tag is never written over.
@@ -726,8 +702,7 @@ class BoxRfidTests(unittest.TestCase):
         self.module(Tag("ntag", TIGERTAG))
         self.assertEqual(self.qidi_read()["data"][:6], b"A" + bytes([90, 0x11]) + bytes.fromhex("ff0000"))
         # OpenTag3D: the brand's entry by name, with every color; Bambu Lab is QIDI's Bambu.
-        self.existing["Bambu PLA Silk"] = entry("QFL33", "Bambu")
-        (self.database / "filament-0.4.json").write_text(json.dumps(self.existing))
+        self.add_to_library(**{"Bambu PLA Silk": entry("QFL33", "Bambu")})
         self.module(Tag("ntag", opentag3d("Bambu Lab", "PLA", "Silk", ["112233", "445566"])))
         self.assertEqual(self.qidi_read()["data"][:9], b"L" + bytes([33, 0x12]) + bytes.fromhex("112233445566"))
         self.assertEqual(self.reports(), [])

@@ -281,7 +281,7 @@ const SWITCH_STYLE: TextStyle = TextStyle::new(15.0, SEMIBOLD);
 /// ready or a print is running or paused, as VO UI's Box card.
 pub fn use_box_switch(s: &State) -> Option<(bool, bool)> {
     let p = &s.printer;
-    if qbox::derive(p, None).box_count == 0 {
+    if qbox::derive(p).box_count == 0 {
         return None;
     }
     let ready = s.connected && p.klippy == crate::data::printer::Klippy::Ready;
@@ -417,9 +417,7 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
             if b.busy || !b.can_write_tag || e.tag.as_ref().is_some_and(|r| r.phase == tag::Phase::Running) {
                 return Vec::new();
             }
-            let colors = s.filament_list.as_ref().map(filaments::legacy_colors).unwrap_or_default();
-            let saved_vendor = edit::saved_vendor(s, e.slot);
-            let save = filaments::save_script(&sl, &e.picked, true, saved_vendor.as_deref(), &colors);
+            let save = filaments::save_script(&sl, &e.picked);
             let name = edit::picked_name(s, &b, e);
             e.tag = Some(tag::TagRun {
                 slot: e.slot,
@@ -468,10 +466,10 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 if !model::edit_free(&b, &sl) || e.tag_only || e.picked.filament.is_none() {
                     return Vec::new();
                 }
-                let database = b.has_controller && s.filament_db.is_some();
-                let saved_vendor = edit::saved_vendor(s, e.slot);
-                let colors = s.filament_list.as_ref().map(filaments::legacy_colors).unwrap_or_default();
-                let script = filaments::save_script(&sl, &e.picked, database, saved_vendor.as_deref(), &colors);
+                if !b.has_controller || s.filament_db.is_none() {
+                    return Vec::new();
+                }
+                let script = filaments::save_script(&sl, &e.picked);
                 v.page = Page::Slots;
                 return script.map(gcode).into_iter().collect();
             }

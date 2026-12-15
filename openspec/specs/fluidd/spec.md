@@ -16,7 +16,8 @@ Fluidd SHALL display and edit QIDI Box slots the way QIDI firmware `01.01.07.01`
 
 #### Scenario: Box pickers save firmware filament IDs and RGB colors
 - **WHEN** an operator edits a slot in Fluidd on that firmware
-- **THEN** the vendor picker lists the firmware filament database vendors and the filament picker lists the selected vendor's filaments
+- **THEN** the vendor picker lists the filament library's brands and the filament picker lists the selected brand's filaments, including the operator's own
+- **AND** while QIDI's bundled Fluidd is served, the pickers list the filaments QIDI's firmware ships
 - **AND** choosing a filament saves its `QF` ID as a string, choosing a vendor saves that vendor's filament of the current type or its first filament, and choosing a color saves a one-element RGB list
 - **AND** `vendor_slotN` is not written
 
@@ -108,31 +109,6 @@ Fluidd SHALL show the bed mesh card on the Tune page and temperature sensors wit
 - **WHEN** QIDI's bundled Fluidd loads settings that do not include a saved "Enable Full Display" value
 - **THEN** full display is enabled, showing the bed mesh card on the Tune page and target-less temperature sensors in the temperature panel and chart
 - **AND** a value saved from Fluidd's settings, including off, still applies
-
-### Requirement: QIDI filament database in Fluidd
-Normal install and update SHALL expose QIDI's touchscreen filament database directory as `config/qidi_filament_config` in Fluidd's configuration files, independently of optional OS optimization policy, without copying or backing up the database files. Their contents SHALL change only by Valve Oil's configuration adding missing catalog filaments and moving out filaments the nozzle cannot reach, which uninstall SHALL put back.
-
-#### Scenario: Link is created where the database exists
-- **WHEN** the QIDI filament database directory exists and `config/qidi_filament_config` is absent
-- **THEN** the installer creates a symlink to the directory and records ownership for restoration
-- **AND** reconciliation recreates an owned link that is absent and leaves a current link unchanged
-
-#### Scenario: Missing databases and existing entries are preserved
-- **WHEN** the database directory is missing or `config/qidi_filament_config` already exists as anything other than the installer's link
-- **THEN** no link is created, the existing entry is left unchanged, and the outcome is recorded without failing other host operations
-
-#### Scenario: Config backups tolerate the link
-- **WHEN** an install, update, uninstall, or restore backs up or restores `config/`
-- **THEN** the link is neither followed nor archived, and a restore keeps an existing link
-
-#### Scenario: Other links to the database are replaced
-- **WHEN** install or update creates or keeps the installer's link and another link in `config/` leads to the same database directory
-- **THEN** the installer removes that link and restarts Moonraker, so Moonraker no longer warns that its roots overlap
-- **AND** uninstall, rollback, and transaction recovery put the link back unless something else has taken its name
-
-#### Scenario: Restoration removes only the installer's link
-- **WHEN** uninstall or transaction recovery runs
-- **THEN** the link is removed only while it still points at the database directory; an operator-replaced entry is preserved
 
 ### Requirement: QIDI Box motion settings in Fluidd
 Fluidd's Box settings SHALL include a load and unload motion section that shows the feed-motion status and edits settings only through `VO_BOX_MOTION`. While QIDI's bundled Fluidd is served, normal install and update SHALL provide it by extending the recognized bundle's Box Config view, with the same recognition, preservation, service-worker revision, and restoration as the other Fluidd Box patches.
@@ -312,3 +288,14 @@ Normal install and update SHALL provide a package-owned add-ons service and a Fl
 - **THEN** its panel shows whether its service runs, whether ZeroTier is online, and the printer's node ID
 - **AND** the operator can join a network by its ID, and the service refuses an ID that is not 16 hexadecimal digits before running anything
 - **AND** each network shows its name, whether it waits for authorization naming the node ID to authorize, and the printer's addresses on it once connected, and can be left
+
+### Requirement: The installer's link to QIDI's filament files is removed
+Install and update SHALL remove the `config/qidi_filament_config` link that earlier releases created, only while it still points at QIDI's filament directory, and SHALL put back an operator's own link that an earlier release removed for overlapping it. Config backups SHALL neither follow nor archive either link.
+
+#### Scenario: Update from a release with the link
+- **WHEN** Valve Oil is updated on a printer with the installer's `config/qidi_filament_config` link
+- **THEN** the link is gone and Fluidd's configuration files no longer list QIDI's filament files
+
+#### Scenario: Operator-replaced entry
+- **WHEN** `config/qidi_filament_config` is anything other than the installer's link
+- **THEN** it is left unchanged

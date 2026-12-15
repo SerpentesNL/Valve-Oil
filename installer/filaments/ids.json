@@ -1,0 +1,810 @@
+{
+ "QFA00": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA01": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA02": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA03": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA04": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA05": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA16": {
+  "vendor": "QIDI",
+  "type": "PLA"
+ },
+ "QFA50": {
+  "vendor": "QIDI",
+  "type": "PLA-CF"
+ },
+ "QFA90": {
+  "vendor": "Generic",
+  "type": "PLA"
+ },
+ "QFA91": {
+  "vendor": "Generic",
+  "type": "PLA"
+ },
+ "QFA92": {
+  "vendor": "Generic",
+  "type": "PLA"
+ },
+ "QFB01": {
+  "vendor": "QIDI",
+  "type": "ASA"
+ },
+ "QFB02": {
+  "vendor": "QIDI",
+  "type": "ASA-AERO"
+ },
+ "QFB50": {
+  "vendor": "QIDI",
+  "type": "ABS-GF"
+ },
+ "QFB51": {
+  "vendor": "QIDI",
+  "type": "ASA-CF"
+ },
+ "QFB53": {
+  "vendor": "QIDI",
+  "type": "ABS"
+ },
+ "QFB54": {
+  "vendor": "QIDI",
+  "type": "ABS"
+ },
+ "QFB55": {
+  "vendor": "QIDI",
+  "type": "ABS"
+ },
+ "QFB91": {
+  "vendor": "Generic",
+  "type": "ABS"
+ },
+ "QFC02": {
+  "vendor": "QIDI",
+  "type": "PC-ABS-FR"
+ },
+ "QFC90": {
+  "vendor": "Generic",
+  "type": "PC"
+ },
+ "QFG00": {
+  "vendor": "QIDI",
+  "type": "PETG"
+ },
+ "QFG02": {
+  "vendor": "QIDI",
+  "type": "PETG"
+ },
+ "QFG03": {
+  "vendor": "QIDI",
+  "type": "PETG"
+ },
+ "QFG04": {
+  "vendor": "QIDI",
+  "type": "PETG"
+ },
+ "QFG50": {
+  "vendor": "QIDI",
+  "type": "PETG-CF"
+ },
+ "QFG51": {
+  "vendor": "QIDI",
+  "type": "PETG-GF"
+ },
+ "QFG90": {
+  "vendor": "Generic",
+  "type": "PETG"
+ },
+ "QFL10": {
+  "vendor": "HATCHBOX",
+  "type": "PLA"
+ },
+ "QFL11": {
+  "vendor": "HATCHBOX",
+  "type": "PETG"
+ },
+ "QFL12": {
+  "vendor": "HATCHBOX",
+  "type": "ABS"
+ },
+ "QFL20": {
+  "vendor": "Polymaker",
+  "type": "PLA"
+ },
+ "QFL22": {
+  "vendor": "Polymaker",
+  "type": "ABS"
+ },
+ "QFL23": {
+  "vendor": "Polymaker",
+  "type": "ASA"
+ },
+ "QFL24": {
+  "vendor": "Polymaker",
+  "type": "PLA"
+ },
+ "QFL30": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFL31": {
+  "vendor": "Bambu",
+  "type": "PETG"
+ },
+ "QFL32": {
+  "vendor": "Bambu",
+  "type": "ABS"
+ },
+ "QFL60": {
+  "vendor": "Overture",
+  "type": "PLA"
+ },
+ "QFL62": {
+  "vendor": "Overture",
+  "type": "ABS"
+ },
+ "QFN04": {
+  "vendor": "QIDI",
+  "type": "PAHT-CF"
+ },
+ "QFN05": {
+  "vendor": "QIDI",
+  "type": "PA6-CF"
+ },
+ "QFN12": {
+  "vendor": "QIDI",
+  "type": "PA12-CF"
+ },
+ "QFN14": {
+  "vendor": "QIDI",
+  "type": "PAHT-GF"
+ },
+ "QFN20": {
+  "vendor": "QIDI",
+  "type": "UltraPA"
+ },
+ "QFN21": {
+  "vendor": "QIDI",
+  "type": "UltraPA-CF25"
+ },
+ "QFP01": {
+  "vendor": "QIDI",
+  "type": "PPS-CF"
+ },
+ "QFP02": {
+  "vendor": "QIDI",
+  "type": "PPS-GF"
+ },
+ "QFS01": {
+  "vendor": "QIDI",
+  "type": "PA-S"
+ },
+ "QFS03": {
+  "vendor": "QIDI",
+  "type": "PAHT-S"
+ },
+ "QFT01": {
+  "vendor": "QIDI",
+  "type": "PET-CF"
+ },
+ "QFT02": {
+  "vendor": "QIDI",
+  "type": "PET-GF"
+ },
+ "QFU00": {
+  "vendor": "QIDI",
+  "type": "TPU-AERO"
+ },
+ "QFU01": {
+  "vendor": "QIDI",
+  "type": "TPU"
+ },
+ "QFU02": {
+  "vendor": "QIDI",
+  "type": "TPU-GF"
+ },
+ "QFU03": {
+  "vendor": "QIDI",
+  "type": "PEBA"
+ },
+ "QFU91": {
+  "vendor": "Generic",
+  "type": "TPU"
+ },
+ "QFW00": {
+  "vendor": "Creality",
+  "type": "ABS"
+ },
+ "QFW01": {
+  "vendor": "Creality",
+  "type": "PA"
+ },
+ "QFW02": {
+  "vendor": "Creality",
+  "type": "PETG"
+ },
+ "QFW03": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW04": {
+  "vendor": "Creality",
+  "type": "PLA-CF"
+ },
+ "QFW05": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW06": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW07": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW08": {
+  "vendor": "Creality",
+  "type": "TPU"
+ },
+ "QFW09": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW10": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW11": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW12": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW13": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW14": {
+  "vendor": "Creality",
+  "type": "ASA"
+ },
+ "QFW15": {
+  "vendor": "Creality",
+  "type": "TPU"
+ },
+ "QFW16": {
+  "vendor": "Creality",
+  "type": "ABS"
+ },
+ "QFW17": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW18": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW19": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW20": {
+  "vendor": "Creality",
+  "type": "PA6-CF"
+ },
+ "QFW21": {
+  "vendor": "Creality",
+  "type": "PA-CF"
+ },
+ "QFW22": {
+  "vendor": "Creality",
+  "type": "PAHT-CF"
+ },
+ "QFW23": {
+  "vendor": "Creality",
+  "type": "PC"
+ },
+ "QFW24": {
+  "vendor": "Creality",
+  "type": "PETG"
+ },
+ "QFW25": {
+  "vendor": "Creality",
+  "type": "PETG-CF"
+ },
+ "QFW26": {
+  "vendor": "Creality",
+  "type": "PETG-GF"
+ },
+ "QFW27": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW28": {
+  "vendor": "Creality",
+  "type": "PLA-CF"
+ },
+ "QFW29": {
+  "vendor": "Creality",
+  "type": "PPA-CF"
+ },
+ "QFW30": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW31": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFW32": {
+  "vendor": "Creality",
+  "type": "PETG"
+ },
+ "QFW33": {
+  "vendor": "Creality",
+  "type": "PLA"
+ },
+ "QFX00": {
+  "vendor": "Anycubic",
+  "type": "ABS"
+ },
+ "QFX01": {
+  "vendor": "Anycubic",
+  "type": "ASA"
+ },
+ "QFX02": {
+  "vendor": "Anycubic",
+  "type": "PA"
+ },
+ "QFX03": {
+  "vendor": "Anycubic",
+  "type": "PA6-CF"
+ },
+ "QFX04": {
+  "vendor": "Anycubic",
+  "type": "PAHT-CF"
+ },
+ "QFX05": {
+  "vendor": "Anycubic",
+  "type": "PC"
+ },
+ "QFX06": {
+  "vendor": "Anycubic",
+  "type": "PC-CF"
+ },
+ "QFX07": {
+  "vendor": "Anycubic",
+  "type": "PC-GF"
+ },
+ "QFX08": {
+  "vendor": "Anycubic",
+  "type": "PEBA"
+ },
+ "QFX09": {
+  "vendor": "Anycubic",
+  "type": "PEBA"
+ },
+ "QFX10": {
+  "vendor": "Anycubic",
+  "type": "PET-CF"
+ },
+ "QFX11": {
+  "vendor": "Anycubic",
+  "type": "PETG"
+ },
+ "QFX12": {
+  "vendor": "Anycubic",
+  "type": "PETG-CF"
+ },
+ "QFX13": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX14": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX15": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX16": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX17": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX18": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX19": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX20": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX21": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX22": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX23": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX24": {
+  "vendor": "Anycubic",
+  "type": "PLA"
+ },
+ "QFX25": {
+  "vendor": "Anycubic",
+  "type": "PLA-CF"
+ },
+ "QFX26": {
+  "vendor": "Anycubic",
+  "type": "PVA"
+ },
+ "QFX27": {
+  "vendor": "Anycubic",
+  "type": "TPU"
+ },
+ "QFX28": {
+  "vendor": "Anycubic",
+  "type": "TPU"
+ },
+ "QFX29": {
+  "vendor": "Anycubic",
+  "type": "TPU"
+ },
+ "QFY00": {
+  "vendor": "Elegoo",
+  "type": "ABS"
+ },
+ "QFY01": {
+  "vendor": "Elegoo",
+  "type": "ASA"
+ },
+ "QFY02": {
+  "vendor": "Elegoo",
+  "type": "ASA-CF"
+ },
+ "QFY03": {
+  "vendor": "Elegoo",
+  "type": "PAHT"
+ },
+ "QFY04": {
+  "vendor": "Elegoo",
+  "type": "PAHT-CF"
+ },
+ "QFY05": {
+  "vendor": "Elegoo",
+  "type": "PC"
+ },
+ "QFY06": {
+  "vendor": "Elegoo",
+  "type": "PC-FR"
+ },
+ "QFY07": {
+  "vendor": "Elegoo",
+  "type": "PET-CF"
+ },
+ "QFY08": {
+  "vendor": "Elegoo",
+  "type": "PETG"
+ },
+ "QFY09": {
+  "vendor": "Elegoo",
+  "type": "PETG"
+ },
+ "QFY10": {
+  "vendor": "Elegoo",
+  "type": "PETG"
+ },
+ "QFY11": {
+  "vendor": "Elegoo",
+  "type": "PETG"
+ },
+ "QFY12": {
+  "vendor": "Elegoo",
+  "type": "PETG-CF"
+ },
+ "QFY13": {
+  "vendor": "Elegoo",
+  "type": "PETG-GF"
+ },
+ "QFY14": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY15": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY16": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY17": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY18": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY19": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY20": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY21": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY22": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY23": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY24": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY25": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY26": {
+  "vendor": "Elegoo",
+  "type": "PLA-CF"
+ },
+ "QFY27": {
+  "vendor": "Elegoo",
+  "type": "PETG"
+ },
+ "QFY28": {
+  "vendor": "Elegoo",
+  "type": "PLA"
+ },
+ "QFY29": {
+  "vendor": "Elegoo",
+  "type": "TPU"
+ },
+ "QFY30": {
+  "vendor": "Elegoo",
+  "type": "TPU"
+ },
+ "QFY31": {
+  "vendor": "Elegoo",
+  "type": "TPU"
+ },
+ "QFZ00": {
+  "vendor": "Bambu",
+  "type": "ABS-GF"
+ },
+ "QFZ01": {
+  "vendor": "Bambu",
+  "type": "ASA"
+ },
+ "QFZ02": {
+  "vendor": "Bambu",
+  "type": "ASA-AERO"
+ },
+ "QFZ03": {
+  "vendor": "Bambu",
+  "type": "ASA-CF"
+ },
+ "QFZ04": {
+  "vendor": "Bambu",
+  "type": "PA-CF"
+ },
+ "QFZ05": {
+  "vendor": "Bambu",
+  "type": "PA6-CF"
+ },
+ "QFZ06": {
+  "vendor": "Bambu",
+  "type": "PA6-GF"
+ },
+ "QFZ07": {
+  "vendor": "Bambu",
+  "type": "PAHT-CF"
+ },
+ "QFZ08": {
+  "vendor": "Bambu",
+  "type": "PC"
+ },
+ "QFZ09": {
+  "vendor": "Bambu",
+  "type": "PC-FR"
+ },
+ "QFZ10": {
+  "vendor": "Bambu",
+  "type": "PET-CF"
+ },
+ "QFZ11": {
+  "vendor": "Bambu",
+  "type": "PETG"
+ },
+ "QFZ12": {
+  "vendor": "Bambu",
+  "type": "PETG"
+ },
+ "QFZ13": {
+  "vendor": "Bambu",
+  "type": "PETG"
+ },
+ "QFZ14": {
+  "vendor": "Bambu",
+  "type": "PETG"
+ },
+ "QFZ15": {
+  "vendor": "Bambu",
+  "type": "PETG-CF"
+ },
+ "QFZ16": {
+  "vendor": "Bambu",
+  "type": "PLA-AERO"
+ },
+ "QFZ17": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ18": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ19": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ20": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ21": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ22": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ23": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ24": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ25": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ26": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ27": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ28": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ29": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ30": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ31": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ32": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ33": {
+  "vendor": "Bambu",
+  "type": "PLA"
+ },
+ "QFZ34": {
+  "vendor": "Bambu",
+  "type": "PLA-CF"
+ },
+ "QFZ35": {
+  "vendor": "Bambu",
+  "type": "PPA-CF"
+ },
+ "QFZ36": {
+  "vendor": "Bambu",
+  "type": "PPS-CF"
+ },
+ "QFZ37": {
+  "vendor": "Bambu",
+  "type": "PVA"
+ },
+ "QFZ38": {
+  "vendor": "Bambu",
+  "type": "PA-S"
+ },
+ "QFZ39": {
+  "vendor": "Bambu",
+  "type": "PLA-S"
+ },
+ "QFZ40": {
+  "vendor": "Bambu",
+  "type": "PLA-S"
+ },
+ "QFZ41": {
+  "vendor": "Bambu",
+  "type": "PA-S"
+ },
+ "QFZ42": {
+  "vendor": "Bambu",
+  "type": "PLA-S"
+ },
+ "QFZ43": {
+  "vendor": "Bambu",
+  "type": "ABS-S"
+ },
+ "QFZ44": {
+  "vendor": "Bambu",
+  "type": "TPU"
+ },
+ "QFZ45": {
+  "vendor": "Bambu",
+  "type": "TPU"
+ },
+ "QFZ46": {
+  "vendor": "Bambu",
+  "type": "TPU"
+ },
+ "QFZ47": {
+  "vendor": "Bambu",
+  "type": "TPU"
+ },
+ "QFZ48": {
+  "vendor": "Bambu",
+  "type": "TPU"
+ }
+}

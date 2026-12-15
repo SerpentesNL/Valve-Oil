@@ -87,7 +87,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let t = ui.theme;
     let (ink, ink_2, ink_3) = (t.ink, t.ink_2, t.ink_3);
     let inner = card.inset(16.0);
-    let b = qbox::derive(&s.printer, s.filament_list.as_ref());
+    let b = qbox::derive(&s.printer);
     let out = b.slot(r.slot);
     let label = out.map_or_else(|| r.slot.to_string(), |o| o.label.clone());
     let resuming = s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true) || view.resume_sent.is_some();

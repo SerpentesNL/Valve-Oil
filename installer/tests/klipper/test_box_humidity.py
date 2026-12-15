@@ -100,7 +100,7 @@ class Box:
 
     def __init__(self, *, humidity=(52., 30.), variables=None, print_state="printing", drying=(False, False),
                  types_box1=("PETG", "PLA", "PA12-CF", "TPU"), filament_info=True, config_file=None,
-                 broken_status=False, controller=True):
+                 broken_status=False, controller=True, library=None):
         self.gcode = GCode()
         self.ran = []
         for name in ("BOX_PRINT_START", "T_MANAGER"):
@@ -127,6 +127,8 @@ class Box:
         if controller:
             # QIDI's multi-color controller, on the Max 4 from 01.01.07.01 and on the Plus 5 and Smart 5.
             objects["multi_color_controller"] = Status({})
+        if library is not None:
+            objects["vo_filament_library"] = library
         if broken_status:
             objects["aht20_f heater_box1"] = types.SimpleNamespace(get_status=lambda eventtime: 1 / 0)
         self.printer = Printer(objects, config_file)
@@ -280,6 +282,21 @@ class BoxHumidityTests(QuietTestCase):
             self.assertEqual(box.warnings(), [])
             box.run("T_MANAGER T=1")
             self.assertIn("1B (PETG Basic)", box.warnings()[0]["message"])
+
+    def test_the_filament_library_gives_the_slots_type(self):
+        """A slot holding a filament QIDI's list lacked, such as the operator's own PETG, had no type and never
+        warned. Its type comes from the filament library by the ID QIDI saved, and from QIDI while the library
+        can't be read."""
+        own = {"filament_id": "QFJ00", "filament_vendor": "MyBrand", "type": "PETG"}
+        library = types.SimpleNamespace(by_id=lambda filament_id: {"id": "QFJ00", "name": "MyBrand PETG HT",
+                                                                   "entry": own} if filament_id == "QFJ00" else None)
+        box = Box(types_box1=("", "PLA", "PLA", "PLA"), variables={"filament_slot0": "QFJ00"}, library=library)
+        box.run("BOX_PRINT_START EXTRUDER=0")
+        self.assertIn("1A (MyBrand PETG HT)", box.warnings()[0]["message"])
+        unreadable = types.SimpleNamespace(by_id=lambda filament_id: None)
+        box = Box(types_box1=("", "PLA", "PLA", "PLA"), variables={"filament_slot0": "QFJ00"}, library=unreadable)
+        box.run("BOX_PRINT_START EXTRUDER=0")
+        self.assertEqual(box.warnings(), [])
 
     def test_a_failing_check_never_stops_the_print_command(self):
         box = Box(broken_status=True)

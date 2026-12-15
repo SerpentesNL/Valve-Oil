@@ -3,7 +3,7 @@ units and Python files of the services it replaces (openspec/specs/host-optimiza
 installed and removed with the package"). Each moved service gets the same tests: vo-qidi-block, a root Type=notify
 service, vo-remote-screen, a sandboxed one that ran from Moonraker's virtualenv, vo-qidi-agent, which ran from five
 Python files, and vo-addons and vo-status, whose jobs outlive them. vo-ssh-console, new with the program, starts from
-its socket."""
+its socket, and vo-filaments, new with Valve Oil's filament library, runs the library's service."""
 from __future__ import annotations
 
 import dataclasses
@@ -18,6 +18,7 @@ from unittest import mock
 from installer.runtime import (
     addons_service,
     box_config,
+    filaments_service,
     install_flow,
     qidi_agent,
     remote_screen,
@@ -771,6 +772,128 @@ class SshConsoleTests(unittest.TestCase):
         self.assertIn(f"\nExecStart={PROGRAM} ssh-console\n", unit)
         self.assertNotIn("[Install]", unit)
         self.assertIn(f"\nListenStream=127.0.0.1:{ssh_console.LISTEN_PORT}\n", ssh_console.SOCKET_CONTENT)
+
+
+class FilamentsServiceTests(unittest.TestCase):
+    """The filament library's service (openspec/changes/add-valve-oil-filament-library, design "Contract"): it goes in
+    only with the program, starts at install, restarts when the program changes, keeps a unit an operator wrote, and
+    goes at uninstall."""
+
+    OPERATIONS = (vo_services.OPERATION, filaments_service.UNIT_OPERATION)
+
+    def setUp(self) -> None:
+        printer_root = copy_base_runtime(homing_patched=True)
+        self.root = fake_system_root()
+        self.env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+        self.env[SYSTEM_ROOT_ENV] = str(self.root)
+        boot = printer_root / "boot-id"
+        boot.write_text("test-boot\n", encoding="utf-8")
+        self.env["VO_BOOT_ID_PATH"] = str(boot)
+        self.paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=self.env)
+        self.manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
+        self.commands: list[list[str]] = []
+        self.fail_start = False
+        self.ledger = {"policy": {"system_optimizations": "disabled", "ai_detection": "unset"}, "restore_preimages": {}, "actions": []}
+
+    def host(self, path: str) -> Path:
+        return self.root / path.lstrip("/")
+
+    def run_host(self, command, **kwargs):
+        actual = list(command[4:] if list(command[:4]) == ["sudo", "-S", "-p", ""] else command)
+        self.commands.append(actual)
+        if actual == ["systemctl", "restart", filaments_service.UNIT] and self.fail_start:
+            return CompletedProcess(command, 1, stdout=f"Job for {filaments_service.UNIT} failed.")
+        return fake_host_run(self.root)(command, **kwargs)
+
+    def apply(self, operations=OPERATIONS, restart_units=()) -> str:
+        output = io.StringIO()
+        with mock.patch.object(system_optimizations, "_selected_operation_ids", return_value=operations):
+            self.ledger = apply_system_optimizations(
+                paths=self.paths, spec=self.manifest.system_optimizations, ledger=self.ledger,
+                reporter=PlainReporter(output), input_stream=io.StringIO(), environ=self.env, source="test",
+                block_qidi_updates=True, run=self.run_host, urlopen=moonraker_urlopen(), restart_units=restart_units)
+        return output.getvalue()
+
+    def uninstall(self) -> None:
+        state = types.SimpleNamespace(system_ledger=self.ledger)
+        system_optimizations.restore_system_optimizations(
+            paths=self.paths, manifest=self.manifest, state=state, reporter=PlainReporter(io.StringIO()),
+            input_stream=io.StringIO(), environ=self.env, include_optional=True, run=self.run_host,
+            urlopen=moonraker_urlopen())
+
+    def started(self) -> list[str]:
+        return [command[-1] for command in self.commands if command[:2] in (["systemctl", "restart"], ["systemctl", "start"])]
+
+    def test_the_unit_goes_in_only_with_the_program(self) -> None:
+        self.apply(self.OPERATIONS[1:])
+        self.assertFalse(self.host(filaments_service.UNIT_FILE).exists())
+
+    def test_install_starts_the_service_a_new_program_restarts_it_and_uninstall_removes_it(self) -> None:
+        with mock.patch.object(vo_services, "bundled", return_value=EARLIER_BUILD):
+            self.apply()
+        self.assertEqual(self.host(filaments_service.UNIT_FILE).read_text(), filaments_service.UNIT_CONTENT)
+        self.assertIn(["systemctl", "enable", "--no-reload", filaments_service.UNIT], self.commands)
+        self.assertEqual(self.started().count(filaments_service.UNIT), 1)
+
+        self.commands.clear()
+        self.apply()
+        self.assertEqual(self.started().count(filaments_service.UNIT), 1)
+        self.commands.clear()
+        self.apply()
+        self.assertEqual(self.started(), [])
+
+        self.uninstall()
+        self.assertIn(["systemctl", "disable", "--now", "--no-reload", filaments_service.UNIT], self.commands)
+        self.assertFalse(self.host(filaments_service.UNIT_FILE).exists())
+
+    def test_the_install_restarts_the_service_for_the_library_it_changed(self) -> None:
+        # It reads the database and writes the touchscreen's copy when it starts, so the shipped filaments an install
+        # replaced reach both only through a restart. One that fails doesn't fail the install.
+        self.apply()
+        self.commands.clear()
+        self.fail_start = True
+        self.apply(restart_units=(filaments_service.UNIT,))
+        self.assertEqual(self.started(), [filaments_service.UNIT])
+        self.assertTrue(self.host(filaments_service.UNIT_FILE).exists())
+
+    def test_a_unit_an_operator_wrote_is_kept(self) -> None:
+        mine = "[Service]\nExecStart=/bin/true\n"
+        self.host(filaments_service.UNIT_FILE).parent.mkdir(parents=True, exist_ok=True)
+        self.host(filaments_service.UNIT_FILE).write_text(mine)
+        output = self.apply()
+        self.assertIn(f"Existing {filaments_service.UNIT_FILE} is unrecognized and was preserved.", output)
+        self.assertEqual(self.host(filaments_service.UNIT_FILE).read_text(), mine)
+        self.uninstall()
+        self.assertEqual(self.host(filaments_service.UNIT_FILE).read_text(), mine)
+
+    def test_a_service_that_doesnt_start_takes_the_install_back(self) -> None:
+        self.fail_start = True
+        with self.assertRaises(SystemOptimizationApplyError):
+            self.apply()
+        for path in (filaments_service.UNIT_FILE, PROGRAM):
+            self.assertFalse(self.host(path).exists(), path)
+
+    def test_the_service_runs_as_qidi_and_writes_only_the_library_folder(self) -> None:
+        unit = filaments_service.UNIT_CONTENT
+        for line in ("User=qidi", "ProtectSystem=strict", "ProtectHome=read-only", "NoNewPrivileges=yes",
+                     f"ReadWritePaths=-{filaments_service.LIBRARY_DIR}", "Nice=10", "CPUAffinity=0"):
+            self.assertIn(f"\n{line}\n", unit)
+        self.assertIn(f"\nExecStart={PROGRAM} filaments\n", unit)
+        self.assertIn(filaments_service.UNIT, vo_services.UNITS)
+
+    def test_nginx_authorizes_the_library_as_it_does_the_add_ons(self) -> None:
+        def location(name: str) -> list[str]:
+            block = remote_screen.NGINX_BLOCK
+            start = block.index(f"    location {name} {{\n")
+            return [line.strip() for line in block[start:block.index("\n    }\n", start)].splitlines()[1:]
+                    if not line.strip().startswith("#")]
+
+        addons, filaments = location("/vo-addons/"), location("/vo-filaments/")
+        self.assertEqual(filaments[0], "auth_request /vo-filaments-auth;")
+        self.assertEqual(filaments[1], f"proxy_pass http://127.0.0.1:{filaments_service.LISTEN_PORT}/;")
+        self.assertIn("client_max_body_size 64k;", filaments)
+        self.assertEqual(location("= /vo-filaments-auth"), location("= /vo-addons-auth"))
+        self.assertEqual(addons[0], "auth_request /vo-addons-auth;")
 
 
 if __name__ == "__main__":

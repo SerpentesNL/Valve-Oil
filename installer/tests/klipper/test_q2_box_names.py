@@ -47,11 +47,13 @@ LINK_STATS = tuple("mcu mcu_box1.last_stats." + field for field in (
 # MCU_ID.cfg sites, and the patched and blocked forms, then the earlier ones: those that left the .3mf thumbnails to the
 # app, and those that also left it the Box detector and MCU_ID.cfg.
 Q2_APPS = (
-    ("17f28862359a06855fee1f3e542b335663e162d799153f9086f4c1cc366582d0", 91630936, 47, 0x5563048, 0x25FE90,
-     (0x267310, 0x2604B0), ("b9222c3500f7f38bedc9411164389ff4e8c664c34c955b5610562d61e375ca68",
-                            "254972175dde3fe31d9fb0d27808f72f5f540f293d8c1bb329deb20cf016c37b",
+    ("17f28862359a06855fee1f3e542b335663e162d799153f9086f4c1cc366582d0", 91630936, 48, 0x5563048, 0x25FE90,
+     (0x267310, 0x2604B0), ("32834f8cfec5f671307a825ce499512a270074c17e82e1b9c80b904663c76d2a",
+                            "cb5137ae60b8a48a4394932ad1d8387e66bbf5eb3a2cc9c49d60568bee5c76b9",
+                            "b9222c3500f7f38bedc9411164389ff4e8c664c34c955b5610562d61e375ca68",
                             "dc787fa9790b87f188b4b8b099f63cb4c1767e2e52ac41e81f00557333585f10",
                             "26158702b9d0f597bafa5b420f644ff4452841a7283c9205e6878556afe81696",
+                            "254972175dde3fe31d9fb0d27808f72f5f540f293d8c1bb329deb20cf016c37b",
                             "fad4eebaba89592547018a1a72fa922d5cfbd02ad410a43bed8cf315f9696c6e",
                             "188bd9aebb92c67968feac5c9fb7c0e90406f932aa7c8d3c35a78cc61c57b912")),
 )
@@ -91,6 +93,11 @@ HOOKS = {
                     "multi_color_controller.MaterialDatabase.get_fila_id",
                     "multi_color_controller.BaseAdapter.set_filament_information"),
         "unproven": ("fila_json", "extre", "material_db"),
+    },
+    "filament_library": {
+        "methods": ("multi_color_controller.MaterialDatabaseJosn.get_filament_info_by_id",
+                    "multi_color_controller.MaterialDatabaseJosn.get_max_temp_id"),
+        "unproven": ("fila_json", "material_data", "_id_to_name_map"),
     },
     "box_spool_roll": {
         "status": TASK + ("box_extras.is_tool_change", "print_stats.state", "heater_generic heater_box1.target",

@@ -70,7 +70,7 @@ WantedBy=multi-user.target
 NGINX_START = "    # vo:remote-screen\n"
 NGINX_END = "    # /vo:remote-screen\n"
 # The package's routes in the Fluidd site: the Printer screen card, the Add-ons settings, the Valve Oil status service
-# (status_service), and the SSH console (ssh_console). Moonraker authorizes each connection: trusted client addresses,
+# (status_service), the filament library (filaments_service), and the SSH console (ssh_console). Moonraker authorizes each connection: trusted client addresses,
 # or the card's one-shot token. Each earlier form of the block sits between the same markers, or their earlier names,
 # and is replaced whole.
 NGINX_BLOCK = NGINX_START + """\
@@ -143,6 +143,30 @@ NGINX_BLOCK = NGINX_START + """\
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
         proxy_set_header Upgrade "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # Valve Oil's filament library (filaments_service) for Valve Oil UI and Valve Oil's Fluidd, authorized as the
+    # Add-ons settings are.
+    location /vo-filaments/ {
+        auth_request /vo-filaments-auth;
+        proxy_pass http://127.0.0.1:7135/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_read_timeout 60s;
+        client_max_body_size 64k;
+        access_log off;
+    }
+
+    location = /vo-filaments-auth {
+        internal;
+        # The subrequest would otherwise keep the client's method, and POST /access/user creates a Moonraker user.
+        proxy_method GET;
+        proxy_pass http://apiserver/access/user?token=$arg_token;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

@@ -175,6 +175,12 @@ export default defineConfig({
         changeOrigin: true,
         configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
       },
+      // Valve Oil's filament library (vo-services filaments), likewise.
+      '/vo-filaments': {
+        target: statusTarget,
+        changeOrigin: true,
+        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
+      },
     },
   },
   build: {
