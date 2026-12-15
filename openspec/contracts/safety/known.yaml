@@ -126,32 +126,20 @@ known:
     property: S2.5
     issue: TBD
     summary: As for T4 to T9.
-  - id: "*/*/*/*/command:PAUSE"
-    property: S2.9
-    issue: TBD
-    summary: >-
-      A pause sent as a print's end G-code finishes, after PRINT_END turned the motors off, parks with LAZY_HOME,
-      which homes Z onto the part.
   - id: "*/*/*/*/command:M0"
     property: S2.9
     issue: TBD
-    summary: As for PAUSE, M0.
-  - id: "*/*/*/*/command:M25"
-    property: S2.9
-    issue: TBD
-    summary: As for PAUSE, M25.
-  - id: "*/*/*/*/command:M601"
-    property: S2.9
-    issue: TBD
-    summary: As for PAUSE, M601.
+    summary: >-
+      A pause (M0, which stands for M25, M601, and PAUSE as they do the same) sent as a print's end G-code
+      finishes, after PRINT_END turned the motors off, parks with LAZY_HOME, which homes Z onto the part.
   - id: "*/*/*/*/command:T[4-9]"
     property: S2.9
     issue: TBD
-    summary: As for PAUSE, a T4 to T9 whose T_MANAGER pauses for a tool on no Box.
+    summary: As for M0, a T4 to T9 whose T_MANAGER pauses for a tool on no Box.
   - id: "*/*/*/*/command:T1[0-5]"
     property: S2.9
     issue: TBD
-    summary: As for PAUSE, a T10 to T15 whose T_MANAGER pauses for a tool on no Box.
+    summary: As for M0, a T10 to T15 whose T_MANAGER pauses for a tool on no Box.
   - id: "*/*/*/*/command:LAZY_HOME"
     property: S2.9
     issue: TBD
@@ -194,7 +182,7 @@ known:
   - id: "*/*/*/*/command:T_MANAGER"
     property: S2.9
     issue: TBD
-    summary: As for PAUSE, the operator's T_MANAGER after a print's end, when it pauses.
+    summary: As for M0, the operator's T_MANAGER after a print's end, when it pauses.
   - id: "smart5/*/*/*/command:T3"
     property: S2.9
     issue: TBD
