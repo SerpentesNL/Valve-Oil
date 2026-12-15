@@ -1,3 +1,5 @@
 # Counterexamples whose fixes aren't in yet. check_safety.py warns on each and fails when one stops happening.
-# Fields: id (replay id), property, issue (URL), summary. The code owner reviews every addition.
+# Fields: id (the replay id it was found at), property, found (a regular expression; a failure of that property in the
+# id's scenario whose finding it matches is this counterexample), issue (URL), summary. An entry must show at PR depth,
+# or a PR-depth run fails it as gone. The code owner reviews every addition.
 known: []
