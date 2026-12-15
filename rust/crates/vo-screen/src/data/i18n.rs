@@ -72,6 +72,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Spools" => "Катушки",
         "Stats" => "Статистика",
         "Rain" => "Дождь",
+        "Custom image" => "Картинка",
         "Cancel" => "Отмена",
         "Set" => "Установить",
         "Done" => "Готово",

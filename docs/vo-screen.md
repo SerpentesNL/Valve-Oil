@@ -47,8 +47,11 @@ Choose the screensaver under **Screensaver** in the same places:
 | **Spools** | The QIDI Box's spools in their colors, with each Box's humidity and temperature. Only with a Box. |
 | **Stats** | Hours printed, filament used, and prints since the first print in the history, with this week's hours. |
 | **Rain** | Lines from the last print's G-code running down the screen. |
+| **Custom image** | Your own picture, filling the screen. |
 
-Every one but **Off** keeps moving, so nothing stays lit in one place long enough to burn into the screen. **Clock** glides across the screen and bounces off its edges. **Gallery**, **Spools**, and **Stats** drift a few pixels each minute and swap sides as they go. One with nothing to show yet, such as **Gallery** before any print has finished, shows the clock.
+Every one but **Off** and **Custom image** keeps moving, so nothing stays lit in one place long enough to burn into the screen. **Clock** glides across the screen and bounces off its edges. **Gallery**, **Spools**, and **Stats** drift a few pixels each minute and swap sides as they go. One with nothing to show yet, such as **Gallery** before any print has finished, shows the clock.
+
+To use your own picture, choose **Custom image** in Valve Oil UI's **Settings → Touchscreen** and pick a JPEG, PNG, or any other picture your browser opens. Drag and zoom it to choose the part the screen shows, then **Save**. Valve Oil UI saves it on the printer, sized for the screen, as `~/printer_data/config/vo_screensaver.jpg`, where restarts and updates keep it. **Replace** under **Picture** changes it. The VO screen's own **Screensaver** page offers **Custom image** once a picture is saved.
 
 ## Moving an axis that isn't homed
 

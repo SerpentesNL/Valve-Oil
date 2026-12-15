@@ -21,8 +21,8 @@ export const SLEEP_DEFAULT: SleepMinutes = 10
 export const SLEEP_DURING_PRINT_DEFAULT = false
 export const CASELIGHT_SLEEP_DEFAULT = true
 
-/** What the VO screen shows once it sleeps: the backlight off, the clock, or one of the moving ones. */
-export const SCREENSAVERS = ['off', 'clock', 'logo', 'gallery', 'spools', 'stats', 'rain'] as const
+/** What the VO screen shows once it sleeps: the backlight off, the clock, one of the moving ones, or the operator's picture. */
+export const SCREENSAVERS = ['off', 'clock', 'logo', 'gallery', 'spools', 'stats', 'rain', 'image'] as const
 export type Screensaver = (typeof SCREENSAVERS)[number]
 export const SCREENSAVER_DEFAULT: Screensaver = 'clock'
 

@@ -349,7 +349,8 @@ fn print_view(v: &Value) -> PrintView {
 
 /// The screensavers' data: `{"gallery": <server.history.list>, "pictures": {"a.gcode": "thumb.svg"}, "totals":
 /// <server.history.totals>, "first": <server.history.list>, "week": <server.history.list>, "rain": {"file": "a.gcode",
-/// "gcode": "G1 ..."}}`. A `.jpg` picture is read as a timelapse's last frame, anything else as a thumbnail.
+/// "gcode": "G1 ..."}, "image": "picture.jpg"}`. A `.jpg` picture is read as a timelapse's last frame, anything else as
+/// a thumbnail. `image` is the Image screensaver's picture, as VO UI saves it.
 fn load_saver(s: &mut State, v: &Value, dir: &Path) {
     use crate::data::saver;
     if !v.is_object() {
@@ -373,5 +374,9 @@ fn load_saver(s: &mut State, v: &Value, dir: &Path) {
     if let (Some(file), Some(text)) = (v["rain"]["file"].as_str(), v["rain"]["gcode"].as_str()) {
         let lines = saver::rain_lines(&format!("\n{text}"));
         d.rain = Some(saver::Rain { file: file.to_string(), lines });
+    }
+    if let Some(stamp) = v["image"].as_str().and_then(|p| saver::stamp(&dir.join(p)).map(|s| (p, s))) {
+        d.image_file = Some(stamp.1);
+        d.image = Some((stamp.1, saver::decode_image(&dir.join(stamp.0)).map(std::rc::Rc::new)));
     }
 }

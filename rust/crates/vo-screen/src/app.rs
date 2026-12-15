@@ -1644,6 +1644,15 @@ impl App {
                 if touched {
                     self.request("server.history.list", json!({"limit": 1, "order": "desc"}), Req::History);
                 }
+                // VO UI saved the Image screensaver's picture, or it went.
+                let image = ["item", "source_item"].iter().any(|key| {
+                    let item = &params[0][key];
+                    item["root"].as_str() == Some("config")
+                        && item["path"].as_str().is_some_and(|p| p.is_empty() || p == crate::data::saver::IMAGE_FILE)
+                });
+                if image {
+                    self.saver_image_look();
+                }
                 self.files_changed(params)
             }
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),

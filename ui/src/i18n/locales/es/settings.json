@@ -533,7 +533,7 @@
     "sleep_never": "Nunca",
     "sleep_minutes": "{{minutes}} min",
     "screensaver": "Salvapantallas",
-    "screensaver_sub": "Lo que muestra la VO screen cuando entra en reposo. Apagado apaga su retroiluminación. Los demás se mueven para que nada quede encendido en el mismo sitio.",
+    "screensaver_sub": "Lo que muestra la VO screen cuando entra en reposo. Apagado apaga su retroiluminación.",
     "sleep_during_print": "Reposo durante la impresión",
     "caselight_sleep": "Apagar luz interior al dormir",
     "caselight_sleep_sub": "Salvo durante una impresión con timelapse.",
@@ -544,7 +544,19 @@
       "gallery": "Galería",
       "spools": "Bobinas",
       "stats": "Estadísticas",
-      "rain": "Lluvia"
+      "rain": "Lluvia",
+      "image": "Imagen propia"
+    },
+    "image": "Imagen",
+    "image_replace": "Reemplazar",
+    "image_choose": "Elegir imagen",
+    "image_crop": {
+      "title": "Recortar la imagen",
+      "zoom": "Zoom",
+      "hint": "Arrastra la imagen para colocarla. La VO screen muestra lo que queda dentro del marco.",
+      "not_picture": "El navegador no puede abrir este archivo como imagen.",
+      "failed": "No se guardó la imagen: {{error}}",
+      "not_encoded": "El navegador no pudo crear la imagen."
     },
     "display_failed": "No se guardó el ajuste de la VO screen: {{error}}",
     "footer": "No se puede cambiar durante una impresión. La elección se mantiene tras reinicios y actualizaciones. Para instalar Valve Oil desde una memoria USB, cambia primero a la app de QIDI. El brillo, el reposo y el salvapantallas son de la VO screen y no cambian la app de QIDI."
