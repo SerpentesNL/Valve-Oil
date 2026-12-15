@@ -2,7 +2,7 @@
 # the G-code lock, so Klipper waited on itself and every later command waited behind it. The fix sends the stop's
 # scripts from inside the command (bb4ec5c3).
 # Property: S2.5
-# Run: --printer max4 --flow box_unload --start box
+# Run: --printer max4 --flow box_unload_caught --start box_caught
 diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
 index 629acaa2..883d6e7d 100644
 --- a/installer/klipper/extras/box_flow_recovery.py

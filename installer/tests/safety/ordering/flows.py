@@ -94,6 +94,13 @@ START_STATES = {state.name: state for state in (
     StartState("motors_off_part", BoxSetup, prepare=_motors_off_part, part_on_bed=True),
     StartState("box_motors_off_part", lambda: _box(), variables=SLOT_FILAMENTS, prepare=_motors_off_part,
                part_on_bed=True, needs_box=True),
+    # Filament the toolhead holds, so an unload stops paused (issue #348).
+    StartState("box_caught", lambda: _box(caught=True), variables=SLOT_FILAMENTS, prepare=_idle(), needs_box=True),
+    StartState("box_auto_reload", lambda: _box(auto_reload_detect=1), variables=SLOT_FILAMENTS, prepare=_idle(),
+               needs_box=True),
+    StartState("external_motors_off_part", lambda: _box(enable_box=0, loaded_slot="slot16", tools={0: "slot0"},
+                                                       hub=None),
+               variables=SLOT_FILAMENTS, prepare=_motors_off_part, part_on_bed=True, needs_box=True),
 )}
 
 
@@ -201,6 +208,20 @@ def _runout_steps(run):
                       "VO_FILAMENT_SENSOR_RUNOUT", "G1 X155 Y150 E0.25 F3000", "G1 X150 Y150 E0.25 F3000"])
     return [("start position", _ready_to_print), print_text("print that runs out", _ended(run.printer_id, text)),
             wait(5.), command("VO_RUNOUT_CONTINUE SLOT=1")]
+
+
+def _hub_runout_steps(run):
+    """Issue #722: the running slot's filament clears its inlet and the hub mid-print with QIDI's auto reload on, and the print
+    goes on for more than the 650 mm QIDI's watch waits for before it sends AUTO_RELOAD_FUNC."""
+    def clear(gcmd):
+        # The spool's end passes the slot's inlet, then the hub.
+        run.printer.vendor.inlets.discard("slot0")
+        run.printer.vendor.hub_slot = None
+    run.printer.gcode.register_command("_ORDERING_HUB_CLEARS", clear)
+    text = "\n".join(["G1 X140 Y150 F12000", "G1 Z2 F600", "M83", "G1 X150 Y150 E0.5 F3000", "_ORDERING_HUB_CLEARS"]
+                     + ["G1 E40 F3000"] * 18)
+    return [("start position", _ready_to_print), print_text("print whose slot clears the hub",
+                                                            _ended(run.printer_id, text))]
 
 
 def _external_runout_steps(run):
@@ -319,6 +340,7 @@ FLOWS = {flow.name: flow for flow in (
     Flow("tool_change", _tool_change_steps, ("box", "no_box")),
     Flow("runout", _runout_steps, ("box",)),
     Flow("external_runout", _external_runout_steps, ("external_with_box",)),
+    Flow("hub_runout", _hub_runout_steps, ("box_auto_reload",)),
     Flow("pause_resume", _pause_resume_steps, ("no_box", "box")),
     Flow("pause_cancel", _pause_cancel_steps, ("no_box", "box")),
     Flow("cancel", _cancel_printing_steps, ("no_box", "box")),
@@ -326,10 +348,15 @@ FLOWS = {flow.name: flow for flow in (
     Flow("paused_restart", _paused_restart_steps, ("no_box",)),
     Flow("box_load", _box_command_steps("LOAD_FILAMENT_CONTROL SLOT=1"), ("box", "box_no_filament")),
     Flow("box_unload", _box_command_steps("UNLOAD_FILAMENT_CONTROL SLOT=0"), BOX_STARTS),
+    # The unload stops paused, and FLOW_STOP or FLOW_RETRY ends it (issues #348 and #174).
+    Flow("box_unload_caught", _box_command_steps("UNLOAD_FILAMENT_CONTROL SLOT=0 COLD=0"), ("box_caught",)),
     Flow("box_cut", _box_command_steps("OPTIMIZED_CUT_FILAMENT"), ("box",)),
     Flow("box_eject", _box_command_steps("EJECT_FILAMENT_CONTROL SLOT=0"), ("box", "box_motors_off_part")),
     Flow("external_unload", _box_command_steps("UNLOAD_FILAMENT_CONTROL SLOT=16"),
          ("external_with_box", "box_motors_off_part")),
+    # Heated, as QIDI's own unload is and as COLD=0 asks: its heat step homes (issue #563).
+    Flow("external_unload_hot", _box_command_steps("UNLOAD_FILAMENT_CONTROL SLOT=16 COLD=0"),
+         ("external_motors_off_part",)),
     Flow("box_heat_across_print_end", _box_heat_steps, ("box",)),
     Flow("motors_off", _motors_off_steps, ("no_box",)),
     # The Q2's own flows, as test_q2_cut_and_unload's: its cold cut, and the touchscreen's load after a print.

@@ -1,7 +1,7 @@
 # Issue #563: QIDI's external-spool unload sent a bare G28 O, which homed Z onto a part still on the plate after
 # PRINT_END turned the motors off. The fix homes only X and Y inside a QIDI flow (0c4f3c0f).
 # Property: S2.9
-# Run: --printer max4 --flow external_unload --start box_motors_off_part
+# Run: --printer max4 --flow external_unload_hot --start external_motors_off_part
 diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
 index 629acaa2..a7b9c85b 100644
 --- a/installer/klipper/extras/box_flow_recovery.py

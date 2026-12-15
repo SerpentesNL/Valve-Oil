@@ -2,7 +2,7 @@
 # the print and ran its own reload before the toolhead sensor's runout could. The fix leaves the runout to the
 # toolhead sensor and ignores AUTO_RELOAD_FUNC (efaa5a78, ef419b11).
 # Property: S2.6
-# Run: --printer max4 --flow runout --start box
+# Run: --printer max4 --flow hub_runout --start box_auto_reload
 diff --git a/installer/klipper/extras/box_runout_continue.py b/installer/klipper/extras/box_runout_continue.py
 index 76f8f523..1a583b62 100644
 --- a/installer/klipper/extras/box_runout_continue.py

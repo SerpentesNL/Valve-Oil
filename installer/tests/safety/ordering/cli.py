@@ -168,8 +168,8 @@ def _report(explorer, known, printers, options) -> int:
     print("Not run, as the stand-ins can't: " + "; ".join("%s (%s)" % item for item in flows.NOT_RUN.items()))
     bad = len(failed) + len(stopped) + len(crashes) + len(actor_failures)
     if options.expect:
+        # Only a counterexample known.yaml doesn't list, so a listed one can't stand in for the regression's.
         broke = {violation["property"] for _result, violation in failed}
-        broke |= {violation["property"] for _entry, _result, violation in warned}
         print("expected %s to fail: %s" % (options.expect, "it did" if options.expect in broke else "it didn't"))
         return 0 if options.expect in broke else 1
     print("%d counterexamples, %d known, %d unjudged" % (len(failed), len(warned), len(gaps)))
