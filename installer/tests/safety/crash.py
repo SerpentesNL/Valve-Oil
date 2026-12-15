@@ -8,8 +8,8 @@ For each scenario (scenarios.py) the runner:
    the reference the properties compare against, and must itself hold every property;
 2. chooses cut points. At PR depth: before the first and the last change made from each distinct installer call
    stack (a flush is a change, so this cuts before the first and last flush from each), and after the last change.
-   Deep: before every change, and, for each distinct recovery the PR-depth cuts led to, again before the first and
-   last change from each of its call stacks;
+   Deep: before every change, and, for each distinct recovery those cuts led to, again before the first and last
+   change from each of its call stacks that no other recovery was cut at (`_recovery_cuts`);
 3. runs each cut in a child of its own with a fresh copy of the start state: the operation runs until the cut, the
    power-loss rule is applied, and the child ends with os._exit. A second child boots the result (boot.py), loads
    Klipper's config, runs the scenario's next run, checks the properties, and uninstalls to check S1.6;
@@ -20,6 +20,9 @@ Children run in parallel, one per core. A failure prints the property, where the
 and next run did, and the command that replays it. A counterexample listed in openspec/contracts/safety/known.yaml
 warns instead, and one listed that no longer happens fails. The call sites the runs reached go to
 build/safety/reached.json for the unreached scan (unreached.py).
+
+VO_SAFETY_DEBUG=1 keeps the children's stderr and prints what the installer said in each run, and VO_SAFETY_KEEP=1
+keeps each case's fake printer, for a replay.
 
 Case ids: `crash/<scenario>/cut-<k>` (before change k; k = N is after the last change),
 `crash/<scenario>/fail-<i>` (command i fails), `crash/<scenario>/cut-<k>/recovery-cut-<m>` (deep), and
@@ -623,17 +626,28 @@ def run(options: Options = Options(), *, out=sys.stdout, scenario_ids: list[str]
 
 
 def _recovery_cuts(context: _Context, results: list[Result], jobs: int, out) -> list[Result]:
-    """Deep: for each distinct recovery the first cuts led to, cut it at PR depth again."""
+    """Deep: cut the recoveries the first cuts led to. Each distinct recovery is cut at PR depth, before the first and
+    last change from each of its call stacks, and a change from a call stack an earlier recovery was already cut at is
+    skipped: the recoveries are the same next install from different states, and cutting each at every stack took
+    hours for one scenario."""
     seen: dict[tuple, Case] = {}
+    steps_of: dict[tuple, list[Step]] = {}
     for result in results:
         if result.case.kind != "cut" or not result.recovery_steps:
             continue
-        signature = tuple((step.kind, step.site) for step in result.recovery_steps)
-        seen.setdefault(signature, result.case)
+        signature = tuple((step.kind, step.stack or (step.site,)) for step in result.recovery_steps)
+        if signature not in seen:
+            seen[signature] = result.case
+            steps_of[signature] = result.recovery_steps
+    cut_keys: set[tuple] = set()
     cases = []
     for signature, case in seen.items():
-        steps = [Step(index, kind, (), site, (site,)) for index, (kind, site) in enumerate(signature)]
+        steps = steps_of[signature]
         for second in pr_cuts(steps)[:-1]:
+            key = (steps[second].kind, steps[second].stack or (steps[second].site,))
+            if key in cut_keys:
+                continue
+            cut_keys.add(key)
             cases.append(Case("recovery-cut", case.scenario_id, case.index, second))
     out.write(f"{context.scenario.id}: {len(seen)} distinct recoveries, {len(cases)} recovery cuts\n")
     return _parallel(context, cases, jobs)
