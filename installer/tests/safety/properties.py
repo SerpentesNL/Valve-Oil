@@ -331,7 +331,9 @@ def S1_5(checked: Checked) -> list[str]:
 
     problems = [text for prop, text in checked.boot.problems if prop == "S1.5"] if checked.stage == "boot" else []
     bundle = checked.host("/home/qidi/valve-oil")
-    if bundle.exists() or bundle.is_symlink():
+    if not (bundle.exists() or bundle.is_symlink()) and checked.baseline.start.get("home/qidi/valve-oil/install.sh"):
+        problems.append("~/valve-oil is gone, and the printer started with a release there")
+    elif bundle.exists() or bundle.is_symlink():
         for name in ("install.sh", "auto-update.sh", "installer/package.yaml", "installer/runtime/bundle_swap.py"):
             path = bundle / name
             if not path.is_file() or not path.read_bytes().strip():

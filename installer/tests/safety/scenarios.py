@@ -8,7 +8,8 @@ A `Scenario` is an operation on one printer from one start state, and what the o
 host commands to (installer/tests/host/commands.py HostCommands, recording into the crash recorder). An operation
 calls the installer the way its entry point does, with the test stand-ins for Moonraker and the host's commands, and
 lets an installer error out: the crash runner treats an operation that ends in an error as one that stopped there.
-`next_run` must finish, or refuse with an InstallerError that the scenario's `recovery` then finishes (S1.5).
+`next_run` must finish, or refuse with an InstallerError that names a documented recovery (`RECOVERIES`), which then
+finishes (S1.5). A refusal that names none fails S1.5.
 
 An operation that refuses a start state by design catches its refusal (`refusing`), checks that the refusal names the
 documented recovery, and ends there; the scenario's next run is that recovery, which must finish. A refusal that
@@ -151,16 +152,26 @@ def _update_folder(run: Run, environ, input_stream) -> None:
                                   input_stream=input_stream, run=run.host, urlopen=run.urlopen())
 
 
-def _install(run: Run, *, environ, input_stream, host=None) -> None:
-    """The command line's install (cli.py): the update folder put back, the install, and Valve Oil's copy of QIDI's
-    update folder refreshed at the end."""
+def _install(run: Run, *, environ, input_stream, host=None, hold_screen: bool = True) -> None:
+    """The command line's install (cli.py): the update folder put back, the install with the touchscreen held
+    (install_screen.held; the USB drive's front end holds it itself), and Valve Oil's copy of QIDI's update folder
+    refreshed at the end. Nothing is drawn: the framebuffer isn't the fake printer's."""
+    from contextlib import nullcontext
+
+    from installer.runtime import install_screen
     from installer.runtime.cli import _refresh_update_folder_copy
 
     printer = run.printer
+    host = host or run.host
     _update_folder(run, environ, input_stream)
-    run_install(printer.paths, printer.manifest, run.reporter, urlopen=run.urlopen(), environ=environ,
-                system_options=SystemOptimizationCliOptions(), auto_updates=None, run=host or run.host,
-                input_stream=input_stream)
+    screen = install_screen.held(paths=printer.paths, reporter=run.reporter, environ=environ,
+                                 input_stream=input_stream, run=host, urlopen=run.urlopen(),
+                                 draw=lambda *args, **kwargs: True, progress_screen=False) \
+        if hold_screen else nullcontext()
+    with screen:
+        run_install(printer.paths, printer.manifest, run.reporter, urlopen=run.urlopen(), environ=environ,
+                    system_options=SystemOptimizationCliOptions(), auto_updates=None, run=host,
+                    input_stream=input_stream)
     _refresh_update_folder_copy(printer.paths, printer.manifest, run.reporter)
 
 
@@ -332,7 +343,7 @@ def usb_install(run: Run) -> None:
     usb_env = {**printer.env, qidi_package.USB_DRIVE_ENV: str(printer.root / "media/usb"), USB_ORIGIN_ENV: "1"}
     # The launcher's sudoers drop-in lets the printer's user run sudo without a password for the unit's life.
     with _AsRoot(run):
-        _install(run, environ=usb_env, input_stream=None)
+        _install(run, environ=usb_env, input_stream=None, hold_screen=False)
 
 
 # ---- refusals by design -----------------------------------------------------------------------------------------------
@@ -391,8 +402,6 @@ class Scenario:
     run: Callable[[Run], None]
     next_run: Callable[[Run], None]
     firmware: str | None = None
-    # What finishes a printer whose next run refused, as the refusal says (S1.5).
-    recovery: Callable[[Run], None] = install
     flashes_boards: bool = False
     boot_hooks: dict = field(default_factory=dict, hash=False, compare=False)
 
@@ -445,14 +454,20 @@ def scenarios() -> list[Scenario]:
                 refusal = REFUSALS.get((operation, state.name))
                 if refusal is not None:
                     found.append(Scenario(operation, printer, state.name, refusing(function, refusal),
-                                          OPERATIONS_BY_RECOVERY.get(refusal, install)))
+                                          RECOVERIES[refusal]))
                 else:
                     found.append(Scenario(operation, printer, state.name, function, next_run))
     return found
 
 
-# What each documented recovery a refusal names runs.
-OPERATIONS_BY_RECOVERY: dict[str, Callable[[Run], None]] = {"./install.sh": install}
+# What each documented recovery a refusal names runs, the most specific first.
+RECOVERIES: dict[str, Callable[[Run], None]] = {"./install.sh --uninstall": uninstall, "./restore.sh": restore,
+                                                 "./install.sh": install}
+
+
+def named_recovery(message: str) -> Callable[[Run], None] | None:
+    """The documented recovery a refusal's message names, or None."""
+    return next((operation for command, operation in RECOVERIES.items() if command in message), None)
 
 
 def by_id(scenario_id: str) -> Scenario:

@@ -48,6 +48,14 @@ class RunListTests(unittest.TestCase):
         self.assertEqual(len(run), len(scenarios.scenarios()))
 
 
+class NamedRecoveryTests(unittest.TestCase):
+    def test_a_refusal_is_recovered_by_the_command_it_names_and_by_nothing_when_it_names_none(self):
+        self.assertIs(scenarios.named_recovery("Run ./install.sh --uninstall to finish."), scenarios.uninstall)
+        self.assertIs(scenarios.named_recovery("Run ./restore.sh, then ./install.sh."), scenarios.restore)
+        self.assertIs(scenarios.named_recovery("Run ./install.sh again."), scenarios.install)
+        self.assertIsNone(scenarios.named_recovery("Cannot continue because you're missing these things."))
+
+
 class CutChoiceTests(unittest.TestCase):
     def test_pr_depth_cuts_the_first_and_last_change_of_each_stack_and_after_the_last(self):
         loop, other = ("a.py:1 in f", "b.py:9 in g"), ("a.py:5 in h",)

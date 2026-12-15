@@ -492,8 +492,8 @@ class HostCommands:
                                      long={"--force": "f", "--recursive": "r"})
         recursive = options.get("r") or options.get("R")
         for operand in operands:
-            path = self.path(operand)
-            if not os.path.lexists(path):
+            path = self.path(operand) if operand else None  # `rm -rf "$stage"` with no stage made names nothing
+            if path is None or not os.path.lexists(path):
                 if options.get("f"):
                     continue
                 raise _Failed(f"rm: cannot remove '{operand}': No such file or directory")
@@ -825,13 +825,21 @@ class HostCommands:
 
     def _systemd_run(self, argv, *, input=None):
         args = list(argv[1:])
+        options = []
         while args and args[0].startswith("-"):
             option = args.pop(0)
             if option not in {"--quiet", "--wait", "--pipe", "--collect", "--scope"} \
                     and not option.startswith(("--property=", "--unit=", "--description=")):
                 raise UnmodelledCommand(f"systemd-run {option} has no stand-in")
+            options.append(option)
         if not args:
             raise UnmodelledCommand("systemd-run without a command has no stand-in")
+        if args[:2] == ["/bin/sh", "-c"] and not {"--wait", "--scope", "--pipe"} & set(options):
+            # A watcher script in a transient unit, which runs beside the caller and goes with the power
+            # (install_screen.py's): started, and not run here.
+            unit = next((option.split("=", 1)[1] for option in options if option.startswith("--unit=")), "")
+            self.recorder.record("service", verb="start", units=(unit,), options=("transient",))
+            return ""
         return self.run(args, sudo=True, input=input)
 
     def _timedatectl(self, argv, *, input=None):
