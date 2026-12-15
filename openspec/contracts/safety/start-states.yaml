@@ -5,8 +5,9 @@
 #
 # `operations` lists the lifecycle operations, which installer/tests/safety/scenarios.py `OPERATIONS` runs. Every
 # operation runs on every printer from every start state the printer has, except the pairs scenarios.py `NOT_RUN`
-# lists with the reason an operator can't reach them. A tltg-era install and an operator's link are start states; the
-# name migration and the USB drive are operations.
+# lists with the reason an operator can't reach them, and the pairs `NOT_COVERED` lists with what the check lacks for
+# them. An operation in `STARTS_ON` starts on an older firmware, and runs only on the printers that have one. A
+# tltg-era install and an operator's link are start states; the name migration and the USB drive are operations.
 operations:
   - name: install
     text: "`./install.sh` from the bundle in ~/valve-oil, answering yes. From an installed state it is a manual update."
@@ -22,6 +23,12 @@ operations:
     text: The USB drive's install, from the launcher's unpack of the drive's bundle to the installer's USB mode.
   - name: migrate
     text: The move from the tltg names, which every run starts with, on its own.
+  - name: firmware_update
+    text: >-
+      `./install.sh` on the newest QIDI firmware this release updates the printer from, which starts QIDI's firmware
+      update: the package from this project's mirror, QIDI's system package installed with dpkg, QIDI's update folder
+      replaced, and Valve Oil installed for the new firmware by the update's own unit. Only the Max 4 and the Plus 5
+      have one.
 start_states:
   - name: stock
     builder: build_stock
@@ -44,7 +51,9 @@ start_states:
     printers: [max4, plus5, smart5, q2]
     text: >-
       A release before 26.11.22.3: printer_data's files, printer.cfg's include, the macros folder, and the installed
-      state under the earlier tltg names, as installer/tests/lifecycle/test_earlier_names.py ages a printer.
+      state under the earlier tltg names, as installer/tests/lifecycle/test_earlier_names.py ages a printer, with
+      automatic updates on as releases up to 26.11.12.2 turned them on: their update check's units, without a marker,
+      and their enrollment file. The rest keeps this release's names (README.md, Not covered).
   - name: qidi_update
     builder: build_qidi_update
     printers: [max4, plus5, smart5, q2]

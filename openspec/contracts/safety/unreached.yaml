@@ -218,7 +218,7 @@ unreached:
   - file: installer/runtime/auto_update.py
     function: retire_legacy_bundle
     call: "shutil.rmtree(...)"
-    reason: "a bundle folder under the pre-rename name, where releases up to 26.11.12.2 installed; no start state has one"
+    reason: "moves the bundle out of ~/tltg-optimized-macros, which an install does only at the printer's own paths (settle_installed_bundle); no fake root has them, and the scenario installs run from the checkout"
   - file: installer/runtime/auto_update.py
     function: retire_legacy_bundle
     call: "os.rename(...)"
@@ -226,11 +226,11 @@ unreached:
   - file: installer/runtime/auto_update.py
     function: retire_legacy_bundle
     call: "os.symlink(...)"
-    reason: "a bundle folder under the pre-rename name, where releases up to 26.11.12.2 installed; no start state has one"
+    reason: "moves the bundle out of ~/tltg-optimized-macros, which an install does only at the printer's own paths (settle_installed_bundle); no fake root has them, and the scenario installs run from the checkout"
   - file: installer/runtime/auto_update.py
     function: _remove_enrollment
     call: "enrollment_path(paths).unlink(...)"
-    reason: "no start state has automatic updates on; the auto_update run turns them on itself"
+    reason: "turns automatic updates off when the operator says no; the scenario installs keep them as they were"
   - file: installer/runtime/auto_update.py
     function: set_experimental_updates
     call: "atomic_write_text(...)"
@@ -332,10 +332,6 @@ unreached:
     call: "atomic_write_text(...)"
     reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
   - file: installer/runtime/board_firmware.py
-    function: record_board_admission
-    call: "atomic_write_text(...)"
-    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
-  - file: installer/runtime/board_firmware.py
     function: mark_thr_flashed
     call: "target.parent.mkdir(...)"
     reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
@@ -415,10 +411,6 @@ unreached:
     function: _serve_command
     call: "os.write(...)"
     reason: "the command line's switch to root through systemd-run; the scenarios call the installer as the user each entry point runs it as"
-  - file: installer/runtime/box_config.py
-    function: remove_files
-    call: "(paths.printer_data_root / name).unlink(...)"
-    reason: "removes the Box monitor's records, which only the monitor service writes"
   - file: installer/runtime/box_enablement.py
     function: _drop_earlier_run_marker
     call: "atomic_delete(...)"
@@ -518,15 +510,11 @@ unreached:
   - file: installer/runtime/closed_loop_firmware.py
     function: klipper_api_path
     call: "run(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "the closed-loop driver update, which no firmware update the check runs takes: the Max 4's 01.01.07.01 and 01.01.07.02 carry the same drivers"
   - file: installer/runtime/config_carry.py
     function: _write
     call: "path.parent.mkdir(...)"
     reason: "makes a folder that every start state already has, so it records no change"
-  - file: installer/runtime/config_carry.py
-    function: _write
-    call: "atomic_write_bytes(...)"
-    reason: "carries an operator's config through a QIDI firmware update, which isn't in the run list"
   - file: installer/runtime/config_transaction.py
     function: apply_file_change_plan
     call: "atomic_delete(...)"
@@ -564,21 +552,9 @@ unreached:
     call: "link.unlink(...)"
     reason: "the link releases 26.11.15.1 to 26.11.21 left at the pre-rename bundle folder; the tltg-era start state has none"
   - file: installer/runtime/earlier_names.py
-    function: _active
-    call: "run(...)"
-    reason: "the tltg-era start state renames printer_data, printer.cfg's include, and the state only; its bundle, Klipper modules, and services keep this release's names"
-  - file: installer/runtime/earlier_names.py
-    function: _remove
-    call: "run_sudo(...)"
-    reason: "the tltg-era start state renames printer_data, printer.cfg's include, and the state only; its bundle, Klipper modules, and services keep this release's names"
-  - file: installer/runtime/earlier_names.py
-    function: _sudo
-    call: "run_sudo(...)"
-    reason: "the tltg-era start state renames printer_data, printer.cfg's include, and the state only; its bundle, Klipper modules, and services keep this release's names"
-  - file: installer/runtime/earlier_names.py
     function: remove_earlier_klipper_modules
     call: "target.unlink(...)"
-    reason: "the tltg-era start state renames printer_data, printer.cfg's include, and the state only; its bundle, Klipper modules, and services keep this release's names"
+    reason: "the tltg-era start state's Klipper modules keep this release's names, as the config sections in its macros folder, which the check's Klipper load takes from this checkout, name them"
   - file: installer/runtime/filament_database.py
     function: restore_removed
     call: "atomic_write_text(...)"
@@ -612,121 +588,53 @@ unreached:
     call: "atomic_write_bytes(...)"
     reason: "exports operator filaments at uninstall; no start state has any"
   - file: installer/runtime/firmware_update.py
-    function: _save
-    call: "atomic_write_text(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
     function: _record_lock
     call: "paths.printer_data_root.mkdir(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _record_lock
-    call: "(paths.printer_data_root / RECORD_LOCK_FILE).open(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: remove_files
-    call: "atomic_delete(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "makes a folder that every start state already has, so it records no change"
   - file: installer/runtime/firmware_update.py
     function: _settle_foreign
     call: "atomic_delete(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "drops a firmware update record another release left, which no start state has"
   - file: installer/runtime/firmware_update.py
     function: _start_units
     call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "starts the services another release's firmware update record had stopped, which no start state has"
   - file: installer/runtime/firmware_update.py
     function: start_firmware_update
     call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: start_firmware_update
-    call: "atomic_write_text(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _launch
-    call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _launch
-    call: "atomic_delete(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _unit_active
-    call: "run(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "frees space for QIDI's package on a printer short of it; the stand-in disk has room"
   - file: installer/runtime/firmware_update.py
     function: _install_unit
     call: "staged.parent.mkdir(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _install_unit
-    call: "atomic_write_text(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _install_unit
-    call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _install_unit
-    call: "staged.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: remove_unit
-    call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: sudo
-    call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: remove_tree
-    call: "shutil.rmtree(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "makes the package cache folder, which the download made earlier in the same run, so it records no change"
   - file: installer/runtime/firmware_update.py
     function: remove_file
     call: "path.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "removes QIDI's system package file from QIDI's update folder, and the fixtures' update folders hold only QIDI's firmware_manifest.json"
   - file: installer/runtime/firmware_update.py
     function: _last_resort
     call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _dpkg
-    call: "run_sudo(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "the firmware update's handling of an unexpected error inside its own failure handling, which the crash runs' command failures don't raise"
   - file: installer/runtime/firmware_update.py
     function: _dpkg
     call: "log.parent.mkdir(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _dpkg
-    call: "log.open(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "makes the log's folder, which the run made before, so it records no change"
   - file: installer/runtime/firmware_update.py
     function: _soc
     call: "atomic_delete(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "clears a Klipper restart an earlier run was waiting for, which no start state has pending when the firmware update starts"
   - file: installer/runtime/firmware_update.py
     function: _follow_mainboard_name
     call: "atomic_write_text(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _install
-    call: "run_installer(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/firmware_update.py
-    function: _end
-    call: "atomic_delete(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "follows the mainboard's USB name after a flash changed it; the stand-ins flash no board"
   - file: installer/runtime/firmware_update.py
     function: main
     call: "log.parent.mkdir(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "the firmware update unit's command line; the scenarios run the update (run_firmware_update) in the unit's place"
   - file: installer/runtime/firmware_update.py
     function: main
     call: "log.open(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "the firmware update unit's command line; the scenarios run the update (run_firmware_update) in the unit's place"
   - file: installer/runtime/fluidd_filament_config.py
     function: restore_duplicate
     call: "os.symlink(...)"
@@ -748,25 +656,9 @@ unreached:
     call: "run_as_root(...)"
     reason: "reboots or starts a unit at the end of a run, which the scenarios stop short of"
   - file: installer/runtime/host_reboot.py
-    function: _run_as_root
-    call: "run(...)"
-    reason: "reboots or starts a unit at the end of a run, which the scenarios stop short of"
-  - file: installer/runtime/host_reboot.py
     function: reboot_recommended
     call: "atomic_delete(...)"
     reason: "drops a reboot marker from an earlier boot, which no start state has"
-  - file: installer/runtime/install_flow.py
-    function: save_pending_answers
-    call: "atomic_write_text(...)"
-    reason: "only in the install a QIDI firmware update runs, which isn't in the run list"
-  - file: installer/runtime/install_flow.py
-    function: clear_pending_answers
-    call: "atomic_delete(...)"
-    reason: "only in the install a QIDI firmware update runs, which isn't in the run list"
-  - file: installer/runtime/install_screen.py
-    function: hand_over
-    call: "(paths.printer_data_root / MARKER).unlink(...)"
-    reason: "only in the install a QIDI firmware update runs, which isn't in the run list"
   - file: installer/runtime/install_screen.py
     function: _progress_screen
     call: "touch_ui.open(...)"
@@ -930,83 +822,51 @@ unreached:
   - file: installer/runtime/qidi_package.py
     function: free_up_space
     call: "path.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "frees space for QIDI's package on a printer short of it; the stand-in disk has room"
   - file: installer/runtime/qidi_package.py
     function: copy_from_drive
     call: "part.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
   - file: installer/runtime/qidi_package.py
     function: copy_from_drive
     call: "os.replace(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
   - file: installer/runtime/qidi_package.py
     function: _copy
     call: "part.open(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
   - file: installer/runtime/qidi_package.py
     function: _copy
     call: "part.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
   - file: installer/runtime/qidi_package.py
     function: _verified_cache
     call: "final.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "removes a cached QIDI package that fails its check, which no start state has"
   - file: installer/runtime/qidi_package.py
     function: download
     call: "part.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: download
-    call: "os.replace(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: _cache
-    call: "cache.mkdir(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: _prune
-    call: "path.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: _fetch
-    call: "part.open(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "removes a partial download that is too large or fails its check; the stand-in mirror serves the pinned package"
   - file: installer/runtime/qidi_package.py
     function: _fetch
     call: "part.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: stage
-    call: "root.mkdir(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: stage
-    call: "atomic_write_text(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "the mirror sending more than the pinned size, which the stand-in mirror doesn't"
   - file: installer/runtime/qidi_package.py
     function: _extract_to
     call: "package.open(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "puts QIDI's system package file back from QIDI's package on a USB drive, in the USB installer's touchscreen front end; the usb_install scenario runs its install without the front end"
   - file: installer/runtime/qidi_package.py
     function: install_update_folder
     call: "os.rename(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: install_update_folder
-    call: "marker.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "the two-rename fallback for a kernel without rename exchange, and its recovery; the stand-in host exchanges"
   - file: installer/runtime/qidi_package.py
     function: _restore_soc
     call: "scratch.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "puts QIDI's system package file back from QIDI's package on a USB drive, in the USB installer's touchscreen front end; the usb_install scenario runs its install without the front end"
   - file: installer/runtime/qidi_package.py
     function: _remove_root_file
     call: "path.unlink(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
-  - file: installer/runtime/qidi_package.py
-    function: deb_fields
-    call: "run(...)"
-    reason: "QIDI firmware update, which isn't in the run list yet; it needs stand-ins for QIDI's SOC package, the board flashers, and the closed-loop driver update"
+    reason: "puts QIDI's system package file back from QIDI's package on a USB drive, in the USB installer's touchscreen front end; the usb_install scenario runs its install without the front end"
   - file: installer/runtime/qidiclient_firmware_popup.py
     function: _write_form
     call: "destination.unlink(...)"
@@ -1058,15 +918,7 @@ unreached:
   - file: installer/runtime/safety.py
     function: firmware_update_allows_rescue
     call: "subprocess.run(...)"
-    reason: "asks systemd whether a QIDI firmware update runs, which isn't in the run list"
-  - file: installer/runtime/saved_calibration.py
-    function: restore
-    call: "atomic_write_text(...)"
-    reason: "puts back calibration or saved variables an earlier run lost, which no start state has"
-  - file: installer/runtime/saved_calibration.py
-    function: _restore_saved_variables
-    call: "atomic_write_text(...)"
-    reason: "puts back calibration or saved variables an earlier run lost, which no start state has"
+    reason: "asks systemd whether the firmware update unit runs, for a board rescue beside a failed update's record, which no lifecycle operation starts"
   - file: installer/runtime/saved_calibration.py
     function: repair_saved_variables
     call: "atomic_write_text(...)"
@@ -1144,10 +996,6 @@ unreached:
     call: "atomic_write_text(...)"
     reason: "the report of Klipper modules that don't match the firmware, which the fake trees always do"
   - file: installer/runtime/system_optimizations.py
-    function: _restore_klipper_tree
-    call: "previous.rename(...)"
-    reason: "puts back a Klipper tree moved aside when no removal folder remains, which the runs never leave"
-  - file: installer/runtime/system_optimizations.py
     function: _restore_moonraker_speedups
     call: "previous.rename(...)"
     reason: "moonraker speedups, which these printers' manifests don't turn on"
@@ -1155,10 +1003,6 @@ unreached:
     function: _stage_zram_swap
     call: "tempfile.TemporaryDirectory(...)"
     reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
-  - file: installer/runtime/system_optimizations.py
-    function: _retire_fluidd_bundle_patch
-    call: "atomic_delete(...)"
-    reason: "the Fluidd bundle patch, which the fork's build replaces and no start state has"
   - file: installer/runtime/system_optimizations.py
     function: _replace_link_with_file
     call: "tempfile.NamedTemporaryFile(...)"
@@ -1175,14 +1019,6 @@ unreached:
     function: _replace_link_with_file
     call: "run_sudo_ignore_failure(...)"
     reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
-  - file: installer/runtime/system_optimizations.py
-    function: save_carried_system_ledger
-    call: "atomic_write_text(...)"
-    reason: "only in the install a QIDI firmware update runs, which isn't in the run list"
-  - file: installer/runtime/system_optimizations.py
-    function: clear_carried_system_ledger
-    call: "atomic_delete(...)"
-    reason: "only in the install a QIDI firmware update runs, which isn't in the run list"
   - file: installer/runtime/system_optimizations.py
     function: keep_system_ledger_copy
     call: "atomic_delete(...)"
@@ -1436,17 +1272,9 @@ unreached:
     call: "atomic_delete(...)"
     reason: "removes run markers when nothing is installed, which no start state with markers is"
   - file: installer/runtime/uninstall.py
-    function: _execute_uninstall
-    call: "atomic_delete(...)"
-    reason: "removes run markers an interrupted install left; the scenario uninstalls follow whole installs"
-  - file: installer/runtime/uninstall.py
     function: _remove_update_check
     call: "atomic_delete(...)"
-    reason: "no start state has automatic updates on; the auto_update run turns them on itself"
-  - file: installer/runtime/uninstall.py
-    function: _remove_firmware_delivery_state
-    call: "atomic_delete(...)"
-    reason: "removes board admission and Box hold files, which only a QIDI firmware update or board flash writes, and neither is in the run list"
+    reason: "removes the enrollment again after the host undo removed it first (_undo_host_changes), which only a rollback puts back"
   - file: installer/runtime/update_check.py
     function: _save_attempts
     call: "atomic_write_text(...)"
@@ -1674,18 +1502,6 @@ unreached:
   - file: installer/system/vo_boot_animation.py
     function: main
     call: "open(...)"
-    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
-  - file: installer/system/vo_box_monitor.py
-    function: _write
-    call: "open(...)"
-    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
-  - file: installer/system/vo_box_monitor.py
-    function: _write
-    call: "os.chmod(...)"
-    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
-  - file: installer/system/vo_box_monitor.py
-    function: _write
-    call: "os.replace(...)"
     reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
   - file: installer/system/vo_box_monitor.py
     function: _remove

@@ -700,19 +700,40 @@ class HostCommands:
             self._install_dosfstools()
             self.recorder.record("package", deb, package="dosfstools")
             return ""
+        if len(argv) == 4 and argv[1:3] == ["-i", "--force-overwrite"]:
+            deb = self.path(argv[3])
+            fields = _deb_fields(deb)
+            if fields.get("Package") not in _qidi_system_packages():
+                raise UnmodelledCommand(f"dpkg -i --force-overwrite of {fields.get('Package')!r} has no stand-in")
+            self._install_qidi_system(deb, fields)
+            self.recorder.record("package", deb, package=fields["Package"])
+            return ""
+        if argv[1:] == ["--configure", "-a"]:
+            # dpkg configures each package it unpacked and didn't configure: it runs the package's postinst.
+            for package, entry in _dpkg_entries(self._dpkg_status_text()).items():
+                if entry.get("Status") in ("install ok unpacked", "install ok half-configured"):
+                    if package not in _qidi_system_packages():
+                        raise UnmodelledCommand(f"dpkg --configure of {package!r} has no stand-in")
+                    self._dpkg_set_status(package, "install ok half-configured", entry.get("Version", ""))
+                    self._qidi_postinst(package)
+                    self._dpkg_set_status(package, "install ok installed", entry.get("Version", ""))
+            return ""
         raise UnmodelledCommand(f"Unexpected host command: {argv}")
 
     def _dpkg_query(self, argv, *, input=None):
-        # `dpkg-query -W -f ${Version} <package>`, read from dpkg's status file under the root.
-        if len(argv) != 5 or argv[1:4] != ["-W", "-f", "${Version}"]:
-            raise UnmodelledCommand(f"Unexpected host command: {argv}")
-        status = self.root / "var/lib/dpkg/status"
-        text = status.read_text(encoding="utf-8") if status.exists() else ""
-        for block in text.split("\n\n"):
-            fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
-            if fields.get("Package") == argv[4] and fields.get("Status", "").endswith(" installed"):
-                return fields.get("Version", "")
-        raise _Failed(f"dpkg-query: no packages found matching {argv[4]}\n", 1)
+        # `dpkg-query -W -f ${Version} <package>`, and `-f=${Status}\t${Version}`, read from dpkg's status file under
+        # the root. -W names a package dpkg knows whatever its state; the first form is asked only of installed ones.
+        if len(argv) == 5 and argv[1:4] == ["-W", "-f", "${Version}"]:
+            entry = _dpkg_entries(self._dpkg_status_text()).get(argv[4])
+            if entry is not None and entry.get("Status", "").endswith(" installed"):
+                return entry.get("Version", "")
+            raise _Failed(f"dpkg-query: no packages found matching {argv[4]}\n", 1)
+        if len(argv) == 4 and argv[1:3] == ["-W", "-f=${Status}\t${Version}"]:
+            entry = _dpkg_entries(self._dpkg_status_text()).get(argv[3])
+            if entry is None:
+                raise _Failed(f"dpkg-query: no packages found matching {argv[3]}\n", 1)
+            return f"{entry.get('Status', '')}\t{entry.get('Version', '')}"
+        raise UnmodelledCommand(f"Unexpected host command: {argv}")
 
     def _dpkg_deb(self, argv, *, input=None):
         if len(argv) >= 3 and argv[1] == "-f":
@@ -720,6 +741,146 @@ class HostCommands:
             wanted = argv[3:]
             return "".join(f"{key}: {value}\n" for key, value in fields.items() if not wanted or key in wanted)
         raise UnmodelledCommand(f"Unexpected host command: {argv}")
+
+    # QIDI's system package, as `dpkg -i --force-overwrite` installs it (openspec/observations/qidi-platform.md). The
+    # stand-in package is a tar of its control fields (`control`) and its files under `data/`, as installed from /.
+
+    QIDI_CONFIG = "home/qidi/printer_data/config"
+    # What QIDI's preinst keeps in printer_data/config.
+    QIDI_KEEPS = frozenset({"timelapse.cfg", "saved_variables.cfg", "MCU_ID.cfg", "fluidd.cfg",
+                            "saved_variables.cfg.bak", "motion_accuracy_calibration.json"})
+
+    def _install_qidi_system(self, deb: Path, fields: dict[str, str]) -> None:
+        """dpkg's unpack and configure of QIDI's system package: the package marked half-installed, its preinst, each
+        file written beside its place, flushed, and renamed over it as dpkg does, the package marked unpacked, its
+        postinst, and the package marked installed. Files the package doesn't hold stay."""
+        import tarfile
+
+        package, version = fields["Package"], fields["Version"]
+        previous = _dpkg_entries(self._dpkg_status_text()).get(package, {}).get("Version", "")
+        self._dpkg_set_status(package, "install reinstreq half-installed", previous)
+        self._qidi_preinst(package)
+        with tarfile.open(deb) as archive:
+            for member in archive.getmembers():
+                if not member.name.startswith("data/") or member.name == "data/":
+                    continue
+                target = self.root / member.name[len("data/"):]
+                if member.isdir():
+                    self._makedirs(target)
+                elif member.issym():
+                    self._makedirs(target.parent)
+                    existed = os.path.lexists(target)
+                    if existed and target.is_dir() and not target.is_symlink():
+                        self._remove_tree(target)
+                    elif existed:
+                        target.unlink()
+                    os.symlink(member.linkname, target)
+                    self.recorder.record("symlink", target, target=member.linkname, replaced=existed)
+                elif member.isfile():
+                    self._makedirs(target.parent)
+                    staged = target.with_name(target.name + ".dpkg-new")
+                    self._write_bytes(staged, archive.extractfile(member).read())
+                    self._chmod(staged, member.mode & 0o7777)
+                    self._fsync(staged)
+                    if target.is_dir() and not target.is_symlink():
+                        self._remove_tree(target)
+                    self._rename(staged, target)
+                else:
+                    raise UnmodelledCommand(f"QIDI's package entry {member.name} has no stand-in")
+        self._dpkg_set_status(package, "install ok unpacked", version)
+        self._dpkg_set_status(package, "install ok half-configured", version)
+        self._qidi_postinst(package)
+        self._dpkg_set_status(package, "install ok installed", version)
+
+    def _qidi_preinst(self, package: str) -> None:
+        """QIDI's preinst: the restore flag when the config folder has no saved_variables.cfg.bak, every regular file
+        in the config folder but the ones it keeps removed (links stay, as config_carry.py has it), the folders that
+        leaves empty removed, and /tmp emptied."""
+        config = self.root / self.QIDI_CONFIG
+        if not (config / "saved_variables.cfg.bak").exists():
+            flag = self.root / qidi_restore_flag(package)
+            self._makedirs(flag.parent)
+            self._write_bytes(flag, b"")
+        if config.is_dir():
+            for path in sorted(config.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+                if path.is_symlink():
+                    continue
+                if path.is_file():
+                    if path.name not in self.QIDI_KEEPS:
+                        self._remove(path)
+                elif path.is_dir() and not any(path.iterdir()):
+                    path.rmdir()
+                    self.recorder.record("remove", path, type="dir")
+        tmp = self.root / "tmp"
+        if tmp.is_dir():
+            for entry in sorted(tmp.iterdir()):
+                if entry.is_dir() and not entry.is_symlink():
+                    self._remove_tree(entry)
+                else:
+                    self._remove(entry)
+
+    def _qidi_postinst(self, package: str) -> None:
+        """QIDI's postinst: with the restore flag, saved_variables.cfg replaced with the package's .bak; otherwise the
+        variables saved_variables.cfg lacks appended from the .bak, without their quotes. Then nginx restarted."""
+        import configparser
+
+        config = self.root / self.QIDI_CONFIG
+        saved, packaged = config / "saved_variables.cfg", config / "saved_variables.cfg.bak"
+        flag = self.root / qidi_restore_flag(package)
+        if packaged.is_file():
+            if flag.exists():
+                if saved.exists():
+                    self._remove(saved)
+                self._copy_file(packaged, saved, unlink_first=False, preserve=False)
+            else:
+                before = saved.read_text(encoding="utf-8") if saved.exists() else ""
+                kept = configparser.ConfigParser(strict=False, interpolation=None)
+                kept.read_string(before)
+                source = configparser.ConfigParser(strict=False, interpolation=None)
+                source.read_string(packaged.read_text(encoding="utf-8"))
+                missing = [(key, value.strip().strip("'\"")) for key, value in
+                           (source.items("Variables") if source.has_section("Variables") else [])
+                           if not kept.has_option("Variables", key)]
+                if missing:
+                    text = before if before.endswith("\n") or not before else before + "\n"
+                    if not kept.has_section("Variables"):
+                        text += "[Variables]\n"
+                    created = not saved.exists()
+                    with saved.open("w", encoding="utf-8") as handle:
+                        handle.write(text + "".join(f"{key} = {value}\n" for key, value in missing))
+                    self.recorder.record("write", saved, created=created, replaced=False)
+        if flag.exists():
+            self._remove(flag)
+        self.recorder.record("service", verb="restart", units=("nginx.service",), options=())
+
+    def _dpkg_status_text(self) -> str:
+        status = self.root / "var/lib/dpkg/status"
+        return status.read_text(encoding="utf-8") if status.exists() else ""
+
+    def _dpkg_set_status(self, package: str, state: str, version: str) -> None:
+        """dpkg's record of `package`, written as dpkg writes its status file: a new file, flushed, renamed over."""
+        entries = _dpkg_entries(self._dpkg_status_text())
+        entry = dict(entries.get(package) or {"Package": package})
+        entry["Status"] = state
+        if version:
+            entry["Version"] = version
+        entries[package] = entry
+        status = self.root / "var/lib/dpkg/status"
+        self._makedirs(status.parent)
+        staged = status.with_name("status-new")
+        self._write_bytes(staged, "\n".join("".join(f"{key}: {value}\n" for key, value in fields.items())
+                                            for fields in entries.values()).encode("utf-8"))
+        self._fsync(staged)
+        self._rename(staged, status)
+        self._fsync(status.parent)
+
+    def _fsync(self, path: Path) -> None:
+        descriptor = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        self.recorder.record("flush", path)
 
     def _install_dosfstools(self) -> None:
         """What dpkg -i of QIDI's dosfstools leaves: its tools in /usr/sbin, replacing unowned copies, and a status
@@ -870,12 +1031,18 @@ class HostCommands:
         options = []
         while args and args[0].startswith("-"):
             option = args.pop(0)
-            if option not in {"--quiet", "--wait", "--pipe", "--collect", "--scope"} \
-                    and not option.startswith(("--property=", "--unit=", "--description=")):
+            if option not in {"--quiet", "--wait", "--pipe", "--collect", "--scope", "--no-ask-password"} \
+                    and not option.startswith(("--property=", "--unit=", "--description=", "--on-active=")):
                 raise UnmodelledCommand(f"systemd-run {option} has no stand-in")
             options.append(option)
         if not args:
             raise UnmodelledCommand("systemd-run without a command has no stand-in")
+        if any(option.startswith("--on-active=") for option in options):
+            # A transient timer, whose command runs once it fires, after this run: armed, and not run here. A power
+            # loss before it fires drops it, as systemd keeps transient units in /run.
+            unit = next((option.split("=", 1)[1] for option in options if option.startswith("--unit=")), "")
+            self.recorder.record("service", verb="start", units=(unit,), options=("transient", "timer"))
+            return ""
         if args[:2] == ["/bin/sh", "-c"] and not {"--wait", "--scope", "--pipe"} & set(options):
             # A watcher script in a transient unit, which runs beside the caller and goes with the power
             # (install_screen.py's): started, and not run here.
@@ -1101,10 +1268,47 @@ def _umask() -> int:
 
 
 def _deb_fields(deb: Path) -> dict[str, str]:
-    """A test's stand-in .deb: its control fields as text."""
+    """A test's stand-in .deb: its control fields as text, or a tar whose `control` member holds them."""
+    import tarfile
+
+    if tarfile.is_tarfile(deb):
+        with tarfile.open(deb) as archive:
+            text = archive.extractfile("control").read().decode("utf-8")
+    else:
+        text = deb.read_text(encoding="utf-8")
     fields = {}
-    for line in deb.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         key, sep, value = line.partition(":")
         if sep:
             fields[key.strip()] = value.strip()
     return fields
+
+
+def _dpkg_entries(text: str) -> dict[str, dict[str, str]]:
+    """dpkg's status file, each package's fields by its name, in the file's order."""
+    entries: dict[str, dict[str, str]] = {}
+    for block in text.split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+        if fields.get("Package"):
+            entries[fields["Package"]] = fields
+    return entries
+
+
+def qidi_restore_flag(package: str) -> str:
+    """Where QIDI's preinst leaves its restore flag, under the root: /var/lib/qidi-max4-system/restore-flag for
+    qd-max4-system (openspec/observations/qidi-platform.md). Its postinst removes the flag and keeps the folder."""
+    return f"var/lib/{package.replace('qd-', 'qidi-', 1)}/restore-flag"
+
+
+_SYSTEM_PACKAGES: frozenset[str] | None = None
+
+
+def _qidi_system_packages() -> frozenset[str]:
+    """The Debian names of QIDI's system packages, one per printer in installer/package.yaml."""
+    global _SYSTEM_PACKAGES
+    if _SYSTEM_PACKAGES is None:
+        from installer.runtime.manifest import load_manifest
+
+        _SYSTEM_PACKAGES = frozenset(printer.soc_package for printer in
+                                     load_manifest(INSTALLER / "package.yaml").printers)
+    return _SYSTEM_PACKAGES

@@ -41,12 +41,28 @@ class RunListTests(unittest.TestCase):
             for printer in state["printers"]:
                 for operation in operations:
                     with self.subTest(operation=operation, printer=printer, start=state["name"]):
-                        if (operation, state["name"]) in scenarios.NOT_RUN:
+                        pair = (operation, state["name"])
+                        # An operation that starts on an older firmware runs only on a printer that has one.
+                        has_firmware = (operation not in scenarios.STARTS_ON
+                                        or scenarios.STARTS_ON[operation](printer) is not None)
+                        if pair in scenarios.NOT_RUN or pair in scenarios.NOT_COVERED or not has_firmware:
                             self.assertNotIn((operation, printer, state["name"]), run)
                         else:
                             self.assertIn((operation, printer, state["name"]), run)
         self.assertEqual({printer for _operation, printer, _start in run}, set(start_states.PRINTERS))
         self.assertEqual(len(run), len(scenarios.scenarios()))
+
+    def test_a_firmware_update_starts_on_the_newest_firmware_the_release_updates_each_printer_from(self):
+        manifest = start_states.load_manifest(start_states.REPO_ROOT / "installer/package.yaml")
+        starts = {scenario.printer: scenario.firmware_version for scenario in scenarios.scenarios()
+                  if scenario.operation == "firmware_update"}
+        expected = {}
+        for printer in manifest.printers:
+            older = [key for key in printer.firmware if printer.target_firmware.can_update_from(key)]
+            if older and printer.id in start_states.PRINTERS:
+                expected[printer.id] = older[-1]
+        self.assertEqual(starts, expected)
+        self.assertTrue(expected)
 
 
 class NamedRecoveryTests(unittest.TestCase):

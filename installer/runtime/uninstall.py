@@ -932,9 +932,9 @@ def _remove_firmware_delivery_state(*, paths: RuntimePaths, reporter, input_stre
         except OSError:
             pass
     firmware_update.remove_files(paths)
-    units = [(directory / name, remove) for directory, name, remove in (
-        (firmware_update.SYSTEMD_DIR, firmware_update.UNIT, firmware_update.remove_unit),
-        (thr_firmware.SYSTEMD_DIR, thr_firmware.RESCUE_UNIT, thr_firmware.remove_rescue_unit))]
+    units = [(firmware_update.unit_path(environ),
+              lambda **kwargs: firmware_update.remove_unit(**kwargs, environ=environ)),
+             (thr_firmware.SYSTEMD_DIR / thr_firmware.RESCUE_UNIT, thr_firmware.remove_rescue_unit)]
     if not any(target.exists() for target, _ in units):
         return
     try:
