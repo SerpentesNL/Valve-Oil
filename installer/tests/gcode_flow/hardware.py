@@ -867,6 +867,10 @@ class KinematicStepper:
     def calc_position_from_coord(self, coord):
         return self.coord(coord)
 
+    def get_commanded_position(self):
+        """Where the toolhead's position puts the motor, as GET_POSITION reads it."""
+        return self.coord(self.toolhead.get_position())
+
 
 class Kinematics:
     def __init__(self, toolhead, config):
@@ -889,6 +893,8 @@ class Kinematics:
                          for name, coord in (("stepper_x", lambda c: c[0] + c[1]), ("stepper_y", lambda c: c[0] - c[1]),
                                              ("stepper_z", lambda c: c[2]), ("stepper_z1", lambda c: c[2]))
                          if config.has_section(name)]
+        for stepper in self.steppers:
+            stepper.toolhead = toolhead
 
     def get_steppers(self):
         return list(self.steppers)
