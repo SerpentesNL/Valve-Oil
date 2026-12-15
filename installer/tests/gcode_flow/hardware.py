@@ -171,6 +171,8 @@ class Mutex:
         if not self.queue:
             self.locked, self.owner = False, None
             return False
+        # The lock is the first waiter's now, so the greenlet letting go of it waits its turn if it takes it again.
+        self.owner = self.queue[0]
         self.next_pending = True
         self.reactor.wake(self.queue[0])
         return False
