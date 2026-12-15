@@ -370,7 +370,7 @@ Every screensaver but Off SHALL move or drift across the panel, so that no part 
 - **THEN** heater labels and the wake hint are Russian while the printer name remains unchanged
 
 ### Requirement: Lights on the touchscreen
-When the printer has `output_pin caselight` or `gcode_macro VO_LIGHT_EFFECT`, Control SHALL offer a Lights tab with live case-light control (`SET_PIN`), the case-light sleep toggle, and RGB effect controls (`VO_LIGHT_EFFECT`) matching VO UI's Light control—including an effect picker sub-page for Solid, Breathe, Flow, Rainbow, Comet, Spread, Flash, and Printer status.
+When the printer has `output_pin caselight` or an RGB light (`gcode_macro VO_LIGHT_EFFECT` and one `neopixel`), Control SHALL offer a Lights tab with live case-light control (`SET_PIN`), the case-light sleep toggle, and, with the RGB light, RGB effect controls (`VO_LIGHT_EFFECT`) matching VO UI's Light control—including an effect picker sub-page for Solid, Breathe, Flow, Rainbow, Comet, Spread, Flash, and Printer status.
 
 #### Scenario: Picking an RGB effect on the touchscreen
 - **WHEN** an operator opens Control → Lights, taps the RGB effect button, and selects Rainbow

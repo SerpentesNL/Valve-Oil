@@ -215,8 +215,10 @@ pub fn has_caselight(p: &Printer) -> bool {
     p.has(CASELIGHT_PIN)
 }
 
+/// The RGB light runs effects: Valve Oil's macro and the printer's one neopixel, as VO UI's `useEffectLight`. The macro
+/// is installed on every printer, and a printer without the light (the Q2) has no neopixel.
 pub fn has_rgb(p: &Printer) -> bool {
-    p.has(LIGHT_MACRO)
+    p.has(LIGHT_MACRO) && p.objects.iter().filter(|o| o.starts_with("neopixel ")).count() == 1
 }
 
 pub fn has_any(p: &Printer) -> bool {
@@ -346,6 +348,20 @@ pub fn preview_led(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn rgb_light_needs_the_macro_and_one_neopixel() {
+        let mut p = Printer::default();
+        for (objects, has) in [
+            (json!([LIGHT_MACRO, "neopixel RGB"]), true),
+            (json!([LIGHT_MACRO]), false),
+            (json!(["neopixel RGB"]), false),
+            (json!([LIGHT_MACRO, "neopixel RGB", "neopixel other"]), false),
+        ] {
+            p.set_objects(&json!({ "objects": objects }));
+            assert_eq!(has_rgb(&p), has, "{objects}");
+        }
+    }
 
     #[test]
     fn reads_light_state_and_formats_vo_ui_gcode() {
