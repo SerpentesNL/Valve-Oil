@@ -1,0 +1,28 @@
+# PR #531 (951c0ec0): the config backup refused any link in config/ but QIDI's vendor links, with "Runtime tree
+# contains a symlink", so on a printer with an operator's link (Shake&Tune's K-ShakeTune) every install, update,
+# automatic update, and uninstall stopped before changing anything, and nothing the refusal named finished.
+# Property: S1.5
+# Run: install-max4-operator_link
+# Cuts: none
+diff --git a/installer/runtime/backup.py b/installer/runtime/backup.py
+--- a/installer/runtime/backup.py
++++ b/installer/runtime/backup.py
+@@ -18,6 +18,7 @@ from .fs_atomic import atomic_write_bytes, fsync_directory
+ from .path_safety import (
+     ensure_external_path_has_no_symlink_components,
+     ensure_runtime_path_has_no_symlink_components,
++    ensure_runtime_tree_has_no_symlinks,
+ )
+ from .naming import (
+     EARLIER_INSTALL_BACKUP_LABEL_PREFIX,
+@@ -240,6 +241,10 @@ def create_config_backup(
+         printer_data_root=printer_data_root,
+         target=source_root,
+     )
++    ensure_runtime_tree_has_no_symlinks(
++        source_root,
++        allowed_relative_symlinks=CONFIG_BACKUP_IGNORED_SYMLINKS,
++    )
+     entries = list(_config_entries(source_root))
+     if not any(link is None for _, link in entries):
+         raise BackupArchiveError(

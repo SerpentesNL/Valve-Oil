@@ -1,0 +1,45 @@
+# 26.11.18.2 stranding 3 (PR #345, 6670ec74): an install that found QIDI's filament sensor section already deleted, by
+# an earlier install a power cut stopped, recorded only its hash, and uninstall wrote the hash into printer.cfg in the
+# section's place and stopped.
+# Property: S1.6
+# Run: install-max4-stock
+# Cuts: in write_installed_state$
+diff --git a/installer/runtime/runner.py b/installer/runtime/runner.py
+--- a/installer/runtime/runner.py
++++ b/installer/runtime/runner.py
+@@ -1004,14 +1004,6 @@ def _collect_install_patch_results(
+             patches.classify_install_section_delete(current_section, patch, detected_firmware),
+             prior_state,
+         )
+-        if result.classification == patches.INSTALL_NOOP_DESIRED and patches.is_section_hash(result.expected):
+-            # Already deleted with no record of what it held: record QIDI's text so uninstall can put it back.
+-            stock = patches.stock_section_text(
+-                paths.installer_root / manifest.printer_for_firmware(detected_firmware).stock_snapshot(detected_firmware),
+-                patch.file, patch.section, result.expected,
+-            )
+-            if stock is not None:
+-                result = replace(result, expected=stock)
+         results.append(result)
+     return tuple(results)
+ 
+diff --git a/installer/runtime/uninstall.py b/installer/runtime/uninstall.py
+--- a/installer/runtime/uninstall.py
++++ b/installer/runtime/uninstall.py
+@@ -730,16 +730,7 @@ def _uninstall_patch_ledger(
+     stock_root = paths.installer_root / printer.stock_snapshot(firmware) if printer is not None else None
+     ledger = []
+     for entry in state.patch_ledger:
+-        if entry.option == "__section__" and patches.is_section_hash(entry.expected):
+-            # An install that found the section already deleted recorded only its hash: put QIDI's text back,
+-            # or leave it deleted when the bundle has no copy, rather than writing the hash into the file.
+-            stock = (
+-                patches.stock_section_text(stock_root, entry.file, entry.section, entry.expected)
+-                if stock_root is not None
+-                else None
+-            )
+-            entry = dataclasses.replace(entry, expected=stock if stock is not None else patches.SECTION_DELETED)
+-        elif (
++        if (
+             stock_root is not None
+             and entry.option != "__section__"
+             and entry.expected != entry.desired

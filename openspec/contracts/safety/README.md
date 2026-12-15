@@ -12,7 +12,7 @@ Everything else, the UI included, ranks below both. When the safe choice for one
 ## Files
 
 - `properties.yaml`: each property with its id, rank, and plain sentence, and the exceptions with their reasons.
-- `start-states.yaml`: the states operators reach that every lifecycle operation and flow starts from, each with the builder that makes it.
+- `start-states.yaml`: the lifecycle operations, and the states operators reach that every operation and flow starts from, each with the builder that makes it.
 - `unreached.yaml`: installer call sites that can change the printer and that no scenario reaches, each with the reason.
 - `known.yaml`: counterexamples whose fixes are still landing, each with its replay id and issue. The check warns on each and fails once one stops happening, so the entry goes with its fix.
 
@@ -22,7 +22,7 @@ The code owner reviews every change to these files.
 
 - **Crash points.** Each lifecycle operation runs on each printer from each start state. Power is cut before each change it makes, everything not yet flushed to storage is lost, and the fake printer boots and runs the next run. Then the rank-1 properties are checked. Each operation also runs once with each command it starts failing.
 - **Orderings.** Each print, Box, and calibration flow runs on each printer from each start state, with Klipper's background timers running. At each point where something could arrive on the printer, one event is injected and the rank-2 properties are checked. The event can be a timer or handler the printer registered, an operator command, a sensor, or a failure.
-- **Regressions.** Bugs that shipped are put back one at a time from `installer/tests/safety/regressions/`, and each must fail its property.
+- **Regressions.** Bugs that shipped are put back one at a time from `installer/tests/safety/regressions/`, and each must fail its property. A rank-1 regression must also hold its property without its patch.
 - **Coverage.** An installer call site no scenario reaches fails unless `unreached.yaml` lists it. A command with no stand-in fails. A Klipper background actor without a `# vo-actor:` line fails `scripts/check_actors.py`.
 
 A pass holds only as far as the stand-ins match QIDI's code and the printer's hardware. Each property names the stand-ins it rests on. A pass never means safe on hardware.
@@ -37,3 +37,10 @@ Each failure prints a replay id. `python3 scripts/check_safety.py --replay <id>`
 - QIDI behavior the stand-ins get wrong. The real-module harness that checks them needs QIDI's binaries and stays off CI.
 - QIDI's Klipper. The checks run Valve Oil's Klipper, the default.
 - The Rust services' own file writes, which are atomic and flushed and are reviewed in each change.
+- These shipped rank-1 bugs, which no regression puts back:
+  - `/sbin` replaced by QIDI's Format External Storage (PR #334). The state can't start before Valve Oil runs, and only an install repairs it. Uninstall, restore, and the name migration from it leave it unable to start, so S1.1 would fail on QIDI's breakage. The maintainer decides whether those runs repair `/sbin` too.
+  - #390, a rollback of a host file patched under the tltg names. The tltg-era start state has this release's host patches, and an earlier release's patched files would need that release's patcher.
+  - #445, unmarked earlier update-check units. S1.6 compares an uninstall with the uncut run's, which the bug leaves the same units in, and the boot skips units the start state had.
+  - PR #439, host changes left after QIDI's update deleted the state. S1.6 compares an uninstall with the uncut run's, which the bug leaves the same changes in.
+  - PR #527, the Klipper config committed before the system changes. A failed system change puts back the Valve Oil Klipper the printer had, and every installed start state has this release's, so the new config still loads.
+  - The window in `bootstrap.copy_bundle`. The installer copies the bundle only at the printer's own paths, which no fake printer has.

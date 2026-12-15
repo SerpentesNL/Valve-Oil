@@ -1,0 +1,18 @@
+# 26.11.18.2 stranding 1 (PR #345, 6670ec74): a new install a power cut stopped left Valve Oil's files with no state,
+# and the next install took them for a hand-copied install and reset the config folder to QIDI's, SAVE_CONFIG block
+# and links with it. This takes out the install-started marker's part in telling the two apart.
+# Property: S1.4
+# Run: install-max4-stock
+# Cuts: in write_installed_state$
+diff --git a/installer/runtime/legacy_manual_install.py b/installer/runtime/legacy_manual_install.py
+--- a/installer/runtime/legacy_manual_install.py
++++ b/installer/runtime/legacy_manual_install.py
+@@ -138,7 +138,7 @@ def detect_legacy_manual_install(
+     paths: RuntimePaths,
+     manifest: Manifest,
+ ) -> LegacyManualInstallReport | None:
+-    if state_present(paths.printer_data_root / manifest.state_file) or install_started_path(paths).exists():
++    if state_present(paths.printer_data_root / manifest.state_file):
+         return None
+ 
+     markers = []

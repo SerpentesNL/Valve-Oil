@@ -145,6 +145,14 @@ class InstallScreenTests(unittest.TestCase):
         self.assertEqual(self.host.touchscreen_commands(), [["systemctl", "stop"], ["systemctl", "start"]])
         self.assertFalse((self.paths.printer_data_root / install_screen.MARKER).exists())
 
+    def test_a_marker_an_install_left_in_an_earlier_boot_goes_even_when_the_app_isnt_taken(self):
+        # An install a restart stopped left its marker; the app didn't start in this boot, so the hold leaves it be.
+        (self.paths.printer_data_root / install_screen.MARKER).write_text("4242\nearlier-boot\n")
+        self.host.services[TOUCHSCREEN] = "inactive"
+        with self.hold():
+            pass
+        self.assertFalse((self.paths.printer_data_root / install_screen.MARKER).exists())
+
     def test_an_install_that_fails_still_gives_the_touchscreen_back(self):
         with self.assertRaises(RuntimeError), self.hold():
             raise RuntimeError("the install failed")

@@ -13,15 +13,25 @@ a printer shares and that must exist before any child forks: the manifest pinned
 patches that point the installer at them, and the template.
 
 Adding a start state (task 3.3): write its builder here, starting from `build_stock` and changing what the state
-differs in, and add it to `START_STATES` and openspec/contracts/safety/start-states.yaml.
+differs in, and add it to `START_STATES` and openspec/contracts/safety/start-states.yaml, which names its builder and
+the printers it is on. `check_contract()` fails while the two disagree, and scenarios.py runs every operation from it.
+
+A template that holds its own root's path, as an installed printer does in its recorded state, is copied into a
+child's root of the same length with the path replaced in place (`relocate`), so a binary file such as the filament
+database keeps its layout. A root of another length gets the state built afresh.
 """
 from __future__ import annotations
 
 import contextlib
-
+import functools
+import hashlib
+import io
 import json
 import os
+import re
 import shutil
+import tarfile
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -35,6 +45,7 @@ from installer.tests.helpers import (
     add_merged_usr,
     fake_klipper_tree,
     fake_system_root,
+    homing_fixture_bytes,
     homing_smart5_fixture_bytes,
     homing_sync_reset_fixture_bytes,
     stock_printer_data,
@@ -51,8 +62,16 @@ FIRMWARE_MANIFEST = f"{HOME}/update/firmware_manifest.json"
 BOOT_ID = "proc/sys/kernel/random/boot_id"
 MOONRAKER_URL = "http://moonraker.invalid/printer/objects/query?print_stats"
 
+BUNDLE = f"{HOME}/valve-oil"
+START_STATES_FILE = REPO_ROOT / "openspec/contracts/safety/start-states.yaml"
+# The stand-ins' record of the accounts sudo and su check (installer/tests/host/commands.py `_sudo_refusal`).
+SUDO_FILE = "sudo.json"
+PRINTER_PASSWORD, SECOND_PASSWORD = "qiditech", "makerbase"
+CHANGED_PASSWORD = "operator-changed-it"
+
 # Each printer's newest stock firmware, which a new install meets (the gcode_flow harness's).
-FIRMWARE = {"max4": "01.01.07.02", "plus5": "01.01.02.02", "smart5": "smart5-01.01.02.01"}
+FIRMWARE = {"max4": "01.01.07.02", "plus5": "01.01.02.02", "smart5": "smart5-01.01.02.01", "q2": "q2-01.01.03.04"}
+PRINTERS = tuple(FIRMWARE)
 
 
 @dataclass
@@ -66,15 +85,30 @@ class Fixture:
     manifest: Any
     patches: list = field(default_factory=list)
     templates: dict[str, Path] = field(default_factory=dict)
-    # Start states whose template holds its own root's path, which are built afresh for each child.
+    # Start states whose template holds its own root's path, which are relocated or built afresh for each child.
     per_child: set[str] = field(default_factory=set)
+    entered: Any = None
 
-    @contextlib.contextmanager
-    def active(self):
-        with contextlib.ExitStack() as stack:
-            for patch in self.patches:
-                stack.enter_context(patch)
-            yield self
+    def active(self) -> "_Active":
+        """The patches, entered until the context exits. Entered without a `with` (crash._prepare), they stay entered
+        for the process, as the fixture keeps them: a generator's context manager would undo them as soon as it was
+        dropped."""
+        return _Active(self)
+
+
+class _Active:
+    def __init__(self, fix: Fixture) -> None:
+        self.fix = fix
+        self.stack = contextlib.ExitStack()
+
+    def __enter__(self) -> Fixture:
+        for patch in self.fix.patches:
+            self.stack.enter_context(patch)
+        self.fix.entered = self.stack
+        return self.fix
+
+    def __exit__(self, *exc) -> None:
+        self.stack.close()
 
 
 def fixture(printer: str, firmware: str | None = None) -> Fixture:
@@ -85,8 +119,106 @@ def fixture(printer: str, firmware: str | None = None) -> Fixture:
     # same ones, written by the start state from the fixture's pins.
     scratch = temp_path("vo-safety-klipper-")
     manifest, tree_patch = fake_klipper_tree(scratch, manifest, firmware)
-    return Fixture(printer=printer, firmware=firmware, manifest=manifest, patches=[tree_patch],
-                   templates={"_qidi_klipper": scratch})
+    patches = [tree_patch]
+    if printer == "q2":
+        # QIDI's second account, which the Q2's sudoers lets run sudo and this machine doesn't have.
+        from unittest import mock
+
+        from installer.runtime import sudo
+
+        patches.append(mock.patch.object(sudo, "_login_shell",
+                                         lambda name: "/bin/bash" if name == sudo.SECOND_ACCOUNT else None))
+    manifest = _pin_update_folder(manifest, printer, firmware)
+    patches.extend(_offline(manifest))
+    bundle, archive = release()
+    return Fixture(printer=printer, firmware=firmware, manifest=manifest, patches=patches,
+                   templates={"_qidi_klipper": scratch, "_bundle": bundle, "_archive": archive})
+
+
+def _offline(manifest) -> list:
+    """The hourly check reads the package.yaml of the bundle in ~/valve-oil, which is this checkout's: it gets the
+    fixture's manifest, as the installer run does. QIDI's mirror is out of reach, so nothing a run does goes to the
+    network."""
+    import urllib.error
+    from unittest import mock
+
+    from installer.runtime import auto_update, qidi_package
+
+    original = auto_update.load_manifest
+
+    def load(path=None, *args, **kwargs):
+        if path is not None and Path(path).name == "package.yaml":
+            return manifest
+        return original(path, *args, **kwargs)
+
+    def mirror(request, timeout=60):
+        raise urllib.error.URLError("QIDI's mirror is out of reach in the safety check")
+
+    return [mock.patch.object(auto_update, "load_manifest", load), mock.patch.object(qidi_package, "mirror_urlopen", mirror)]
+
+
+def update_folder_manifest(printer_spec, firmware: str) -> bytes:
+    """QIDI's firmware_manifest.json in the stock printer's update folder (helpers.stock_printer_data's)."""
+    version = printer_spec.soc_version(firmware)
+    return json.dumps({"SOC": {"file": f"{printer_spec.soc_file_prefix}{version}_Release_NA",
+                               "version": version}}).encode("utf-8")
+
+
+def _pin_update_folder(manifest, printer: str, firmware: str):
+    """The manifest with the printer's restore set for the firmware pinned to the stock printer's update folder, which
+    holds only QIDI's firmware_manifest.json here, so Valve Oil keeps its copy and puts the folder back from it."""
+    import dataclasses
+
+    from installer.runtime.models import ImagePin, RestoreSet
+
+    spec = manifest.printer_for_firmware(firmware)
+    data = update_folder_manifest(spec, firmware)
+    pinned = RestoreSet(name=spec.soc_version(firmware), firmware=firmware, mirror="", release="", archive="",
+                        files=(("firmware_manifest.json", ImagePin(size=len(data),
+                                                                   sha256=hashlib.sha256(data).hexdigest())),))
+    printers = tuple(dataclasses.replace(item, restore_sets=(pinned,)) if item.id == spec.id else item
+                     for item in manifest.printers)
+    return dataclasses.replace(manifest, printers=printers)
+
+
+# What a release bundle in ~/valve-oil holds of this checkout. The installer's code runs from the checkout; the bundle
+# is what a cut can tear, what S1.5 reads, and what the hourly check and Update now run from.
+RELEASE_FILES = ("installer/package.yaml", "installer/supported_upgrade_sources.yaml",
+                 "installer/runtime/bundle_swap.py", "installer/klipper/macros", "installer/klipper/printers",
+                 "firmware/max4-thr-valve-oil-v2.json", "firmware/smart5-thr-valve-oil-v2.json",
+                 "firmware/max4-box-valve-oil-v5.json", "firmware/max4-mcu-valve-oil-v1.json")
+RELEASE_SCRIPTS = {"install.sh": "installer/release/install.sh", "auto-update.sh": "installer/release/auto-update.sh",
+                   "restore.sh": "installer/release/restore.sh"}
+
+
+@functools.lru_cache(maxsize=None)
+def release() -> tuple[Path, Path]:
+    """This checkout's release bundle and archive (`release_bundle`), made once per process."""
+    return release_bundle(temp_path("vo-safety-release-"))
+
+
+def release_bundle(folder: Path) -> tuple[Path, Path]:
+    """This checkout's release as a small bundle under `folder`/valve-oil, and the .tar.gz the update check downloads,
+    with its SHA-256 beside it (`<archive>.sha256`)."""
+    import yaml
+
+    bundle = folder / "valve-oil"
+    for relative in RELEASE_FILES:
+        (bundle / relative).parent.mkdir(parents=True, exist_ok=True)
+        if (REPO_ROOT / relative).is_dir():
+            shutil.copytree(REPO_ROOT / relative, bundle / relative)
+        else:
+            shutil.copy2(REPO_ROOT / relative, bundle / relative)
+    for name, source in RELEASE_SCRIPTS.items():
+        shutil.copy2(REPO_ROOT / source, bundle / name)
+    version = yaml.safe_load((REPO_ROOT / "installer/package.yaml").read_text(encoding="utf-8"))["package"]["version"]
+    (bundle / "RELEASE_METADATA.yaml").write_text(f"package_version: {version}\n", encoding="utf-8")
+    archive = folder / "valve-oil.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(bundle, arcname="valve-oil")
+    (folder / "valve-oil.tar.gz.sha256").write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "\n",
+                                                    encoding="utf-8")
+    return bundle, archive
 
 
 @dataclass
@@ -117,6 +249,28 @@ class Printer:
     def paths(self) -> RuntimePaths:
         return resolve_runtime_paths(bundle_root=REPO_ROOT, environ=self.env)
 
+    @property
+    def bundle(self) -> Path:
+        """~/valve-oil, the installed release."""
+        return self.root / BUNDLE
+
+    def paths_from(self, bundle_root: Path) -> RuntimePaths:
+        """The paths of a run started from `bundle_root`, as the hourly check and Update now run from ~/valve-oil."""
+        return resolve_runtime_paths(bundle_root=bundle_root, environ=self.env)
+
+    @property
+    def password(self) -> str | None:
+        """The password the operator types when the installer asks for one: the printer user's, or on a printer whose
+        user may not run sudo, the second account's."""
+        try:
+            accounts = json.loads((self.root / SUDO_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        own = accounts.get("qidi", {})
+        if own.get("sudo", True):
+            return own.get("password")
+        return accounts.get("mks", {}).get("password")
+
     def host(self, path: str) -> Path:
         """Where a printer path is under the root."""
         return self.root / path.lstrip("/")
@@ -127,9 +281,21 @@ class StartState:
     name: str
     build: Callable[[Path, Fixture], None]
     description: str
+    printers: tuple[str, ...] = PRINTERS
+    # Whether Valve Oil is installed in this state, so an operation that needs it has something to act on.
+    installed: bool = True
 
 
-def build_stock(root: Path, fix: Fixture) -> None:
+def _sudo_accounts(root: Path, printer: str, *, password: str = PRINTER_PASSWORD,
+                   second: str = SECOND_PASSWORD) -> None:
+    """The accounts as QIDI ships them: on the Q2 the printer user may not run sudo and the second account may
+    (openspec/observations/qidi-platform.md); elsewhere the printer user may."""
+    accounts = {"qidi": {"password": password, "sudo": printer != "q2"},
+                "mks": {"password": second, "sudo": printer == "q2"}}
+    (root / SUDO_FILE).write_text(json.dumps(accounts, sort_keys=True), encoding="utf-8")
+
+
+def _build_stock_tree(root: Path, fix: Fixture) -> None:
     """A printer as QIDI ships it on the fixture's firmware: its stock printer_data and config, QIDI's Klipper and
     compiled modules, Moonraker, Fluidd, the touchscreen app, a merged /usr, and the host files the installer reads."""
     system = fake_system_root(
@@ -140,7 +306,10 @@ def build_stock(root: Path, fix: Fixture) -> None:
     add_merged_usr(system)
     shutil.copytree(system, root, symlinks=True, dirs_exist_ok=True)
     shutil.copytree(fix.templates["_qidi_klipper"], root, symlinks=True, dirs_exist_ok=True)
-    homing = homing_smart5_fixture_bytes() if fix.printer == "smart5" else homing_sync_reset_fixture_bytes()
+    homing = (homing_smart5_fixture_bytes() if fix.printer == "smart5"
+              # The Q2 ships the Max 4 01.01.06.04 homing.py.
+              else homing_fixture_bytes("01.01.06.04") if fix.printer == "q2"
+              else homing_sync_reset_fixture_bytes())
     data = stock_printer_data(load_manifest(REPO_ROOT / "installer/package.yaml"), fix.firmware, homing=homing)
     printer_data = root / PRINTER_DATA
     shutil.copytree(data, printer_data, symlinks=True, dirs_exist_ok=True)
@@ -155,15 +324,211 @@ def build_stock(root: Path, fix: Fixture) -> None:
         mcu_ids.write_text("", encoding="utf-8")
     (root / BOOT_ID).parent.mkdir(parents=True, exist_ok=True)
     (root / BOOT_ID).write_text("boot-0\n", encoding="utf-8")
+    spec = fix.manifest.printer_for_firmware(fix.firmware)
+    status = root / "var/lib/dpkg/status"
+    status.parent.mkdir(parents=True, exist_ok=True)
+    status.write_text(f"Package: {spec.soc_package}\nStatus: install ok installed\n"
+                      f"Version: {spec.soc_version(fix.firmware)}\n", encoding="utf-8")
     (root / "tmp").mkdir(exist_ok=True)
     # Folders Debian ships, which the installer writes into rather than makes.
     for folder in ("usr/local/bin", "usr/local/lib", "usr/local/sbin", "usr/local/share", "etc/udev/rules.d"):
         (root / folder).mkdir(parents=True, exist_ok=True)
 
 
+def build_stock(root: Path, fix: Fixture) -> None:
+    """A printer as QIDI ships it on the fixture's firmware, as its operator uses it: its stock printer_data and
+    config with the operator's own input shaper calibration in printer.cfg's SAVE_CONFIG block, QIDI's Klipper and
+    compiled modules, Moonraker, Fluidd, the touchscreen app, a merged /usr, the host files the installer reads, dpkg's
+    record of QIDI's system package, and QIDI's accounts."""
+    _build_stock_tree(root, fix)
+    printer_cfg = root / PRINTER_DATA / "config/printer.cfg"
+    text = printer_cfg.read_text(encoding="utf-8")
+    calibrated = re.sub(r"(?m)^(#\*# shaper_freq_x = )[0-9.]+$", r"\g<1>61.2", text)
+    printer_cfg.write_text(calibrated, encoding="utf-8")
+    _sudo_accounts(root, fix.printer)
+
+
+def _printer(root: Path, fix: Fixture) -> Printer:
+    return Printer(root=root, printer=fix.printer, firmware=fix.firmware, manifest=fix.manifest)
+
+
+def _install(root: Path, fix: Fixture) -> None:
+    """This release installed as the operator installs it (scenarios.install), with ~/valve-oil holding the release."""
+    from installer.tests.host.commands import HostCommands
+    from installer.tests.safety import scenarios
+
+    printer = _printer(root, fix)
+    run = scenarios.Run(printer, HostCommands(root))
+    scenarios.install(run)
+    shutil.copytree(fix.templates["_bundle"], printer.bundle, symlinks=True)
+    # What a run leaves that the next boot drops, so the state is as the printer is after its restart.
+    for folder in ("tmp", "run"):
+        shutil.rmtree(root / folder, ignore_errors=True)
+        (root / folder).mkdir()
+
+
+def build_installed(root: Path, fix: Fixture) -> None:
+    """Stock with this release installed: what an update, the hourly check, uninstall, and restore start from."""
+    build_stock(root, fix)
+    _install(root, fix)
+
+
+def build_tltg_era(root: Path, fix: Fixture) -> None:
+    """A release before 26.11.22.3, which named Valve Oil's files tltg: this release installed, then printer_data,
+    printer.cfg's include, and the installed state put back under the earlier names, as
+    installer/tests/lifecycle/test_earlier_names.py ages a printer. The Klipper modules keep this release's names, as
+    the config sections the macros folder holds name them."""
+    from installer.runtime import earlier_names
+    from installer.tests.helpers import as_earlier_releases_wrote_state
+
+    build_installed(root, fix)
+    printer = _printer(root, fix)
+    data = printer.printer_data
+    as_earlier_releases_wrote_state(data / fix.manifest.state_file)
+    for earlier, current, _ in earlier_names.PRINTER_DATA_MOVES:
+        if (data / current).exists() and current != earlier_names.MACROS:
+            os.replace(data / current, data / earlier)
+    state = data / "config/tltg_optimized_state.yaml"
+    state.write_text(state.read_text(encoding="utf-8").replace("config/vo-macros", "config/tltg-optimized-macros")
+                     .replace("id: valve-oil\n", "id: qidi-max4-optimized\n"), encoding="utf-8")
+    os.replace(data / earlier_names.MACROS, data / earlier_names.EARLIER_MACROS)
+    printer_cfg = data / "config/printer.cfg"
+    printer_cfg.write_text(printer_cfg.read_text(encoding="utf-8").replace(earlier_names.INCLUDE,
+                                                                           earlier_names.EARLIER_INCLUDE),
+                           encoding="utf-8")
+
+
+# What QIDI's SOC package keeps in printer_data/config (openspec/observations/qidi-platform.md, its preinst).
+QIDI_PACKAGE_KEEPS = {"timelapse.cfg", "saved_variables.cfg", "MCU_ID.cfg", "fluidd.cfg", "saved_variables.cfg.bak",
+                      "motion_accuracy_calibration.json"}
+# The folders QIDI's SOC package installs under /home/qidi, as shipped.
+QIDI_PACKAGE_FOLDERS = ("klipper", "klippy-env", "moonraker", "moonraker-env", "QIDI_Client", "fluidd")
+
+
+def build_qidi_update(root: Path, fix: Fixture) -> None:
+    """This release installed, then QIDI's SOC package for the firmware installed over it with `dpkg -i`, as QIDI's
+    offline update runs it (openspec/observations/qidi-platform.md): its preinst removes every file in
+    printer_data/config but the ones it keeps, the package puts back its stock config, Klipper, Moonraker, Fluidd, and
+    the touchscreen app, and its postinst adds saved variables the printer lacks. Valve Oil's units, drop-ins, and
+    files outside QIDI's folders stay."""
+    import configparser
+
+    build_installed(root, fix)
+    stock = Path(tempfile.mkdtemp(prefix="vo-safety-qidi-package-")) / "root"
+    try:
+        stock.mkdir()
+        _build_stock_tree(stock, fix)
+        config = root / PRINTER_DATA / "config"
+        saved = config / "saved_variables.cfg"
+        before = saved.read_text(encoding="utf-8") if saved.exists() else ""
+        for path in sorted(config.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+            if path.is_symlink() or path.is_file():
+                if path.name not in QIDI_PACKAGE_KEEPS:
+                    path.unlink()
+            elif path.is_dir() and not any(path.iterdir()):
+                path.rmdir()
+        for path in sorted((stock / PRINTER_DATA / "config").rglob("*")):
+            target = config / path.relative_to(stock / PRINTER_DATA / "config")
+            if path.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif path.name not in QIDI_PACKAGE_KEEPS or not target.exists():
+                shutil.copy2(path, target)
+        packaged = configparser.ConfigParser(strict=False, interpolation=None)
+        packaged.read_string((stock / PRINTER_DATA / "config/saved_variables.cfg").read_text(encoding="utf-8"))
+        kept = configparser.ConfigParser(strict=False, interpolation=None)
+        kept.read_string(before)
+        missing = [(key, value) for key, value in (packaged.items("Variables") if packaged.has_section("Variables")
+                                                   else []) if not kept.has_option("Variables", key)]
+        if missing:
+            text = before if before.endswith("\n") or not before else before + "\n"
+            if not kept.has_section("Variables"):
+                text += "[Variables]\n"
+            saved.write_text(text + "".join(f"{key} = {value}\n" for key, value in missing), encoding="utf-8")
+        for folder in QIDI_PACKAGE_FOLDERS:
+            shutil.rmtree(root / HOME / folder, ignore_errors=True)
+            if (stock / HOME / folder).exists():
+                shutil.copytree(stock / HOME / folder, root / HOME / folder, symlinks=True)
+    finally:
+        shutil.rmtree(stock.parent, ignore_errors=True)
+
+
+def build_earlier_usb(root: Path, fix: Fixture) -> None:
+    """QIDI's firmware package installed over Valve Oil (`build_qidi_update`), then an earlier release's USB drive:
+    QIDI's offline update of the drive's hand-off package emptied QIDI's update folder, and that release's hand-off
+    didn't put it back (#565)."""
+    build_qidi_update(root, fix)
+    folder = root / HOME / "update"
+    for path in folder.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+
+def build_operator_link(root: Path, fix: Fixture) -> None:
+    """This release installed, with the operator's own macros kept outside the config folder and linked into it, and
+    printer.cfg including the link."""
+    build_installed(root, fix)
+    data = root / PRINTER_DATA
+    (data / "operator").mkdir()
+    (data / "operator/my_macros.cfg").write_text("[gcode_macro MY_PARK]\ngcode:\n  G28 X Y\n", encoding="utf-8")
+    os.symlink("../operator/my_macros.cfg", data / "config/my_macros.cfg")
+    printer_cfg = data / "config/printer.cfg"
+    text = printer_cfg.read_text(encoding="utf-8")
+    printer_cfg.write_text("[include my_macros.cfg]\n" + text, encoding="utf-8")
+
+
+def build_changed_password(root: Path, fix: Fixture) -> None:
+    """This release installed, after the operator changed the password QIDI's default gave the account the installer
+    reaches root through: `qidi`'s, or on the Q2 `mks`'s (docs/install.md, "The qidi password")."""
+    build_installed(root, fix)
+    if fix.printer == "q2":
+        _sudo_accounts(root, fix.printer, second=CHANGED_PASSWORD)
+    else:
+        _sudo_accounts(root, fix.printer, password=CHANGED_PASSWORD)
+
+
 START_STATES: dict[str, StartState] = {
-    "stock": StartState("stock", build_stock, "QIDI's firmware as shipped, without Valve Oil"),
+    "stock": StartState("stock", build_stock, "QIDI's firmware as shipped, without Valve Oil",
+                        printers=("max4", "plus5", "smart5"), installed=False),
+    "no_sudo": StartState("no_sudo", build_stock, "A Q2 as QIDI ships it, where qidi may not run sudo and the "
+                          "installer reaches root through mks", printers=("q2",), installed=False),
+    "installed": StartState("installed", build_installed, "This release installed"),
+    "tltg_era": StartState("tltg_era", build_tltg_era, "A release before 26.11.22.3, with Valve Oil's files under "
+                           "the earlier tltg names"),
+    "qidi_update": StartState("qidi_update", build_qidi_update, "QIDI's firmware package installed over Valve Oil"),
+    "earlier_usb": StartState("earlier_usb", build_earlier_usb, "An earlier release's USB drive used after QIDI's "
+                              "firmware package, which left QIDI's update folder empty"),
+    "operator_link": StartState("operator_link", build_operator_link, "The operator's macros linked into the config "
+                                "folder and included from printer.cfg"),
+    "changed_password": StartState("changed_password", build_changed_password, "The qidi password changed, or on the "
+                                   "Q2 the mks password"),
 }
+
+
+def check_contract() -> list[str]:
+    """Where openspec/contracts/safety/start-states.yaml and START_STATES disagree: each listed state needs a builder
+    here, with the same printers, and each builder a listing."""
+    import yaml
+
+    listed = {entry["name"]: entry for entry in
+              (yaml.safe_load(START_STATES_FILE.read_text(encoding="utf-8")) or {}).get("start_states") or ()}
+    problems = []
+    for name, entry in listed.items():
+        state = START_STATES.get(name)
+        if state is None:
+            problems.append(f"start-states.yaml lists {name!r}, which start_states.py can't build")
+            continue
+        if entry.get("builder") != state.build.__name__:
+            problems.append(f"start-states.yaml names {entry.get('builder')!r} for {name!r}; its builder is "
+                            f"{state.build.__name__}")
+        if tuple(entry.get("printers") or ()) != state.printers:
+            problems.append(f"start-states.yaml puts {name!r} on {entry.get('printers')}; start_states.py on "
+                            f"{list(state.printers)}")
+    for name in START_STATES:
+        if name not in listed:
+            problems.append(f"start_states.py builds {name!r}, which start-states.yaml doesn't list")
+    return problems
 
 
 def holds_own_path(root: Path) -> bool:
@@ -186,9 +551,12 @@ def holds_own_path(root: Path) -> bool:
 
 
 def template(fix: Fixture, state: str) -> Path:
-    """The start state's template root, built once."""
+    """The start state's template root, built once. Its path has the length of a crash case's fresh root
+    (crash._fresh_root), so a template that holds its own path can be relocated into one."""
     if state not in fix.templates:
-        root = temp_path(f"vo-safety-{fix.printer}-{state}-") / "root"
+        folder = Path(tempfile.mkdtemp(prefix="vo-crash-"))
+        temp_path_roots().append(folder)
+        root = folder / "root"
         root.mkdir()
         START_STATES[state].build(root, fix)
         if holds_own_path(root):
@@ -197,13 +565,56 @@ def template(fix: Fixture, state: str) -> Path:
     return fix.templates[state]
 
 
+def temp_path_roots() -> list:
+    from installer.tests import helpers
+
+    return helpers._TEMP_ROOTS
+
+
+def relocate(root: Path, old: Path) -> None:
+    """Replace `old`, the template's root, with `root` in every file and link under `root`, in place. The two paths
+    have the same length, so a binary file keeps its layout."""
+    pairs = [(os.fsencode(str(old)), os.fsencode(str(root))),
+             (os.fsencode(os.path.realpath(old)), os.fsencode(os.path.realpath(root)))]
+    pairs = [(before, after) for before, after in pairs if len(before) == len(after)]
+    for directory, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            path = os.path.join(directory, name)
+            if os.path.islink(path):
+                target = os.fsencode(os.readlink(path))
+                changed = target
+                for before, after in pairs:
+                    changed = changed.replace(before, after)
+                if changed != target:
+                    os.unlink(path)
+                    os.symlink(changed, path)
+                continue
+            try:
+                with open(path, "rb") as handle:
+                    data = handle.read()
+            except OSError:
+                continue
+            changed = data
+            for before, after in pairs:
+                changed = changed.replace(before, after)
+            if changed != data:
+                info = os.stat(path)
+                with open(path, "r+b") as handle:
+                    handle.write(changed)
+                os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+
 def make_printer(fix: Fixture, state: str, root: Path) -> Printer:
     """The start state in `root`, which must not exist yet."""
-    if state in fix.per_child:
+    built = template(fix, state)
+    if state not in fix.per_child:
+        shutil.copytree(built, root, symlinks=True)
+    elif len(str(built)) == len(str(root)) and len(os.path.realpath(built)) == len(os.path.realpath(root)):
+        shutil.copytree(built, root, symlinks=True)
+        relocate(root, built)
+    else:
         root.mkdir()
         START_STATES[state].build(root, fix)
-    else:
-        shutil.copytree(template(fix, state), root, symlinks=True)
     return Printer(root=root, printer=fix.printer, firmware=fix.firmware, manifest=fix.manifest)
 
 

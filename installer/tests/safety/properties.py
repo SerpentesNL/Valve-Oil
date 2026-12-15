@@ -210,10 +210,14 @@ def S1_2(checked: Checked) -> list[str]:
         problems += _changed_python(checked, "home/qidi/vo-klipper")
     printer_cfg = checked.printer.printer_data / "config/printer.cfg"
     text = printer_cfg.read_text(encoding="utf-8", errors="replace") if printer_cfg.exists() else ""
+    # Each include is a glob, which Klipper takes with no files; while the name migration moves the folder, printer.cfg
+    # includes both names (earlier_names._move_macros), and the macros load when either folder is whole.
+    missing: list[list[str]] = []
     for include, folder in ((earlier_names.INCLUDE, earlier_names.MACROS),
                             (earlier_names.EARLIER_INCLUDE, earlier_names.EARLIER_MACROS)):
         if include not in text.splitlines():
             continue
+        missing.append([])
         prefix = f"{PRINTER_DATA}/{folder}/"
         shipped = {name: entry for name, entry in checked.baseline.after_op.items()
                    if name.startswith(prefix) and entry[0] == "file"}
@@ -225,8 +229,10 @@ def S1_2(checked: Checked) -> list[str]:
         for name, entry in sorted(shipped.items()):
             path = checked.printer.root / name
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != entry[1]:
-                problems.append(f"printer.cfg includes {folder}, and /{name} is "
-                                + ("missing" if not path.is_file() else "not Valve Oil's"))
+                missing[-1].append(f"printer.cfg includes {folder}, and /{name} is "
+                                   + ("missing" if not path.is_file() else "not Valve Oil's"))
+    if missing and all(missing):
+        problems += [line for lines in missing for line in lines]
     return problems
 
 
@@ -250,7 +256,10 @@ def S1_3(checked: Checked) -> list[str]:
     for unit in starting:
         if unit == touchscreen.VO_SCREEN:
             program = "usr/local/lib/valve-oil/vo-services"
-            if not _matches(checked, program, allow_start=False):
+            # The program the uncut run leaves, or the one the start state had installed (an uninstall stopped
+            # before it removed it); never a missing one.
+            had = checked.baseline.start.get(program) is not None
+            if not _matches(checked, program, allow_start=False) and not (had and _matches(checked, program)):
                 problems.append(f"{unit} starts, and /{program} isn't the program Valve Oil installs")
         else:
             from installer.runtime import qidiclient_firmware_popup
@@ -258,8 +267,11 @@ def S1_3(checked: Checked) -> list[str]:
             app = qidiclient_firmware_popup.FILE.lstrip("/")
             if checked.baseline.start.get(app) and not _matches(checked, app):
                 problems.append(f"{unit} starts, and /{app} is neither QIDI's build nor Valve Oil's")
+    # The boot animation is what reads an install's screen marker at boot (boot.step_boot_animation); without it the
+    # marker holds nothing, and the next install's hold writes its own.
     marker = checked.printer.printer_data / ".vo_install_screen"
-    if marker.exists():
+    held = "boot animation: a firmware update or an install holds the screen" in checked.boot.log
+    if marker.exists() and held:
         boot_id = (checked.printer.root / "proc/sys/kernel/random/boot_id").read_text().strip()
         if boot_id not in marker.read_text(encoding="utf-8", errors="replace").split():
             problems.append("an install's screen marker from an earlier boot still holds the screen")
@@ -325,7 +337,9 @@ def S1_5(checked: Checked) -> list[str]:
 
     problems = [text for prop, text in checked.boot.problems if prop == "S1.5"] if checked.stage == "boot" else []
     bundle = checked.host("/home/qidi/valve-oil")
-    if bundle.exists() or bundle.is_symlink():
+    if not (bundle.exists() or bundle.is_symlink()) and checked.baseline.start.get("home/qidi/valve-oil/install.sh"):
+        problems.append("~/valve-oil is gone, and the printer started with a release there")
+    elif bundle.exists() or bundle.is_symlink():
         for name in ("install.sh", "auto-update.sh", "installer/package.yaml", "installer/runtime/bundle_swap.py"):
             path = bundle / name
             if not path.is_file() or not path.read_bytes().strip():

@@ -1,0 +1,16 @@
+# Window (d), fixed in 9a16c1af: the name migration moved tltg-optimized-macros/ to vo-macros/ before it rewrote
+# printer.cfg's include, so a power cut between the two booted Klipper without Valve Oil's macros.
+# Property: S1.2
+# Run: migrate-max4-tltg_era
+# Cuts: in _move_macros$
+diff --git a/installer/runtime/earlier_names.py b/installer/runtime/earlier_names.py
+--- a/installer/runtime/earlier_names.py
++++ b/installer/runtime/earlier_names.py
+@@ -256,7 +256,6 @@ def _move_macros(paths: RuntimePaths) -> bool:
+     if (root / EARLIER_MACROS).is_dir() and not (root / EARLIER_MACROS).is_symlink():
+         if (root / MACROS).exists():
+             raise EarlierNamesError(f"Both {root / EARLIER_MACROS} and {root / MACROS} exist; remove the one you don't use.")
+-        _include_both(printer_cfg)
+         os.replace(root / EARLIER_MACROS, root / MACROS)
+         fsync_directory(root / "config")
+         moved = True

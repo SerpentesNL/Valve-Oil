@@ -259,7 +259,7 @@ def _write(paths: RuntimePaths, files: dict[str, bytes], *, sudo: SudoFn | None)
         folder.mkdir(mode=0o755, exist_ok=True)
         for name in _order(files):
             part = folder / (PART_PREFIX + name)
-            part.write_bytes(files[name])
+            _write_flushed(part, files[name])
             os.chmod(part, 0o644)
             os.replace(part, folder / name)
         (folder / NO_RESTORE_MARKER).unlink(missing_ok=True)
@@ -270,6 +270,14 @@ def _write(paths: RuntimePaths, files: dict[str, bytes], *, sudo: SudoFn | None)
         written = folder / name
         if not _plain_file(written) or written.read_bytes() != data:
             raise InstallerError(f"{written} isn't the file Valve Oil wrote there.")
+
+
+def _write_flushed(path: Path, data: bytes) -> None:
+    """Write a file and flush its data, so the rename that puts it in place never leaves it empty after a power cut."""
+    with open(path, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 def _write_as_root(paths: RuntimePaths, folder: Path, files: dict[str, bytes], sudo: SudoFn) -> None:
@@ -291,7 +299,7 @@ def _write_as_root(paths: RuntimePaths, folder: Path, files: dict[str, bytes], s
             root(["chmod", FOLDER_MODE, str(folder)])
         for name in _order(files):
             source, part = scratch / name, folder / (PART_PREFIX + name)
-            source.write_bytes(files[name])
+            _write_flushed(source, files[name])
             for command in (["chown", "root:root", str(source)], ["chmod", FILE_MODE, str(source)],
                             ["mv", "-f", str(source), str(part)], ["mv", "-f", str(part), str(folder / name)]):
                 root(command)
@@ -349,9 +357,10 @@ def _write_copy(paths: RuntimePaths, restore_set: RestoreSet, files: dict[str, b
     try:
         sums = "".join(f"{hashlib.sha256(data).hexdigest()} {name}\n" for name, data in sorted(files.items()))
         for name, data in {**files, SUMS_NAME: sums.encode(), COPY_SET_FILE: (restore_set.name + "\n").encode()}.items():
-            (staged / name).write_bytes(data)
+            _write_flushed(staged / name, data)
             os.chmod(staged / name, 0o644)
         os.chmod(staged, 0o755)
+        fsync_directory(staged)
         remove_copy(paths)
         os.rename(staged, copy)
         fsync_directory(paths.printer_data_root)

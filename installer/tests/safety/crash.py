@@ -238,13 +238,18 @@ def _fresh_root() -> Path:
     return Path(tempfile.mkdtemp(prefix="vo-crash-")) / "root"
 
 
+_last_message = ""  # the whole message of the last operation that ended with an error, which may name its recovery
+
+
 def _run_operation(function, printer, host) -> str:
     """Run an operation; what it ended with."""
+    global _last_message
     run = scenario_module.Run(printer, host)
     try:
         function(run)
     except Exception as exc:  # noqa: BLE001 - an installer that stops with an error ended there
         message = getattr(exc, "message", None) or str(exc)
+        _last_message = message
         return f"error: {type(exc).__name__}: {message.splitlines()[0][:300] if message else ''}"
     finally:
         if os.environ.get("VO_SAFETY_DEBUG"):
@@ -549,7 +554,12 @@ def _next_run(context: _Context, printer, result: Result, *, second: int | None)
     if not _is_refusal(outcome):
         return properties.NextRun("failed", outcome), recorder
     refused = properties.NextRun("refused", outcome)
-    recovery = _run_operation(scenario.recovery, printer, HostCommands(printer.root))
+    # S1.5: the refusal names a documented recovery, and that recovery finishes.
+    named = scenario_module.named_recovery(_last_message)
+    if named is None:
+        refused.recovery = "it names no documented recovery (" + ", ".join(scenario_module.RECOVERIES) + ")"
+        return refused, recorder
+    recovery = _run_operation(named, printer, HostCommands(printer.root))
     refused.recovery = recovery
     if recovery == "finished":
         again = _run_operation(scenario.next_run, printer, HostCommands(printer.root))
