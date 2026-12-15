@@ -751,15 +751,15 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             run_install(paths, self.manifest, reporter, input_stream=io.StringIO("yes\nno\nno\n"), urlopen=urlopen,
                         environ=env, run=run)
 
-        # sudo is asked once, refuses, and every privileged step goes through su: the hold's with QIDI's default for
-        # mks, as no override is set; the host steps with the none a test system root gets on either route.
+        # sudo is asked once, refuses, and every privileged step goes through su with QIDI's default for mks, as no
+        # override is set: the hold's first and last, and the host steps between.
         self.assertEqual(direct, [["-k", "-v"]])
-        held = [step for step in through if step[1] == "makerbase"]
-        self.assertEqual([command[:2] for command, _ in held],
-                         [["-k", "-v"], ["systemd-run", f"--unit={install_screen.WATCHER_UNIT_PREFIX}{os.getpid()}"],
-                          ["systemctl", "stop"], ["systemctl", "start"]])
-        self.assertEqual({password for _, password in through}, {"makerbase", ""})
-        self.assertIn((["systemctl", "daemon-reload"], ""), through)
+        commands = [command[:2] for command, _ in through]
+        self.assertEqual(commands[:3], [["-k", "-v"], ["systemd-run", f"--unit={install_screen.WATCHER_UNIT_PREFIX}{os.getpid()}"],
+                                        ["systemctl", "stop"]])
+        self.assertEqual(commands[-1], ["systemctl", "start"])
+        self.assertEqual({password for _, password in through}, {"makerbase"})
+        self.assertIn((["systemctl", "daemon-reload"], "makerbase"), through)
         self.assertTrue(load_installed_state(paths.config_root / "vo_state.yaml").system_ledger)
 
     def test_q2_install_refuses_a_stock_macro_that_differs_from_qidis(self):
@@ -2370,7 +2370,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         zone_environ = mock.patch.dict(os.environ, {"VO_SYSTEM_ROOT": str(system)})
         zone_environ.start()
         self.addCleanup(zone_environ.stop)
-        printer_time_zone.set_zone(paths, "America/Chicago", source="lookup", run=forbidden)
+        printer_time_zone.set_zone(paths, "America/Chicago", source="lookup", run=fake_host_run(system))
         settings = update_window.load_settings(paths)
         self.assertEqual((settings.timezone, settings.timezone_source), ("America/Chicago", "lookup"))
 
@@ -2545,7 +2545,8 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
 
         with mock.patch("installer.runtime.uninstall.remove_auto_update_units", side_effect=removing_units):
             result = run_uninstall(paths, self.manifest, self.compatibility, PlainReporter(io.StringIO()),
-                                   urlopen=moonraker_urlopen(), environ=environ)
+                                   urlopen=moonraker_urlopen(), environ=environ,
+                                   run=fake_host_run(printer_root.parent / "system"))
 
         self.assertIsNone(result.backup_label)
         self.assertEqual(enrolled_at_removal, [False])

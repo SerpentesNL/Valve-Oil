@@ -10,7 +10,6 @@ from .addons_cli import maybe_remove_addons
 from . import boot_logo, box_config, camera, filament_database, filament_library, klipper_cfg, klipper_tree, messages, patches, touchscreen
 from .legacy_manual_install import install_started_path
 from .auto_update import (
-    SYSTEM_ROOT_ENV,
     auto_updates_configured,
     enrollment_path,
     remove_auto_update_units,
@@ -664,13 +663,11 @@ def _remove_update_check(*, paths: RuntimePaths, reporter, input_stream, environ
         pass
     if not auto_updates_configured(environ):
         return
-    password = None
-    if not environ.get(SYSTEM_ROOT_ENV):
-        try:
-            password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
-        except SudoError as exc:
-            reporter.line(f"{messages.AUTO_UPDATE_DISABLE_FAILED} {exc.message}")
-            return
+    try:
+        password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
+    except SudoError as exc:
+        reporter.line(f"{messages.AUTO_UPDATE_DISABLE_FAILED} {exc.message}")
+        return
     remove_auto_update_units(environ=environ, run=run, password=password)
 
 

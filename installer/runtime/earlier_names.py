@@ -456,35 +456,23 @@ def _owned_folder(path: Path, marker: str) -> bool:
 
 
 def _active(unit: str, *, root: Path, run: RunFn) -> bool:
-    if _fake(root):
-        return False
     result = run(["systemctl", "is-active", unit], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
     return (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}
 
 
 def _remove(path: str, *, root: Path, run: RunFn, password: str | None, tree: bool = False) -> None:
-    if _fake(root):
-        target = _map(root, path)
-        if tree:
-            shutil.rmtree(target)
-        else:
-            target.unlink()
-        return
     if run_sudo(["rm", "-rf" if tree else "-f", "--", path], run=run, password=password or "").returncode != 0:
         raise EarlierNamesError(f"Could not remove {path}.")
 
 
 def _sudo(command: list[str], *, root: Path, run: RunFn, password: str | None) -> None:
-    if not _fake(root):
-        run_sudo(command, run=run, password=password or "")
-
-
-def _fake(root: Path) -> bool:
-    return root != Path("/")
+    run_sudo(command, run=run, password=password or "")
 
 
 def _map(root: Path, absolute: str) -> Path:
-    return Path(absolute) if not _fake(root) else root / absolute.lstrip("/")
+    """Where an absolute host path is under the system root: itself on the printer, inside a test's stand-in for /
+    otherwise."""
+    return Path(absolute) if root == Path("/") else root / absolute.lstrip("/")
 
 
 # ---- Klipper modules -------------------------------------------------------------------------------------------------

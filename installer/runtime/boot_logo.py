@@ -231,17 +231,15 @@ def _sha256(data: bytes) -> str:
 
 
 class Partition:
-    """The boot partition, read and written as root through sudo, or, under a test system root, a plain file."""
+    """The boot partition, read and written as root through sudo."""
 
-    def __init__(self, path: Path, *, password: str | None, run=subprocess.run, fake: bool = False):
-        self.path, self.password, self.run, self.fake = path, password, run, fake
+    def __init__(self, path: Path, *, password: str | None, run=subprocess.run):
+        self.path, self.password, self.run = path, password, run
 
     def exists(self) -> bool:
         return self.path.exists()
 
     def read(self) -> bytes:
-        if self.fake:
-            return self.path.read_bytes()
         result = run_sudo(["cat", str(self.path)], run=self.run, password=self.password or "", text=False,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if result.returncode:
@@ -251,11 +249,6 @@ class Partition:
     def write(self, data: bytes, runs: list[tuple[int, int]]) -> None:
         for first, count in runs:
             chunk = data[first * BLOCK:(first + count) * BLOCK]
-            if self.fake:
-                with self.path.open("r+b") as handle:
-                    handle.seek(first * BLOCK)
-                    handle.write(chunk)
-                continue
             with tempfile.NamedTemporaryFile(prefix="vo-boot-logo-") as handle:
                 handle.write(chunk)
                 handle.flush()
@@ -473,12 +466,10 @@ def _report_unfinished(paths, reporter, rerun: str) -> bool:
 def _partition(paths, environ, *, reporter, input_stream, run) -> Partition | None:
     """The printer's boot partition, or under a test system root its stand-in; None for any other test run."""
     root = environ.get(SYSTEM_ROOT_ENV)
-    if root:
-        return Partition(Path(root) / DEVICE.lstrip("/"), password=None, run=run, fake=True)
-    if paths.printer_data_root != DEFAULT_PRINTER_DATA_ROOT:
+    if not root and paths.printer_data_root != DEFAULT_PRINTER_DATA_ROOT:
         return None
     password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
-    return Partition(Path(DEVICE), password=password, run=run)
+    return Partition(Path(root or "/") / DEVICE.lstrip("/"), password=password, run=run)
 
 
 def _unsupported_screen(environ) -> str | None:

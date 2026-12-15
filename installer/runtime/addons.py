@@ -11,7 +11,6 @@ import subprocess
 import tarfile
 import time
 import urllib.request
-from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
@@ -1188,13 +1187,6 @@ def _install_system_files(addon: AddonSpec, *, installer_root: Path, root: Path,
     paths = addon_paths(addon.id)
     files = {f"{module.name}.ko": ((installer_root / module.archive).read_bytes(), "0644") for module in addon.kernel_modules}
     files[MODULE_LOADER] = (render_module_loader(addon).encode("utf-8"), "0755")
-    if _fake(root):
-        directory = _map(root, paths.system)
-        directory.mkdir(parents=True, exist_ok=True)
-        for name, (data, mode) in files.items():
-            (directory / name).write_bytes(data)
-            (directory / name).chmod(int(mode, 8))
-        return
     staged = _map(root, paths.code) / ".system"
     staged.mkdir(exist_ok=True)
     try:
@@ -1218,15 +1210,12 @@ def _remove_system_dir(definition: AddonDefinition, system_root: str, *, root: P
     if not directory.is_dir() or directory.is_symlink():
         return
     modules = sorted(path.stem for path in directory.glob("*.ko"))
-    if _fake(root):
-        shutil.rmtree(directory)
-    else:
-        for name in modules:
-            if re.fullmatch(r"[a-z0-9_]+", name):
-                # Refused while ZeroTier, or anything else, still holds the device; the module then stays until reboot.
-                run_sudo(["rmmod", name], run=run, password=sudo_password or "")
-        _privileged(["rm", "-rf", paths.system], "Could not remove the add-on's kernel modules.", sudo_password=sudo_password, run=run)
-        run_sudo(["rmdir", system_root], run=run, password=sudo_password or "")
+    for name in modules:
+        if re.fullmatch(r"[a-z0-9_]+", name):
+            # Refused while ZeroTier, or anything else, still holds the device; the module then stays until reboot.
+            run_sudo(["rmmod", name], run=run, password=sudo_password or "")
+    _privileged(["rm", "-rf", paths.system], "Could not remove the add-on's kernel modules.", sudo_password=sudo_password, run=run)
+    run_sudo(["rmdir", system_root], run=run, password=sudo_password or "")
 
 
 def _unit_text(definition: AddonDefinition, addon: AddonSpec | None) -> str:
@@ -1247,17 +1236,12 @@ def _install_unit(definition: AddonDefinition, *, root: Path, sudo_password: str
                   addon: AddonSpec | None = None) -> None:
     path = f"{UNIT_DIR}/{definition.unit}"
     content = _unit_text(definition, addon)
-    if _fake(root):
-        target = _map(root, path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-    else:
-        staged = _map(root, addon_paths(definition.id).code) / f".{definition.unit}"
-        staged.write_text(content, encoding="utf-8")
-        try:
-            _privileged(["install", "-m", "0644", str(staged), path], "Could not install the add-on's service.", sudo_password=sudo_password, run=run)
-        finally:
-            staged.unlink(missing_ok=True)
+    staged = _map(root, addon_paths(definition.id).code) / f".{definition.unit}"
+    staged.write_text(content, encoding="utf-8")
+    try:
+        _privileged(["install", "-m", "0644", str(staged), path], "Could not install the add-on's service.", sudo_password=sudo_password, run=run)
+    finally:
+        staged.unlink(missing_ok=True)
     _systemctl(["daemon-reload"], root=root, sudo_password=sudo_password, run=run)
     _systemctl(["enable", definition.unit], root=root, sudo_password=sudo_password, run=run)
 
@@ -1266,10 +1250,7 @@ def _remove_unit(definition: AddonDefinition, *, root: Path, sudo_password: str 
     if not unit_owned(definition, root=root):
         return
     path = f"{UNIT_DIR}/{definition.unit}"
-    if _fake(root):
-        _map(root, path).unlink()
-    else:
-        _privileged(["rm", "-f", path], "Could not remove the add-on's service.", sudo_password=sudo_password, run=run)
+    _privileged(["rm", "-f", path], "Could not remove the add-on's service.", sudo_password=sudo_password, run=run)
     _systemctl(["daemon-reload"], root=root, sudo_password=sudo_password, run=run, check=False)
 
 
@@ -1321,10 +1302,7 @@ def _service_health(unit: str, *, run: RunFn) -> tuple[str, str]:
 
 def _systemctl(args: list[str], *, root: Path, sudo_password: str | None, run: RunFn, check: bool = True) -> None:
     command = printer_disruption.systemctl(None, *args)  # add-on units; never the printer's services
-    if _fake(root):
-        result = run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    else:
-        result = run_sudo(command, run=run, password=sudo_password or "")
+    result = run_sudo(command, run=run, password=sudo_password or "")
     if check and result.returncode != 0:
         raise AddonError(f"systemctl {' '.join(args)} failed.")
 
@@ -1376,14 +1354,6 @@ def _move_earlier_system_files(addon_id: str, *, root: Path, sudo_password: str 
         loader = (source / MODULE_LOADER).read_text(encoding="utf-8").replace(earlier.system, paths.system)
     except OSError:
         loader = None
-    if _fake(root):
-        target.parent.mkdir(parents=True, exist_ok=True)
-        source.rename(target)
-        if loader is not None:
-            (target / MODULE_LOADER).write_text(loader, encoding="utf-8")
-        with suppress(OSError):
-            source.parent.rmdir()
-        return
     message = "Could not move the add-on's kernel modules."
     _privileged(["install", "-d", "-o", "root", "-g", "root", "-m", "0755", SYSTEM_ROOT], message, sudo_password=sudo_password, run=run)
     _privileged(["mv", "-T", earlier.system, paths.system], message, sudo_password=sudo_password, run=run)
@@ -1428,9 +1398,7 @@ def _remove_earlier_root_if_empty(*, root: Path) -> None:
         pass
 
 
-def _fake(root: Path) -> bool:
-    return root != Path("/")
-
-
 def _map(root: Path, absolute: str) -> Path:
-    return Path(absolute) if not _fake(root) else root / absolute.lstrip("/")
+    """Where an absolute host path is under the system root: itself on the printer, inside a test's stand-in for /
+    otherwise."""
+    return Path(absolute) if root == Path("/") else root / absolute.lstrip("/")

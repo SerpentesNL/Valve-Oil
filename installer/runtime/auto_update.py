@@ -233,7 +233,6 @@ def remove_auto_update_units(*, environ: dict[str, str] | None, run: RunFn, pass
     """Uninstall: stop and remove the check's units where the install's own restore left them, such as an earlier
     release's units or a run that found nothing installed. Units this package doesn't recognize are left alone."""
     directory = systemd_dir(environ)
-    fake_root = directory != SYSTEMD_DIR
     owned = []
     for name, marker, legacy in ((TIMER_NAME, TIMER_MARKER, LEGACY_TIMER), (SERVICE_NAME, SERVICE_MARKER, LEGACY_SERVICE)):
         try:
@@ -242,10 +241,6 @@ def remove_auto_update_units(*, environ: dict[str, str] | None, run: RunFn, pass
         except OSError:
             continue
     if not owned:
-        return
-    if fake_root:
-        for name in owned:
-            (directory / name).unlink()
         return
     if TIMER_NAME in owned:
         _run_sudo_ignore_failure(printer_disruption.systemctl(None, "disable", "--now", TIMER_NAME), run=run, password=password or "")
@@ -258,7 +253,7 @@ def remove_auto_update_units(*, environ: dict[str, str] | None, run: RunFn, pass
 def settle_installed_bundle(paths: RuntimePaths, environ: dict[str, str]) -> None:
     """On the printer, make the bundle this install runs from the one the check and "update now" run, in the printer
     user's home, when the install was started from anywhere else, and retire the folder earlier releases used."""
-    if environ.get(SYSTEM_ROOT_ENV) or paths.printer_data_root != INSTALLED_BUNDLE.parent / "printer_data":
+    if paths.printer_data_root != INSTALLED_BUNDLE.parent / "printer_data":
         return
     home = paths.printer_data_root.parent
     target = home / BUNDLE_ROOT_NAME
