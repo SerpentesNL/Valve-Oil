@@ -1,0 +1,18 @@
+# QIDI's Box drying turns every slot of the Box every 300 s with RUN_STEPPER and G4 P5000 through
+# run_script_from_command, which stops a print and, landing in a homing move, shuts Klipper down. The fix runs
+# QIDI's drying commands in vo_box_heat so QIDI's drying timer never starts (229d3b36).
+# Property: S2.1
+# Run: --printer max4 --flow box_heat_across_print_end --start box
+diff --git a/installer/klipper/extras/box_heat.py b/installer/klipper/extras/box_heat.py
+index 9af436df..3e8ad5cf 100644
+--- a/installer/klipper/extras/box_heat.py
++++ b/installer/klipper/extras/box_heat.py
+@@ -70,7 +70,7 @@ class BoxHeat:
+         # print or not.
+         self.timer = self.reactor.register_timer(self._check)
+         taken = []
+-        for name, (hours, default) in START_COMMANDS.items():
++        for name, (hours, default) in {}.items():
+             if self._take(name, self._start_handler(hours, default),
+                           self.cmd_start_help):
+                 taken.append(name)

@@ -1,0 +1,18 @@
+# Issue #174: QIDI's FLOW_STOP sends M104 S0 through run_script() from inside the FLOW_STOP command, which holds
+# the G-code lock, so Klipper waited on itself and every later command waited behind it. The fix sends the stop's
+# scripts from inside the command (bb4ec5c3).
+# Property: S2.5
+# Run: --printer max4 --flow box_unload --start box
+diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
+index 629acaa2..883d6e7d 100644
+--- a/installer/klipper/extras/box_flow_recovery.py
++++ b/installer/klipper/extras/box_flow_recovery.py
+@@ -1727,7 +1727,7 @@ class BoxFlowRecovery:
+         def stop(*args, **kwargs):
+             had_task = self._task() is not None
+             state = self._print_state()
+-            holds_lock = greenlet.getcurrent() in self._locked
++            holds_lock = False
+             real = self.manager.gcode
+             scripts = _StopScripts(real, holds_lock)
+             self.manager.gcode = scripts
