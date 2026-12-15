@@ -25,7 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every chosen check but the core tests and the Rust check, which run alongside on runners of their own.
+  # Every chosen check but the core tests, the safety check, and the Rust check, which run alongside on runners of
+  # their own.
   check-changed:
     runs-on: ubuntu-latest
     steps:
@@ -59,7 +60,7 @@ jobs:
           fi
       - name: Plan
         id: plan
-        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust --plan --github-output "$GITHUB_OUTPUT"
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust --skip safety --plan --github-output "$GITHUB_OUTPUT"
       - if: steps.plan.outputs.node == 'true' || steps.plan.outputs.openspec == 'true'
         uses: actions/setup-node@v6
         with:
@@ -98,7 +99,7 @@ jobs:
       - name: Install test requirements
         run: python3 -m pip install -r installer/tests/requirements.txt
       - name: Run checks
-        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust --skip safety
 
   core-tests:
     runs-on: ubuntu-latest
@@ -124,6 +125,23 @@ jobs:
       - if: steps.plan.outputs.run == 'true'
         name: Run core tests
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only core-tests
+
+  # The crash-point and ordering checks against the safety properties (openspec/contracts/safety/README.md).
+  safety:
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-python
+      - *base
+      - name: Plan
+        id: plan
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only safety --plan --github-output "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.run == 'true'
+        name: Install test requirements
+        run: python3 -m pip install -r installer/tests/requirements.txt
+      - if: steps.plan.outputs.run == 'true'
+        name: Run the safety check
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only safety
 
   # vo-services on arm64, where its pinned build container runs natively (scripts/build_vo_services.py).
   rust:
@@ -173,7 +191,7 @@ jobs:
   # Pushes to dev close together finish their checks in any order. Only the run for dev's newest commit publishes, so
   # an older run finishing last doesn't move the prerelease back to its commit.
   dev-newest:
-    needs: [check-changed, core-tests, rust]
+    needs: [check-changed, core-tests, safety, rust]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     outputs:

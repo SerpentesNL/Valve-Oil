@@ -292,7 +292,8 @@ class RunoutContinueTests(checks.FlowTestCase):
         self.assertTrue(printer.status("vo_load_alert")["waiting"], "the load alert calls the operator")
         self.assertTrue(printer.status("pause_resume")["is_paused"])
         printer.set_filament_detected(True)
-        self.settle(printer, 30.)
+        # QIDI's retry heats, loads, and purges 250 mm at 5 mm/s before the watch sees the load done.
+        self.settle(printer, 120.)
         checks.assert_no_errors(self, printer)
         self.assertEqual(printer.status("print_stats")["state"], "complete")
         self.assertEqual(printer.status("vo_box_runout_continue")["continuing"], -1)
@@ -642,6 +643,9 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         printer = FlowPrinter("max4", box=box(inlets=frozenset(inlets)),
                               variables={**AUTO, **slots, "auto_reload_detect": 1, "vo_box_backups": {"0": order}})
         printer.vendor.unload_error = "Communication timeout during homing"
+        # The automatic continue's callback logs the failed load it reports.
+        self.expect_errors("the automatic continue failed: CommandError: VO_RUNOUT_CONTINUE: 1B didn't load",
+                           "1B's load fails on purpose")
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 
         def trip(gcmd):
@@ -694,6 +698,8 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
             raise gcmd.error("a step after the resume failed")
 
         printer.gcode.register_command("RESUME", resume_then_fail)
+        self.expect_errors("the automatic continue failed: CommandError: a step after the resume failed",
+                           "the resume fails on purpose")
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 
         def trip(gcmd):
@@ -767,6 +773,8 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         slots = filaments(slot0=(PLA_MATTE, BLACK), slot1=(PLA_SILK, WHITE), slot2=(PLA_BASIC, WHITE))
         printer = FlowPrinter("max4", box=box(), variables={**slots, **settings})
         printer.vendor.unload_error = "Communication timeout during homing"
+        self.expect_errors("the automatic continue failed: CommandError: VO_RUNOUT_CONTINUE: 1B didn't load",
+                           "1B's load fails on purpose")
         sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
 
         def trip(gcmd):
@@ -830,8 +838,9 @@ class BoxRunoutTests(checks.FlowTestCase):
                  # The start G-code turns the toolhead sensor on; an operator can turn it off.
                  "SET_FILAMENT_SENSOR SENSOR=filament_switch_sensor ENABLE=%d" % sensor_on,
                  "TEST_TAIL_PASSES_THE_HUB", f"G1 X{x + 5:g} Y{y:g} E0.25 F3000",
-                 # box_extras' watch sends it once the print has used another 650 mm.
-                 "AUTO_RELOAD_FUNC SLOT=slot0", f"G1 X{x:g} Y{y:g} E0.25 F3000",
+                 # box_extras' watch sends it once the print has used another 650 mm (550 mm on the Plus 5 and
+                 # Smart 5), between two lines.
+                 f"G1 X{x:g} Y{y:g} E660 F3000", "M400", f"G1 X{x + 5:g} Y{y:g} E0.25 F3000",
                  "TEST_TAIL_PASSES_THE_TOOLHEAD"]
         if sensor_on:
             lines.append("VO_FILAMENT_SENSOR_RUNOUT")
@@ -847,6 +856,7 @@ class BoxRunoutTests(checks.FlowTestCase):
             with self.subTest(printer=printer_id):
                 printer, seen = self.runout(printer_id, {"vo_box_runout": "pause", "vo_box_backups": {"0": [2]}})
                 self.assertEqual(seen, {"paused": False, "qidi": []})
+                self.assertIn("AUTO_RELOAD_FUNC SLOT=slot0", [c.line for c in printer.trace])
                 checks.assert_no_errors(self, printer)
                 self.assertEqual(printer.status("print_stats")["state"], "complete")
                 self.assertEqual(printer.variables()["value_t0"], "slot2")

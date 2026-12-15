@@ -158,37 +158,50 @@ class PowerCut(BaseException):
 
 
 class _Disk:
-    """What a power cut keeps under `root`: what was there when the run started, and since then only what was fsynced.
-    A file whose data wasn't fsynced since it was written comes back empty, and a folder comes back with its entries as
-    at its last fsync, so a rename or removal not flushed in its folder is undone. Power goes at the `cut_at`th fsync,
-    counting from 0; with None it never does."""
+    """What a power cut keeps under `root`: what was there when the run started, and since then only what was flushed.
+    A file whose data wasn't fsynced or synced since it was written comes back empty, and a folder comes back with its
+    entries as at its last flush, so a rename or removal not flushed in its folder is undone. os.sync() flushes
+    everything. Power goes at the `cut_at`th flush, counting from 0; with None it never does."""
 
     def __init__(self, root: Path, cut_at: int | None = None):
         self.root, self.cut_at, self.flushes, self.cut = root, cut_at, 0, False
         self.folders: dict[int, dict[str, tuple[int, str, str | None]]] = {}
         self.files: dict[int, bytes] = {}
-        for directory, _dirnames, filenames in os.walk(root):
-            self._keep(Path(directory))
-            for name in filenames:
-                self._keep(Path(directory, name))
+        self._keep_all()
         self.root_inode = os.lstat(root).st_ino
 
+    def _flushing(self) -> bool:
+        """Whether this flush lands; power goes instead at the `cut_at`th. The disk here is the model, so the real
+        flush is left out, which would only slow the test."""
+        if self.cut:
+            return False
+        if self.flushes == self.cut_at:
+            self.cut = True
+            raise PowerCut
+        self.flushes += 1
+        return True
+
+    def sync(self) -> None:
+        if self._flushing():
+            self._keep_all()
+
     def fsync(self, fd: int) -> None:
-        if not self.cut:
-            if self.flushes == self.cut_at:
-                self.cut = True
-                raise PowerCut
-            self.flushes += 1
-            inode = os.fstat(fd).st_ino
-            for directory, dirnames, filenames in os.walk(self.root):
-                for path in (Path(directory), *(Path(directory, name) for name in dirnames + filenames)):
-                    if os.lstat(path).st_ino == inode:
-                        self._keep(path)
-                        break
-                else:
-                    continue
-                break
-        # The disk here is the model; the real flush would only slow the test.
+        if not self._flushing():
+            return
+        inode = os.fstat(fd).st_ino
+        for path in self._paths():
+            if os.lstat(path).st_ino == inode:
+                self._keep(path)
+                return
+
+    def _paths(self):
+        for directory, dirnames, filenames in os.walk(self.root):
+            yield Path(directory)
+            yield from (Path(directory, name) for name in dirnames + filenames)
+
+    def _keep_all(self) -> None:
+        for path in self._paths():
+            self._keep(path)
 
     def _keep(self, path: Path) -> None:
         info = os.lstat(path)
@@ -244,16 +257,16 @@ def _exchange(first: Path, second: Path) -> bool:
 
 
 class UnflushedPowerCutTests(unittest.TestCase):
-    """A cut at each fsync of a run, losing what wasn't flushed, then the next run."""
+    """A cut at each flush of a run, losing what wasn't flushed, then the next run."""
 
     def _cut_everywhere(self, setup, run, check) -> int:
-        """For each fsync `run` makes, a fresh `setup()` (returning the folder the disk covers and the run's
+        """For each fsync or sync `run` makes, a fresh `setup()` (returning the folder the disk covers and the run's
         arguments), `run` cut there, and `check` on what came back; then once more uncut. Returns how many cuts."""
         cut_at = 0
         while True:
             root, arguments = setup()
             disk = _Disk(root, cut_at)
-            with mock.patch.object(os, "fsync", disk.fsync):
+            with mock.patch.object(os, "fsync", disk.fsync), mock.patch.object(os, "sync", disk.sync):
                 try:
                     run(*arguments)
                 except PowerCut:
@@ -261,7 +274,7 @@ class UnflushedPowerCutTests(unittest.TestCase):
                 except Exception:
                     if not disk.cut:
                         raise
-            name = f"cut at fsync {cut_at}" if disk.cut else "no cut"
+            name = f"cut at flush {cut_at}" if disk.cut else "no cut"
             with self.subTest(name):
                 check(disk.after_the_cut(temp_path("power-cut-") / root.name), cut=disk.cut)
             if not disk.cut:
@@ -321,7 +334,7 @@ class UnflushedPowerCutTests(unittest.TestCase):
                     cuts = self._cut_everywhere(
                         setup, lambda stage, target: self.assertEqual(bundle_swap.main([str(stage), str(target)]), 0),
                         lambda home, cut: self._assert_one_release(home, releases if cut else releases[1:]))
-                    self.assertGreater(cuts, 5)
+                    self.assertGreater(cuts, 1)
 
     def test_a_bundle_copied_into_the_home_folder_leaves_one_whole_release(self):
         # An install run from anywhere else copies its bundle to ~/valve-oil (bootstrap.copy_bundle).

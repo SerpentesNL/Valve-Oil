@@ -1,7 +1,7 @@
 """Puts a new Valve Oil bundle in place of the installed one, so a power cut at any point leaves one whole release there.
 
 1. The new tree is moved, or copied, beside the target, in the same folder.
-2. Every file and folder in it is flushed to disk.
+2. Everything is flushed to disk with one sync.
 3. It is swapped with the target in one rename (renameat2 with RENAME_EXCHANGE). With no target, or a kernel that can't
    exchange, the target is renamed aside and the new tree renamed in.
 4. The folder is flushed, and the old tree removed.
@@ -56,13 +56,9 @@ def fsync_path(path: Path) -> None:
 
 
 def flush_tree(root: Path) -> None:
-    """fsync every file and folder under `root`, and `root` itself. Links are kept by their folder's flush."""
-    for directory, _dirnames, filenames in os.walk(root, topdown=False):
-        for name in filenames:
-            path = Path(directory, name)
-            if not path.is_symlink():
-                fsync_path(path)
-        fsync_path(Path(directory))
+    """Put every file and folder under `root` on disk. One sync for the whole tree, since each fsync on the printer's
+    ext4 forces a journal commit, and the bundle has about a thousand files."""
+    os.sync()
 
 
 def remove_tree(path: Path) -> None:

@@ -1,12 +1,14 @@
-"""scripts/check_safety.py's parts, each a module here with `run(options) -> Report`:
+"""scripts/check_safety.py's parts:
 
-- crash.py: power cuts and command failures through each lifecycle operation (rank 1);
-- ordering.py: events injected into the print, Box, and calibration flows (rank 2);
-- regressions.py: shipped bugs put back, each of which must fail its property;
-- unreached.py: installer call sites that can change the printer and that no crash run reached;
-- compat.py: earlier releases' updaters over this bundle.
+- crash (crash.py): power cuts and command failures through each lifecycle operation (rank 1);
+- ordering (the ordering package): events injected into the print, Box, and calibration flows (rank 2);
+- regressions (ordering/regressions.py): shipped bugs put back, each of which must fail its property;
+- unreached (unreached.py): installer call sites that can change the printer and that no crash run reached;
+- compat (compat.py): earlier releases' updaters over this bundle.
 
-A new part is a module with `run(options) -> Report` added to PARTS here and to scripts/check_safety.py's choices.
+crash, unreached, and compat are modules with `run(options) -> Report`. The ordering package has its own command
+line, which prints as it goes and returns an exit status, so `_ordering` runs it with the options turned into its
+arguments. A new part is added to PARTS here and to scripts/check_safety.py's choices.
 """
 from __future__ import annotations
 
@@ -16,6 +18,30 @@ import sys
 from installer.tests.safety.report import Options, Report
 
 PARTS = ("crash", "ordering", "regressions", "unreached", "compat")
+# The parts whose replay ids start with the part's name; any other replay id is the ordering check's.
+REPLAYED_BY_PREFIX = ("crash",)
+
+
+def _ordering(name: str, argv: list[str]) -> Report:
+    from installer.tests.safety import ordering
+
+    report = Report()
+    sys.stdout.flush()
+    status = ordering.run(argv)
+    sys.stdout.flush()
+    report.lines.append(f"{name}: {'passed' if status == 0 else 'failed'} (its output is above)")
+    if status:
+        report.failures.append(f"{name}: failed; its counterexamples are printed above")
+    return report
+
+
+def _ordering_argv(options: Options) -> list[str]:
+    argv = ["--deep"] if options.deep else []
+    if options.printer:
+        argv += ["--printer", options.printer]
+    if options.jobs:
+        argv += ["--jobs", str(options.jobs)]
+    return argv
 
 
 def run(*, parts=PARTS, deep: bool = False, printer: str | None = None, jobs: int | None = None,
@@ -25,13 +51,17 @@ def run(*, parts=PARTS, deep: bool = False, printer: str | None = None, jobs: in
     for part in PARTS:
         if part not in parts:
             continue
-        module = importlib.import_module(f"installer.tests.safety.{part}")
-        if part == "unreached":
+        if part == "ordering":
+            result = _ordering(part, _ordering_argv(options))
+        elif part == "regressions":
+            result = _ordering(part, ["--regressions"])
+        elif part == "unreached":
             # From this run's crash runs when they ran, else from the last crash run's record.
+            module = importlib.import_module("installer.tests.safety.unreached")
             result = module.run(options, reached=report.reached if "crash" in parts else None,
                                 scenarios=report.scenarios if "crash" in parts else None)
         else:
-            result = module.run(options)
+            result = importlib.import_module(f"installer.tests.safety.{part}").run(options)
         report.add(result)
         sys.stdout.flush()
     return report
@@ -39,9 +69,6 @@ def run(*, parts=PARTS, deep: bool = False, printer: str | None = None, jobs: in
 
 def replay(case_id: str) -> Report:
     part = case_id.split("/", 1)[0]
-    if part not in PARTS:
-        raise SystemExit(f"{case_id}: a replay id starts with one of {', '.join(PARTS)}")
-    module = importlib.import_module(f"installer.tests.safety.{part}")
-    if not hasattr(module, "replay"):
-        raise SystemExit(f"{part} has no replay")
-    return module.replay(case_id)
+    if part in REPLAYED_BY_PREFIX:
+        return importlib.import_module(f"installer.tests.safety.{part}").replay(case_id)
+    return _ordering("ordering replay", ["--replay", case_id])

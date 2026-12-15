@@ -8,7 +8,7 @@ and earlier releases' updaters over this bundle.
     python3 scripts/check_safety.py --only crash         one part: crash, ordering, regressions, unreached, compat
     python3 scripts/check_safety.py --replay <id>        one case, shown in full
 
-Each part is a runner module under installer/tests/safety/ with `run(options) -> Report`. Exits 1 on any failure.
+installer/tests/safety/runner.py runs each part. Exits 1 on any failure.
 """
 from __future__ import annotations
 
