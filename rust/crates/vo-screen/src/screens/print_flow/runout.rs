@@ -16,34 +16,49 @@ use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
 
-use std::time::Instant;
+use super::BUSY_AT_MOST;
+use std::time::{Duration, Instant};
 
 const GAP: f32 = 12.0;
 const COLUMN: f32 = 232.0;
 
 const PER_PAGE: usize = 4;
 
+/// How long the card waits, after Moonraker answers a request, for the printer to report the work it started before
+/// it offers the choices again. Status comes in batches a quarter second apart.
+pub const ANSWER_GRACE: Duration = Duration::from_secs(2);
+
+/// A continue or resume sent from the card.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Request {
+    pub slot: usize,
+    /// `VO_RUNOUT_CONTINUE`, not the print's Resume.
+    pub load: bool,
+    pub at: Instant,
+    /// When Moonraker answered it without an error.
+    pub answered: Option<Instant>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Recovery {
     pub page: usize,
-    pub pending: Option<(usize, Instant)>,
+    pub pending: Option<Request>,
     pub refused: Option<String>,
-    pub stale: bool,
+    /// When the last request was sent, if neither an answer nor the printer's work came within [`BUSY_AT_MOST`].
+    pub unconfirmed: Option<Instant>,
     pub disconnected: bool,
-    pub last_report: Option<Instant>,
-    pub previous_error: String,
     pub frame_at: Option<Instant>,
     pub phase: u8,
 }
 
 impl Recovery {
     pub fn blocked(&self) -> bool {
-        self.pending.is_some() || self.disconnected || self.stale
+        self.pending.is_some() || self.disconnected
     }
 
-    /// Only printer status can replace a pending request with live work. A successful RPC
-    /// may arrive first, including for a load that has merely been queued.
-    pub fn reported(&mut self, p: &Printer, now: Instant) {
+    /// Work the printer reports takes over from a request. A successful answer alone doesn't, since it can come before
+    /// the status that shows the work.
+    pub fn reported(&mut self, p: &Printer) {
         if self.disconnected {
             return;
         }
@@ -51,31 +66,45 @@ impl Recovery {
             *self = Self::default();
             return;
         };
-        self.last_report = Some(now);
-        if r.working(p).is_some() || (!r.error.is_empty() && r.error != self.previous_error) {
+        if r.working(p).is_some() {
             self.pending = None;
             self.refused = None;
-        }
-        if self.pending.is_none() {
-            self.stale = false;
+            self.unconfirmed = None;
         }
     }
 
+    /// When the pending request stops waiting: [`ANSWER_GRACE`] after its answer, or [`BUSY_AT_MOST`] after it was
+    /// sent without one.
+    fn deadline(&self) -> Option<Instant> {
+        self.pending.map(|q| q.answered.map_or(q.at + BUSY_AT_MOST, |at| at + ANSWER_GRACE))
+    }
+
+    pub fn due(&self) -> Option<Instant> {
+        self.frame_at.into_iter().chain(self.deadline()).min()
+    }
+
     pub fn tick(&mut self, now: Instant, visible: bool, r: &Runout, p: &Printer) -> bool {
-        let was_stale = self.stale;
+        let mut changed = false;
+        if self.deadline().is_some_and(|at| now >= at) {
+            // Answered with nothing to show, or not answered at all: the choices come back, and the operator decides.
+            if let Some(q) = self.pending.take() {
+                self.unconfirmed = q.answered.is_none().then_some(q.at);
+            }
+            changed = true;
+        }
         let working = r.working(p).is_some();
-        let waiting = self.pending.is_some();
-        let since = if working { self.last_report } else { self.pending.map(|(_, at)| at) };
-        self.stale =
-            self.disconnected || since.is_some_and(|at| now.saturating_duration_since(at) >= super::BUSY_AT_MOST);
-        if !visible || self.stale || !(working || waiting) || r.task(p).is_some_and(|task| task.paused) {
+        if !visible
+            || self.disconnected
+            || !(working || self.pending.is_some())
+            || r.task(p).is_some_and(|task| task.paused)
+        {
             self.frame_at = None;
         } else if self.frame_at.is_none_or(|at| now >= at) {
             self.phase = (self.phase + 1) % 16;
-            self.frame_at = Some(now + std::time::Duration::from_millis(125));
+            self.frame_at = Some(now + Duration::from_millis(125));
             return true;
         }
-        was_stale != self.stale
+        changed
     }
 }
 
@@ -122,17 +151,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let b = qbox::derive(p);
     let v = &view.recovery;
     let working = r.working(p);
-    let stale = !s.connected || v.disconnected || v.stale;
-    if let Some(slot) = working.or(v.pending.map(|(index, _)| index)).or(stale.then_some(r.slot)) {
+    if let Some(slot) = working.or(v.pending.map(|q| q.slot)) {
         let chosen = b.slot(slot);
-        let live = working.is_some() && !stale;
-        let title = if stale {
-            ui.tr("Resume print")
-        } else if live {
-            ui.tr("Resuming print")
-        } else {
-            ui.tr("Spool selected")
-        };
+        let live = working.is_some();
+        let title = if live { ui.tr("Resuming print") } else { ui.tr("Spool selected") };
         let center = |ui: &mut Ui<Action>, y: f32, text: &str, size, weight, color| {
             let style = TextStyle::new(size, weight);
             let text = ui.fit(text, &style, inner.w);
@@ -152,7 +174,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         let (cx, cy) = (inner.center_x(), inner.y + 126.0);
         widgets::spool(ui, cx, cy, 112.0, chosen.and_then(|sl| sl.color), true, false);
         center(ui, 126.0, &qbox::slot_label(slot), 22.0, BOLD, t.ink);
-        if !stale && !r.task(p).is_some_and(|task| task.paused) {
+        if !r.task(p).is_some_and(|task| task.paused) {
             let angle = v.phase as f32 * std::f32::consts::TAU / 16.0;
             let points = (0..=16)
                 .map(|i| {
@@ -169,9 +191,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         };
         center(ui, 216.0, name, 17.0, CONTROL, t.ink_2);
         let task = r.task(p).filter(|_| live);
-        let status = if stale {
-            ui.tr("The printer hasn't confirmed the request").to_owned()
-        } else if !live {
+        let status = if !live {
             ui.tr("Waiting for the printer").to_owned()
         } else if let Some(task) = &task {
             box_model::task_text(p, task, s.language())
@@ -181,14 +201,18 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         let style = TextStyle::new(18.0, BOLD);
         let lines = widgets::wrap(ui, &status, &style, inner.w, 2);
         for (i, line) in lines.iter().enumerate() {
-            center(ui, 244.0 + i as f32 * 23.0, line, 18.0, BOLD, if stale { t.warn } else { t.ink });
+            center(ui, 244.0 + i as f32 * 23.0, line, 18.0, BOLD, t.ink);
         }
-        if !stale {
-            if slot == EXTERNAL_SLOT {
-                center(ui, 291.0, ui.tr("Push its filament in when the nozzle is hot"), 14.0, CONTROL, t.ink_2);
-            } else if let Some(reading) = task.as_ref().and_then(|task| box_model::nozzle_reading(p, task)) {
-                center(ui, 291.0, &reading, 17.0, CONTROL, t.ink_2);
-            }
+        // Only a load from the external spool waits for the operator. A plain Resume loads nothing new.
+        let external_load = if live {
+            r.continuing == Some(EXTERNAL_SLOT)
+        } else {
+            v.pending.is_some_and(|q| q.load && q.slot == EXTERNAL_SLOT)
+        };
+        if external_load {
+            center(ui, 291.0, ui.tr("Push its filament in when the nozzle is hot"), 14.0, CONTROL, t.ink_2);
+        } else if let Some(reading) = task.as_ref().and_then(|task| box_model::nozzle_reading(p, task)) {
+            center(ui, 291.0, &reading, 17.0, CONTROL, t.ink_2);
         }
         return;
     }
@@ -251,9 +275,19 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         );
     }
     let error = v.refused.as_deref().unwrap_or(&r.error);
+    let (message, color) = if !error.is_empty() {
+        (error, t.bad)
+    } else if v.unconfirmed.is_some() {
+        (ui.tr("The printer hasn't confirmed the request"), t.warn)
+    } else {
+        ("", t.ink)
+    };
+    // An external spool's replacement loads through the hub, which the operator needs to know before picking a slot,
+    // with or without a message above.
+    let hub = r.external() && !slots.is_empty();
 
     let width = if pages > 1 { header.w - 146.0 } else { header.w };
-    if error.is_empty() {
+    if message.is_empty() {
         widgets::text_fit(
             ui,
             header.x,
@@ -266,22 +300,26 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         );
     } else {
         let style = TextStyle::new(14.0, CONTROL);
-        for (i, line) in widgets::wrap(ui, error, &style, width, 3).iter().enumerate() {
-            widgets::text(ui, header.x, header.y + i as f32 * 18.0, 18.0, line, style, t.bad);
+        for (i, line) in widgets::wrap(ui, message, &style, width, if hub { 2 } else { 3 }).iter().enumerate() {
+            widgets::text(ui, header.x, header.y + i as f32 * 18.0, 18.0, line, style, color);
+        }
+        if hub {
+            let note = ui.tr("Feed through the Box hub");
+            widgets::text_fit(ui, header.x, header.y + 36.0, 18.0, note, style, t.ink_2, width);
         }
     }
     if slots.is_empty() {
         printing::message_box(ui, grid, &none_offered(r, s.language()), false);
         return;
     }
-    let hint = if r.external() {
+    let hint = if hub {
         ui.tr("Feed through the Box hub")
     } else if r.family.is_empty() {
         ui.tr("Check the material first")
     } else {
         ui.tr("Load and resume")
     };
-    if error.is_empty() {
+    if message.is_empty() {
         widgets::text_fit(ui, header.x, header.y + 29.0, 22.0, hint, TextStyle::new(14.0, CONTROL), t.ink_2, width);
     }
     let visible = &slots[page * PER_PAGE..];

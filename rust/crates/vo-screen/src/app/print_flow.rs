@@ -11,8 +11,8 @@ use crate::data::commands::{self, Call};
 use crate::data::job::Job;
 use crate::data::printer::Klippy;
 use crate::screens::print_flow::{
-    self as pf, objects, pause_layer, tune, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST, CANCEL_HOLD,
-    SHOW_SENT,
+    self as pf, objects, pause_layer, runout, tune, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST,
+    CANCEL_HOLD, SHOW_SENT,
 };
 use crate::screens::Action;
 use crate::ui::keypad::{self, Key};
@@ -188,9 +188,10 @@ impl App {
         {
             return;
         }
-        v.recovery.pending = Some((choice.unwrap_or(r.slot), now));
-        v.recovery.previous_error = r.error;
+        v.recovery.pending =
+            Some(runout::Request { slot: choice.unwrap_or(r.slot), load: choice.is_some(), at: now, answered: None });
         v.recovery.refused = None;
+        v.recovery.unconfirmed = None;
         let call = match choice {
             Some(slot) => Call::gcode(cmd::runout_continue(slot)),
             None => commands::print("resume"),
@@ -310,19 +311,29 @@ impl App {
         match why {
             Reply::Resume => v.resume_sent = None,
             Reply::Runout(at) => {
-                let Some(message) = error else {
-                    return;
-                };
-                if !v.recovery.pending.is_some_and(|(_, sent)| sent == at) {
+                let r = &mut v.recovery;
+                let late = r.unconfirmed == Some(at);
+                if !late && !r.pending.is_some_and(|q| q.at == at) {
                     return;
                 }
-                v.recovery.pending = None;
-                v.recovery.stale = false;
-                v.recovery.refused = Some(if message.is_empty() {
-                    crate::data::i18n::text(self.state.language(), "The printer refused the request").to_owned()
-                } else {
-                    message.to_owned()
-                });
+                // A late answer settles the request the card gave up on.
+                r.unconfirmed = None;
+                match error {
+                    // The printer may still report the work it started; the card waits [`runout::ANSWER_GRACE`].
+                    None => {
+                        if let Some(q) = &mut r.pending {
+                            q.answered = Some(Instant::now());
+                        }
+                    }
+                    Some(message) => {
+                        r.pending = None;
+                        r.refused = Some(if message.is_empty() {
+                            crate::data::i18n::text(self.state.language(), "The printer refused the request").to_owned()
+                        } else {
+                            message.to_owned()
+                        });
+                    }
+                }
             }
         }
         self.dirty = true;

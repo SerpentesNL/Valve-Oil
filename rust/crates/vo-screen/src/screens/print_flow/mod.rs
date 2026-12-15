@@ -121,7 +121,7 @@ pub struct PrintView {
 impl PrintView {
     /// The next time something here needs the loop: a run of taps' command, or a held Cancel.
     pub fn due(&self) -> Option<Instant> {
-        self.pending.iter().filter_map(|p| p.due).chain(self.cancel_hold).chain(self.recovery.frame_at).min()
+        self.pending.iter().filter_map(|p| p.due).chain(self.cancel_hold).chain(self.recovery.due()).min()
     }
 
     /// Takes a tapped value; its command goes [`SETTLE_TAPS`] after `now` unless another tap comes.

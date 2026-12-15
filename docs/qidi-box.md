@@ -445,7 +445,7 @@ The list holds the loaded slots of the same material as the one that ran out, in
 
 To carry on from the slot that ran out, put a new spool in it. It then shows in the list as **New spool** on the VO screen. **Try 1D again** (for slot 1D) does the same as **Resume** in Valve Oil UI.
 
-The VO screen shows up to four Box slots per page. Use the arrows to see the rest. **Recommended** marks a match, not a selection. Tapping a slot or the external spool starts the request. The screen shows the chosen spool straight away, then the step the printer reports. If the printer doesn't confirm the request, check the print status before trying again. The screen won't resend it.
+The VO screen shows up to four Box slots per page. Use the arrows to see the rest. **Suggested** marks a match, not a selection. Tapping a slot or the external spool starts the request. The screen shows the chosen spool straight away, then the step the printer reports. If the printer doesn't confirm the request within two minutes, the choices come back with a warning. Check the print status before trying again. The screen won't resend it.
 
 To carry on from the external spool, its tube and the Box's have to meet before the toolhead, as with a Y splitter. **Use QIDI Box** turns off for the rest of the print, the nozzle heats, and the printer waits, with the [load alert](#load-alert), for you to push the external spool's filament into the toolhead. Once it's in, the print resumes. **Use QIDI Box** is on again after the print ends.
 

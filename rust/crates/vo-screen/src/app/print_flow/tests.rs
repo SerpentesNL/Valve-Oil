@@ -86,15 +86,48 @@ fn runout_first_frame_and_delayed_reply() {
     assert_eq!(requests(&a), 1);
     let id = *a.pending.iter().find(|(_, r)| matches!(r, Req::Print(_))).unwrap().0;
     a.moonraker(crate::data::moonraker::Incoming::Reply { id, result: Ok(Value::Null) });
+    // The printer's status may still bring the work; until then the card keeps waiting.
     assert_eq!(waiting, labels(&a));
-    let (_, at) = a.view.print.recovery.pending.unwrap();
+    let answered = a.view.print.recovery.pending.unwrap().answered.unwrap();
+    assert!(a.view.print.due().is_some_and(|due| due <= answered + runout::ANSWER_GRACE));
+    a.print_tick(answered + runout::ANSWER_GRACE);
+    // Answered with no work reported and still paused: the choices come back.
+    let back = labels(&a);
+    assert!(back.contains("Выберите катушку") && !back.contains("не подтвердил"), "{back}");
+    a.print_act(PrintAction::Continue(4));
+    assert_eq!(requests(&a), 1);
+}
+
+#[test]
+fn unanswered_runout_request_gives_the_choices_back() {
+    let mut a = runout();
+    tap(&mut a, PrintAction::SpoolPage(1));
+    tap(&mut a, PrintAction::Continue(4));
+    let at = a.view.print.recovery.pending.unwrap().at;
+    assert!(a.view.print.due().is_some_and(|due| due <= at + BUSY_AT_MOST));
     a.print_tick(at + BUSY_AT_MOST);
-    assert!(labels(&a).contains("не подтвердил запрос"));
+    let warned = labels(&a);
+    assert!(warned.contains("не подтвердил запрос") && warned.contains("2A"), "{warned}");
     assert!(a.view.print.due().is_none());
+    // The choices work again, and nothing is sent until the operator taps.
+    assert_eq!(requests(&a), 1);
+    assert!(frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
+    // A late refusal still says why.
+    a.print_reply(Reply::Runout(at), Some("Late failure"));
+    let late = labels(&a);
+    assert!(late.contains("Late failure") && !late.contains("не подтвердил"), "{late}");
+    tap(&mut a, PrintAction::Continue(4));
+    assert_eq!(requests(&a), 2);
+}
+
+#[test]
+fn runout_choices_stay_through_a_disconnect_with_nothing_sent() {
+    let mut a = runout();
+    a.moonraker(crate::data::moonraker::Incoming::Disconnected);
+    let offline = labels(&a);
+    assert!(offline.contains("Выберите катушку") && !offline.contains("не подтвердил"), "{offline}");
     a.print_act(PrintAction::Continue(4));
     assert_eq!(requests(&a), 0);
-    a.moonraker(crate::data::moonraker::Incoming::Disconnected);
-    assert!(labels(&a).contains("не подтвердил запрос"));
     a.state.connected = true;
     a.reply(
         Req::Subscribe,
@@ -102,6 +135,62 @@ fn runout_first_frame_and_delayed_reply() {
     );
     assert!(labels(&a).contains("Выберите катушку"));
     assert_eq!(requests(&a), 0);
+}
+
+#[test]
+fn a_refused_resubscribe_keeps_the_request_in_flight() {
+    let mut a = runout();
+    tap(&mut a, PrintAction::SpoolPage(1));
+    tap(&mut a, PrintAction::Continue(4));
+    a.klippy_lost();
+    a.reply(
+        Req::Subscribe,
+        json!({"status":{"vo_box_runout_continue":{"runout":true,"runout_slot":3,"choices":[3,4,16]}}}),
+    );
+    assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 4));
+    assert!(labels(&a).contains("Ждём ответа принтера"));
+    a.print_act(PrintAction::Continue(3));
+    assert_eq!(requests(&a), 1);
+    // A lost connection forgets the request, so the status after it decides.
+    a.moonraker(crate::data::moonraker::Incoming::Disconnected);
+    a.state.connected = true;
+    a.reply(
+        Req::Subscribe,
+        json!({"status":{"vo_box_runout_continue":{"runout":true,"runout_slot":3,"choices":[3,4,16]}}}),
+    );
+    assert!(a.view.print.recovery.pending.is_none());
+    assert!(labels(&a).contains("Выберите катушку"));
+}
+
+#[test]
+fn same_error_again_after_an_answer_gives_the_choices_back() {
+    let mut a = runout();
+    let status = |a: &mut App, v: Value| a.notify("notify_status_update", json!([v, 0]));
+    status(&mut a, json!({"vo_box_runout_continue":{"error":"The external spool didn't load"}}));
+    tap(&mut a, PrintAction::Continue(16));
+    let at = a.view.print.recovery.pending.unwrap().at;
+    a.print_reply(Reply::Runout(at), None);
+    // `continuing` came and went between two status batches, leaving the same error.
+    status(&mut a, json!({"extruder":{"temperature":200}}));
+    let answered = a.view.print.recovery.pending.unwrap().answered.unwrap();
+    a.print_tick(answered + runout::ANSWER_GRACE);
+    let back = labels(&a);
+    assert!(back.contains("The external spool didn't load") && !back.contains("Ждём"), "{back}");
+}
+
+#[test]
+fn external_runout_keeps_the_hub_note_and_resume_asks_for_no_load() {
+    let mut a = runout();
+    let status = |a: &mut App, v: Value| a.notify("notify_status_update", json!([v, 0]));
+    status(&mut a, json!({"vo_box_runout_continue":{"runout_slot":16,"choices":[0,1],"error":"Load failed"}}));
+    let card = labels(&a);
+    assert!(card.contains("Load failed") && card.contains("Подача через хаб Box"), "{card}");
+    tap(&mut a, PrintAction::RetryRunout);
+    let waiting = labels(&a);
+    assert!(waiting.contains("Ждём ответа принтера") && !waiting.contains("Вставьте"), "{waiting}");
+    status(&mut a, json!({"vo_pause_timeout":{"resuming":true}}));
+    let live = labels(&a);
+    assert!(live.contains("Возобновление печати") && !live.contains("Вставьте"), "{live}");
 }
 
 #[test]
@@ -128,7 +217,7 @@ fn runout_only_shows_the_reported_step_for_the_selected_slot() {
     assert!(labels(&a).contains("Load failed"));
     tap(&mut a, PrintAction::Continue(16));
     assert!(labels(&a).contains("Вставьте филамент после нагрева сопла"));
-    let (_, at) = a.view.print.recovery.pending.unwrap();
+    let at = a.view.print.recovery.pending.unwrap().at;
     a.print_reply(Reply::Runout(at), Some("Rejected"));
     assert!(labels(&a).contains("Rejected"));
     tap(&mut a, PrintAction::RetryRunout);
@@ -164,10 +253,10 @@ fn runout_animation_only_damages_the_indicator() {
         assert_eq!(due, a.sampler.due());
         a.view.standby = true;
         a.print_tick(at);
-        assert!(a.view.print.due().is_none());
+        assert!(a.view.print.recovery.frame_at.is_none());
         a.view.standby = false;
         a.view.tab = Tab::Files;
         a.print_tick(at + Duration::from_secs(1));
-        assert!(a.view.print.due().is_none());
+        assert!(a.view.print.recovery.frame_at.is_none());
     }
 }

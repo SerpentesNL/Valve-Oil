@@ -1299,7 +1299,17 @@ impl App {
             }
             Req::Subscribe => {
                 if self.view.print.recovery.disconnected {
-                    self.view.print.recovery = Default::default();
+                    // A request still waiting on Moonraker keeps blocking another. A refused resubscribe drops
+                    // nothing Klipper is running.
+                    let sent = self.view.print.recovery.pending.filter(|q| {
+                        q.answered.is_some()
+                            || self
+                                .pending
+                                .values()
+                                .any(|r| matches!(r, Req::Print(print_flow::Reply::Runout(at)) if *at == q.at))
+                    });
+                    self.view.print.recovery =
+                        crate::screens::print_flow::runout::Recovery { pending: sent, ..Default::default() };
                     self.state.printer.status.remove("vo_box_runout_continue");
                     self.state.printer.status.remove("vo_pause_timeout");
                 }
@@ -1690,7 +1700,7 @@ impl App {
             self.meta_refused.clear();
             self.keep_job_files();
         }
-        self.view.print.recovery.reported(&self.state.printer, now);
+        self.view.print.recovery.reported(&self.state.printer);
         let name = &self.job_file;
         if name.is_empty()
             || self.state.meta.contains_key(name)
