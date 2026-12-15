@@ -332,7 +332,7 @@ On the Smart 5, Valve Oil's macros SHALL use the Smart 5's homing sequence, posi
 
 #### Scenario: Smart 5 slicer start keeps the prime line clear of the cutter
 - **WHEN** a print sliced with the project's Smart 5 OrcaSlicer or QIDI Studio pack starts
-- **THEN** its start path follows the Smart 5 start-print contract, with no chamber command, and the prime line starts no further right than X 160
+- **THEN** its start path follows the Smart 5 start-print contract, with no chamber command, and the prime line stays at or left of X 160 whichever way it runs
 
 ### Requirement: Motors off between prints
 Valve Oil configuration SHALL turn the motors off with `M84` once nothing has moved or run for the minutes `vo_motors_off_minutes` sets, unless a print is running or paused, and the console SHALL say so. It SHALL NOT change heaters, fans, or QIDI's idle timeout, and SHALL NOT move the bed first.

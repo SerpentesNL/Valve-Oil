@@ -718,6 +718,9 @@ class MacroContractTests(unittest.TestCase):
                     position = run(word, bodies[word], position)
                 elif command in ("G90", "G91"):
                     relative = command == "G91"
+                elif word in ("_VO_PRIME_LINE_START", "_VO_PRIME_LINE_DRAW"):
+                    # Klipper picks the prime line's X from the print file, so the file doesn't say where it goes.
+                    position = None
                 elif word in ("G0", "G1"):
                     target = list(position) if position else [None, None]
                     for axis, value in re.findall(r"\b([XY])(\{[^}]*\}|-?[\d.]+)", command):

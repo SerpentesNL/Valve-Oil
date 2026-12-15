@@ -251,15 +251,17 @@ def start_context(filaments: list[Filament], tool: int, *, bed=60, chamber=0, ar
     }
 
 
-def print_from_start(slicer: str, printer_id: str, *, filaments: list[Filament], tool: int, **context) -> Job:
-    """A whole print's beginning: the pack's start G-code, then the first part's first moves."""
+def print_from_start(slicer: str, printer_id: str, *, filaments: list[Filament], tool: int, first=(140., 150.),
+                     **context) -> Job:
+    """A whole print's beginning: the pack's start G-code, then the first part's first moves, starting at `first`."""
     start = expand(pack_file(slicer, printer_id, "start.gcode"), start_context(filaments, tool, **context))
+    x, y = first
     after = [
         "EXCLUDE_OBJECT_DEFINE NAME=part_1 CENTER=150,150 POLYGON=[[140,140],[160,140],[160,160],[140,160]]",
         "EXCLUDE_OBJECT_START NAME=part_1",
-        "G1 X140 Y150 F12000",
+        f"G1 X{x:g} Y{y:g} F12000",
         "G1 Z.2 F600",
-        "G1 X150 Y150 E0.5 F3000",
+        f"G1 X{x + 10:g} Y{y:g} E0.5 F3000",
         "EXCLUDE_OBJECT_END NAME=part_1",
     ]
     lines = start.splitlines() + after
