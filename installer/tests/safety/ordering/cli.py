@@ -2,7 +2,7 @@
 [--flow NAME] [--replay ID] [--jobs N].
 
 It runs every flow on every printer the harness covers from each start state the flow names, injects one event at
-each point (two at --deep), and checks the rank-2 properties. It exits 1 on a counterexample that known.yaml
+each point, and checks the rank-2 properties. It exits 1 on a counterexample that known.yaml
 doesn't list, or on a listed one that no longer happens.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ FIX = ("Fix the code so the property holds. Don't weaken the property or add a k
 
 def parse(argv):
     parser = argparse.ArgumentParser(prog="python3 -m installer.tests.safety.ordering", description=__doc__)
-    parser.add_argument("--deep", action="store_true", help="the full state and two events, as before a release")
+    parser.add_argument("--deep", action="store_true", help="every event at every point, without pruning, as before a release")
     parser.add_argument("--printer", action="append", choices=flows.PRINTERS + (flows.Q2,),
                         help="a printer to run (default: every printer)")
     parser.add_argument("--flow", action="append", help="a flow to run (default: every flow)")
