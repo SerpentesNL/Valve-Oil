@@ -1129,6 +1129,8 @@ class BoxRfid:
                 else:
                     logging.info("vo_box_rfid: QIDI's Box controller still wasn't ready; %s left out", INIT_READ)
                 return self.reactor.NEVER
+            # vo-actor: INIT_RFID_READ at Klipper start; runs it once QIDI's Box controller is ready, for up to 60 s,
+            # and not after a shutdown.
             self.reactor.register_timer(retry, self.reactor.monotonic() + INIT_READ_POLL)
         gcode.register_command(INIT_READ, cmd_INIT_RFID_READ, desc=getattr(gcode, "gcode_help", {}).get(INIT_READ))
 

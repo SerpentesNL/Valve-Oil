@@ -756,6 +756,9 @@ class BoxFlowRecovery:
             self._wrap_command(name, handler)
         for name in CHUTE_WIPES:
             self._wrap_command(name, self._chute_wipe(name))
+        # vo-actor: a chute wipe's part fan cooldown; puts the fan back only
+        # while it is still at full speed, once the nozzle is cool or has a
+        # target or a print is printing or paused.
         self._cooldown_timer = self.reactor.register_timer(self._check_cooldown)
         self.gcode.register_command("_VO_CHUTE_FAN_COOLDOWN_END",
                                     self.cmd_CHUTE_FAN_COOLDOWN_END)

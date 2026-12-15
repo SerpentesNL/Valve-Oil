@@ -54,6 +54,7 @@ class Beeper:
         self.cycle = 0.1
         # A sounding M300 note's stop, not yet sent.
         self.stop_at = None
+        # vo-actor: an M300 note's end; turns only the beeper off.
         self.stop_timer = self.reactor.register_timer(self._stop_due)
         pin = config.get("pin", None)
         fileconfig = config.fileconfig

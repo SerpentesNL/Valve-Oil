@@ -50,6 +50,8 @@ class UpdateLights:
             return
         if self.printer.lookup_object("output_pin " + PIN, None) is None:
             return
+        # vo-actor: Klipper start inside an automatic update's light hold;
+        # turns only the chamber light off.
         self.reactor.register_callback(self._light_off)
 
     def _light_off(self, eventtime):
