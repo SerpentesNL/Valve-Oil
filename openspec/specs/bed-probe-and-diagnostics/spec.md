@@ -93,8 +93,7 @@ Valve Oil's configuration SHALL provide an operator-run bed soak test that sets 
 
 #### Scenario: Something else takes over the printer
 - **WHEN** a print starts, or something other than the test changes the bed, chamber, or nozzle target, while the test runs
-- **THEN** the test ends and says why
-- **AND** a print keeps every heater as it is, and a changed target keeps that heater as it is, while the other heaters the test turned on turn off
+- **THEN** the test ends, leaves the heaters as they now are, and says why
 
 #### Scenario: Homing or probing fails
 - **WHEN** homing, Z tilt adjust, or a probe fails during the test
