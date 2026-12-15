@@ -564,6 +564,8 @@ class StepLossMonitor:
             else:
                 action = "pause"
             self.action = action
+            # vo-actor: a confirmed slip while printing; pauses, cancels, or
+            # recovers only while print_stats still says printing.
             self.reactor.register_callback(
                 lambda e, action=action: self._run_action(action))
         if action == "cancel":

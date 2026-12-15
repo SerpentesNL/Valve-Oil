@@ -111,6 +111,9 @@ class BoxFeedTest:
         self.trips = {}
         self.session = None
         self.session_count = 0
+        # vo-actor: a running VO_BOX_FEED_TEST; each cycle refuses while
+        # print_stats is printing or paused, filament is at the toolhead, or
+        # the slot follows the toolhead.
         self.timer = self.reactor.register_timer(self._cycle_timer)
         self.printer.register_event_handler("klippy:shutdown",
                                             self._handle_shutdown)

@@ -381,6 +381,9 @@ class BedSoak:
         self._publish()
         self.sample_timer = self.reactor.register_timer(
             self._sample, self.reactor.NOW)
+        # vo-actor: VO_BED_SOAK, which refuses during a print; each step takes
+        # the G-code lock and stops once a print starts or a heater target
+        # changes outside the test.
         self.reactor.register_callback(self._run)
         gcmd.respond_info(
             "Bed soak test started: bed %g C%s, %dx%d mesh, up to %g min. "

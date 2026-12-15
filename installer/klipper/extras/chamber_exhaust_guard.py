@@ -131,6 +131,9 @@ class ChamberExhaustGuard:
             self.stopping = False
         elif risk and not self.stopping:
             self.stopping = True
+            # vo-actor: the chamber heater close to failing its heating check
+            # while the exhaust fan runs; turns only the exhaust fan off, print
+            # or not.
             self.reactor.register_callback(
                 lambda e: self._stop_fan(temp, target))
         return eventtime + CHECK_TIME

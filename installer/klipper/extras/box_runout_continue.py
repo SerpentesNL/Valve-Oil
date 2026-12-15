@@ -234,6 +234,8 @@ class BoxRunoutContinue:
                 "AUTO_RELOAD_FUNC", self.cmd_AUTO_RELOAD_FUNC,
                 desc=self.gcode.gcode_help.get("AUTO_RELOAD_FUNC"))
         if self.printer.lookup_object("box_extras", None) is not None:
+            # vo-actor: Klipper start with a QIDI Box; only saves the runout
+            # setting.
             self.reactor.register_callback(self._adopt_setting)
 
     def cmd_AUTO_RELOAD_FUNC(self, gcmd):
@@ -293,6 +295,8 @@ class BoxRunoutContinue:
         elif first and self.auto_enabled() and self.continuing is None:
             self.auto_due = (self.tool(), self.runout_slot("box"))
             pause = self.pause_id
+            # vo-actor: a Box runout's pause; the continue runs only for that
+            # same pause, tool, and slot, with no continue already running.
             self.reactor.register_callback(
                 lambda eventtime: self._auto_continue(pause))
 
@@ -911,10 +915,14 @@ class BoxRunoutContinue:
         if running:
             return eventtime + WATCH_TIME
         if self._toolhead_filament():
+            # vo-actor: the external spool's load; resumes only while still
+            # paused, with QIDI's load task done and filament at the toolhead.
             self.reactor.register_callback(self._resume)
             return self.reactor.NEVER
         self._load_done()
         if load["box_was_on"]:
+            # vo-actor: the external spool's failed load while paused; only
+            # saves Use QIDI Box back on.
             self.reactor.register_callback(self._box_back_on)
         self.error = ("The external spool didn't load, so the print is still"
                       " paused.")

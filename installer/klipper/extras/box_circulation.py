@@ -42,6 +42,8 @@ class BoxCirculation:
                 self.fans.append([fan, fan.heater_temp, False])
         if self.fans:
             reactor = self.printer.get_reactor()
+            # vo-actor: nothing; every check, print or not, sets QIDI's Box
+            # heater fan thresholds from the saved settings.
             reactor.register_timer(self._update, reactor.NOW)
 
     def _saved(self, variables, name, low, high):

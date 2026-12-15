@@ -89,6 +89,8 @@ class Max4Fans:
         self.applied = fan.fan_speed
         self.status = dict(self.status, board_fan_speed=fan.fan_speed)
         reactor = self.printer.get_reactor()
+        # vo-actor: nothing; every check, print or not, sets the mainboard
+        # fan's speed from the saved setting.
         reactor.register_timer(self._update, reactor.NOW)
 
     def _saved_speed(self):
