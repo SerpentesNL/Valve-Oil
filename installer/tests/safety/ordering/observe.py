@@ -357,10 +357,9 @@ class Observer:
 
             def traced(gcmd, _handler=handler, _name=name):
                 current = greenlet.getcurrent()
-                axes = "".join(a for a in "XYZ" if gcmd.get(a, None) is not None) or "XYZ"
-                kind = "home" if _name not in PROBE_COMMANDS else "probe"
-                observer.record(kind, command=gcmd.get_commandline(), axes=axes if kind == "home" else "Z",
-                                part_on_bed=observer.part_on_bed)
+                if _name in PROBE_COMMANDS:
+                    observer.record("probe", command=gcmd.get_commandline(), axes="Z",
+                                    part_on_bed=observer.part_on_bed)
                 observer.homing[current] = (observer.actor_of(current), _name)
                 try:
                     return _handler(gcmd)
@@ -368,6 +367,13 @@ class Observer:
                     observer.homing.pop(current, None)
                     observer.probe_until = max(observer.probe_until, printer.toolhead.print_time)
             gcode.register_command(name, traced)
+        # A home is noted as the axes reach their endstops, which a G28 reached through another module's wrapper,
+        # such as Valve Oil's Box flow recovery's, does too.
+        def homed(homing_state):
+            axes = "".join("XYZ"[i] for i in homing_state.get_axes())
+            command = printer.stack[-1] if printer.stack else "G28"
+            observer.record("home", command=command, axes=axes, part_on_bed=observer.part_on_bed)
+        printer.register_event_handler("homing:home_axes", homed)
         on_probing_move = homing.on_probing_move
 
         def probed(count):
@@ -465,7 +471,8 @@ class Observer:
             detail["current_object"] = exclude.current_object
         act = self.record("move", **detail)
         act.actor = actor
-        if actor == PRINT and len(move.stack) == 1 and move.stack[0].split()[0].upper() in MOVE_COMMANDS:
+        # A move from a line of the file, not from a script the print loop runs, such as QIDI's power-loss restore.
+        if line is not None and len(move.stack) == 1 and move.stack[0].split()[0].upper() in MOVE_COMMANDS:
             if move.extrude > 0 and move.xy_moved:
                 self.part_on_bed = True
             if self.resume_pending is not None:

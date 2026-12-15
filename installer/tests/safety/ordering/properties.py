@@ -249,7 +249,7 @@ def S2_4(checker, acts, final):
 
 # The harness's HarnessGap for a command that calls run_script() while it holds the G-code lock, which on the
 # printer waits on itself forever: a hang, judged as S2.5, not a gap.
-HANG = "run_script() inside a command that holds the G-code lock"
+HANG = "harness: run_script() inside a command that holds the G-code lock"
 
 
 def unjudged() -> list:
