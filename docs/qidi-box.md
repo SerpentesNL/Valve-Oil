@@ -397,7 +397,7 @@ With QIDI's code, `FLOW_STOP` never finished and only a Klipper restart got the 
 
 ### Failed load at print start
 
-When the Box doesn't load the first filament, the print pauses right away with the nozzle off. Free the filament, then **Resume** to load it again and carry on with print start, or cancel the print. After `QDE_004_024` the filament is at the toolhead and the Box doesn't load it again, so check that it entered the extruder before you resume.
+When the Box doesn't load the first filament, the print pauses right away with the nozzle off. Free the filament, then **Resume** to load it again and carry on with print start, or cancel the print. When the Box stops print start with filament at the toolhead, such as after `QDE_004_024`, fix what its error says before you resume. For `QDE_004_024`, check that the filament entered the extruder.
 
 ### Failed tool changes during a print
 

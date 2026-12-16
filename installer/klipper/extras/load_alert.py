@@ -138,6 +138,7 @@ OPERATOR_ENDPOINTS = ("pause_resume/pause",)
 PRINT_STATES = ("printing", "paused")
 SPOOL_CHOICE = "gcode_macro _VO_START_SPOOL_CHOICE"
 LOAD_RETRY = "gcode_macro _VO_START_LOAD_RETRY"
+RETRY_COMMAND = "_VO_START_LOAD_RETRY"
 STEP_LOSS = "vo_step_loss_monitor"
 STEP_LOSS_ACTIONS = ("pause", "recover")
 # QIDI's sub statuses that say why a print paused.
@@ -188,6 +189,7 @@ class LoadAlert:
         # Nonzero while the operator's own pause request runs.
         self.operator = 0
         self.pause_wait = None
+        self.retry = None
         # PAUSE commands so far, also ones sent while paused. Print start
         # compares it across the Box load, whose failure only sends PAUSE.
         self.pauses = 0
@@ -223,6 +225,7 @@ class LoadAlert:
                          "found" if self.beeper else "missing",
                          "found" if self.has_light else "missing")
         self._wrap_pause()
+        self._wrap_retry()
 
     def _wrap_pause(self):
         self.pause_resume = self.printer.lookup_object("pause_resume", None)
@@ -250,6 +253,31 @@ class LoadAlert:
         if "gcode/script" in endpoints:
             endpoints["gcode/script"] = self._operator_script(
                 endpoints["gcode/script"])
+
+    def _wrap_retry(self):
+        # The retry runs from RESUME, not the print file, so a print error's
+        # cancel doesn't turn the nozzle off when it raises. Its prep heats it.
+        retry = self.gcode.register_command(RETRY_COMMAND, None)
+        if retry is None:
+            return
+        self.retry = retry
+        self.gcode.register_command(
+            RETRY_COMMAND, self.cmd_retry,
+            desc=getattr(self.gcode, "gcode_help", {}).get(RETRY_COMMAND))
+
+    def cmd_retry(self, gcmd):
+        try:
+            return self.retry(gcmd)
+        except Exception:
+            if not self.printer.is_shutdown():
+                try:
+                    self.gcode.run_script_from_command("M104 S0")
+                except Exception:
+                    logging.exception("vo_load_alert: nozzle off failed")
+                gcmd.respond_info("Print start stopped with an error, so the"
+                                  " nozzle is off. Resume to try again, or"
+                                  " cancel the print.")
+            raise
 
     def _operator_endpoint(self, handler):
         def handle(web_request):

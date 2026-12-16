@@ -306,7 +306,8 @@
         "SET_GCODE_VARIABLE MACRO=_VO_START_SPOOL_CHOICE VARIABLE=prep VALUE=\"{prep}\"",
         "SET_GCODE_VARIABLE MACRO=_VO_START_SPOOL_CHOICE VARIABLE=pending VALUE=1",
         "PAUSE E=0",
-        "{% if not ask_source %}",
+        "{% if retry_unloaded %}",
+        "{% if not ask_source and not retry_unloaded %}",
         "{% if no_box %}",
         "M118 No QIDI Box is attached, so Use QIDI Box is now off and T{tool} prints from the external spool",
         "_VO_SAVE_VARIABLE_BASE VARIABLE=enable_box VALUE=0",
@@ -436,7 +437,7 @@
       "source_macro": "_VO_START_AFTER_BOX_LOAD",
       "condition": "the Box load worked: BOX_PRINT_START sent no PAUSE and the toolhead sensor detects filament",
       "slice": {
-        "start": "{% else %}"
+        "start": "VO_EXTRUSION_AND_FLUSH PURGETEMP={purge_temp} CHAMBER={chamber_target} PRE_SCRAPE=1"
       },
       "must_include_order": [
         "VO_EXTRUSION_AND_FLUSH PURGETEMP={purge_temp} CHAMBER={chamber_target} PRE_SCRAPE=1",

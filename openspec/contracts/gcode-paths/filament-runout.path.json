@@ -64,7 +64,6 @@
         "_VO_START_SPOOL_CHOICE",
         "{% elif printer[\"gcode_macro _VO_START_LOAD_RETRY\"].pending %}",
         "_VO_START_LOAD_RETRY",
-        "M118 Please load filament",
         "{% elif box_enabled %}",
         "{% set resume_temp = rp.saved_extruder_temp|default(rp.etemp|default(0))|float %}",
         "OPTIMIZED_MOVE_TO_TRASH",

@@ -17,6 +17,6 @@ On a Q2, filament stuck in its tube and the Box load at print start ended with `
 
 ## Impact
 
-Print start, resume, and cancel macros, the pause alert, the print start path contracts, and the QIDI Box guide. After `QDE_004_024`, QIDI takes the slot as loaded, so a resume doesn't load again and the operator checks the filament.
+Print start, resume, and cancel macros, the pause alert, the print start path contracts, and the QIDI Box guide. After `QDE_004_024`, QIDI takes the slot as loaded, so a resume doesn't load again and the operator fixes what the Box's error says.
 
-Left out, since it is a separate problem at every pause: `M23` and other commands that pick a file drop a paused print and leave its heaters on.
+Left out, since it is a separate problem at every pause. `M23` and other commands that pick a file drop a paused print and leave its heaters on.

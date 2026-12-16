@@ -564,6 +564,51 @@ class PrintStartTests(checks.FlowTestCase):
                 self.assertEqual([c.name for c in printer.trace].count("BOX_PRINT_START"), 1)
                 self.assert_primes_only_on_the_prime_line(printer, job)
 
+    def test_resume_after_a_failed_box_load_wants_filament_for_a_tool_mapped_off_the_box(self):
+        """Mapped to the external spool, the tool no longer loads through the Box, and print start would carry on with
+        an empty toolhead."""
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, job = self.failed_load(printer_id)
+                printer.command("SAVE_VARIABLE VARIABLE=value_t0 VALUE='\"slot16\"'")
+                printer.command("RESUME")
+                self.assert_stopped_at_the_load(printer, 1)
+                self.assertNotIn("VO_WIPE_AND_SCRAPE_NOZZLE", [c.name for c in printer.trace])
+                self.assertEqual(printer.variables()["enable_box"], 1)
+                printer.vendor.hub_slot = None
+                printer.set_filament_detected(True)
+                printer.command("RESUME")
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+                self.assert_primes_only_on_the_prime_line(printer, job)
+
+    def test_qidis_resume_commands_run_the_retry(self):
+        """Carried on from the print file, the print would skip print start's purge, leveling, and mesh, and a later
+        pause's resume would run them over the part."""
+        for printer_id in self.LOAD_PRINTERS:
+            for command in ("RESUME_PRINT", "TRY_RESUME_PRINT"):
+                with self.subTest(printer=printer_id, command=command):
+                    printer, job = self.failed_load(printer_id, "QDE_004_024", "qidistudio")
+                    # TRY_RESUME_PRINT loads before it sends RESUME_PRINT.
+                    printer.vendor.load_failure = None
+                    printer.command(command)
+                    self.assertEqual(printer.status("print_stats")["state"], "complete")
+                    self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+                    names = [c.name for c in printer.trace]
+                    self.assertEqual(names.count("BOX_PRINT_START"), 2)
+                    self.assertIn("_VO_PREPARE_PRINT_MESH", names)
+                    self.assert_primes_only_on_the_prime_line(printer, job)
+
+    def test_a_box_pause_with_filament_at_the_toolhead_names_no_one_cause(self):
+        """QDE_004_024, a failed unload, and unrecognised filament at the hub all pause print start's load with
+        filament at the toolhead; QIDI's error says which."""
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, _ = self.failed_load(printer_id, "QDE_004_024")
+                self.assertTrue(any("The QIDI Box stopped print start for T0. Fix what its error says" in line
+                                    for line in printer.responses.lines))
+                self.assertFalse(any("entered the extruder" in line for line in printer.responses.lines))
+
     def test_an_error_in_the_retry_keeps_it_for_the_next_resume(self):
         """A resume that dropped the retry would print without print start's leveling and mesh."""
         for printer_id in self.LOAD_PRINTERS:
@@ -579,6 +624,8 @@ class PrintStartTests(checks.FlowTestCase):
                     printer.command("RESUME")
                 self.assertEqual(printer.status("print_stats")["state"], "paused")
                 self.assertEqual(printer.status(self.RETRY)["pending"], 1)
+                # The retry heated the nozzle to purge, and no print error's cancel turns it off.
+                self.assertEqual(printer.status("extruder")["target"], 0.)
                 printer.gcode.gcode_handlers["VO_WAIT_BED"] = wait_bed
                 printer.command("RESUME")
                 self.assertEqual(printer.status("print_stats")["state"], "complete")

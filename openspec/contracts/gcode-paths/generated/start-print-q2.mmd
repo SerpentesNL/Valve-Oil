@@ -101,7 +101,6 @@ flowchart TD
   _VO_START_AFTER_BOX_LOAD --> branch_box_load_failed["box_load_failed"]
   branch_box_load_failed --> PAUSE["PAUSE"]
   _VO_START_AFTER_BOX_LOAD --> branch_box_after_load["box_after_load"]
-  branch_box_after_load --> PAUSE["PAUSE"]
   branch_box_after_load --> VO_EXTRUSION_AND_FLUSH["VO_EXTRUSION_AND_FLUSH"]
   branch_box_after_load --> OPTIMIZED_MOVE_TO_TRASH["OPTIMIZED_MOVE_TO_TRASH"]
   branch_box_after_load --> VO_WIPE_NOZZLE_DROP["VO_WIPE_NOZZLE_DROP"]
