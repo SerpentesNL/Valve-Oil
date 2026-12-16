@@ -1,7 +1,8 @@
 """vo_finish_light: when a print completes over QIDI's status light, the RGB light breathes in the accent color saved
 in Moonraker's database, or in Valve Oil's own without one, through VO_LIGHT_EFFECT. It goes back to the status light,
 with the colors from before, when the next print starts or the setting is turned off, and leaves a light someone
-changed meanwhile as they set it."""
+changed meanwhile as they set it. While a print runs, it reads QIDI's light's status every ten seconds, which is when
+QIDI's neopixel module fills the status light to the print's progress."""
 from __future__ import annotations
 
 import json
@@ -22,6 +23,17 @@ class Status:
 
     def get_status(self, eventtime):
         return self.status
+
+
+class Light:
+    """QIDI's neopixel RGB, recording when its status is read."""
+
+    def __init__(self):
+        self.reads = []
+
+    def get_status(self, eventtime=None):
+        self.reads.append(eventtime)
+        return {}
 
 
 class Macro:
@@ -115,12 +127,15 @@ class Printer:
         self.macro = Macro()
         self.gcode = GCode(self.macro, light)
         self.print_stats = Status({"state": "standby"})
+        self.light = Light()
         self.objects = {
             "gcode": self.gcode,
             "print_stats": self.print_stats,
             "save_variables": type("SaveVariables", (), {"allVariables": dict(variables or {})})(),
             finish.MACRO: self.macro,
         }
+        if light:
+            self.objects[finish.LIGHT] = self.light
         self.config_file = os.path.join(root, "printer_data", "config", "printer.cfg")
         self.handlers = {}
         self.module = finish.load_config(type("Config", (), {"get_printer": lambda _: self})())
@@ -325,6 +340,20 @@ class FinishLightTest(unittest.TestCase):
         printer.module._tick(122.)
         printer.run(130.)
         self.assertEqual(printer.gcode.scripts, [])
+
+    def test_a_running_print_shows_its_progress_every_ten_seconds(self):
+        printer = self.printer()
+        printer.run(150.)
+        printer.state("printing", 185.)
+        self.assertEqual(printer.light.reads, [160., 170., 180.])
+        printer.state("paused", 200.)
+        printer.state("printing", 205.)
+        self.assertEqual(printer.light.reads[3:], [], "not while paused, nor at once on resume")
+        printer.state("printing", 211.)
+        self.assertEqual(printer.light.reads[3:], [210.], "ten seconds after the pause ends")
+        printer.state("complete", 300.)
+        self.assertEqual(printer.light.reads[4:], [], "not after the print")
+        self.assertEqual(printer.gcode.scripts, [BREATHE_PURPLE], "it sends nothing itself")
 
     def test_no_rgb_light_does_nothing(self):
         printer = self.printer(light=False)

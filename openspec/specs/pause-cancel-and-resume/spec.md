@@ -436,6 +436,17 @@ The order SHALL override the runout setting for the source and each backup, whet
 - **WHEN** 1A's tail passes the USB Box's hub with 1D listed as its backup and both hold PETG under different profiles
 - **THEN** the print uses the rest of 1A's filament and continues from 1D once the toolhead sensor runs out
 
+### Requirement: Status light progress
+On printers with QIDI's RGB light, while a print runs and `VO_LIGHT_EFFECT` shows QIDI's status light, the light SHALL fill with the print's progress at least every 10 seconds, whether or not Valve Oil UI or another client is connected.
+
+#### Scenario: A print started on the VO screen
+- **WHEN** a print started from the VO screen reaches 76% with no browser open
+- **THEN** the status light shows about 76% of the bar lit
+
+#### Scenario: The operator's own effect
+- **WHEN** a print runs while the light shows Rainbow
+- **THEN** the light keeps showing Rainbow
+
 ### Requirement: Finished print light
 On printers with QIDI's RGB light, when a print completes while `VO_LIGHT_EFFECT` shows QIDI's status light, the light SHALL breathe through `VO_LIGHT_EFFECT EFFECT=breathe` in the accent saved in Moonraker's database (`identity.color` in `valve_oil_ui`), or in Valve Oil's amber `#f2b05a` when none is saved or Moonraker doesn't answer. A cancelled or failed print, or a light showing another effect or off, SHALL NOT light. `vo_finish_light` `0` turns it off.
 
