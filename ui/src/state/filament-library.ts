@@ -2,7 +2,7 @@
 // /vo-filaments/api. Two stores: the Box pickers' filaments, read from the service's QIDI shape, and the whole library
 // for the Filaments page. A change saved on the page updates both, so every picker offers it at once.
 import { createStore, useStore } from '../lib/store'
-import { client, onKlippyReady, printer, usePrinter } from './printer'
+import { client, onKlippyReady, printer, usePrinter, type PrinterState } from './printer'
 import type { Lists } from './box-model'
 import {
   libraryFilaments,
@@ -142,9 +142,9 @@ export const fetchQidiShape = async () => parseQidiShape(await request('/qidi.js
 // ---- the printer's nozzle limit ----
 
 /** The printer's [extruder] max_temp, or null while Klipper hasn't said it. */
-export function useNozzleLimit() {
-  return usePrinter((s) => {
-    const v = Number(s.settings.extruder?.max_temp)
-    return s.settings.extruder?.max_temp != null && Number.isFinite(v) ? v : null
-  })
+export function nozzleLimit(s: PrinterState) {
+  const v = Number(s.settings.extruder?.max_temp)
+  return s.settings.extruder?.max_temp != null && Number.isFinite(v) ? v : null
 }
+
+export const useNozzleLimit = () => usePrinter(nozzleLimit)
