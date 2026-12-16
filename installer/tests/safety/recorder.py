@@ -44,8 +44,10 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import stat
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -156,6 +158,9 @@ class CrashRecorder(Recorder):
         self._opened: list[tuple[str, tuple[int, int] | None]] = []
         # What files that lost their last name held, kept for a cut that undoes the removal.
         self._kept: dict[tuple[int, int], bytes] = {}
+        # The folder beside the root holding a link to each of those files (`_hold`).
+        self._held: str | None = None
+        self._held_count = 0
         # A partition dd wrote into and nothing flushed since: what it held before.
         self._dd_old: dict[tuple[int, int], bytes] = {}
         self._dd_before: dict[tuple[int, int], bytes] = {}
@@ -197,6 +202,9 @@ class CrashRecorder(Recorder):
             setattr(os, name, function)
         for module, function in self._saved_exchange:
             module.exchange_paths = function
+        if self._held is not None:
+            shutil.rmtree(self._held, ignore_errors=True)
+            self._held = None
 
     def __enter__(self) -> "CrashRecorder":
         return self.start()
@@ -344,6 +352,7 @@ class CrashRecorder(Recorder):
         key = _key(info)
         if key in self._kept or info.st_nlink > 1:
             return
+        self._hold(path)
         if self._dirty(key, info):
             self._kept[key] = b""
             return
@@ -352,6 +361,19 @@ class CrashRecorder(Recorder):
                 self._kept[key] = handle.read()
         except OSError:
             self._kept[key] = b""
+
+    def _hold(self, path: str) -> None:
+        """Keep the file's inode in use, with a link beside the root, until the recorder stops. The model knows a file
+        by its inode, and Linux gives a freed inode's number to the next new file, which a cut that undoes the removal
+        would then take for this one (macOS doesn't reuse numbers so soon)."""
+        try:
+            if self._held is None:
+                self._held = tempfile.mkdtemp(prefix=os.path.basename(os.fspath(self.root)) + ".held-",
+                                              dir=os.path.dirname(os.path.abspath(os.fspath(self.root))))
+            self._held_count += 1
+            os.link(path, os.path.join(self._held, str(self._held_count)), follow_symlinks=False)
+        except OSError:
+            pass
 
     def _dirty(self, key, info: os.stat_result | None = None) -> bool:
         if key not in self._written:
