@@ -66,6 +66,8 @@ class BoxHeat:
             logging.info("vo_box_heat: inactive: no Box heaters")
             return
         self.end_times = [None] * len(self.heaters)
+        # vo-actor: a timed Box heat's end; turns only that Box heater off,
+        # print or not.
         self.timer = self.reactor.register_timer(self._check)
         taken = []
         for name, (hours, default) in START_COMMANDS.items():

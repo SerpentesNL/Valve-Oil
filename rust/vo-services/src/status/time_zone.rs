@@ -139,7 +139,6 @@ pub fn set(name: &str, source: &str) -> Result<(), Refusal> {
         &host(RECORD_FILE),
         &(pyjson::dumps_indented(&saved, 2, true) + "\n"),
         0o644,
-        false,
     ) {
         log(&format!("The time zone record couldn't be written: {error}"));
     }

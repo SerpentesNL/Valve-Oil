@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,6 +16,7 @@ from installer.runtime.reporter import PlainReporter
 from installer.runtime.runner import run_install
 from installer.runtime.state_file import load_installed_state
 from installer.runtime.uninstall import run_uninstall
+from installer.tests.host.commands import HostCommands
 from installer.tests.helpers import (EARLIER_AUTO_UPDATE_UNITS, REPO_ROOT, as_earlier_releases_wrote_state, build_env,
                                      homing_fixture_bytes, moonraker_urlopen, stock_printer_data)
 
@@ -171,7 +173,8 @@ class EarlierNamesTests(unittest.TestCase):
         (served / ".tltg-optimized-valve-oil-ui").write_text("v1\n", encoding="utf-8")
 
         removed = earlier_names.retire_earlier_host_files(
-            root=host, sudo_password=None, folders=True, keep=lambda path: path == "/home/qidi/tltg-valve-oil-ui",
+            root=host, sudo_password=None, run=HostCommands(host), folders=True,
+            keep=lambda path: path == "/home/qidi/tltg-valve-oil-ui",
         )
         self.assertEqual(sorted(removed), ["/etc/systemd/system/tltg-status.service", "/home/qidi/tltg-fluidd"])
         self.assertTrue(foreign.exists())
@@ -184,6 +187,7 @@ class EarlierNamesTests(unittest.TestCase):
         units = host / "etc/systemd/system"
         units.mkdir(parents=True)
         timer, service = units / "tltg-optimized-auto-update.timer", units / "tltg-optimized-auto-update.service"
+        run = _update_check_not_running(host)
         for release, written in EARLIER_AUTO_UPDATE_UNITS.items():
             with self.subTest(release=release):
                 timer.write_text(written[0], encoding="utf-8")
@@ -191,34 +195,72 @@ class EarlierNamesTests(unittest.TestCase):
                 self.assertEqual(earlier_names.earlier_host_files(host),
                                  ["/etc/systemd/system/tltg-optimized-auto-update.timer",
                                   "/etc/systemd/system/tltg-optimized-auto-update.service"])
-                removed = earlier_names.retire_earlier_host_files(root=host, sudo_password=None, folders=False)
+                removed = earlier_names.retire_earlier_host_files(root=host, sudo_password=None, run=run, folders=False)
                 self.assertEqual(sorted(removed), ["/etc/systemd/system/tltg-optimized-auto-update.service",
                                                    "/etc/systemd/system/tltg-optimized-auto-update.timer"])
                 self.assertFalse(timer.exists() or service.exists())
         # A unit someone changed is theirs.
         timer.write_text(EARLIER_AUTO_UPDATE_UNITS["26.06.13.1"][0].replace("1h", "15min"), encoding="utf-8")
-        self.assertEqual(earlier_names.retire_earlier_host_files(root=host, sudo_password=None, folders=False), [])
+        self.assertEqual(earlier_names.retire_earlier_host_files(root=host, sudo_password=None, run=run, folders=False),
+                         [])
         self.assertTrue(timer.exists())
+
+    def test_the_earlier_timer_leaves_no_link_and_its_removal_reaches_disk_when_systemd_cant_disable_it(self) -> None:
+        # A link naming the removed timer is in no later run's list. And an uninstall removes the state that brings a
+        # later run here, so an earlier update check a power loss brought back would run again.
+        host = self.root.parent / "host"
+        units = host / "etc/systemd/system"
+        (units / "timers.target.wants").mkdir(parents=True)
+        timer, service = EARLIER_AUTO_UPDATE_UNITS["26.11.05.1"]
+        (units / "tltg-optimized-auto-update.timer").write_text(timer, encoding="utf-8")
+        (units / "tltg-optimized-auto-update.service").write_text(service, encoding="utf-8")
+        link = units / "timers.target.wants/tltg-optimized-auto-update.timer"
+        os.symlink("/etc/systemd/system/tltg-optimized-auto-update.timer", link)
+        host_run = _update_check_not_running(host)
+        commands = []
+
+        def run(argv, *args, **kwargs):
+            commands.append(list(argv))
+            if list(argv[-2:]) == ["disable", "tltg-optimized-auto-update.timer"]:
+                return subprocess.CompletedProcess(argv, 1, stdout="", stderr="Failed to disable unit")
+            return host_run(argv, *args, **kwargs)
+
+        removed = earlier_names.retire_earlier_host_files(root=host, sudo_password=None, run=run, folders=False)
+
+        self.assertEqual(sorted(removed), ["/etc/systemd/system/tltg-optimized-auto-update.service",
+                                           "/etc/systemd/system/tltg-optimized-auto-update.timer"])
+        self.assertFalse(os.path.lexists(link))
+        self.assertFalse(link.parent.exists())
+        self.assertEqual(commands[-1][-1:], ["sync"])
 
     def test_an_active_earlier_auto_update_parent_is_removed_only_after_it_exits(self) -> None:
         host = self.root.parent / "host"
         unit = host / "etc/systemd/system/tltg-optimized-auto-update.service"
         unit.parent.mkdir(parents=True)
         unit.write_text("# tltg-optimized:auto-update-service\n[Unit]\n", encoding="utf-8")
+        run = HostCommands(host)
 
         with mock.patch.object(earlier_names, "_active", return_value=True):
             removed = earlier_names.retire_earlier_host_files(
-                root=host, sudo_password=None, folders=False,
+                root=host, sudo_password=None, run=run, folders=False,
             )
         self.assertEqual(removed, [])
         self.assertTrue(unit.exists())
 
         with mock.patch.object(earlier_names, "_active", return_value=False):
             removed = earlier_names.retire_earlier_host_files(
-                root=host, sudo_password=None, folders=False,
+                root=host, sudo_password=None, run=run, folders=False,
             )
         self.assertEqual(removed, ["/etc/systemd/system/tltg-optimized-auto-update.service"])
         self.assertFalse(unit.exists())
+
+
+def _update_check_not_running(host: Path) -> HostCommands:
+    """The test host, where the earlier update check's service has finished its run."""
+    run = HostCommands(host)
+    service = "tltg-optimized-auto-update.service"
+    run.write_service_state(service, {"exists": True, "service": service, "enabled": "enabled", "active": "inactive"})
+    return run
 
 
 if __name__ == "__main__":

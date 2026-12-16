@@ -1,0 +1,25 @@
+# PR #439 (fix 226dd446): a QIDI update from a USB drive, the touchscreen, or a firmware zip deleted the installed state
+# but left most host changes. The install after it found them already made and recorded nothing to put back, so
+# uninstall left them, the boot animation among them (issue #437). This takes out the recovery of what the ledger lost.
+# Property: S1.6
+# Run: install-max4-qidi_update
+# Cuts: none
+diff --git a/installer/runtime/system_optimizations.py b/installer/runtime/system_optimizations.py
+index 1453bf2c..1e4b8110 100644
+--- a/installer/runtime/system_optimizations.py
++++ b/installer/runtime/system_optimizations.py
+@@ -2307,13 +2307,7 @@ def recovered_system_ledger(ledger: dict[str, Any] | None, *, manifest: Manifest
+     no earlier ledger accounts for didn't exist before Valve Oil. The ledger as it was when nothing is recovered, and
+     when anything goes wrong, since recovery only adds to what uninstall undoes and never stops an install or an
+     uninstall."""
+-    try:
+-        if earlier is None:
+-            earlier = earlier_system_ledgers(paths)
+-        return _recovered_system_ledger(ledger, manifest=manifest, paths=paths, environ=environ, run=run,
+-                                        earlier=earlier)
+-    except Exception:
+-        return ledger
++    return ledger
+ 
+ 
+ def install_may_recover(prior_ledger: dict[str, Any] | None, *, manifest: Manifest, paths: RuntimePaths,

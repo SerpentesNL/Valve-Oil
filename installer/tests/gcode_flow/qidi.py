@@ -98,6 +98,10 @@ CONTROLLER_SMART5 = "caee552ffb7734e7ef3fd3b861ef5bad6f22e2bdacdf34a586de21fdaf3
 # reactor.register_callback at monotonic() + 5 on f87e3141... and caee552f...).
 EXTERNAL_LOAD_RETRY = 5.
 UNKNOWN_FILAMENT_TOP = 240.
+# The hub sensor, a button box_extras registers; Vendor.hub_slot presses it when the hub fills or clears.
+HUB_PIN = "mcu_box1:hub"
+# Seconds between the turns of QIDI's drying (harness, 2026-11-16).
+DRYING_INTERVAL = 300.
 
 
 @dataclass
@@ -280,6 +284,10 @@ class BoxExtras:
         # Off while QIDI's RELOAD_ALL runs slots to the hub (static-recovered, 2026-12-12, box_extras.so
         # e0559288...); the inlet callback reads it.
         self.can_load_slot = True
+        # The runout watch b_button_callback arms: the slot, and the extruder position to send AUTO_RELOAD_FUNC at.
+        self.auto_reload_loaded_slot = EMPTY_SLOT
+        self.auto_reload_execution_e_pos = None
+        self.auto_reload_e_pos_timer = None
 
     @property
     def b_endstop_state(self):
@@ -290,10 +298,49 @@ class BoxExtras:
         variables = self.vendor.variables()
         # Each Box's dry_state is 1 only while QIDI's own timed drying runs on it (runtime, 2026-11-16 and
         # 2026-11-23), which vo_box_heat never lets start.
-        boxes = [{"dry_state": 0} for number in range(self.vendor.setup.boxes)]
+        boxes = [{"dry_state": int(number + 1 in self.vendor.drying)} for number in range(self.vendor.setup.boxes)]
         return {"last_load_slot": variables.get("last_load_slot", EMPTY_SLOT),
                 "loaded_slot": variables.get("last_load_slot", EMPTY_SLOT),
                 "is_tool_change": self.vendor.is_tool_change, "boxes": boxes, "buffer": {}, "auto_refill": 0}
+
+    def b_button_callback(self, eventtime, state):
+        """The hub sensor's button callback; state 1 is clear. Only the runout watch it arms is modelled (harness,
+        2026-12-14, box_extras.so on the Max 4 01.01.07.02, the real module polling a simulated print). When the hub
+        clears while printing with auto_reload_detect 1 and the toolhead sensor detecting filament, it keeps
+        last_load_slot as auto_reload_loaded_slot, the extruder's position plus 650 mm (550 mm on the Plus 5 and Smart
+        5) as auto_reload_execution_e_pos, and starts auto_reload_e_pos_timer at once."""
+        vendor = self.vendor
+        variables = vendor.variables()
+        printing = vendor.printer.lookup_object("print_stats").get_status(eventtime)["state"] == "printing"
+        loaded = variables.get("last_load_slot", EMPTY_SLOT)
+        if not (state and printing and variables.get("auto_reload_detect", 0) == 1 and vendor.toolhead_detects()
+                and loaded in vendor.steppers) or self.auto_reload_e_pos_timer is not None:
+            return
+        distance = 550. if vendor.printer.printer_id in ("plus5", "smart5") else 650.
+        self.auto_reload_loaded_slot = loaded
+        self.auto_reload_execution_e_pos = self._e_position(eventtime) + distance
+        reactor = vendor.printer.get_reactor()
+        self.auto_reload_e_pos_timer = reactor.register_timer(self._auto_reload_e_pos_timer, reactor.NOW)
+
+    def _e_position(self, eventtime):
+        # QIDI reads the extruder's find_past_position at the print time of now.
+        return self.vendor.printer.lookup_object("extruder").find_past_position(eventtime)
+
+    def _auto_reload_e_pos_timer(self, eventtime):
+        """Checks the extruder every second; at or past auto_reload_execution_e_pos it stops and
+        _execute_auto_reload sends `AUTO_RELOAD_FUNC SLOT=<slot>` with run_script(), so it waits for the G-code lock
+        (harness, 2026-12-14). Where else the watch stops isn't recorded; here it also stops when the print ends."""
+        vendor = self.vendor
+        reactor = vendor.printer.get_reactor()
+        state = vendor.printer.lookup_object("print_stats").get_status(eventtime)["state"]
+        reached = self._e_position(eventtime) >= self.auto_reload_execution_e_pos
+        if not reached and state in ("printing", "paused"):
+            return eventtime + 1.
+        reactor.unregister_timer(self.auto_reload_e_pos_timer)
+        self.auto_reload_e_pos_timer = None
+        if reached:
+            vendor.gcode.run_script("AUTO_RELOAD_FUNC SLOT=%s" % (self.auto_reload_loaded_slot,))
+        return reactor.NEVER
 
     def _pause_print_retry_flow(self, manager, step):
         # Marks the task paused on that step and sends nothing (harness, 2026-11-03).
@@ -506,9 +553,9 @@ class BoxStepper:
         """AUTO_RELOAD_FUNC SLOT=slot<n>, a mux command each slot registers (harness, 2026-12-14, box_stepper.so and
         box_extras.so on all four printers). box_extras starts watching the loaded slot when the hub sensor clears
         mid-print with auto_reload_detect 1 and the toolhead sensor detecting filament, and sends it after another
-        650 mm of extrusion (550 mm on the Plus 5 and Smart 5); the inlet emptying only saves slot<n> 0. The watch
-        isn't modelled: a test sends the command. Valve Oil's vo_box_runout_continue replaces the command and does
-        nothing, so the toolhead sensor takes the runout.
+        650 mm of extrusion (550 mm on the Plus 5 and Smart 5), as BoxExtras.b_button_callback does here; the inlet
+        emptying only saves slot<n> 0. Valve Oil's vo_box_runout_continue replaces the command and does nothing, so
+        the toolhead sensor takes the runout.
 
         It returns at once unless the toolhead sensor detects filament, the slot's inlet is clear, the print is
         printing, and last_load_slot is the slot. Then PAUSE; MOVE_TO_TRASH and M109 to the target read before it;
@@ -546,9 +593,9 @@ class BoxStepper:
             return
         vendor.script("SET_PRINT_SUB_STATUS SUB_STATUS=auto_reloading_successful")
         vendor.script("MOVE_TO_TRASH\nM104 S0")
-        # On the printer the handler runs from box_extras' timer, and the print loop stops at PAUSE while it waits for
-        # moves. Timers here don't interleave with the print loop, so a test sends the command from the print file
-        # and the RESUME waits until the loop has stopped, as it has on the printer by then.
+        # The handler runs from box_extras' timer, and the print loop stops at PAUSE while it waits for moves. Sent
+        # from a print file instead, the handler runs in the print loop, so the RESUME waits until the loop has
+        # stopped, as it has on the printer by then.
         reactor.register_callback(lambda eventtime: vendor.gcode.run_script("RESUME"))
 
     def switch_next_slot(self):
@@ -586,10 +633,23 @@ class BoxStepper:
         self.homes.append(reactor.monotonic())
         reactor.pause(reactor.monotonic() + 1.)
 
-    def do_move(self, distance, speed, accel, *args):
-        """A slot move of DISTANCE mm, as QIDI's grab do_move(50, 80, 50); here when it starts and how far, and the
-        2 s a 50 mm grab takes."""
+    def cmd_RUN_STEPPER(self, gcmd):
+        """RUN_STEPPER STEPPER=<slot>, which QIDI's drying sends, runs do_move(-50, 80, 50), dwell(0.5), and
+        disable_stepper() (harness, 2026-11-16)."""
+        self.do_move(-50, 80, 50)
+        self.dwell(.5)
+        self.disable_stepper()
+
+    def dwell(self, delay):
         reactor = self.vendor.printer.get_reactor()
+        reactor.pause(reactor.monotonic() + delay)
+
+    def do_move(self, distance, speed, accel, *args):
+        """A slot move of DISTANCE mm, as QIDI's grab do_move(50, 80, 50), starting at the toolhead's
+        get_last_move_time(), which flushes its lookahead (harness, 2026-11-16); here when it starts and how far, and
+        the 2 s a 50 mm grab takes."""
+        reactor = self.vendor.printer.get_reactor()
+        self.vendor.printer.lookup_object("toolhead").get_last_move_time()
         self.vendor.qidi_moves.append((self.slot, reactor.monotonic(), distance))
         reactor.pause(reactor.monotonic() + 2.)
 
@@ -1426,6 +1486,9 @@ class Vendor:
         self.controller = None
         self.steppers: dict[str, BoxStepper] = {}
         self.autofeed = None
+        # QIDI's drying timer for each Box that dries, by Box number.
+        self.drying: dict[int, hardware.Timer] = {}
+        self._hub_slot = None
         self.hub_slot = self.setup.hub_slot()
         self.inlets = self.setup.inlet_slots()
         self.caught = self.setup.caught
@@ -1436,6 +1499,21 @@ class Vendor:
         self.controller_smart5 = builds.get("extras/multi_color_controller.so") == CONTROLLER_SMART5
         self.box_extras_0702 = builds.get("extras/box_extras.so") == BOX_EXTRAS_0702
         self.box485_0702 = builds.get("extras/box485_multicolor.so") == BOX485_0702
+
+    @property
+    def hub_slot(self):
+        """The slot whose filament is at the hub, or None."""
+        return self._hub_slot
+
+    @hub_slot.setter
+    def hub_slot(self, slot):
+        """Filament reaching or leaving the hub presses its button, whose callback Klipper runs from the reactor."""
+        changed = (self._hub_slot is None) != (slot is None)
+        self._hub_slot = slot
+        if changed and self.box_extras is not None:
+            buttons = self.printer.lookup_object("buttons")
+            self.printer.get_reactor().register_callback(
+                lambda eventtime: buttons.press(HUB_PIN, int(slot is None), eventtime))
 
     def variables(self):
         save_variables = self.printer.lookup_object("save_variables", None)
@@ -1561,6 +1639,9 @@ class Vendor:
         elif module == "box_extras":
             self.box_extras = BoxExtras(self)
             printer.add_object(section, self.box_extras)
+            if "buttons" not in printer.objects:
+                printer.objects["buttons"] = hardware.Buttons(config)
+            printer.lookup_object("buttons").register_buttons([HUB_PIN], self.box_extras.b_button_callback)
             gcode.register_command("INIT_BOX_STATE", self.cmd_INIT_BOX_STATE)
             gcode.register_command("RELOAD_ALL", self.cmd_RELOAD_ALL)
             printer.get_reactor().listeners.append(self._clock_moved)
@@ -1581,6 +1662,7 @@ class Vendor:
                                          self.steppers[slot].runout_button_callback)
                 gcode.register_mux_command("AUTO_RELOAD_FUNC", "SLOT", slot,
                                            self.steppers[slot].cmd_detect_auto_reload_func)
+                gcode.register_mux_command("RUN_STEPPER", "STEPPER", slot, self.steppers[slot].cmd_RUN_STEPPER)
             # box_config generates two RFID readers per Box, each serving two slots (topology-and-control.md).
             for reader in (index * 2 + 1, index * 2 + 2):
                 printer.add_object("box_rfid card_reader_%d" % (reader,), _CardReader(self))
@@ -1614,16 +1696,71 @@ class Vendor:
                                            % (gcmd.get_int("BOX"), gcmd.get_int("TEMP")))
 
     def cmd_BOX_START_DRYING(self, gcmd):
-        """QIDI's timed drying (harness, 2026-12-08): BOX, TIME (hours) and TEMP as whole numbers, then
-        SET_HEATER_TEMPERATURE and a 300 s reactor timer that sends RUN_STEPPER and G4 P5000 for each of the Box's
-        slots. vo_box_heat takes the command at klippy:ready, so this records that it ran and sets the heater."""
+        """QIDI's timed drying (harness, 2026-12-08 and 2026-11-16; openspec/observations/qidi-box/
+        state-and-commands.md). BOX, TIME (hours), and TEMP are whole numbers with no default. It sets the heater,
+        sets each of the Box's slots is_drying, and starts a timer every 300 s, replacing one already running. Which
+        tick comes first isn't recorded; here it is 300 s after the start. vo_box_heat takes the command at
+        klippy:ready, so on an installed printer this never runs."""
         self.qidi_drying.append(gcmd.get_commandline())
+        box, hours, temp = (gcmd.get_int(name, None) for name in ("BOX", "TIME", "TEMP"))
+        if None in (box, hours, temp):
+            self.gcode.respond_info("Error: Missing parameters.")
+            return
+        if not 1 <= box <= self.setup.boxes:
+            self.gcode.respond_info("!!Invalid BOX number. Available: 1-%d" % (self.setup.boxes,))
+            return
+        if hours <= 0 or temp <= 0:
+            self.report("QDE_004_014")
+            return
         self.cmd_SET_BOX_TEMP_CONTROL(gcmd)
+        reactor = self.printer.get_reactor()
+        start = reactor.monotonic()
+        self._stop_drying(box)
+        for slot in self._box_slots(box):
+            self.steppers[slot].is_drying = True
+        self.drying[box] = reactor.register_timer(
+            lambda eventtime: self.heating_handler(eventtime, box, start, start + hours * 3600.),
+            start + DRYING_INTERVAL)
+
+    def heating_handler(self, eventtime, box, start_time, end_time):
+        """box_extras' drying timer (harness, 2026-11-16). At or after the end it sets the Box heater's target to 0
+        and stops. Otherwise, while box_drying_roll_enable (default 1) is truthy, it sends `RUN_STEPPER
+        STEPPER=<slot>` and `G4 P5000` for each of the Box's four slots with run_script_from_command, without the
+        G-code lock, then comes back 300 s later."""
+        if eventtime >= end_time:
+            self._stop_drying(box)
+            self.gcode.run_script_from_command("SET_HEATER_TEMPERATURE HEATER=heater_box%d TARGET=0" % (box,))
+            return hardware.NEVER
+        if self.variables().get("box_drying_roll_enable", 1):
+            for slot in self._box_slots(box):
+                self.gcode.run_script_from_command("RUN_STEPPER STEPPER=%s" % (slot,))
+                self.gcode.run_script_from_command("G4 P5000")
+        return eventtime + DRYING_INTERVAL
 
     def cmd_BOX_STOP_DRYING(self, gcmd):
-        """With no QIDI drying running it responds and leaves the heater alone (harness, 2026-12-08)."""
+        """Stops QIDI's drying and sets the target to 0; with none running it responds and leaves the heater alone
+        (harness, 2026-12-08)."""
         self.qidi_drying.append(gcmd.get_commandline())
-        self.gcode.respond_info("No active heating for BOX %d" % (gcmd.get_int("BOX", -1),))
+        box = gcmd.get_int("BOX", -1)
+        if not self._stop_drying(box):
+            self.gcode.respond_info("No active heating for BOX %d" % (box,))
+            return
+        self.gcode.respond_info("DISABLE_BOX_DRY for BOX %d" % (box,))
+        self.gcode.run_script_from_command("SET_HEATER_TEMPERATURE HEATER=heater_box%d TARGET=0" % (box,))
+
+    def _stop_drying(self, box):
+        """Stops BOX's drying timer, if one runs. Where QIDI clears is_drying isn't recorded; here it's cleared
+        with the timer, so the inlet sensors work again."""
+        timer = self.drying.pop(box, None)
+        if timer is None:
+            return False
+        self.printer.get_reactor().unregister_timer(timer)
+        for slot in self._box_slots(box):
+            self.steppers[slot].is_drying = False
+        return True
+
+    def _box_slots(self, box):
+        return ["slot%d" % (number,) for number in range((box - 1) * 4, box * 4)]
 
     def cmd_INIT_BOX_STATE(self, gcmd):
         """INIT_BOX_STATE, from stock INIT_GLOBALS 5 s after Klipper is ready with a Box (harness, 2026-11-23,

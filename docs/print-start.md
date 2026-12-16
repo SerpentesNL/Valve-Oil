@@ -201,6 +201,20 @@ It applies from the next pause.
 
 When the printer has sat idle for 12 hours with no print paused, QIDI's idle timeout turns the heaters and the part fan off, and the console says so.
 
+## Homing and leveling during a print
+
+While a print runs or is paused, the printer refuses homing, probing, and leveling sent from the touchscreen, Fluidd, or the console, and the console says `G28 can't run while a print is running or paused. Cancel the print first.` This covers `G28`, `G29`, `BED_MESH_CALIBRATE`, `Z_TILT_ADJUST`, probing, QIDI's bed screw moves (`MOVE_SCREW1` to `MOVE_SCREW4`), QIDI's calibrations `M4029` to `M4032` and `M901`, and the calibrations and nozzle tools that home first. Each would move the toolhead the print is using, or home Z onto the part. The print's own start G-code still homes, levels, and meshes.
+
+While the print runs, `PARK`, `G27`, QIDI's `CLEAR_NOZZLE` and `CUT_FILAMENT_1`, `G91`, and a `G92` that sets X, Y, or Z are refused too, since they would move the toolhead off the print or send its next moves somewhere else. While it's paused, you can park, clean the nozzle, cut filament, or move the toolhead aside, and the print resumes where it paused.
+
+Also refused while a print runs or is paused:
+
+- `SDCARD_RESET_FILE`, which would end the print without the cancel and leave the heaters on. Cancel the print instead. **Done** after a print still clears it.
+- QIDI's `TRY_INTO_EXTRUDER` and `FILAMENT_IN_OUT_HOTEND`, which push filament out where the toolhead is, over the part.
+- QIDI's `TOOL_CHANGE_START`, which the print file sends to start a filament change. Sent from the console, the printer skipped the print's moves after it.
+- A tool change to a tool whose slot is on no connected QIDI Box, such as `T4` with one Box. The console says `T4 not run: it uses 2A, which is on no connected QIDI Box.`
+- `RESUME_PRINT` while the toolhead's filament sensor sees no filament, as **Resume** does. The console says `Load filament before resuming the print. The toolhead's filament sensor sees none.`
+
 ## Motors off between prints
 
 Five minutes after the last move or command, the motors turn off unless a print is running or paused, and the console says so. This follows a home, a move, a calibration, or a Box load as well as a print. The bed stays where it is, as at the end of a print, and the mainboard fan, which runs while the Z motors are on or the nozzle is heating, stops with them unless the nozzle is still heating. Heaters and fans are left as they are. Home again before moving the toolhead.

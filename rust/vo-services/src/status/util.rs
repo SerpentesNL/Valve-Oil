@@ -2,8 +2,7 @@
 //! the type it should, and text is cut to [`MAX_TEXT`] characters.
 
 use std::fs;
-use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -126,29 +125,10 @@ pub fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Write `text` to `path` whole through `.<name>.<pid>.tmp` beside it, made with `mode` and never one already there,
-/// and a rename, as the Python service's `os.open(O_EXCL)` and `os.replace` did; synced first when `sync`.
-pub fn replace_file(path: &Path, text: &str, mode: u32, sync: bool) -> io::Result<()> {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temporary = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    let written = (|| {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(&temporary)?;
-        file.write_all(text.as_bytes())?;
-        if sync {
-            file.sync_all()?;
-        }
-        drop(file);
-        fs::rename(&temporary, path)
-    })();
-    let _ = remove(&temporary);
-    written
+/// Write `text` to `path` whole through `.<name>.<pid>.tmp` beside it, made with `mode`, flushed, and renamed into
+/// place with its folder flushed (`vo_common::files::replace`).
+pub fn replace_file(path: &Path, text: &str, mode: u32) -> io::Result<()> {
+    vo_common::files::replace(path, text.as_bytes(), mode)
 }
 
 /// An OS error as Python's `str(OSError)` gives one without a file name: `[Errno 2] No such file or directory`.

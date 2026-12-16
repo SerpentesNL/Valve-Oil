@@ -165,6 +165,9 @@ def run_restore_helper(
     # as it is. A recovery that must match its backup exactly takes the backup's.
     host_record = _NO_RECORD if paths.recovery_sentinel_path.exists() else _host_record(paths, installed)
     restored = _snapshot_installed_state(backup_snapshot)
+    # A backup from before the install holds no installed state, so the restore takes the installed one away while the
+    # host changes it records stay. Their record is kept beside the config folder first, where uninstall finds it.
+    _keep_host_changes_findable(paths, installed, environ=environ)
     # A backup another build of Valve Oil made holds that build's configuration, which Valve Oil's Klipper and modules
     # installed now may not start. On a printer with Valve Oil installed, the installed release is installed over it
     # afterwards, keeping the backup's settings. Without Valve Oil, as after an uninstall, install.sh installs it, with
@@ -306,6 +309,16 @@ def _host_record(paths: RuntimePaths, installed: InstalledState | None):
     except (OSError, ValueError, KeyError, TypeError):
         return _NO_RECORD
     return ledger if isinstance(ledger, dict) else _NO_RECORD
+
+
+def _keep_host_changes_findable(paths: RuntimePaths, installed: InstalledState | None, *, environ) -> None:
+    """Write the installed state's record of the host changes to the copy kept in printer_data
+    (system_optimizations.keep_system_ledger_copy) when it holds any, so it outlasts the restored config folder."""
+    from .system_optimizations import keep_system_ledger_copy
+
+    ledger = installed.system_ledger if installed is not None else None
+    if isinstance(ledger, dict) and ledger.get("restore_preimages"):
+        keep_system_ledger_copy(paths, ledger, environ=dict(environ), patch_ledger=installed.patch_ledger)
 
 
 def _snapshot_installed_state(snapshot: dict[str, SnapshotEntry]) -> InstalledState | None:

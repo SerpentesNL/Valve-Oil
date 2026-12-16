@@ -60,6 +60,12 @@
 # print. T_MANAGER now runs only while a print is running or paused; otherwise
 # it says to load the slot instead.
 #
+# A tool change to a tool whose slot is on no connected Box, such as T4 with
+# one Box, saves the tool and pauses with QDE_004_027, and the resume's
+# TRY_RESUME_PRINT then looks the slot up and shuts Klipper down. Sent by the
+# operator, or anything but the print file, during a print, it's refused
+# before QIDI's code saves the tool.
+#
 # Box loads with Use QIDI Box off: QIDI's LOAD_FILAMENT_CONTROL of a Box
 # slot ignores enable_box, so with the Box's tube taken off for the external
 # spool a load from any client fed the slot's filament out of the hub
@@ -218,6 +224,14 @@
 # EXCLUDE_OBJECT_END, or a new print, ends a filament change that never sent
 # TOOL_CHANGE_END.
 #
+# QIDI's TOOL_CHANGE_START for a change between two tools on one Box slot
+# drops every G1 until its TOOL_CHANGE_END. One that never got its end, sent
+# from the console or left by a print cancelled mid-change, dropped the next
+# print's moves too, and its levelling then probed from wherever the toolhead
+# was, on the Plus 5 from the chute across the rear window's corner. A new
+# print or a cancel now sends QIDI's TOOL_CHANGE_END for a TOOL_CHANGE_START
+# that had none.
+#
 # Power-loss resume: QIDI's resume (SDCARD_POWER_OFF_CONTINUES_PINT_FILE)
 # cancels the saved cancelled parts again and restarts the file 4 KiB before
 # where power was lost, without the EXCLUDE_OBJECT_START of the part it
@@ -238,6 +252,28 @@
 # resume now sets that Z, and lifts to at least it before homing X and Y, so
 # the head never moves toward the print unhomed; QIDI's last move then puts
 # it at the print's height. A record without the position resumes as QIDI's.
+#
+# QIDI's resume ran its restore without the G-code lock, so a command sent
+# meanwhile ran in the middle of it: G28 failed the restore with "Macro G28
+# called recursively", and a park or cancel moved the toolhead while the
+# restore set where Klipper takes it to be. The restore now holds the lock,
+# and commands wait for it, as they wait between a print's lines. A command
+# that already holds the lock and waits for the print to stop, as PAUSE and
+# CANCEL_PRINT do, gets the restore without the lock, as before, rather
+# than waiting on it for ever.
+#
+# A restore that fails left the print stopped with its heaters on, since
+# QIDI's error path there skips on_error_gcode. It now runs on_error_gcode
+# first, as an error in a print line does.
+#
+# The 4 KiB restart also reran the start G-code, homing and probing over the
+# part, when the record was early in the first layer. The record is ahead of
+# the nozzle by the moves Klipper had queued, so the restart has to go back
+# from it, but not past the first layer's start: once the record is past the
+# file's first SET_PRINT_STATS_INFO CURRENT_LAYER line, which the slicer's
+# layer-change G-code writes before each layer and without which nothing
+# offers the resume, the restart is no earlier than that line. A record
+# before it, or a file without one, restarts as QIDI's.
 #
 # External spool loads: QIDI's external-spool load flow ends with EXT_WIPE,
 # whose ExternalAdapter.wipe runs its purge and chute wipe and then returns
@@ -270,6 +306,15 @@
 # takes the cooldown over and puts the fan back when it ends. The module's
 # status says whether a wipe has started, so the Box card can tell the purge
 # from the wipe, which QIDI reports as one BOX_WIPE step.
+#
+# QIDI's WIPE_NOZZLE_DROP wipes from where the toolhead is. On the Max 4
+# 01.01.07.02 and Plus 5 01.01.02.02 it no longer starts with MOVE_TO_TRASH,
+# and the Max 4's first move is G1 Y403 at the toolhead's X, which from the
+# cutter at X15 drove into the left motor mount behind the bed. QIDI's Box
+# flows and its CHECK_HOTEND_AND_FLUSH send it at the chute, after
+# MOVE_TO_TRASH or a purge there. Sent from anywhere else with X and Y homed,
+# the toolhead now moves to the chute first, the way Valve Oil's moves to the
+# chute go. At the chute it runs as QIDI's.
 #
 # Park clear of the chute: a flow that finishes between prints, a load,
 # unload, or eject, leaves the toolhead where QIDI's completion parked it, at
@@ -320,6 +365,12 @@ UNLOAD_BED_DROP = 10.
 BED_DROP_SPEED = 8.
 # QIDI's chute wipes in its Box flows, run with the part fan at full speed.
 CHUTE_WIPES = ("DROP_TRASH", "WIPE_NOZZLE_DROP")
+# The wipe that starts with a move to the chute when the toolhead isn't
+# there, how far from _km_globals' park position still counts as there, mm,
+# and the move.
+WIPE_FROM_CHUTE = "WIPE_NOZZLE_DROP"
+CHUTE_TOLERANCE = .5
+CHUTE_APPROACH = "_VO_CHUTE_APPROACH"
 PART_FAN = "cooling_fan"
 # The part fan stays at full after a Box flow between prints until the nozzle
 # is below this, °C; the cancel cooldown's fan_off_below in cancel.cfg.
@@ -380,6 +431,13 @@ MARK_LINE = re.compile(
     rb"^[ \t]*(EXCLUDE_OBJECT_START|EXCLUDE_OBJECT_END|TOOL_CHANGE_START|"
     rb"TOOL_CHANGE_END)\b[^\n]*", re.M | re.I)
 SCAN_CHUNK = 64 * 1024
+# The layer-change line that opens each layer, the first one ending the start
+# G-code.
+LAYER_LINE = re.compile(
+    rb"^[ \t]*SET_PRINT_STATS_INFO\b[^\n;]*\bCURRENT_LAYER=", re.M | re.I)
+# While a command holding the G-code lock runs, how often the resume looks
+# again, in seconds; the print loop's own wait is 0.05 to 0.1 s.
+LOCK_POLL = .05
 
 
 def _slot_number(slot):
@@ -453,6 +511,46 @@ def marks_before(fd, pos, pause):
         hi = lo
         pause()
     return None, bool(filament_change)
+
+
+def _recorded_file_position(params):
+    """The file position the resume record holds, as QIDI's resume reads it,
+    or None."""
+    try:
+        return int(float(params.get("file_position")))
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def first_layer_after(fd, restart, recorded, pause):
+    """The byte where the print file FD's first layer-change line starts,
+    when that is after RESTART and at or before RECORDED, or None. Only the
+    bytes from RESTART are read unless a layer-change line starts there, and
+    then only up to the file's first one."""
+    if recorded <= restart:
+        return None
+    window = os.pread(fd, recorded - restart + 1024, restart)
+    # A line that starts by RECORDED, not one RESTART cuts.
+    if not any(match.start() > 0 and match.start() <= recorded - restart
+               and window[match.start() - 1:match.start()] == b"\n"
+               for match in LAYER_LINE.finditer(window)):
+        return None
+    lo, carry = 0, b""
+    while lo <= recorded:
+        chunk = os.pread(fd, SCAN_CHUNK, lo)
+        data = carry + chunk
+        base = lo - len(carry)
+        # Whole lines only; the last, cut one waits for the next chunk.
+        end = data.rfind(b"\n") + 1 if chunk else len(data)
+        match = LAYER_LINE.search(data, 0, end)
+        if match is not None:
+            start = base + match.start()
+            return start if restart < start <= recorded else None
+        if not chunk:
+            return None
+        carry, lo = data[end:], lo + len(chunk)
+        pause()
+    return None
 
 
 def slot_label(slot):
@@ -705,8 +803,10 @@ class BoxFlowRecovery:
         self._autofeed = None
         self._arms = {}
         self.printer.register_event_handler("klippy:ready", self._handle_ready)
+        # A TOOL_CHANGE_START with no TOOL_CHANGE_END since.
+        self._qidi_tool_change = False
         self.printer.register_event_handler("virtual_sdcard:reset_file",
-                                            self._end_filament_change)
+                                            self._handle_reset_file)
 
     # ----------------------------------------------------------------- setup
     def _handle_ready(self):
@@ -756,6 +856,9 @@ class BoxFlowRecovery:
             self._wrap_command(name, handler)
         for name in CHUTE_WIPES:
             self._wrap_command(name, self._chute_wipe(name))
+        # vo-actor: a chute wipe's part fan cooldown; puts the fan back only
+        # while it is still at full speed, once the nozzle is cool or has a
+        # target or a print is printing or paused.
         self._cooldown_timer = self.reactor.register_timer(self._check_cooldown)
         self.gcode.register_command("_VO_CHUTE_FAN_COOLDOWN_END",
                                     self.cmd_CHUTE_FAN_COOLDOWN_END)
@@ -1413,12 +1516,16 @@ class BoxFlowRecovery:
             if callable(restore) and args:
                 self._resume_from_toolhead(restore, args[0])
             if callable(restore):
+                recorded = _recorded_file_position(args[0] if args else None)
                 sdcard._printer_off_power_resume = \
-                    lambda: self._resume_after_power_loss(sdcard, restore)
+                    lambda: self._resume_after_power_loss(sdcard, restore,
+                                                          recorded)
         set_printer_state.__wrapped__ = set_state
         sdcard._set_printer_state_internal = set_printer_state
         logging.info("vo_box_flow_recovery: power-loss resume keeps "
-                     "cancelled parts skipped")
+                     "cancelled parts skipped, holds the G-code lock, ends a "
+                     "failed restore with on_error_gcode, and doesn't run "
+                     "the start G-code again after the first layer starts")
 
     def _recorded_toolhead_z(self, params):
         """The toolhead Z the resume record holds, or None without a usable
@@ -1476,10 +1583,75 @@ class BoxFlowRecovery:
                      "the recorded toolhead Z %.3f: %s; %s", z, lines[at],
                      lines[lift])
 
-    def _resume_after_power_loss(self, sdcard, restore):
-        """Run QIDI's restore, then put the print back inside the part and
-        filament change its file restarts in, when parts were cancelled."""
-        restore()
+    def _resume_after_power_loss(self, sdcard, restore, recorded=None):
+        """Run QIDI's restore under the G-code lock, from the first layer's
+        start at the earliest once the record is past it, then put the print
+        back inside the part and filament change its file restarts in. A
+        restore that fails runs on_error_gcode before QIDI's error path."""
+        mutex = self.gcode.get_mutex()
+        # As the print loop does between lines: wait while a command holds
+        # the lock, unless that command waits for the print to stop.
+        while mutex.test() and not sdcard.must_pause_work:
+            self.reactor.pause(self.reactor.monotonic() + LOCK_POLL)
+        lock = mutex if not mutex.test() else contextlib.nullcontext()
+        if lock is not mutex:
+            logging.info("vo_box_flow_recovery: power-loss resume runs "
+                         "without the G-code lock: the command holding it "
+                         "waits for the print to stop")
+        with lock:
+            try:
+                self._restart_after_start_gcode(sdcard, recorded)
+                restore()
+                self._restore_cancelled_part(sdcard)
+            except Exception:
+                self._end_failed_resume(sdcard)
+                raise
+
+    def _end_failed_resume(self, sdcard):
+        """Run on_error_gcode, as QIDI's print loop does for a line that
+        fails, which QIDI's restore error path skips."""
+        logging.exception("vo_box_flow_recovery: power-loss resume failed; "
+                          "running on_error_gcode")
+        template = getattr(sdcard, "on_error_gcode", None)
+        if not hasattr(template, "render"):
+            return
+        # As for a print line, so a cancel in it doesn't wait for this
+        # handler to stop.
+        from_sd, sdcard.cmd_from_sd = sdcard.cmd_from_sd, True
+        try:
+            self.gcode.run_script_from_command(template.render())
+        except Exception:
+            logging.exception("vo_box_flow_recovery: on_error_gcode after a "
+                              "failed power-loss resume")
+        finally:
+            sdcard.cmd_from_sd = from_sd
+
+    def _restart_after_start_gcode(self, sdcard, recorded):
+        """Move QIDI's restart point up to the first layer's start when it is
+        inside the start G-code and the record is past it."""
+        restart = sdcard.file_position
+        if recorded is None or recorded <= restart:
+            return
+        try:
+            start = first_layer_after(
+                sdcard.current_file.fileno(), restart, recorded,
+                lambda: self.reactor.pause(self.reactor.monotonic()))
+        except (AttributeError, OSError, ValueError):
+            logging.exception("vo_box_flow_recovery: finding where a "
+                              "power-loss resume's first layer starts failed")
+            return
+        if start is None:
+            return
+        logging.info("vo_box_flow_recovery: power-loss resume restarts at "
+                     "byte %d, where the first layer starts, not at byte %d "
+                     "in the start G-code; recorded at byte %d", start,
+                     restart, recorded)
+        sdcard.current_file.seek(start)
+        sdcard.file_position = start
+
+    def _restore_cancelled_part(self, sdcard):
+        """Put the print back inside the part and filament change its file
+        restarts in, when parts were cancelled."""
         cancelled = self._exclude.get_status().get("excluded_objects")
         if not cancelled:
             return
@@ -1588,13 +1760,32 @@ class BoxFlowRecovery:
     def cmd_TOOL_CHANGE_START(self, gcmd):
         if self._print_state() in ("printing", "paused"):
             self._start_moving("_filament_change")
+        self._qidi_tool_change = True
         return self.originals["TOOL_CHANGE_START"](gcmd)
 
     def cmd_TOOL_CHANGE_END(self, gcmd):
+        self._qidi_tool_change = False
         try:
             return self.originals["TOOL_CHANGE_END"](gcmd)
         finally:
             self._end_filament_change()
+
+    def _handle_reset_file(self):
+        """A print starting or a cancel ends a QIDI tool change that never
+        got its TOOL_CHANGE_END, with QIDI's own TOOL_CHANGE_END."""
+        self._end_filament_change()
+        if not self._qidi_tool_change \
+                or "TOOL_CHANGE_END" not in self.originals:
+            return
+        self._qidi_tool_change = False
+        logging.info("vo_box_flow_recovery: ending a tool change that had "
+                     "no TOOL_CHANGE_END")
+        try:
+            self.originals["TOOL_CHANGE_END"](self.gcode.create_gcode_command(
+                "TOOL_CHANGE_END", "TOOL_CHANGE_END", {}))
+        except Exception:
+            logging.exception("vo_box_flow_recovery: ending the tool change "
+                              "failed")
 
     # ------------------------------------------------------------- cold flows
     def _cold_flow(self, flow_id, asked=True):
@@ -1778,6 +1969,10 @@ class BoxFlowRecovery:
     # ------------------------------------------------------------ tool change
     def cmd_T_MANAGER(self, gcmd):
         if self._print_state() in ("printing", "paused"):
+            refused = self._tool_on_no_box(gcmd)
+            if refused is not None:
+                logging.info("vo_box_flow_recovery: %s", refused)
+                raise gcmd.error(refused)
             try:
                 self._start_moving("_tool_change")
                 with self._fan_scope():
@@ -1795,6 +1990,30 @@ class BoxFlowRecovery:
         logging.info("vo_box_flow_recovery: %s", message)
         gcmd.respond_info(message)
         return None
+
+    def _tool_on_no_box(self, gcmd):
+        """The refusal of a tool change to a tool whose slot is on no
+        connected Box, unless the print file sent it; else None."""
+        adapter = getattr(self.controller, "box_adapter", None)
+        tracker = self._tracker()
+        if type(adapter).__name__ != "BoxAdapterV1" or tracker is None:
+            return None
+        variables = tracker.variables()
+        if str(variables.get("enable_box", 0)) != "1":
+            return None
+        sdcard = self.printer.lookup_object("virtual_sdcard", None)
+        from_file = getattr(sdcard, "is_cmd_from_sd", None)
+        if callable(from_file) and from_file():
+            return None
+        tool = gcmd.get_int("T")
+        slot = str(variables.get("value_t%d" % (tool,)) or "slot%d" % (tool,))
+        if slot in tracker.slots:
+            return None
+        if slot == EXTERNAL_SLOT:
+            return ("T%d not run: it uses the external spool, which QIDI's "
+                    "tool change can't load." % (tool,))
+        return ("T%d not run: it uses %s, which is on no connected QIDI Box."
+                % (tool, slot_label(slot)))
 
     # ------------------------------------------------------------ chute wipes
     @contextlib.contextmanager
@@ -1913,6 +2132,8 @@ class BoxFlowRecovery:
         def wipe(gcmd):
             fan = self.printer.lookup_object("fan_generic " + PART_FAN, None)
             if fan is None:
+                if name == WIPE_FROM_CHUTE:
+                    self._to_chute_first()
                 return self.originals[name](gcmd)
             self._take_over_cooldown()
             if self._fan_restore is None:
@@ -1924,12 +2145,35 @@ class BoxFlowRecovery:
             self._wiping = True
             self._set_part_fan(1.)
             try:
+                if name == WIPE_FROM_CHUTE:
+                    self._to_chute_first()
                 return self.originals[name](gcmd)
             finally:
                 if not self._fan_scopes:
                     self._wiping = False
                     self._restore_fan()
         return wipe
+
+    def _to_chute_first(self):
+        """Moves a homed toolhead that isn't at the chute there before
+        QIDI's WIPE_NOZZLE_DROP, which wipes from where the toolhead is."""
+        toolhead = self.printer.lookup_object("toolhead")
+        homed = toolhead.get_status(self.reactor.monotonic())["homed_axes"]
+        km = self.printer.lookup_object("gcode_macro _km_globals", None)
+        if "x" not in homed or "y" not in homed or km is None:
+            return
+        try:
+            park = (float(km.variables["park_x"]),
+                    float(km.variables["park_y"]))
+        except (KeyError, TypeError, ValueError):
+            return
+        x, y = toolhead.get_position()[:2]
+        if abs(x - park[0]) <= CHUTE_TOLERANCE \
+                and abs(y - park[1]) <= CHUTE_TOLERANCE:
+            return
+        logging.info("vo_box_flow_recovery: WIPE_NOZZLE_DROP from X%.1f "
+                     "Y%.1f, moving to the chute first", x, y)
+        self.gcode.run_script_from_command(CHUTE_APPROACH)
 
     def _ran_out_slot(self, error):
         """The slot that ran out when QIDI's tool change hit its auto-reload

@@ -298,6 +298,10 @@ class BoxSpareSlots:
 
     def _ready(self):
         if self.slots:
+            # vo-actor: queued grabs, ejects, and hub runs; none while
+            # box_busy() or the Box's button is in use or QIDI moves a slot;
+            # while printing one slot at a time and none while a spool rolls;
+            # hub runs only between prints.
             self.timer = self.reactor.register_timer(self._tick,
                                                      self.reactor.NOW)
 

@@ -112,7 +112,8 @@ class SlicerPauseTests(checks.FlowTestCase):
 
 class StepLossMonitor:
     """vo_step_loss_monitor as RESUME reads it: the step cycles each X/Y motor slipped since X and Y were last homed,
-    which homing both clears. Notes how many moves the toolhead had queued when the first axis homed."""
+    which homing both clears. Notes how many moves the toolhead had queued when the first axis homed. It takes the
+    installed module's place, which has no closed-loop drivers to read here."""
 
     def __init__(self, printer, slipped):
         self.toolhead = printer.toolhead
@@ -148,7 +149,7 @@ class ResumeAfterASlipTests(checks.FlowTestCase):
                     job = slicer.print_with_pause("orca", printer_id)
                     printer.start_print(job.text, nozzle=PRINT_TEMPERATURE)
                     monitor = StepLossMonitor(printer, {"x": -8, "y": -2})
-                    printer.add_object("vo_step_loss_monitor", monitor)
+                    printer.objects["vo_step_loss_monitor"] = monitor
                     printer.set_filament_detected(True)
                     paused_at = len(printer.toolhead.moves)
                     printer.trace.clear()
@@ -168,7 +169,7 @@ class ResumeAfterASlipTests(checks.FlowTestCase):
                 printer = FlowPrinter(printer_id, box=CASES["Box on"])
                 job = slicer.print_with_pause("orca", printer_id)
                 printer.start_print(job.text, nozzle=PRINT_TEMPERATURE)
-                printer.add_object("vo_step_loss_monitor", StepLossMonitor(printer, {}))
+                printer.objects["vo_step_loss_monitor"] = StepLossMonitor(printer, {})
                 printer.set_filament_detected(True)
                 printer.trace.clear()
                 printer.run("RESUME")

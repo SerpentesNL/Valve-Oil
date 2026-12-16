@@ -211,3 +211,9 @@ On the Q2, QIDI's `PAUSE` ends by switching the Box feeder off under a name Klip
 When a print resumes after a power loss, parts you cancelled before the power went off stay skipped. Before, a resume that landed inside a cancelled part printed the rest of it in the air. A filament change inside a cancelled part finishes as [usual](qidi-box.md#filament-changes-inside-a-cancelled-part).
 
 QIDI's resume keeps no cancelled parts for a print with more than 64 parts, so those print again.
+
+## Power-loss resume interrupted by other commands
+
+While QIDI's power-loss resume homes, heats, and moves the toolhead back over the print, a command you send waits until it has finished, as it does between a print's lines. Before, the command ran in the middle of it. A home failed the resume, and a park moved the toolhead while the resume was setting where Klipper takes it to be. A resume that fails now turns the heaters off. Before, the nozzle stayed at print temperature.
+
+The resume restarts the file a little before where the power went off. When the power went off soon after a short first layer, that used to be inside the start G-code, so the printer homed, probed, and primed again over the part. It now restarts no earlier than the first layer's start, which it finds by the `SET_PRINT_STATS_INFO CURRENT_LAYER` line the slicer's layer change G-code writes before each layer. The resume is only offered for a print whose file has that line, since it's what tells the printer the print got past its first layer.

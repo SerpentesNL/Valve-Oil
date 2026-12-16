@@ -239,11 +239,18 @@ def extract_gcode_lines(lines: list[str], start_index: int, end_index: int) -> t
 
 
 def extract_options(lines: list[str], start_index: int, end_index: int) -> tuple[tuple[str, str], ...]:
-    return tuple(
-        (match.group("key").lower(), strip_gcode_comment(match.group("rest")).strip())
-        for match in map(OPTION_RE.match, lines[start_index:end_index])
-        if match and not match.group("indent")
-    )
+    """Each option's key and value. A value other than gcode's goes on over the indented lines after it, as in
+    Klipper's config, such as timelapse.cfg's dict variables."""
+    options = []
+    for line in lines[start_index:end_index]:
+        match = OPTION_RE.match(line)
+        if match and not match.group("indent"):
+            options.append([match.group("key").lower(), strip_gcode_comment(match.group("rest")).strip()])
+        elif options and options[-1][0] != "gcode" and line[:1].isspace() and line.strip():
+            options[-1][1] = (options[-1][1] + " " + strip_gcode_comment(line).strip()).strip()
+        elif line.strip() and not line[:1].isspace() and not line.lstrip().startswith(COMMENT_PREFIXES):
+            options.append(["", ""])
+    return tuple((key, value) for key, value in options if key)
 
 
 def iter_static_macro_calls(macros: dict[str, MacroDefinition], callee_keys=None):

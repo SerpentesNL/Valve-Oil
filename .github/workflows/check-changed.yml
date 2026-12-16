@@ -125,6 +125,9 @@ jobs:
         name: Run core tests
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only core-tests
 
+  # The safety check (scripts/check_safety.py) isn't one of check_changed's checks. The maintainer runs it by hand
+  # (openspec/contracts/safety/README.md).
+
   # vo-services on arm64, where its pinned build container runs natively (scripts/build_vo_services.py).
   rust:
     runs-on: ubuntu-24.04-arm

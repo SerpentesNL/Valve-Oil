@@ -13,7 +13,7 @@ from pathlib import Path
 
 PRINTER_DATA_ROOT_ENV = "VO_PRINTER_DATA_ROOT"
 DEFAULT_PRINTER_DATA_ROOT = "/home/qidi/printer_data"
-BUNDLE_DIRECTORY = "valve-oil"  # naming.BUNDLE_ROOT_NAME; this module imports nothing from the bundle
+BUNDLE_DIRECTORY = "valve-oil"  # naming.BUNDLE_ROOT_NAME; this module imports nothing from the bundle but bundle_swap
 
 
 class BootstrapError(RuntimeError):
@@ -256,20 +256,29 @@ def run_as_printer_user(bundle_root: Path) -> Path:
 
 
 def copy_bundle(source: Path, target: Path, owner: pwd.struct_passwd) -> Path:
-    staging = target.with_name(f".{target.name}.{os.getpid()}")
-    previous = target.with_name(f".{target.name}.{os.getpid()}.previous")
-    shutil.rmtree(staging, ignore_errors=True)
+    """Copy the bundle to `target`, owned by `owner`, flushed and swapped in whole (bundle_swap)."""
     # With the bundle's compiled files, which Python uses only while each source keeps its modification time and size.
-    shutil.copytree(source, staging, symlinks=True)
-    for directory, dirnames, filenames in os.walk(staging):
-        os.lchown(directory, owner.pw_uid, owner.pw_gid)
-        for name in dirnames + filenames:
-            os.lchown(os.path.join(directory, name), owner.pw_uid, owner.pw_gid)
-    if target.exists() or target.is_symlink():
-        os.replace(target, previous)
-    os.replace(staging, target)
-    shutil.rmtree(previous, ignore_errors=True)
+    _bundle_swap().put_in_place(source, target, copy=True, owner=(owner.pw_uid, owner.pw_gid))
     return target
+
+
+def _bundle_swap():
+    """installer/runtime/bundle_swap.py. Run as a script, this module imports nothing from the bundle by name, so it
+    loads the file beside it, without writing a compiled file into the bundle as root."""
+    if __package__:
+        from . import bundle_swap
+
+        return bundle_swap
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("bundle_swap", Path(__file__).with_name("bundle_swap.py"))
+    module = importlib.util.module_from_spec(spec)
+    writes, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = writes
+    return module
 
 
 

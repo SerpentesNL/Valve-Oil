@@ -136,13 +136,17 @@ def _config_text(items):
 
 
 def _write(path, text):
-    """Replace the file at path with text, keeping its mode and group."""
+    """Replace the file at path with text, keeping its mode and group. The
+    new text is on storage before it takes the file's name: renamed in
+    unflushed, a power cut can leave the file empty."""
     path = os.path.realpath(path)
     temp = os.path.join(os.path.dirname(path),
                         ".%s.vo-tmp" % (os.path.basename(path),))
     try:
         with open(temp, "w") as f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
         try:
             st = os.stat(path)
         except FileNotFoundError:

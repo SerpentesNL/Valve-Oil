@@ -59,6 +59,7 @@
         "start": "{% if printer['pause_resume'].is_paused|int == 1 %}"
       },
       "must_include_order": [
+        "_VO_KNOWN_FRAME",
         "{% if printer[\"gcode_macro _VO_START_SPOOL_CHOICE\"].pending %}",
         "_VO_START_SPOOL_CHOICE",
         "{% elif box_enabled %}",

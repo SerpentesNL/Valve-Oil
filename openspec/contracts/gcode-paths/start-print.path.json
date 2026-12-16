@@ -534,7 +534,7 @@
       },
       "must_include_order": [
         "SAVE_GCODE_STATE NAME=vo_start_pre_scrape_wipe_state",
-        "G90",
+        "_VO_KNOWN_FRAME",
         "M204 S10000",
         "{% for i in range(2) %}",
         "G1 X163 F8000",
@@ -570,7 +570,7 @@
       },
       "must_include_order": [
         "SAVE_GCODE_STATE NAME=vo_wipe_nozzle_state",
-        "G90",
+        "_VO_KNOWN_FRAME",
         "M204 S10000",
         "{% for i in range(4) %}",
         "G1 X176 F12000",
@@ -596,11 +596,12 @@
     {
       "name": "chute_wipe_and_drop_dispatch",
       "source_macro": "VO_WIPE_NOZZLE_DROP",
-      "condition": "PATTERN=MIXED selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop",
+      "condition": "Moves to the chute first, from wherever the toolhead is; PATTERN=MIXED then selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop",
       "slice": {
-        "start": "{% if params.PATTERN|default(\"FAST\")|upper == \"MIXED\" %}"
+        "start": "_VO_CHUTE_APPROACH"
       },
       "must_include_order": [
+        "_VO_CHUTE_APPROACH",
         "{% if params.PATTERN|default(\"FAST\")|upper == \"MIXED\" %}",
         "_VO_START_PRE_SCRAPE_WIPE",
         "{% else %}",
@@ -626,7 +627,7 @@
       },
       "must_include_order": [
         "SAVE_GCODE_STATE NAME=vo_chute_drop_state",
-        "G90",
+        "_VO_KNOWN_FRAME",
         "M204 S10000",
         "G1 X180 F10000",
         "OPTIMIZED_MOVE_TO_TRASH",

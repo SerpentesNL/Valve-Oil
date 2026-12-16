@@ -71,8 +71,7 @@ def switch(paths, *, use: str, source: str, reporter, environ, input_stream=None
             if (touchscreen.read_choice(paths.printer_data_root) == use and fallback is None
                     and touchscreen.running(run, root) == (touchscreen.chosen_unit(paths, root),)):
                 return touchscreen.chosen_unit(paths, root)
-            password = None if root != Path("/") else authenticate_sudo(run=run, environ=environ, reporter=reporter,
-                                                                        input_stream=input_stream)
+            password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
 
             def sudo(command):
                 return run_sudo(command, run=run, password=password or "", timeout=120)
@@ -94,9 +93,7 @@ def switch(paths, *, use: str, source: str, reporter, environ, input_stream=None
 
 def _clear_fallback(*, root: Path, sudo) -> None:
     """The VO screen is tried again: its fallback record goes, and systemd forgets its failed starts."""
-    if root != Path("/"):
-        (root / touchscreen.FALLBACK_FILE.lstrip("/")).unlink(missing_ok=True)
-    elif sudo(["rm", "-f", touchscreen.FALLBACK_FILE]).returncode:
+    if sudo(["rm", "-f", touchscreen.FALLBACK_FILE]).returncode:
         raise touchscreen.TouchscreenError("The VO screen's fallback record could not be cleared.")
     sudo(["systemctl", "reset-failed", touchscreen.VO_SCREEN])
 

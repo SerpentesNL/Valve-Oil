@@ -1,0 +1,1645 @@
+# Installer call sites that can change the printer and that no crash scenario reaches, each with the reason.
+# scripts/check_safety.py's unreached part (installer/tests/safety/unreached.py) finds them in installer/runtime/ and
+# installer/system/. The code owner reviews every addition. Reach a site with a scenario rather than list it.
+#
+# gate: false while the scenarios are still being added. Then the scan only counts. With true, and the crash runs made
+#   with every scenario, an unlisted unreached site fails the check, and so does a listed one that is reached.
+# unreached: a list of entries, each with
+#   file: the file, as installer/runtime/runner.py
+#   function: the function the call is in, with its class or outer functions joined by dots, or <module>
+#   call: the call as the scan prints it, as atomic_write_text(...); one entry covers every such call in the function
+#   reason: why no scenario reaches it
+gate: true
+unreached:
+  - file: installer/runtime/addons.py
+    function: service_active
+    call: "run(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "staging.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "archive.unlink(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "target.parent.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "target.write_bytes(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "code.rename(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "staging.rename(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: install_addon
+    call: "previous.rename(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: remove_addon
+    call: "run(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: relink_addon
+    call: "path.write_text(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: move_earlier_addons
+    call: "base.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: move_earlier_addons
+    call: "source.rename(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: move_earlier_addons
+    call: "(target / earlier_name).rename(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _download
+    call: "destination.open(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_source
+    call: "destination.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_source
+    call: "target.parent.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_source
+    call: "target.open(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_source
+    call: "shutil.copyfileobj(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_source
+    call: "target.chmod(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_source
+    call: "shutil.copy2(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_deb
+    call: "destination.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_deb
+    call: "target.parent.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_deb
+    call: "target.open(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_deb
+    call: "shutil.copyfileobj(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _extract_deb
+    call: "target.chmod(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _ensure_data
+    call: "data.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _ensure_data
+    call: "(data / DATA_MARKER).write_text(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _ensure_data
+    call: "(data / EARLIER_DATA_MARKER).unlink(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _ensure_data
+    call: "(data / directory).mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _ensure_data
+    call: "path.parent.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _ensure_data
+    call: "path.write_text(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _install_system_files
+    call: "staged.mkdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _install_system_files
+    call: "(staged / name).write_bytes(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _install_system_files
+    call: "shutil.rmtree(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_system_dir
+    call: "run_sudo(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _install_unit
+    call: "staged.write_text(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _install_unit
+    call: "staged.unlink(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _service_health
+    call: "run(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _systemctl
+    call: "run_sudo(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _privileged
+    call: "run_sudo(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _checked
+    call: "run(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _write_json
+    call: "path.write_text(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_tree
+    call: "path.unlink(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_tree
+    call: "shutil.rmtree(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_root_if_empty
+    call: "base.rmdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _move_earlier_system_files
+    call: "staged.write_text(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _move_earlier_system_files
+    call: "staged.unlink(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _move_earlier_system_files
+    call: "run_sudo(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_earlier_copies
+    call: "path.unlink(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_earlier_copies
+    call: "shutil.rmtree(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/addons.py
+    function: _remove_earlier_root_if_empty
+    call: "base.rmdir(...)"
+    reason: "add-on installs and removals, which run from the add-ons command and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/auto_update.py
+    function: retire_legacy_bundle
+    call: "shutil.rmtree(...)"
+    reason: "moves the bundle out of ~/tltg-optimized-macros, which an install does only at the printer's own paths (settle_installed_bundle); no fake root has them, and the scenario installs run from the checkout"
+  - file: installer/runtime/auto_update.py
+    function: retire_legacy_bundle
+    call: "os.rename(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/auto_update.py
+    function: retire_legacy_bundle
+    call: "os.symlink(...)"
+    reason: "moves the bundle out of ~/tltg-optimized-macros, which an install does only at the printer's own paths (settle_installed_bundle); no fake root has them, and the scenario installs run from the checkout"
+  - file: installer/runtime/auto_update.py
+    function: _remove_enrollment
+    call: "enrollment_path(paths).unlink(...)"
+    reason: "turns automatic updates off when the operator says no; the scenario installs keep them as they were"
+  - file: installer/runtime/auto_update.py
+    function: set_experimental_updates
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/auto_update.py
+    function: set_experimental_updates
+    call: "path.unlink(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/backup.py
+    function: create_config_backup
+    call: "backup_root.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/backup.py
+    function: create_config_backup
+    call: "temp_path.unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/backup.py
+    function: stage_backup_snapshot
+    call: "staging_root.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/backup.py
+    function: stage_backup_snapshot
+    call: "target_path.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/backup.py
+    function: stage_backup_snapshot
+    call: "target_path.write_bytes(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/backup.py
+    function: stage_backup_snapshot
+    call: "target_path.symlink_to(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/backup.py
+    function: restore_backup_snapshot
+    call: "tempfile.TemporaryDirectory(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/backup.py
+    function: restore_staged_snapshot_tree
+    call: "os.replace(...)"
+    reason: "the two-rename fallback for a kernel without rename exchange; the stand-in host exchanges"
+  - file: installer/runtime/backup.py
+    function: restore_staged_snapshot_tree
+    call: "shutil.rmtree(...)"
+    reason: "removes the old tree the two-rename fallback set aside; the stand-in host exchanges"
+  - file: installer/runtime/backup.py
+    function: _copy_staged_tree_for_swap
+    call: "parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/backup.py
+    function: _copy_staged_tree_for_swap
+    call: "shutil.rmtree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/backup.py
+    function: _swap_leftovers
+    call: "os.replace(...)"
+    reason: "the two-rename fallback for a kernel without rename exchange; the stand-in host exchanges"
+  - file: installer/runtime/backup.py
+    function: _swap_leftovers
+    call: "item.unlink(...)"
+    reason: "removes a restore leftover that isn't a folder; restores leave only folders"
+  - file: installer/runtime/backup.py
+    function: _preserve_ignored_config_symlinks
+    call: "target.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/backup.py
+    function: _preserve_ignored_config_symlinks
+    call: "target.symlink_to(...)"
+    reason: "keeps a config link a backup leaves out; no start state has one when it restores"
+  - file: installer/runtime/board_firmware.py
+    function: read_session.service_action
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _read_each
+    call: "root.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _read_each
+    call: "tempfile.mkdtemp(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _read_each
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _read_each
+    call: "session.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _read_each.snapshot
+    call: "run(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: publish_warnings
+    call: "(logs / name).unlink(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _write_warning
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: mark_thr_flashed
+    call: "target.parent.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: mark_thr_flashed
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_firmware.py
+    function: _settle_shaper_marker
+    call: "atomic_delete(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/board_guard.py
+    function: service_states
+    call: "run(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/boot_logo.py
+    function: read
+    call: "run_sudo(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: write
+    call: "tempfile.NamedTemporaryFile(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: write
+    call: "run_sudo(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: _save_record
+    call: "atomic_delete(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: _save_record
+    call: "atomic_write_text(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: _write
+    call: "Path(record['backup']).unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/boot_logo.py
+    function: apply
+    call: "atomic_write_bytes(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: restore
+    call: "atomic_delete(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_logo.py
+    function: restore
+    call: "backup.unlink(...)"
+    reason: "the boot logo, which install leaves alone on a boot partition it hasn't reviewed, and the fake printers have none"
+  - file: installer/runtime/boot_path.py
+    function: _repair.sudo
+    call: "run_sudo(...)"
+    reason: "repairs broken boot files, which no start state has"
+  - file: installer/runtime/boot_path.py
+    function: _repair
+    call: "run_sudo(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/boot_path.py
+    function: _ensure_format_tools
+    call: "run(...)"
+    reason: "installs dosfstools from the touchscreen app's package, which the fake printers don't carry (the /sbin case, listed in README Not covered)"
+  - file: installer/runtime/boot_path.py
+    function: _ensure_format_tools
+    call: "run_sudo(...)"
+    reason: "installs dosfstools from the touchscreen app's package, which the fake printers don't carry (the /sbin case, listed in README Not covered)"
+  - file: installer/runtime/bootstrap.py
+    function: run_again_as_root
+    call: "subprocess.run(...)"
+    reason: "the command line's switch to root through systemd-run; the scenarios call the installer as the user each entry point runs it as"
+  - file: installer/runtime/bootstrap.py
+    function: _serve_command
+    call: "subprocess.Popen(...)"
+    reason: "the command line's switch to root through systemd-run; the scenarios call the installer as the user each entry point runs it as"
+  - file: installer/runtime/bootstrap.py
+    function: _serve_command
+    call: "os.write(...)"
+    reason: "the command line's switch to root through systemd-run; the scenarios call the installer as the user each entry point runs it as"
+  - file: installer/runtime/box_enablement.py
+    function: _drop_earlier_run_marker
+    call: "atomic_delete(...)"
+    reason: "drops a saved-variable marker an earlier run left that no longer matches, which no start state has"
+  - file: installer/runtime/box_enablement.py
+    function: recover_saved_variables
+    call: "atomic_delete(...)"
+    reason: "drops a copy kept before a save that can't be read; atomic_write_text writes the copy whole and flushed, so no cut leaves one unreadable, and no start state has a damaged one"
+  - file: installer/runtime/box_enablement.py
+    function: _write_runtime_state
+    call: "atomic_write_text(...)"
+    reason: "the Box enablement state the runtime service writes, not a lifecycle operation"
+  - file: installer/runtime/box_firmware.py
+    function: _clear_unsupported
+    call: "_log_report(paths, number).unlink(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: _write_holds
+    call: "atomic_delete(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: _write_holds
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: start_recorded_services
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: start_recorded_services
+    call: "atomic_delete(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware
+    call: "backup_root.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware
+    call: "tempfile.mkdtemp(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware.command
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware.service_action
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware.save
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware.flash
+    call: "box_dir.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/box_firmware.py
+    function: run_box_firmware.flash
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/bundle_swap.py
+    function: remove_tree
+    call: "path.unlink(...)"
+    reason: "removes a leftover that is a file or link; leftovers are folders"
+  - file: installer/runtime/bundle_swap.py
+    function: remove_leftovers
+    call: "os.rename(...)"
+    reason: "the two-rename fallback for a kernel without rename exchange; the stand-in host exchanges"
+  - file: installer/runtime/bundle_swap.py
+    function: _move_beside
+    call: "shutil.copytree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/bundle_swap.py
+    function: _move_beside
+    call: "shutil.rmtree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/bundle_swap.py
+    function: _chown_tree
+    call: "os.lchown(...)"
+    reason: "gives the bundle to the printer user when a root run copies it, which only the USB launcher's root helper does"
+  - file: installer/runtime/bundle_swap.py
+    function: swap_in
+    call: "os.rename(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/bundle_swap.py
+    function: put_in_place
+    call: "shutil.copytree(...)"
+    reason: "copies a bundle another run still uses; the scenario runs move it"
+  - file: installer/runtime/camera.py
+    function: switch_entry
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/camera.py
+    function: restore_entry
+    call: "atomic_delete(...)"
+    reason: "puts back the camera entry Valve Oil UI switched, which no start state has"
+  - file: installer/runtime/closed_loop_firmware.py
+    function: klipper_api_path
+    call: "run(...)"
+    reason: "the closed-loop driver update, which no firmware update the check runs takes: the Max 4's 01.01.07.01 and 01.01.07.02 carry the same drivers"
+  - file: installer/runtime/config_carry.py
+    function: _write
+    call: "path.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/config_transaction.py
+    function: apply_file_change_plan
+    call: "atomic_delete(...)"
+    reason: "removes a config file a plan drops; no lifecycle plan drops one from these start states"
+  - file: installer/runtime/earlier_names.py
+    function: migrate_printer_data
+    call: "path.unlink(...)"
+    reason: "removes staged files an earlier-name run left, which the tltg-era start state doesn't have"
+  - file: installer/runtime/earlier_names.py
+    function: _move
+    call: "source.unlink(...)"
+    reason: "moves an earlier-name file where the later one exists too, or under the keep policy; the tltg-era start state has only the earlier names"
+  - file: installer/runtime/earlier_names.py
+    function: _move
+    call: "target.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/earlier_names.py
+    function: _move
+    call: "os.replace(...)"
+    reason: "moves an earlier-name file where the later one exists too, or under the keep policy; the tltg-era start state has only the earlier names"
+  - file: installer/runtime/earlier_names.py
+    function: _move
+    call: "source.rmdir(...)"
+    reason: "moves an earlier-name file where the later one exists too, or under the keep policy; the tltg-era start state has only the earlier names"
+  - file: installer/runtime/earlier_names.py
+    function: _copy_file
+    call: "shutil.copy2(...)"
+    reason: "copies an earlier-name file an earlier release's run still writes, when that run started this one; no scenario does"
+  - file: installer/runtime/earlier_names.py
+    function: _copy_file
+    call: "os.replace(...)"
+    reason: "copies an earlier-name file an earlier release's run still writes, when that run started this one; no scenario does"
+  - file: installer/runtime/earlier_names.py
+    function: _remove_earlier_bundle_link
+    call: "link.unlink(...)"
+    reason: "the link releases 26.11.15.1 to 26.11.21 left at the pre-rename bundle folder; the tltg-era start state has none"
+  - file: installer/runtime/earlier_names.py
+    function: remove_earlier_klipper_modules
+    call: "target.unlink(...)"
+    reason: "the tltg-era start state's Klipper modules keep this release's names, as the config sections in its macros folder, which the check's Klipper load takes from this checkout, name them"
+  - file: installer/runtime/filament_database.py
+    function: restore_removed
+    call: "atomic_write_text(...)"
+    reason: "puts back filament entries removed by Valve Oil UI, which no start state has"
+  - file: installer/runtime/filament_database.py
+    function: restore_removed
+    call: "atomic_delete(...)"
+    reason: "puts back filament entries removed by Valve Oil UI, which no start state has"
+  - file: installer/runtime/filament_library.py
+    function: _database_snapshot
+    call: "tempfile.TemporaryDirectory(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/filament_library.py
+    function: _prepare
+    call: "leftover.unlink(...)"
+    reason: "a leftover from an interrupted earlier run that no start state has and no cut leaves"
+  - file: installer/runtime/filament_library.py
+    function: _restore_stock
+    call: "atomic_delete(...)"
+    reason: "restores QIDI's filament list from its record, which no start state has; the library is built only after a QIDI filament database exists"
+  - file: installer/runtime/filament_library.py
+    function: _take_back_exported
+    call: "atomic_write_bytes(...)"
+    reason: "takes back filaments exported at an earlier uninstall, which no start state has"
+  - file: installer/runtime/filament_library.py
+    function: _give_to_printer_user
+    call: "os.chown(...)"
+    reason: "gives the filament library to the printer user when a root run writes it, which only the root helper does"
+  - file: installer/runtime/filament_library.py
+    function: export_for_uninstall
+    call: "atomic_write_bytes(...)"
+    reason: "exports operator filaments at uninstall; no start state has any"
+  - file: installer/runtime/firmware_update.py
+    function: _record_lock
+    call: "paths.printer_data_root.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/firmware_update.py
+    function: _settle_foreign
+    call: "atomic_delete(...)"
+    reason: "drops a firmware update record another release left, which no start state has"
+  - file: installer/runtime/firmware_update.py
+    function: _start_units
+    call: "run_sudo(...)"
+    reason: "starts the services another release's firmware update record had stopped, which no start state has"
+  - file: installer/runtime/firmware_update.py
+    function: start_firmware_update
+    call: "run_sudo(...)"
+    reason: "frees space for QIDI's package on a printer short of it; the stand-in disk has room"
+  - file: installer/runtime/firmware_update.py
+    function: _install_unit
+    call: "staged.parent.mkdir(...)"
+    reason: "makes the package cache folder, which the download made earlier in the same run, so it records no change"
+  - file: installer/runtime/firmware_update.py
+    function: remove_file
+    call: "path.unlink(...)"
+    reason: "removes QIDI's system package file from QIDI's update folder, and the fixtures' update folders hold only QIDI's firmware_manifest.json"
+  - file: installer/runtime/firmware_update.py
+    function: _last_resort
+    call: "run_sudo(...)"
+    reason: "the firmware update's handling of an unexpected error inside its own failure handling, which the crash runs' command failures don't raise"
+  - file: installer/runtime/firmware_update.py
+    function: _dpkg
+    call: "log.parent.mkdir(...)"
+    reason: "makes the log's folder, which the run made before, so it records no change"
+  - file: installer/runtime/firmware_update.py
+    function: _soc
+    call: "atomic_delete(...)"
+    reason: "clears a Klipper restart an earlier run was waiting for, which no start state has pending when the firmware update starts"
+  - file: installer/runtime/firmware_update.py
+    function: _follow_mainboard_name
+    call: "atomic_write_text(...)"
+    reason: "follows the mainboard's USB name after a flash changed it; the stand-ins flash no board"
+  - file: installer/runtime/firmware_update.py
+    function: main
+    call: "log.parent.mkdir(...)"
+    reason: "the firmware update unit's command line; the scenarios run the update (run_firmware_update) in the unit's place"
+  - file: installer/runtime/firmware_update.py
+    function: main
+    call: "log.open(...)"
+    reason: "the firmware update unit's command line; the scenarios run the update (run_firmware_update) in the unit's place"
+  - file: installer/runtime/fluidd_filament_config.py
+    function: restore_duplicate
+    call: "os.symlink(...)"
+    reason: "an operator link to Fluidd's filament config, which no start state has"
+  - file: installer/runtime/fluidd_filament_config.py
+    function: remove_link
+    call: "link.unlink(...)"
+    reason: "an operator link to Fluidd's filament config, which no start state has"
+  - file: installer/runtime/fs_atomic.py
+    function: atomic_write_bytes
+    call: "path.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/fs_atomic.py
+    function: atomic_write_bytes
+    call: "temp_path.unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/host_reboot.py
+    function: _run_as_root
+    call: "run_as_root(...)"
+    reason: "reboots or starts a unit at the end of a run, which the scenarios stop short of"
+  - file: installer/runtime/host_reboot.py
+    function: reboot_recommended
+    call: "atomic_delete(...)"
+    reason: "drops a reboot marker from an earlier boot, which no start state has"
+  - file: installer/runtime/install_screen.py
+    function: _progress_screen
+    call: "touch_ui.open(...)"
+    reason: "draws install progress on the touchscreen; scenario installs show the still image"
+  - file: installer/runtime/install_screen.py
+    function: _take
+    call: "stopped_marker.unlink(...)"
+    reason: "stops QIDI's app when the install takes the screen; the transient watcher the stand-in records doesn't run, and the screen marker paths it removes are only its"
+  - file: installer/runtime/install_screen.py
+    function: _take
+    call: "run_sudo(...)"
+    reason: "stops QIDI's app when the install takes the screen; the transient watcher the stand-in records doesn't run, and the screen marker paths it removes are only its"
+  - file: installer/runtime/install_screen.py
+    function: _give_back
+    call: "marker.unlink(...)"
+    reason: "keeps the screen stopped when a recovery record is left, which the scenarios' next runs clear first"
+  - file: installer/runtime/klipper_chelper.py
+    function: _copy_payload
+    call: "destination.open(...)"
+    reason: "copies a prebuilt Klipper C helper, which the fake Klipper trees don't need"
+  - file: installer/runtime/klipper_chelper.py
+    function: _copy_payload
+    call: "shutil.copyfileobj(...)"
+    reason: "copies a prebuilt Klipper C helper, which the fake Klipper trees don't need"
+  - file: installer/runtime/klipper_chelper.py
+    function: _copy_payload
+    call: "destination.unlink(...)"
+    reason: "copies a prebuilt Klipper C helper, which the fake Klipper trees don't need"
+  - file: installer/runtime/klipper_tree.py
+    function: stage
+    call: "(target / name).mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/klipper_tree.py
+    function: compile_modules
+    call: "subprocess.run(...)"
+    reason: "compiles Klipper's C helper with the printer's compiler; the fixture pins a small Klipper tree"
+  - file: installer/runtime/klipper_tree.py
+    function: _link_same_module
+    call: "destination.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/klipper_tree.py
+    function: _link_same_module
+    call: "os.link(...)"
+    reason: "hard-links an unchanged module from the earlier tree; the fake trees differ in every pinned module"
+  - file: installer/runtime/klipper_tree.py
+    function: _link_same_module
+    call: "destination.unlink(...)"
+    reason: "hard-links an unchanged module from the earlier tree; the fake trees differ in every pinned module"
+  - file: installer/runtime/klipper_tree.py
+    function: _link_same_module
+    call: "destination.chmod(...)"
+    reason: "hard-links an unchanged module from the earlier tree; the fake trees differ in every pinned module"
+  - file: installer/runtime/klipper_tree.py
+    function: discard
+    call: "directory.unlink(...)"
+    reason: "removes a leftover that is a link; leftovers are folders"
+  - file: installer/runtime/klipper_tree.py
+    function: choose_by_default
+    call: "tmp.unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/klipper_tree.py
+    function: hold
+    call: "tmp.write_text(...)"
+    reason: "the hold the Klipper tree service takes, not a lifecycle operation"
+  - file: installer/runtime/klipper_tree.py
+    function: hold
+    call: "os.replace(...)"
+    reason: "the hold the Klipper tree service takes, not a lifecycle operation"
+  - file: installer/runtime/klipper_tree.py
+    function: release_hold
+    call: "(printer_data_root / HOLD_FILE).unlink(...)"
+    reason: "the hold the Klipper tree service takes, not a lifecycle operation"
+  - file: installer/runtime/legacy_manual_install.py
+    function: _restore_stock_files
+    call: "atomic_write_bytes(...)"
+    reason: "a manual copy of the macros from before the installer, which no start state has"
+  - file: installer/runtime/legacy_manual_install.py
+    function: _restart_qidiclient
+    call: "run_sudo(...)"
+    reason: "a manual copy of the macros from before the installer, which no start state has"
+  - file: installer/runtime/locking.py
+    function: __enter__
+    call: "self._path.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/mainboard_firmware.py
+    function: run_mainboard_firmware
+    call: "backup_root.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/mainboard_firmware.py
+    function: run_mainboard_firmware
+    call: "tempfile.mkdtemp(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/mainboard_firmware.py
+    function: run_mainboard_firmware
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/mainboard_firmware.py
+    function: run_mainboard_firmware.command
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/mainboard_firmware.py
+    function: run_mainboard_firmware.service_action
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/mirror.py
+    function: mirror_tree
+    call: "atomic_delete(...)"
+    reason: "removes a mirrored file the new release dropped; every start state's release has the same files as this one"
+  - file: installer/runtime/mirror.py
+    function: mirror_tree
+    call: "directory.rmdir(...)"
+    reason: "removes a mirrored file the new release dropped; every start state's release has the same files as this one"
+  - file: installer/runtime/mirror.py
+    function: mirror_tree
+    call: "destination_file.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/mirror.py
+    function: remove_tree
+    call: "item.rmdir(...)"
+    reason: "removes an empty folder in a mirrored tree; the trees have none"
+  - file: installer/runtime/moonraker_speedups.py
+    function: extract
+    call: "destination.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/moonraker_speedups.py
+    function: extract
+    call: "shutil.copyfileobj(...)"
+    reason: "unpacks Moonraker speedups, which these printers' manifests don't turn on"
+  - file: installer/runtime/moonraker_speedups.py
+    function: discard
+    call: "directory.unlink(...)"
+    reason: "unpacks Moonraker speedups, which these printers' manifests don't turn on"
+  - file: installer/runtime/ownership.py
+    function: repair_installer_ownership
+    call: "run_sudo(...)"
+    reason: "repairs the ownership of files a root run left, which no start state has"
+  - file: installer/runtime/printer_clock.py
+    function: restore_at_uninstall
+    call: "atomic_delete(...)"
+    reason: "a record of a change Valve Oil UI or the VO screen makes, which no start state has"
+  - file: installer/runtime/printer_time_zone.py
+    function: _apply
+    call: "run(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/printer_time_zone.py
+    function: set_zone
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/printer_time_zone.py
+    function: _drop_window_zone
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/printer_time_zone.py
+    function: restore_at_uninstall
+    call: "atomic_delete(...)"
+    reason: "a record of a change Valve Oil UI or the VO screen makes, which no start state has"
+  - file: installer/runtime/process_restart.py
+    function: restart_pending
+    call: "atomic_delete(...)"
+    reason: "clears the restart marker once Moonraker answers with a new pid; the stand-in Moonraker keeps its pid"
+  - file: installer/runtime/qidi_package.py
+    function: free_up_space
+    call: "path.unlink(...)"
+    reason: "frees space for QIDI's package on a printer short of it; the stand-in disk has room"
+  - file: installer/runtime/qidi_package.py
+    function: copy_from_drive
+    call: "part.unlink(...)"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
+  - file: installer/runtime/qidi_package.py
+    function: copy_from_drive
+    call: "os.replace(...)"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
+  - file: installer/runtime/qidi_package.py
+    function: _copy
+    call: "part.open(...)"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
+  - file: installer/runtime/qidi_package.py
+    function: _copy
+    call: "part.unlink(...)"
+    reason: "copies QIDI's package from a USB drive; the firmware_update scenarios have none, so they download it from the stand-in mirror"
+  - file: installer/runtime/qidi_package.py
+    function: _verified_cache
+    call: "final.unlink(...)"
+    reason: "removes a cached QIDI package that fails its check, which no start state has"
+  - file: installer/runtime/qidi_package.py
+    function: download
+    call: "part.unlink(...)"
+    reason: "removes a partial download that is too large or fails its check; the stand-in mirror serves the pinned package"
+  - file: installer/runtime/qidi_package.py
+    function: _fetch
+    call: "part.unlink(...)"
+    reason: "the mirror sending more than the pinned size, which the stand-in mirror doesn't"
+  - file: installer/runtime/qidi_package.py
+    function: _extract_to
+    call: "package.open(...)"
+    reason: "puts QIDI's system package file back from QIDI's package on a USB drive, in the USB installer's touchscreen front end; the usb_install scenario runs its install without the front end"
+  - file: installer/runtime/qidi_package.py
+    function: install_update_folder
+    call: "os.rename(...)"
+    reason: "the two-rename fallback for a kernel without rename exchange, and its recovery; the stand-in host exchanges"
+  - file: installer/runtime/qidi_package.py
+    function: _restore_soc
+    call: "scratch.unlink(...)"
+    reason: "puts QIDI's system package file back from QIDI's package on a USB drive, in the USB installer's touchscreen front end; the usb_install scenario runs its install without the front end"
+  - file: installer/runtime/qidi_package.py
+    function: _remove_root_file
+    call: "path.unlink(...)"
+    reason: "puts QIDI's system package file back from QIDI's package on a USB drive, in the USB installer's touchscreen front end; the usb_install scenario runs its install without the front end"
+  - file: installer/runtime/qidiclient_firmware_popup.py
+    function: _write_form
+    call: "destination.unlink(...)"
+    reason: "removes a patched touchscreen app that doesn't match, which a fake printer's app never is"
+  - file: installer/runtime/rollback.py
+    function: _restore_tree
+    call: "path.rmdir(...)"
+    reason: "removes folders of a tree a rolled-back run created; the trees rolled back already existed"
+  - file: installer/runtime/rollback.py
+    function: _restore_tree
+    call: "directory.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/rollback.py
+    function: _restore_tree
+    call: "extra_dir.rmdir(...)"
+    reason: "removes an extra empty folder at rollback; the runs add files, not folders"
+  - file: installer/runtime/rollback.py
+    function: _restore_file
+    call: "path.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/rollback.py
+    function: _restore_file
+    call: "path.symlink_to(...)"
+    reason: "puts back a link at rollback; the tracked files are files"
+  - file: installer/runtime/rollback.py
+    function: _write_recovery_sentinel
+    call: "atomic_write_text(...)"
+    reason: "written when a rollback itself fails, which the stand-ins don't make happen"
+  - file: installer/runtime/rollback.py
+    function: _delete
+    call: "path.unlink(...)"
+    reason: "removes a link at rollback; the tracked files are files"
+  - file: installer/runtime/rollback.py
+    function: clear_recovery_sentinel
+    call: "atomic_delete(...)"
+    reason: "clears a recovery record left by a failed rollback, which no start state has"
+  - file: installer/runtime/run_log.py
+    function: __init__
+    call: "path.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/run_log.py
+    function: __init__
+    call: "open(...)"
+    reason: "the run log, which the scenario runs keep in the reporter"
+  - file: installer/runtime/run_log.py
+    function: open_run_log
+    call: "old.unlink(...)"
+    reason: "the run log, which the scenario runs keep in the reporter"
+  - file: installer/runtime/safety.py
+    function: firmware_update_allows_rescue
+    call: "subprocess.run(...)"
+    reason: "asks systemd whether the firmware update unit runs, for a board rescue beside a failed update's record, which no lifecycle operation starts"
+  - file: installer/runtime/saved_calibration.py
+    function: repair_saved_variables
+    call: "atomic_write_text(...)"
+    reason: "puts back calibration or saved variables an earlier run lost, which no start state has"
+  - file: installer/runtime/screen_switch.py
+    function: switch.sudo
+    call: "run_sudo(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/shaketune_takeover.py
+    function: _remove
+    call: "atomic_write_text(...)"
+    reason: "removes an operator's own Shake&Tune, which no start state has"
+  - file: installer/runtime/shaketune_takeover.py
+    function: _remove
+    call: "link.unlink(...)"
+    reason: "removes an operator's own Shake&Tune, which no start state has"
+  - file: installer/runtime/shaketune_takeover.py
+    function: _remove
+    call: "found.link.unlink(...)"
+    reason: "removes an operator's own Shake&Tune, which no start state has"
+  - file: installer/runtime/shaketune_takeover.py
+    function: _remove
+    call: "shutil.rmtree(...)"
+    reason: "removes an operator's own Shake&Tune, which no start state has"
+  - file: installer/runtime/startup_rfid_skip.py
+    function: skipped_during
+    call: "atomic_write_text(...)"
+    reason: "a Box RFID marker the startup service writes, not a lifecycle operation"
+  - file: installer/runtime/startup_rfid_skip.py
+    function: skipped_during
+    call: "atomic_delete(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/state_file.py
+    function: remove_stale_record
+    call: "atomic_delete(...)"
+    reason: "a record without its copy, left by an earlier release's uninstall, which no start state has"
+  - file: installer/runtime/static_build.py
+    function: extract
+    call: "shutil.copyfileobj(...)"
+    reason: "unpacks the static web build, which the fake bundle carries already unpacked"
+  - file: installer/runtime/static_build.py
+    function: discard
+    call: "directory.unlink(...)"
+    reason: "unpacks the static web build, which the fake bundle carries already unpacked"
+  - file: installer/runtime/sudo.py
+    function: run_sudo
+    call: "run_as_root(...)"
+    reason: "the root helper, which only the touchscreen and USB launchers start; the scenario runs use sudo"
+  - file: installer/runtime/sudo.py
+    function: popen_sudo
+    call: "subprocess.Popen(...)"
+    reason: "the root helper, which only the touchscreen and USB launchers start; the scenario runs use sudo"
+  - file: installer/runtime/sudo.py
+    function: run_installer
+    call: "run_as_root(...)"
+    reason: "the root helper, which only the touchscreen and USB launchers start; the scenario runs use sudo"
+  - file: installer/runtime/sudo.py
+    function: _stream
+    call: "open(...)"
+    reason: "the root helper, which only the touchscreen and USB launchers start; the scenario runs use sudo"
+  - file: installer/runtime/system_optimizations.py
+    function: _retire_filament_config_link
+    call: "link.unlink(...)"
+    reason: "an operator link to Fluidd's filament config, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _restore_static_build
+    call: "previous.rename(...)"
+    reason: "puts back a static build an earlier release replaced, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _publish_klipper_modules_report
+    call: "target.unlink(...)"
+    reason: "the report of Klipper modules that don't match the firmware, which the fake trees always do"
+  - file: installer/runtime/system_optimizations.py
+    function: _publish_klipper_modules_report
+    call: "atomic_write_text(...)"
+    reason: "the report of Klipper modules that don't match the firmware, which the fake trees always do"
+  - file: installer/runtime/system_optimizations.py
+    function: _restore_moonraker_speedups
+    call: "previous.rename(...)"
+    reason: "moonraker speedups, which these printers' manifests don't turn on"
+  - file: installer/runtime/system_optimizations.py
+    function: _stage_zram_swap
+    call: "tempfile.TemporaryDirectory(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/system_optimizations.py
+    function: _replace_link_with_file
+    call: "tempfile.NamedTemporaryFile(...)"
+    reason: "replaces a host file that is a link, which no fake host has"
+  - file: installer/runtime/system_optimizations.py
+    function: _replace_link_with_file
+    call: "run_sudo_or_raise(...)"
+    reason: "replaces a host file that is a link, which no fake host has"
+  - file: installer/runtime/system_optimizations.py
+    function: _replace_link_with_file
+    call: "Path(tmp).unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _replace_link_with_file
+    call: "run_sudo_ignore_failure(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: keep_system_ledger_copy
+    call: "atomic_delete(...)"
+    reason: "removes a kept ledger copy once the ledger has no preimages, which no start state reaches"
+  - file: installer/runtime/system_optimizations.py
+    function: apply_system_optimizations
+    call: "run_sudo_ignore_failure(...)"
+    reason: "a guarded host file the operator edited, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: apply_system_optimizations
+    call: "destination.rename(...)"
+    reason: "sets an outdated build aside; every start state has this release's builds or none"
+  - file: installer/runtime/system_optimizations.py
+    function: _apply_guarded_file_patch
+    call: "run_sudo_or_raise(...)"
+    reason: "a guarded patch that removes its file, which none of these printers' manifests has"
+  - file: installer/runtime/system_optimizations.py
+    function: _apply_gifs
+    call: "tempfile.mkdtemp(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/system_optimizations.py
+    function: _apply_gifs
+    call: "shutil.rmtree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _restore_guarded_file
+    call: "(paths.printer_data_root / klipper_jinja_cache.CACHE_NAME).unlink(...)"
+    reason: "puts back an earlier release's unit or the Jinja cache module, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _restore_guarded_file
+    call: "run_sudo_ignore_failure(...)"
+    reason: "puts back an earlier release's unit or the Jinja cache module, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _write_file_preserving_preimage
+    call: "tempfile.NamedTemporaryFile(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/system_optimizations.py
+    function: _write_file_preserving_preimage
+    call: "Path(tmp).unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _write_file
+    call: "tempfile.NamedTemporaryFile(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/system_optimizations.py
+    function: _write_file
+    call: "Path(tmp).unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _install_rockchip_dropin
+    call: "tempfile.NamedTemporaryFile(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/system_optimizations.py
+    function: _install_rockchip_dropin
+    call: "Path(source).unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _restore_rockchip
+    call: "atomic_write_text(...)"
+    reason: "puts back a reboot marker the Rockchip change recorded, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: finalize_legacy_system_ledger_migration
+    call: "atomic_delete(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: recover_pending_legacy_system_ledger_migration
+    call: "atomic_delete(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: recover_pending_legacy_system_ledger_migration
+    call: "shutil.rmtree(...)"
+    reason: "the migration of a ledger from releases before the system ledger, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: discard_legacy_system_ledger_migration
+    call: "shutil.rmtree(...)"
+    reason: "the migration of a ledger from releases before the system ledger, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: discard_legacy_system_ledger_migration
+    call: "atomic_delete(...)"
+    reason: "the migration of a ledger from releases before the system ledger, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "managed_root.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "created_root.mkdir(...)"
+    reason: "the migration of a ledger from releases before the system ledger, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "atomic_write_text(...)"
+    reason: "the migration of a ledger from releases before the system ledger, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "new.mkdir(...)"
+    reason: "the migration of a ledger from releases before the system ledger, which no start state has"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "target.parent.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "shutil.rmtree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _materialize_legacy_gif_preimage
+    call: "atomic_delete(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/system_optimizations.py
+    function: _restore_file_preimage
+    call: "run_sudo_or_raise(...)"
+    reason: "puts back a host file that was a link when a run recorded it, as /etc/resolv.conf is on the Max 4 before QIDI's package from 01.01.06.04 makes it a file; every printer in the check starts with a file there, and the journal keeps each change until the state is saved, so no cut leaves Valve Oil's own link unrecorded for a later run to record"
+  - file: installer/runtime/system_optimizations.py
+    function: _capture_binary_original
+    call: "backup_path.parent.mkdir(...)"
+    reason: "keeps QIDI's executable from a patched touchscreen app or Klipper helper that no record owns, as an earlier release left after a power cut before its state was saved; the journal now keeps each change until then, and no start state has an earlier release's host changes"
+  - file: installer/runtime/system_optimizations.py
+    function: _settle_host_journal
+    call: "atomic_delete(...)"
+    reason: "clears the journal of a run whose only host change so far was taken back: a VO screen retired from a touchscreen it can't draw on, QIDI's Fluidd patch retired once the fork is served, or a first patch that sshd -t rejected; no start state has the first two, and every run that patches sshd_config.d makes other changes first"
+  - file: installer/runtime/system_optimizations.py
+    function: _set_journal_aside
+    call: "os.replace(...)"
+    reason: "sets aside a host journal after its last failed recovery, which the stand-ins don't make happen"
+  - file: installer/runtime/system_optimizations.py
+    function: _count_failed_recovery
+    call: "atomic_write_text(...)"
+    reason: "counts a failed host journal recovery, which the stand-ins don't make happen"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware
+    call: "backup_root.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware
+    call: "tempfile.mkdtemp(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware.service_action
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware
+    call: "stock_backup.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware
+    call: "atomic_write_bytes(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: flash_thr_firmware
+    call: "atomic_delete(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: _tool_command.command
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: rescue
+    call: "(directory / protocol.RESCUE_RESULT).unlink(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: settle
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: _unit_active
+    call: "run(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: finish_pending
+    call: "run(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: finish_pending
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: finish_pending
+    call: "atomic_delete(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: boot_main
+    call: "atomic_delete(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: _catch_build
+    call: "run(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_catch_binary
+    call: "staged.parent.mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_catch_binary
+    call: "staged.unlink(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_catch_binary
+    call: "run(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_catch_binary
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_rescue_unit
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_rescue_unit
+    call: "atomic_write_text(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: install_rescue_unit
+    call: "staged.unlink(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: refresh_rescue_unit
+    call: "(paths.printer_data_root / BACKUP_DIRECTORY).mkdir(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/thr_firmware.py
+    function: remove_rescue_unit
+    call: "run_sudo(...)"
+    reason: "board firmware flashing, which no lifecycle operation in the run list does on the fake printer's boards"
+  - file: installer/runtime/touch_ui.py
+    function: open
+    call: "Panel.open(...)"
+    reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
+  - file: installer/runtime/touch_ui.py
+    function: framebuffer_rgb
+    call: "tempfile.TemporaryFile(...)"
+    reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
+  - file: installer/runtime/touch_ui.py
+    function: main
+    call: "args.output.mkdir(...)"
+    reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
+  - file: installer/runtime/touch_ui.py
+    function: main
+    call: "(args.output / f'{name}.png').write_bytes(...)"
+    reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
+  - file: installer/runtime/touch_ui.py
+    function: main
+    call: "(args.output / f'{name}-portrait.png').write_bytes(...)"
+    reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
+  - file: installer/runtime/touch_ui.py
+    function: main
+    call: "(args.output / f'{name}-480x272.png').write_bytes(...)"
+    reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
+  - file: installer/runtime/touchscreen.py
+    function: write_choice
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/touchscreen.py
+    function: remove_choice
+    call: "atomic_delete(...)"
+    reason: "the touchscreen choice an operator makes in Valve Oil UI or the VO screen, which no start state has"
+  - file: installer/runtime/uninstall.py
+    function: run_uninstall
+    call: "atomic_delete(...)"
+    reason: "removes run markers when nothing is installed, which no start state with markers is"
+  - file: installer/runtime/uninstall.py
+    function: _remove_records
+    call: "atomic_delete(...)"
+    reason: "removes the marker of a new install that stopped before its end, and the saved-variable check's marker while Klipper's restart is owed; the check uninstalls only after a next run that finished, which clears both, or from start states without them"
+  - file: installer/runtime/uninstall.py
+    function: _remove_update_check
+    call: "atomic_delete(...)"
+    reason: "removes the enrollment again after the host undo removed it first (_undo_host_changes), which only a rollback puts back"
+  - file: installer/runtime/update_check.py
+    function: _save_attempts
+    call: "atomic_write_text(...)"
+    reason: "board firmware update attempts, which only the board flashers record, and none is in the run list"
+  - file: installer/runtime/update_check.py
+    function: remove_files
+    call: "atomic_delete(...)"
+    reason: "board firmware update attempts, which only the board flashers record, and none is in the run list"
+  - file: installer/runtime/update_folder.py
+    function: restore_for_run.sudo
+    call: "run_sudo(...)"
+    reason: "restores QIDI's update folder as root when the printer user can't write it; every fake update folder is the printer user's"
+  - file: installer/runtime/update_folder.py
+    function: _write
+    call: "folder.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/update_folder.py
+    function: _write
+    call: "(folder / NO_RESTORE_MARKER).unlink(...)"
+    reason: "removes the no-restore marker, which only an earlier failed restore leaves and no start state has"
+  - file: installer/runtime/update_folder.py
+    function: _write_as_root
+    call: "scratch.unlink(...)"
+    reason: "the root copy of QIDI's update folder, used when the printer user can't write it; every fake update folder is the printer user's"
+  - file: installer/runtime/update_folder.py
+    function: _write_as_root
+    call: "shutil.rmtree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/update_folder.py
+    function: _write_as_root
+    call: "scratch.mkdir(...)"
+    reason: "the root copy of QIDI's update folder, used when the printer user can't write it; every fake update folder is the printer user's"
+  - file: installer/runtime/update_folder.py
+    function: _write_as_root
+    call: "leftover.unlink(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/update_folder.py
+    function: _write_copy
+    call: "shutil.rmtree(...)"
+    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
+  - file: installer/runtime/update_folder.py
+    function: remove_copy
+    call: "copy.unlink(...)"
+    reason: "removes a copy of the update folder that is a file or link, which no start state has"
+  - file: installer/runtime/update_window.py
+    function: set_window
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/update_window.py
+    function: remove_settings
+    call: "atomic_delete(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/update_window.py
+    function: hold_lights_if_off
+    call: "atomic_write_text(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/update_window.py
+    function: release_lights
+    call: "atomic_delete(...)"
+    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+  - file: installer/runtime/usb_install.py
+    function: _restore_missing_update_folder.sudo
+    call: "run_sudo(...)"
+    reason: "restores QIDI's update folder as root from the USB launcher, whose root password the scenario hand-off doesn't carry"
+  - file: installer/runtime/usb_install.py
+    function: _restore_update_folder
+    call: "run_sudo(...)"
+    reason: "copies QIDI's system package from the drive, which the scenario drives don't carry"
+  - file: installer/runtime/usb_install.py
+    function: _restart
+    call: "run_sudo(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_install.py
+    function: copy_log_to_drive
+    call: "shutil.copyfile(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_install.py
+    function: copy_log_to_drive
+    call: "open(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_install.py
+    function: run
+    call: "touch_ui.open(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_install.py
+    function: run
+    call: "run_sudo(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_install.py
+    function: run
+    call: "popen_sudo(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_install.py
+    function: _copy_plain
+    call: "shutil.copyfile(...)"
+    reason: "the USB installer's touchscreen front end; the usb_install scenario runs its install, and the fake printer has no touchscreen"
+  - file: installer/runtime/usb_start.py
+    function: copy_bundle
+    call: "target.parent.mkdir(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: copy_bundle
+    call: "target.unlink(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: copy_bundle
+    call: "part.open(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: copy_bundle
+    call: "part.unlink(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: copy_bundle
+    call: "part.chmod(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: copy_bundle
+    call: "part.replace(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: stage_launcher
+    call: "staging.mkdir(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: stage_launcher
+    call: "(staging / name).write_bytes(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: stage_launcher
+    call: "shutil.rmtree(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: write_handoff_status
+    call: "path.parent.mkdir(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: write_handoff_status
+    call: "part.write_text(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: write_handoff_status
+    call: "part.chmod(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: write_handoff_status
+    call: "part.replace(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: follow
+    call: "run(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: start
+    call: "run_sudo(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: start
+    call: "(cache / TOUCHSCREEN_STOPPED).unlink(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/usb_start.py
+    function: start
+    call: "(cache / BUNDLE_NAME).unlink(...)"
+    reason: "the USB drive's hand-off package, which runs before the launcher the usb_install scenario starts at"
+  - file: installer/runtime/valve_oil_status.py
+    function: _write
+    call: "atomic_write_text(...)"
+    reason: "the run progress file Valve Oil UI reads, which only runs started from the UI publish"
+  - file: installer/runtime/valve_oil_status.py
+    function: _locked
+    call: "paths.printer_data_root.mkdir(...)"
+    reason: "makes a folder that every start state already has, so it records no change"
+  - file: installer/runtime/wifi_join.py
+    function: main
+    call: "tempfile.mkdtemp(...)"
+    reason: "Wi-Fi joins from the VO screen and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/wifi_join.py
+    function: main
+    call: "shutil.rmtree(...)"
+    reason: "Wi-Fi joins from the VO screen and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/wifi_scan.py
+    function: close
+    call: "os.unlink(...)"
+    reason: "Wi-Fi scans from the VO screen and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/wifi_scan.py
+    function: scan
+    call: "tempfile.mkdtemp(...)"
+    reason: "Wi-Fi scans from the VO screen and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/wifi_scan.py
+    function: scan
+    call: "shutil.rmtree(...)"
+    reason: "Wi-Fi scans from the VO screen and Valve Oil UI, not a lifecycle operation"
+  - file: installer/runtime/yaml_twin.py
+    function: write
+    call: "twin.write_text(...)"
+    reason: "writes the YAML twin at build time, not on the printer"
+  - file: installer/runtime/zram_swap.py
+    function: write_tree
+    call: "target.mkdir(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/zram_swap.py
+    function: write_tree
+    call: "target.chmod(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/zram_swap.py
+    function: write_tree
+    call: "path.write_bytes(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/zram_swap.py
+    function: write_tree
+    call: "path.chmod(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/zram_swap.py
+    function: write_tree
+    call: "marker.write_text(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/runtime/zram_swap.py
+    function: write_tree
+    call: "marker.chmod(...)"
+    reason: "works in a temporary folder under /tmp, outside the printer folders the recorder watches"
+  - file: installer/system/vo_boot_animation.py
+    function: screen_owned
+    call: "os.unlink(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_boot_animation.py
+    function: main
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_box_monitor.py
+    function: _remove
+    call: "os.unlink(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_box_monitor.py
+    function: main
+    call: "run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_jinja_cache.py
+    function: save
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_jinja_cache.py
+    function: save
+    call: "os.chmod(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_jinja_cache.py
+    function: save
+    call: "os.replace(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_jinja_cache.py
+    function: save
+    call: "os.unlink(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_launch.py
+    function: _write_status
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_launch.py
+    function: _write_status
+    call: "os.chmod(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_klipper_launch.py
+    function: _write_status
+    call: "os.replace(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_login_banner.py
+    function: address
+    call: "subprocess.run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_obico.py
+    function: _write_status
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_obico.py
+    function: _write_status
+    call: "os.replace(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_screen_check.py
+    function: last_error
+    call: "run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_screen_check.py
+    function: fallback
+    call: "run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_screen_check.py
+    function: fallback
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_screen_check.py
+    function: fallback
+    call: "os.chmod(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_screen_check.py
+    function: fallback
+    call: "os.replace(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: catch
+    call: "shutil.chown(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: catch
+    call: "os.chmod(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: catch
+    call: "os.write(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: catch
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: catch
+    call: "os.replace(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: main
+    call: "open(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_thr_catch.py
+    function: main
+    call: "os.unlink(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_usb_mount.py
+    function: device_properties
+    call: "run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_usb_mount.py
+    function: add
+    call: "os.makedirs(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_usb_mount.py
+    function: add
+    call: "run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_usb_mount.py
+    function: add
+    call: "os.rmdir(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_usb_mount.py
+    function: remove
+    call: "run(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"
+  - file: installer/system/vo_usb_mount.py
+    function: remove
+    call: "os.rmdir(...)"
+    reason: "runs on the printer as a Valve Oil service or timer, not in a lifecycle operation"

@@ -147,6 +147,20 @@ class BoxSaveTest(unittest.TestCase):
                 self.assertEqual(state(fast_vars), state(qidi_vars))
         self.assertEqual(fast_box.saves, 0)
 
+    def test_a_save_is_on_storage_before_it_replaces_the_file(self) -> None:
+        # Renamed in unflushed, the new file can come back empty after a power cut.
+        save_vars, box, fast = self.printer("fast.cfg")
+        fast._patch_vendor_saves()
+        events = []
+        replace = os.replace
+        with mock.patch.object(os, "fsync", side_effect=lambda fd: events.append(("fsync", os.fstat(fd).st_ino))), \
+                mock.patch.object(os, "replace", side_effect=lambda source, target: (
+                    events.append(("replace", os.stat(source).st_ino)), replace(source, target))):
+            box.save_variable("box_count", 3)
+        self.assertEqual([kind for kind, _ in events], ["fsync", "replace"])
+        self.assertEqual(events[0][1], events[1][1])
+        self.assertEqual(save_vars.allVariables["box_count"], 3)
+
     def test_unchanged_save_leaves_the_file_alone(self) -> None:
         save_vars, box, fast = self.printer("fast.cfg")
         fast._patch_vendor_saves()

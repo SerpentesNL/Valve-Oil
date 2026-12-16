@@ -329,6 +329,8 @@ class LoadAlert:
 
     def _wake(self):
         if self.timer is None:
+            # vo-actor: QIDI's external spool load wait or a pause nobody asked
+            # for; plays notes on the beeper only.
             self.timer = self.reactor.register_timer(self._tick,
                                                      self.reactor.NOW)
         else:
@@ -552,6 +554,8 @@ class LoadAlert:
                 self.gcode.run_script(script)
             except Exception:
                 logging.exception("vo_load_alert: light command failed")
+        # vo-actor: QIDI's external spool load wait or a pause nobody asked
+        # for; changes only the RGB light.
         self.reactor.register_callback(run)
 
     # --------------------------------------------------------------- command
