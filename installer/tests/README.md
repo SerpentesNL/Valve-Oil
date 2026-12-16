@@ -1,6 +1,6 @@
 # Installer tests
 
-`python3 scripts/run_installer_core_tests.py` runs `scripts/check_gcode_paths.py`, checks that a test names each Klipper module in `installer/klipper/extras/`, then runs each test module in its own worker process, so a module's tests can't depend on another module having run. It runs under a Python with `requirements.txt`, setting up `build/test-venv` on first use. Modules start slowest first by their times last run (`build/test-durations.json`), and one that took 10 s or more runs a test per worker unless its tests share setup (`setUpModule`, or a `setUpClass` such as a listener on a fixed port).
+`python3 scripts/run_installer_core_tests.py` runs `scripts/check_gcode_paths.py`, checks that a test names each Klipper module in `installer/klipper/extras/`, then runs each test module in its own worker process, so a module's tests can't depend on another module having run. It runs under a Python with `requirements.txt`, setting up `build/test-venv` on first use. Modules start slowest first by their times last run (`build/test-durations.json`), and one that took 10 s or more runs a test per worker. A class whose tests share setup (a `setUpClass`, such as a listener on a fixed port) runs as one part, and a module with `setUpModule` runs whole. `--shard K/N` runs the Kth of N shares of about the same time, as CI's runners do.
 
 ## Layout
 

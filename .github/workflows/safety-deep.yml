@@ -37,7 +37,7 @@ jobs:
       # (installer/tests/safety/ordering/events.py operator_commands), so a run whose code matches skips trying every
       # command again. Saved under a new key each run; a run restores the latest.
       - name: Restore the ordering check's operator commands
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/safety-ordering
           key: safety-ordering-${{ matrix.printer }}-${{ github.run_id }}-${{ matrix.shard }}
