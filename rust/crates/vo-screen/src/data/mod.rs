@@ -13,6 +13,7 @@ pub mod heaters;
 pub mod i18n;
 pub mod job;
 pub mod lights;
+pub mod mesh_grid;
 pub mod moonraker;
 pub mod power_loss;
 pub mod printer;

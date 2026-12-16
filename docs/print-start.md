@@ -78,6 +78,20 @@ SAVE_VARIABLE VARIABLE=vo_bed_mesh_fade_end VALUE=0
 
 Heights between `0` and `5` count as `5`. Klipper refuses a mesh with a point further from Z0 than the fade distance, so a print start's mesh would fail. A `fade_start`, `fade_end`, or `fade_target` in `printer.cfg`'s `[bed_mesh]` takes precedence, and the setting isn't used.
 
+## Bed mesh area and probe points
+
+The bed mesh probes the area and number of points in `printer.cfg`'s `[bed_mesh]`. A warped bed can need more points for a good first layer. Set them in **Bed mesh minimum**, **Bed mesh maximum**, and **Bed mesh probe points** in Settings → Printer in Valve Oil UI or on the VO screen, or:
+
+```gcode
+SAVE_VARIABLE VARIABLE=vo_bed_mesh_probe_count VALUE=[11,11]
+SAVE_VARIABLE VARIABLE=vo_bed_mesh_min VALUE=[30,30]
+SAVE_VARIABLE VARIABLE=vo_bed_mesh_max VALUE=[290,290]
+```
+
+They take effect when Klipper next restarts, and Valve Oil and QIDI firmware updates keep them. The adaptive mesh at print start scales its points from these too. **Reset to** in the settings, or `VALUE=None`, goes back to `printer.cfg`'s value.
+
+The area stays inside `printer.cfg`'s `mesh_min` and `mesh_max`, which keep every point on the plate, and is at least 20 mm a side. Probe points can be 4 to 11 along each side, or 3 to 6 on printers whose mesh uses `lagrange` (the Smart 5, Q2, and Q2C, unless `printer.cfg` changes it). A value outside these isn't used, and `printer.cfg`'s is. A `zero_reference_position`, `relative_reference_index`, or `faulty_region` in `[bed_mesh]` leaves the mesh as `printer.cfg` sets it, and the settings aren't shown.
+
 ## Minimum chamber temperature
 
 Needs OrcaSlicer 2.4.2 or later with this project's start G-code.
