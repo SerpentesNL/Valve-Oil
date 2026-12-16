@@ -71,7 +71,7 @@ Run these from the unpacked installer folder (`~/valve-oil`) over SSH:
 
 For each Box the script:
 
-1. Reads the Box's bootloader and firmware through Klipper's connection to it, and admits them only if both match a validated build exactly.
+1. Reads the Box's bootloader and firmware through Klipper's connection to it, and admits them only if both match a validated build exactly. When they don't match, it reads the Box again one word at a time, which is slower, and decides from that read.
 2. Saves the read-back under `~/printer_data/.vo_box_firmware_backups/`.
 3. Builds the patched image from the Box's own stock firmware, or for a Box on other admitted firmware, such as a Q2 Box on `02.03.01.13`, from a verified copy of QIDI's `02.03.01.21`. It then flashes it, reads it back, and checks it matches exactly, with the bootloader unchanged.
 
