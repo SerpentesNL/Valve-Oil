@@ -25,8 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every chosen check but the core tests and the Rust check, which run alongside on runners of their own, and the
-  # safety check, which runs locally.
+  # Every chosen check but the core tests and the Rust check, which run alongside on runners of their own.
   check-changed:
     runs-on: ubuntu-latest
     steps:
@@ -60,7 +59,7 @@ jobs:
           fi
       - name: Plan
         id: plan
-        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust --skip safety --plan --github-output "$GITHUB_OUTPUT"
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust --plan --github-output "$GITHUB_OUTPUT"
       - if: steps.plan.outputs.node == 'true' || steps.plan.outputs.openspec == 'true'
         uses: actions/setup-node@v6
         with:
@@ -99,7 +98,7 @@ jobs:
       - name: Install test requirements
         run: python3 -m pip install -r installer/tests/requirements.txt
       - name: Run checks
-        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust --skip safety
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust
 
   core-tests:
     runs-on: ubuntu-latest
@@ -126,8 +125,8 @@ jobs:
         name: Run core tests
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only core-tests
 
-  # The safety check (scripts/check_safety.py) runs only locally and by dispatch of safety-deep.yml until it fits a
-  # CI job (openspec/contracts/safety/README.md), so check-changed skips it.
+  # The safety check (scripts/check_safety.py) isn't one of check_changed's checks. The maintainer runs it by hand
+  # (openspec/contracts/safety/README.md).
 
   # vo-services on arm64, where its pinned build container runs natively (scripts/build_vo_services.py).
   rust:

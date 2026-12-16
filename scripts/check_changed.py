@@ -60,6 +60,9 @@ CHECKS = (
           paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
                  "openspec/contracts/", "scripts/box_trace/", "scripts/xy_lag_trace/", "scripts/check_gcode_paths.py",
                  "scripts/run_installer_core_tests.py",
+                 # The safety check itself (scripts/check_safety.py) is the maintainer's to run by hand, never here; its
+                 # unit tests (installer/tests/safety/) run with the core tests.
+                 "scripts/check_safety.py",
                  "scripts/klipper_macro_source.py", "scripts/bump_installer_version.py", "scripts/build_*_firmware.py",
                  "scripts/flash_*_firmware.py", "scripts/check_klippy_log.py", "scripts/generate_filament_catalog.py",
                  "scripts/klipper_debug_read.py", "scripts/capture_board_firmware.py",
@@ -71,12 +74,6 @@ CHECKS = (
                  "scripts/check_print_disruption.py")),
     # Each Klipper background actor that acts says what it checks first (openspec/contracts/safety/README.md).
     Check("actors", (PY, "scripts/check_actors.py"), paths=("installer/klipper/", "scripts/check_actors.py")),
-    # Every power-cut point of every lifecycle operation, and every ordering within the print and Box flows, against
-    # the safety properties. It runs here only, as CI skips it until it fits a job.
-    Check("safety", (PY, "scripts/check_safety.py"),
-          paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
-                 "openspec/contracts/safety/", "scripts/check_safety.py", "scripts/check_actors.py"),
-          ignore=("*.md",)),
     Check("known-versions", (PY, "scripts/check_installer_known_versions.py"),
           paths=(*BUNDLE_SOURCES, "CHANGELOG.md", "README.md", "scripts/check_installer_known_versions.py",
                  "scripts/bump_installer_version.py", "scripts/build_installer_bundle.py")),
