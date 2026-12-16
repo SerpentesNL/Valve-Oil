@@ -551,11 +551,15 @@ The operator's `RESUME_PRINT` on a paused print SHALL apply `RESUME`'s filament 
 - **THEN** it's refused with `Load filament before resuming the print. The toolhead's filament sensor sees none.`, the print stays paused, and nothing moves
 
 ### Requirement: A print ends only through the cancel
-The operator's `SDCARD_RESET_FILE` SHALL be refused while a print is running or paused, as it would end the print without the cancel and leave its heaters on. Once the print has ended it SHALL run as before.
+`M23`, `SDCARD_PRINT_FILE`, `SDCARD_POWER_OFF_CONTINUES_PINT_FILE`, and `SDCARD_RESET_FILE` SHALL be refused while a print is running, paused, or extracting, from the operator, a macro, or the vendor's code, malformed or not, as Klipper drops the loaded print before each loads or resets a file. That ended a paused print without the cancel and left its heaters on. Once the print has ended they SHALL run as before.
 
 #### Scenario: Reset during a print
 - **WHEN** the operator sends `SDCARD_RESET_FILE` while a print is running or paused
 - **THEN** it's refused with `SDCARD_RESET_FILE can't run while a print is running or paused. Cancel the print first.` and the print goes on or stays paused
+
+#### Scenario: Another file while paused
+- **WHEN** `M23`, `SDCARD_PRINT_FILE`, or `SDCARD_POWER_OFF_CONTINUES_PINT_FILE` is sent while a print is paused, with a file or without
+- **THEN** it's refused, the paused print keeps its file, position, and heaters, and resuming finishes it
 
 #### Scenario: Done after a print
 - **WHEN** Valve Oil UI's or the VO screen's Done, or Fluidd's reset, sends `SDCARD_RESET_FILE` after a print has ended

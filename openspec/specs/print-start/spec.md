@@ -202,7 +202,7 @@ When the Box load at print start fails, print start SHALL stop, pause the print,
 - **THEN** the print pauses with the same message, which names no one cause
 
 ### Requirement: Resume retries a failed Box load
-Resume, from any client, SHALL run print start's filament prep again, with the tool's slot as mapped then, and carry the print on only once filament is at the toolhead and the prep has finished. A retry that fails or ends with an error SHALL leave the print paused and able to be retried. Cancel, a print error, another file, and a Klipper restart SHALL clear the retry.
+Resume, from any client, SHALL run print start's filament prep again, with the tool's slot as mapped then, and carry the print on only once filament is at the toolhead and the prep has finished. A retry that fails or ends with an error SHALL leave the print paused and able to be retried. Cancel, a print error, and a Klipper restart SHALL clear the retry, and no other file SHALL start over it.
 
 #### Scenario: The retry fails too
 - **WHEN** the operator resumes and the load fails again
@@ -217,8 +217,8 @@ Resume, from any client, SHALL run print start's filament prep again, with the t
 - **THEN** the prep runs again as for Resume, and the print doesn't carry on without it
 
 #### Scenario: Another print started instead
-- **WHEN** the operator starts another file during the pause, and that print pauses later
-- **THEN** resuming it doesn't run the first print's prep
+- **WHEN** the operator starts another file during the pause
+- **THEN** it's refused and the retry stays, and once the print is cancelled, a pause in the next print resumes without the first print's prep
 
 #### Scenario: The tool no longer loads from the Box
 - **WHEN** the operator turns Use QIDI Box off, or maps the tool to the external spool, during the pause and resumes with no filament at the toolhead
