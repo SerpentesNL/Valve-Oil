@@ -479,6 +479,9 @@ class LoadAlert:
         choice = self.printer.lookup_object(SPOOL_CHOICE, None)
         if _truthy(getattr(choice, "variables", {}).get("pending")):
             return "spool_choice", ""
+        runout = self._status("vo_box_runout_continue", eventtime)
+        if runout.get("cause") == "tangled":
+            return "tangled", ""
         sub = self._status("print_stats_manager", eventtime).get("sub_status")
         if sub in SUB_STATUS_REASONS:
             return SUB_STATUS_REASONS[sub], ""

@@ -72,6 +72,9 @@ pub struct BoxModel {
     pub runout_groups: HashMap<usize, Vec<usize>>,
     /// Each source slot's saved backups in order (`vo_box_runout_continue`'s `backup_orders`).
     pub backup_orders: HashMap<usize, Vec<usize>>,
+    /// The Box slots marked Tangled since QIDI's wrap detection found their spool wouldn't feed
+    /// (`vo_box_runout_continue`'s `tangled`). Klipper refuses to load one until the mark is cleared.
+    pub tangled: Vec<usize>,
     pub last_load_slot: Option<usize>,
     pub hub_sensor: Option<f64>,
     pub hub_slot: Option<usize>,
@@ -560,6 +563,7 @@ pub fn derive(s: &State) -> BoxModel {
         runout_mode: runout_mode_in_use(p),
         runout_groups: runout_groups(&base.slots, runout_mode_in_use(p)),
         backup_orders: backup_orders(p),
+        tangled: tangled(p),
         last_load_slot: slot_number(p.variable("last_load_slot")),
         hub_sensor: hub,
         hub_slot,
@@ -628,6 +632,8 @@ pub struct SlotActions {
     pub edit: bool,
     pub write_tag: bool,
     pub cut: bool,
+    /// The slot is marked Tangled, and `VO_BOX_TANGLE_CLEAR` clears the mark.
+    pub clear_tangled: bool,
     pub hint: Option<String>,
 }
 
@@ -640,6 +646,7 @@ pub fn edit_free(b: &BoxModel, slot: &Slot) -> bool {
 pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
     let is_box = slot.index != EXTERNAL_SLOT;
     let base = !b.busy && is_box && slot.present;
+    let tangled = is_box && b.tangled.contains(&slot.index);
     // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
     let rfid_needs_unload =
         base && b.has_controller && (b.base.loaded.is_some_and(|i| i < EXTERNAL_SLOT) || b.hub_sensor == Some(0.0));
@@ -662,7 +669,8 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         eject = true;
     }
     SlotActions {
-        load: (base && b.enabled && !at_hub_loaded)
+        // Klipper refuses to load a Tangled slot.
+        load: (base && b.enabled && !at_hub_loaded && !tangled)
             || (external && b.toolhead_filament == Some(false))
             || external_load_with_box,
         unload,
@@ -673,6 +681,7 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         // A spool on an empty slot's rollers can be tagged before its filament is fed.
         write_tag: b.can_write_tag && is_box && !b.busy,
         cut: b.can_cut && !b.mapping_locked,
+        clear_tangled: tangled && b.ready,
         hint: b.stranded_recovery.then(|| stranded_hint(b, slot, crate::data::i18n::Language::English)),
     }
 }
@@ -743,8 +752,14 @@ pub fn shown_buttons(b: &BoxModel, slot: &Slot) -> Shown {
     // At the toolhead: QIDI's hub sensor has it from this slot, stranded filament from it, or QIDI's loaded slot.
     let at_toolhead = a.unload || (!a.load && b.base.loaded == Some(slot.index));
     // With Use QIDI Box off the Box loads nothing, so Load is hidden. Unload and Eject stay, for a slot loaded before
-    // the switch was turned off.
-    Shown { load: !at_toolhead && b.enabled, unload: at_toolhead, eject: true, cut: b.can_cut && at_toolhead }
+    // the switch was turned off. A Tangled slot doesn't load until its mark is cleared.
+    let tangled = b.tangled.contains(&slot.index);
+    Shown {
+        load: !at_toolhead && b.enabled && !tangled,
+        unload: at_toolhead,
+        eject: true,
+        cut: b.can_cut && at_toolhead,
+    }
 }
 
 /// `slotOverline`: the slot, its tools, and whether it's loaded.
@@ -792,6 +807,13 @@ fn backup_orders(p: &Printer) -> HashMap<usize, Vec<usize>> {
         .collect()
 }
 
+/// The Box slots `vo_box_runout_continue` reports marked Tangled.
+fn tangled(p: &Printer) -> Vec<usize> {
+    p.get("vo_box_runout_continue", "tangled").as_array().map_or_else(Vec::new, |list| {
+        list.iter().filter_map(Value::as_u64).map(|n| n as usize).filter(|n| *n < EXTERNAL_SLOT).collect()
+    })
+}
+
 /// What a slot's runout does (VO UI's `runoutText`): its saved backups, else the slots the runout setting continues
 /// from. None for Pause.
 pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> Option<String> {
@@ -818,6 +840,7 @@ pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Langu
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotStatus {
     Reading,
+    Tangled,
     Loaded,
     Hub,
     Ready,
@@ -827,6 +850,8 @@ pub enum SlotStatus {
 pub fn slot_status(b: &BoxModel, slot: &Slot) -> SlotStatus {
     if slot.reading {
         SlotStatus::Reading
+    } else if b.tangled.contains(&slot.index) {
+        SlotStatus::Tangled
     } else if b.base.loaded == Some(slot.index) {
         SlotStatus::Loaded
     } else if b.hub_sensor == Some(0.0) && b.hub_slot == Some(slot.index) {
@@ -1059,6 +1084,11 @@ pub mod cmd {
 
     pub fn stop() -> String {
         "FLOW_STOP".into()
+    }
+
+    /// Clears a slot's Tangled mark.
+    pub fn clear_tangled(slot: usize) -> String {
+        format!("VO_BOX_TANGLE_CLEAR SLOT={slot}")
     }
 
     pub fn heater(heater: &str, target: f64) -> String {

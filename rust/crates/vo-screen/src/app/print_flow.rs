@@ -188,8 +188,12 @@ impl App {
         {
             return;
         }
-        v.recovery.pending =
-            Some(runout::Request { slot: choice.unwrap_or(r.slot), load: choice.is_some(), at: now, answered: None });
+        v.recovery.pending = Some(runout::Request {
+            slot: choice.unwrap_or(r.resume_slot),
+            load: choice.is_some(),
+            at: now,
+            answered: None,
+        });
         v.recovery.refused = None;
         v.recovery.unconfirmed = None;
         let call = match choice {

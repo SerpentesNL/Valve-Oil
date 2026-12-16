@@ -70,6 +70,7 @@
   },
   "units": {
     "status": {
+      "tangled": "Enredada",
       "loaded": "Cargada",
       "hub": "En el hub",
       "reading": "Leyendo etiqueta"
@@ -208,7 +209,10 @@
     "change_filament": "Cambiar el material, la marca o el color",
     "no_toolhead_sensor": "Cargar y descargar necesitan el sensor de filamento del cabezal, que Klipper no está informando.",
     "at_toolhead": "Cargada en el cabezal",
-    "not_at_toolhead": "Sin cargar"
+    "not_at_toolhead": "Sin cargar",
+    "tangled": "Enredada",
+    "tangled_hint": "Libera su filamento y luego quita Enredada.",
+    "clear_tangled": "Quitar Enredada"
   },
   "tool_map": {
     "default": "Predeterminada",

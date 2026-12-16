@@ -82,7 +82,7 @@ A command returning `ok` proves acceptance in that captured state; it does not p
 ### Autofeed and anti-wrap
 
 - `MCB_STATE`, `MCB_DONE`, and `MCB_ERROR` payload schemas.
-- `limit_a_event` wrapping count/event gate, `QDE_004_013`, and pause behavior.
+- Whether the Box sends `MCB_DONE` after an auto-feed abort, which wrap detection would count.
 - The physical input behind `limit_a_event` during box-only motion.
 - Why one operator's retry right after a failed unload cleared the hub with the slot's step clock still off.
 - Whether pressure-sensor status reflects all autofeed/anti-wrap states.

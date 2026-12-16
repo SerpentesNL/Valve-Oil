@@ -8,7 +8,7 @@ import sqlite3
 from contextlib import closing
 from unittest.mock import patch
 
-from installer.tests.gcode_flow import checks, slicer
+from installer.tests.gcode_flow import checks, hardware, slicer
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup
 from installer.tests.helpers import REPO_ROOT
@@ -130,7 +130,8 @@ class RunoutContinueTests(checks.FlowTestCase):
         status = printer.status("vo_box_runout_continue")
         self.assertEqual(status, {"backup_orders": {}, "backup_candidates": {}, "backup_editable": False,
                                   "ordered_runout": False, "mode": "pause",
-                                  "runout": True, "source": "box", "tool": 0, "runout_slot": 0, "family": "",
+                                  "runout": True, "source": "box", "cause": "runout", "tangled": [],
+                                  "tool": 0, "runout_slot": 0, "family": "",
                                   "choices": [1, 2, 16], "suggested": -1, "continuing": -1, "error": ""})
 
     def test_the_pause_alert_names_a_runout_and_not_the_operators_pause(self):
@@ -926,3 +927,150 @@ class RunoutSettingTests(checks.FlowTestCase):
                 self.assertEqual(printer.variables()["vo_box_runout"], mode)
                 self.assertEqual(printer.variables()["auto_reload_detect"], 1)
                 self.assertEqual(printer.status("vo_box_runout_continue")["mode"], mode)
+
+
+TANGLE_SLOTS = filaments(slot0=(PETG_BASIC, BLACK), slot1=(PETG_BASIC, WHITE), slot2=(PLA_BASIC, BLACK))
+
+
+class TangledSpoolTests(checks.FlowTestCase):
+    """A Box spool that won't turn (field log, Plus 5, 2026-12-15): a filament cutter caught in a PETG spool's side,
+    QIDI's Box code paused with QDE_004_013, and Valve Oil called it a pause by the print, offered no slot, and its
+    resume loaded the stuck spool again over the slot the operator had loaded from the Box card. Now the pause
+    continues like a runout once the tangled slot unloads, the slot is marked Tangled, and a Box load during a pause
+    sticks."""
+
+    def tangle(self, printer_id="max4", variables=None, setup=None, after=()):
+        """A print on T0 from 1A whose spool stops turning partway: eight feeds in a row end with the Box buffer
+        still asking for filament, and QIDI's wrap handling pauses the print with 1A's filament still in the
+        toolhead and the hub."""
+        printer = FlowPrinter(printer_id, box=setup or box(), variables={**TANGLE_SLOTS, **(variables or {})})
+        vendor = printer.vendor
+
+        def tangles(gcmd):
+            if vendor.autofeed.bind_stepper != "slot0":
+                vendor.autofeed.auto_start(40, 40, 18, 1, vendor.stepper("slot0"))
+            for _feed in range(8):
+                vendor.autofeed.feed_done(True)
+
+        printer.gcode.register_command("TEST_SPOOL_TANGLES", tangles)
+        x, y = AT
+        body = [f"G1 X{x - 10:g} Y{y:g} F12000", "G1 Z2 F600", f"G1 X{x:g} Y{y:g} E0.5 F3000", "TEST_SPOOL_TANGLES", "M400",
+                f"G1 X{x + 5:g} Y{y:g} E0.25 F3000", *after, f"G1 X{x:g} Y{y:g} E0.25 F3000"]
+        printer.start_print("\n".join(body), nozzle=PRINT_TEMPERATURE)
+        return printer
+
+    def settle(self, printer, seconds=5.):
+        printer.reactor.advance(printer.reactor.monotonic() + seconds)
+
+    def test_a_tangled_spool_continues_from_a_slot_of_the_same_type(self):
+        """The operator's setting is Same type: the print unloads 1A, loads 1B's PETG, and carries on, with 1A
+        marked Tangled and no pause alert."""
+        for printer_id in FIRMWARE:
+            with self.subTest(printer=printer_id):
+                printer = self.tangle(printer_id, {"vo_box_runout": "type"})
+                checks.assert_no_errors(self, printer, codes=["QDE_004_013"])
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertEqual(printer.variables()["value_t0"], "slot1")
+                self.assertEqual(printer.variables()["last_load_slot"], "slot1")
+                self.assertEqual(printer.variables()["vo_box_tangled"], [0])
+                self.assertEqual(printer.status("extruder")["target"], PRINT_TEMPERATURE)
+                lines = [c.line for c in printer.trace]
+                self.assertLess(lines.index("UNLOAD_FILAMENT_CONTROL SLOT=0"), lines.index("RESUME"))
+                self.assertIn("1A is tangled. Continuing from 1B automatically.", "\n".join(printer.responses.lines))
+                self.assertIsNone(printer.status("vo_load_alert")["pause"])
+
+    def test_a_backup_order_takes_the_tangle(self):
+        printer = self.tangle(variables={"vo_box_runout": "pause", "vo_box_backups": {"0": [1]}})
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(printer.variables()["value_t0"], "slot1")
+
+    def test_with_pause_the_operator_gets_the_tangle_and_its_choices(self):
+        """The runout card names the tangled slot and offers the other PETG slot, not the tangled one or the
+        external spool, whose load needs the toolhead clear, and the pause alert says why."""
+        printer = self.tangle(variables={"vo_box_runout": "pause"})
+        self.assertTrue(printer.status("pause_resume")["is_paused"])
+        status = printer.status("vo_box_runout_continue")
+        self.assertEqual((status["runout"], status["cause"], status["runout_slot"], status["choices"],
+                          status["tangled"]), (True, "tangled", 0, [1], [0]))
+        self.settle(printer)
+        self.assertEqual(printer.status("vo_load_alert")["pause"]["reason"], "tangled")
+        for slot, refusal in ((16, "Choose a Box slot"), (0, "1A is marked Tangled")):
+            with self.assertRaisesRegex(printer.command_error, refusal):
+                printer.command("VO_RUNOUT_CONTINUE SLOT=%d" % (slot,))
+        printer.command("VO_RUNOUT_CONTINUE SLOT=1")
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(printer.variables()["value_t0"], "slot1")
+
+    def test_a_tangled_slot_that_doesnt_unload_keeps_the_print_paused(self):
+        """1A's filament is held in the toolhead, so its unload stops. Nothing else loads over it, T0 keeps 1A, and
+        the card says why."""
+        # The tangle's callback logs the failed unload it reports.
+        self.expect_errors("the automatic continue failed: CommandError: VO_RUNOUT_CONTINUE: 1A didn't unload",
+                           "1A's filament is held on purpose")
+        printer = self.tangle(variables={"vo_box_runout": "type"}, setup=box(caught=True))
+        self.assertEqual(hardware.GAPS, [])
+        self.assertTrue(printer.status("pause_resume")["is_paused"])
+        self.assertEqual(printer.variables()["value_t0"], "slot0")
+        error = printer.status("vo_box_runout_continue")["error"]
+        self.assertIn("1A didn't unload, so the print is still paused.", error)
+        self.assertIn("The toolhead sensor still sees filament.", error)
+        self.assertNotIn("LOAD_FILAMENT_CONTROL SLOT=1", [c.line for c in printer.trace])
+        self.assertNotIn("RESUME", [c.name for c in printer.trace])
+
+    def test_resuming_from_the_freed_slot_clears_tangled(self):
+        """The operator frees 1A's filament by hand and resumes: the print carries on from 1A, now cleared."""
+        printer = self.tangle(variables={"vo_box_runout": "pause"})
+        printer.command("RESUME")
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(printer.variables()["value_t0"], "slot0")
+        self.assertEqual(printer.variables()["vo_box_tangled"], [])
+
+    def test_a_tangled_slot_doesnt_load_until_cleared(self):
+        printer = self.tangle(variables={"vo_box_runout": "pause"})
+        printer.command("CANCEL_PRINT")
+        printer.vendor.hub_slot = None
+        printer.set_filament_detected(False)
+        with self.assertRaisesRegex(printer.command_error, "1A is marked Tangled"):
+            printer.command("LOAD_FILAMENT_CONTROL SLOT=0")
+        printer.command("VO_BOX_TANGLE_CLEAR SLOT=0")
+        self.assertEqual(printer.status("vo_box_runout_continue")["tangled"], [])
+
+    def test_qidis_report_between_prints_marks_nothing(self):
+        """Outside a print QIDI's Box code reports the tangle and doesn't pause, so nothing is marked."""
+        printer = FlowPrinter("max4", box=box(), variables=TANGLE_SLOTS)
+        autofeed = printer.vendor.autofeed
+        autofeed.auto_start(40, 40, 18, 1, printer.vendor.stepper("slot0"))
+        for _feed in range(8):
+            autofeed.feed_done(True)
+        self.settle(printer)
+        self.assertEqual(printer.status("vo_box_runout_continue")["tangled"], [])
+        self.assertFalse(printer.status("pause_resume")["is_paused"])
+
+
+class BoxLoadDuringPauseTests(checks.FlowTestCase):
+    """The same field log: during the pause the operator loaded 1C from the Box card, and the resume unloaded it and
+    loaded the stuck 1B again. A Box load during any paused print now moves the running tool to the loaded slot."""
+
+    def test_a_box_load_during_a_pause_is_what_the_print_resumes_from(self):
+        printer = FlowPrinter("max4", box=box(), variables=TANGLE_SLOTS)
+        x, y = AT
+        printer.start_print("\n".join([f"G1 X{x:g} Y{y:g} E0.5 F3000", "PAUSE",
+                                       f"G1 X{x + 5:g} Y{y:g} E0.25 F3000"]), nozzle=PRINT_TEMPERATURE)
+        self.assertTrue(printer.status("pause_resume")["is_paused"])
+        printer.command("LOAD_FILAMENT_CONTROL SLOT=1")
+        self.assertEqual(printer.variables()["value_t0"], "slot1")
+        self.assertIn("T0 prints from 1B for the rest of the print.", "\n".join(printer.responses.lines))
+        printer.trace.clear()
+        printer.command("RESUME")
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(printer.variables()["last_load_slot"], "slot1")
+        self.assertNotIn("UNLOAD", " ".join(c.line for c in printer.trace))
+
+    def test_a_box_load_between_prints_leaves_the_tools_alone(self):
+        printer = FlowPrinter("max4", box=box(loaded_slot=None, inlets=frozenset({"slot0", "slot1"})),
+                              variables=TANGLE_SLOTS)
+        printer.idle()
+        printer.set_filament_detected(False)
+        printer.vendor.hub_slot = None
+        printer.command("LOAD_FILAMENT_CONTROL SLOT=1")
+        self.assertEqual(printer.variables()["value_t0"], "slot0")
