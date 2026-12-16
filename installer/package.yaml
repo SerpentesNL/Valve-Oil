@@ -412,6 +412,9 @@ install:
     - id: bed_mesh_fade
       source: "klipper/extras/bed_mesh_fade.py"
       destination: "klippy/extras/vo_bed_mesh_fade.py"
+    - id: bed_mesh_grid
+      source: "klipper/extras/bed_mesh_grid.py"
+      destination: "klippy/extras/vo_bed_mesh_grid.py"
     - id: box_circulation
       source: "klipper/extras/box_circulation.py"
       destination: "klippy/extras/vo_box_circulation.py"

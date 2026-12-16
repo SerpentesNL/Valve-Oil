@@ -92,6 +92,16 @@ pub enum Choose {
     ParkPosition,
 }
 
+/// The keypad open over Printer for one of the bed mesh's values: which, the axis (0 for X, 1 for Y), what's typed,
+/// and whether that is still the value it opened with, which the first digit replaces.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeshKeypad {
+    pub field: crate::data::mesh_grid::Field,
+    pub axis: usize,
+    pub entry: String,
+    pub fresh: bool,
+}
+
 /// What Settings shows: its tab, the keyboard, the Time zone page, a question, and the page of networks.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Local {
@@ -115,6 +125,8 @@ pub struct Local {
     pub timelapse: Option<TimelapsePage>,
     /// A list of choices is open.
     pub choose: Option<Choose>,
+    /// The keypad for a bed mesh value is open over Printer.
+    pub mesh_keypad: Option<MeshKeypad>,
 }
 
 impl Local {
@@ -181,6 +193,18 @@ impl Local {
             Some("park_position") => Some(Choose::ParkPosition),
             _ => None,
         };
+        // `mesh_keypad`: `{"field": "max", "axis": 0, "entry": "290"}`, opened with that value.
+        let k = &v["mesh_keypad"];
+        let mesh_keypad = k["entry"].as_str().map(|entry| MeshKeypad {
+            field: match k["field"].as_str() {
+                Some("min") => crate::data::mesh_grid::Field::Min,
+                Some("max") => crate::data::mesh_grid::Field::Max,
+                _ => crate::data::mesh_grid::Field::Count,
+            },
+            axis: k["axis"].as_u64().unwrap_or(0).min(1) as usize,
+            entry: entry.to_string(),
+            fresh: true,
+        });
         Local {
             pane,
             calibration: super::calibration::from_fixture(&v["calibration"]),
@@ -195,6 +219,7 @@ impl Local {
             pane_drag_from: None,
             timelapse,
             choose,
+            mesh_keypad,
         }
     }
 }
@@ -223,6 +248,12 @@ pub enum Act {
     FinishLight(bool),
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
+    /// Open the keypad for the X (0) or Y (1) of a bed mesh value.
+    MeshOpen(crate::data::mesh_grid::Field, usize),
+    /// A key on the bed mesh keypad.
+    MeshKey(crate::ui::keypad::Key),
+    /// Go back to printer.cfg's bed mesh value.
+    MeshReset(crate::data::mesh_grid::Field),
     /// Open a list of choices, or close it.
     Choose(Option<Choose>),
     /// Open Printer's Timelapse page (Back closes it).
@@ -337,7 +368,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
         Pane::Screen => {}
         Pane::Updates => updates::draw(ui, s),
         Pane::Network => network::draw(ui, s, local),
-        Pane::Printer => printer::choices(ui, s, local.choose),
+        Pane::Printer => {
+            printer::choices(ui, s, local.choose);
+            printer::mesh_keypad(ui, s, local.mesh_keypad.as_ref());
+        }
         Pane::Calibration => super::calibration::draw(ui, s, &local.calibration, &local.motion),
         Pane::About => about::draw(ui, s),
     }
