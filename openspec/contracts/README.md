@@ -13,3 +13,7 @@ Machine-checked invariants. Generated views are outputs, not authority.
 ## Stock config
 
 `stock-config.json` maps `config/` to the QIDI stock snapshot it mirrors; `scripts/check_stock_config.py` checks it. The file's `description` says what may differ.
+
+## Safety
+
+`safety/` ranks the risks and holds the safety properties, the start states operators reach, the reviewed list of unreached installer call sites, and the known counterexamples. `scripts/check_safety.py` checks the installer's lifecycle operations against the rank-1 properties at every power-cut point and the print and Box flows against the rank-2 properties at every point an event could arrive. See `safety/README.md`. A change to a property, an exception, a start state, or a known entry needs the code owner's review.

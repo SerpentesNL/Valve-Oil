@@ -31,7 +31,7 @@ from pathlib import Path
 
 from . import safety, touchscreen, update_screen
 from .errors import InstallerError
-from .fs_atomic import atomic_write_text
+from .fs_atomic import atomic_delete, atomic_write_text
 from .sudo import SudoError, authenticate_sudo, run_sudo
 
 # In printer_data while an install holds the app stopped: the installer's process id, then the boot id, since the
@@ -108,6 +108,7 @@ def held(*, paths, reporter, environ, input_stream=None, run=subprocess.run, url
                      stopped_marker=stopped_marker)
 
     marker = paths.printer_data_root / MARKER
+    _remove_earlier_boots_marker(paths, marker)
     password = take()
 
     def retake():
@@ -207,6 +208,21 @@ def _take(*, paths, reporter, environ, input_stream, run, urlopen, draw, root, r
     update_screen.light(lambda command: run_sudo(command, run=run, password=password, timeout=60), reporter=reporter)
     draw(update_screen.INSTALLING, reporter=reporter)
     return password
+
+
+def _remove_earlier_boots_marker(paths, marker: Path) -> None:
+    """Remove a marker an install a restart stopped left in an earlier boot: this run holds the installer lock, so no
+    install of that boot holds the screen, and a hold that doesn't take the app would leave it for uninstall."""
+    try:
+        lines = marker.read_text(encoding="utf-8").split()
+    except OSError:
+        return
+    boot_id = _boot_id(paths)
+    if boot_id and lines[1:2] != [boot_id]:
+        try:
+            atomic_delete(marker)
+        except OSError:
+            pass
 
 
 def _boot_id(paths) -> str:

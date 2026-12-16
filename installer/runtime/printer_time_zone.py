@@ -8,8 +8,7 @@ address (TIMEZONE_LOOKUPS). Valve Oil UI and the VO screen set it through the st
 whose `original` is the zone before Valve Oil first set it, which uninstall puts back.
 
 The zone is the one /etc/localtime links to, as `timedatectl set-timezone` makes it, else the name in /etc/timezone.
-It's set as root through systemd-run, which QIDI's firmware lets the qidi user start without a password. Under a test's
-stand-in for / (VO_SYSTEM_ROOT) the link is made there instead.
+It's set as root through systemd-run, which QIDI's firmware lets the qidi user start without a password.
 """
 from __future__ import annotations
 
@@ -139,14 +138,6 @@ def unset(paths, root: Path | None = None) -> bool:
 
 
 def _apply(name: str, *, root: Path, run: RunFn) -> None:
-    if root != Path("/"):
-        link = _at(root, LOCALTIME)
-        link.parent.mkdir(parents=True, exist_ok=True)
-        if link.is_symlink() or link.exists():
-            link.unlink()
-        link.symlink_to(f"{ZONEINFO}/{name}")
-        _at(root, TIMEZONE).write_text(name + "\n", encoding="utf-8")
-        return
     try:
         result = run([*SYSTEMD_RUN, "timedatectl", "set-timezone", name], stdin=subprocess.DEVNULL,
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=SET_TIMEOUT_SECONDS)

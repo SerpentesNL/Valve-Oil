@@ -8,8 +8,6 @@ QIDI's update folder, and nothing in it runs except the SOC Debian package hande
 """
 from __future__ import annotations
 
-import ctypes
-import errno
 import hashlib
 import http.client
 import json
@@ -27,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import naming
+from .bundle_swap import exchange_paths
 from .errors import FirmwareDetectionError, InstallerError, PathSafetyError
 from .firmware import detect_firmware, supported_printer
 from .fs_atomic import atomic_write_text, fsync_directory
@@ -608,28 +607,15 @@ def install_update_folder(paths, target, *, remove_tree) -> None:
     for leftover in (root, previous):
         if leftover.exists() or leftover.is_symlink():
             remove_tree(leftover)
+    # Their removal to disk before the step counts as done: a power loss would otherwise bring them back, and no later
+    # step removes them.
+    fsync_directory(update.parent)
     try:
         version = json.loads((update / MANIFEST_NAME).read_text(encoding="utf-8"))["SOC"]["version"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise PathSafetyError(f"QIDI's update folder has no readable firmware manifest: {exc}") from exc
     if version != target.soc_version:
         raise PathSafetyError(f"QIDI's update folder holds firmware {version}, not {target.soc_version}.")
-
-
-def exchange_paths(first: Path, second: Path) -> bool:
-    """Atomically swap two paths with renameat2(RENAME_EXCHANGE); False where that isn't available."""
-    try:
-        libc = ctypes.CDLL(None, use_errno=True)
-        renameat2 = libc.renameat2
-    except (OSError, AttributeError):
-        return False
-    at_fdcwd, rename_exchange = -100, 2
-    if renameat2(at_fdcwd, os.fsencode(first), at_fdcwd, os.fsencode(second), rename_exchange) == 0:
-        return True
-    error = ctypes.get_errno()
-    if error in (errno.ENOSYS, errno.EINVAL, getattr(errno, "ENOTSUP", errno.EINVAL)):
-        return False
-    raise OSError(error, os.strerror(error), str(first))
 
 
 # ---- QIDI's system package file, put back from the USB drive -------------------------------------------------------

@@ -157,6 +157,15 @@ def change_filament_context(filaments: list[Filament], current: int, following: 
     }
 
 
+def layer_change(slicer: str, printer_id: str, layer_num: int, *, z: float = .2, timelapse_type: int = 0) -> list:
+    """The pack's layer-change G-code before layer `layer_num` (0 for the first), which both slicers write before every
+    layer, the first included. A comment after a control on its line is dropped; the slicer writes it as text."""
+    template = re.sub(r"^(\s*\{(?:if|elsif|else|endif)\b[^{}]*\})\s*;.*$", r"\1",
+                      pack_file(slicer, printer_id, "layer_change.gcode"), flags=re.M)
+    return expand(template, {"layer_num": layer_num, "layer_z": z, "retraction_length": .8,
+                             "timelapse_type": timelapse_type}).splitlines()
+
+
 @dataclass
 class Job:
     text: str

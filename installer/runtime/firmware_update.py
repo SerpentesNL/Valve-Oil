@@ -45,7 +45,7 @@ from pathlib import Path
 
 from . import (box_config, config_carry, filament_library, install_screen, messages, qidi_package, safety,
                saved_calibration, touchscreen, update_screen, valve_oil_status)
-from .auto_update import KIND_ENV, LOCK_HELD_ENV, STATE_POINTER_READER_ENV, TIMER_NAME
+from .auto_update import KIND_ENV, LOCK_HELD_ENV, STATE_POINTER_READER_ENV, SYSTEM_ROOT_ENV, TIMER_NAME
 from .backup import build_install_backup_label, create_config_backup, utc_now
 from .board_firmware import NEEDS_IMAGE, UNREAD, load_board_admission, record_board_admission
 from .box_firmware import usb_path_for_serial
@@ -55,7 +55,7 @@ from . import printer_disruption
 from .errors import (ActivePrintError, FirmwareDetectionError, HeaterOnError, InstallerError, KlipperNotReadyError,
                      PrinterStateError)
 from .firmware import detect_firmware, detect_firmware_key_best_effort, supported_printer
-from .fs_atomic import atomic_delete, atomic_write_text
+from .fs_atomic import atomic_delete, atomic_write_text, fsync_directory
 from .mainboard_firmware import mainboard_serial
 from .manifest import load_manifest
 from .naming import ARCHIVE_NAME, BUNDLE_ROOT_NAME, REPOSITORY_URL
@@ -527,7 +527,7 @@ def start_firmware_update(*, paths, reporter, manifest, kind, environ, admission
         record_board_admission(paths, admission, printer=printer)
     try:
         bundle = _settled_bundle(paths)
-        _install_unit(paths, bundle, run=run, password=password)
+        _install_unit(paths, bundle, run=run, password=password, environ=environ)
     except (OSError, InstallerError) as exc:
         message = getattr(exc, "message", str(exc))
         return _not_started(paths, reporter, plan, (Blocker.of("run_failed", "the update could not be started: "
@@ -601,7 +601,7 @@ def resume_firmware_update(*, paths, reporter, environ, manifest=None, input_str
                                       replay=True) if follow else FirmwareUpdateResult(RUNNING)
     try:
         password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
-        _install_unit(paths, _settled_bundle(paths), run=run, password=password)
+        _install_unit(paths, _settled_bundle(paths), run=run, password=password, environ=environ)
     except (OSError, InstallerError) as exc:
         message = getattr(exc, "message", str(exc))
         reporter.line("The firmware update could not be continued: " + message)
@@ -800,9 +800,15 @@ def unit_text(paths, bundle: Path) -> str:
             "WantedBy=multi-user.target\n")
 
 
-def _install_unit(paths, bundle: Path, *, run, password: str) -> None:
+def unit_path(environ=None) -> Path:
+    """The unit's file, under a test's stand-in for / when the environment names one (auto_update.systemd_dir)."""
+    root = (os.environ if environ is None else environ).get(SYSTEM_ROOT_ENV)
+    return (Path(root) / "etc/systemd/system" if root else SYSTEMD_DIR) / UNIT
+
+
+def _install_unit(paths, bundle: Path, *, run, password: str, environ=None) -> None:
     text = unit_text(paths, bundle)
-    target = SYSTEMD_DIR / UNIT
+    target = unit_path(environ)
     try:
         current = target.read_text(encoding="utf-8")
     except OSError:
@@ -819,11 +825,17 @@ def _install_unit(paths, bundle: Path, *, run, password: str) -> None:
         staged.unlink()
     if run_sudo(["systemctl", "enable", UNIT], run=run, password=password, timeout=60).returncode:
         raise InstallerError(f"Could not enable {UNIT}.")
+    # The unit and its link to disk before the record they run: a record whose unit a power loss took away is run by
+    # nothing at boot, and the boot animation leaves the screen to it.
+    wants = target.parent / "multi-user.target.wants"
+    if run_sudo(["sync", str(target), str(target.parent), *([str(wants)] if wants.is_dir() else [])], run=run,
+                password=password, timeout=60).returncode:
+        raise InstallerError(f"Could not write {UNIT} to disk.")
 
 
-def remove_unit(*, run, password: str) -> None:
+def remove_unit(*, run, password: str, environ=None) -> None:
     """Uninstall: disable and remove the unit; it runs nothing without a pending record."""
-    target = SYSTEMD_DIR / UNIT
+    target = unit_path(environ)
     if not target.exists():
         return
     try:
@@ -1710,6 +1722,8 @@ def _finish(ctx: _Run) -> None:
                          qidi_package.update_dir(ctx.paths).parent / qidi_package.PREVIOUS_DIRECTORY):
             if leftover.exists():
                 ctx.remove_tree(leftover)
+                # Gone for good before the step counts as done, as nothing later removes them.
+                fsync_directory(leftover.parent)
         qidi_package.remove_cache(ctx.paths)
     except (OSError, InstallerError) as exc:
         ctx.reporter.line(f"  (Some of the update's working files could not be removed: {exc})")

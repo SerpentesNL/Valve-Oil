@@ -12,7 +12,6 @@ import tempfile
 import threading
 import urllib.request
 import zipfile
-from subprocess import CompletedProcess
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -116,6 +115,14 @@ def temp_path(prefix: str) -> Path:
     _TEMP_ROOTS.append(root)
     return root
 
+
+
+def remove_temp_roots(since: int) -> None:
+    """Remove the temporary folders made after the first `since`: what a forked child made, which its os._exit would
+    leave behind, as it skips the removal at exit. The folders before stay for the parent."""
+    for root in reversed(_TEMP_ROOTS[since:]):
+        shutil.rmtree(root, ignore_errors=True)
+    del _TEMP_ROOTS[since:]
 
 
 def _cleanup_temp_roots() -> None:
@@ -489,9 +496,9 @@ def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool 
 
 
 def fake_vo_screen(root: Path, *, choice: str | None = None) -> Path:
-    """The VO screen as an install leaves it under the system root `root`: its units, the start check, the drop-in on
-    QIDI's app, and the services program it runs; with `choice`, the operator's choice. Returns printer_data under
-    `root`."""
+    """The VO screen as an install leaves it under the system root `root`: its units, the VO screen's enabled, the start
+    check, the drop-in on QIDI's app, and the services program it runs; with `choice`, the operator's choice. Returns
+    printer_data under `root`."""
     from installer.runtime import touchscreen as screen, vo_screen_service as service, vo_services
 
     for path, text in ((service.UNIT_FILE, service.UNIT_CONTENT), (service.FALLBACK_UNIT_FILE, service.FALLBACK_UNIT_CONTENT),
@@ -500,6 +507,10 @@ def fake_vo_screen(root: Path, *, choice: str | None = None) -> Path:
         target = root / path.lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
+    enabled = root / screen.check_program().ENABLED.lstrip("/")
+    enabled.parent.mkdir(parents=True, exist_ok=True)
+    if not enabled.is_symlink():
+        enabled.symlink_to(service.UNIT_FILE)
     printer_data = root / "home/qidi/printer_data"
     printer_data.mkdir(parents=True, exist_ok=True)
     if choice is not None:
@@ -523,115 +534,12 @@ def touchscreen_may_start(root: Path, unit: str) -> bool:
 
 
 def fake_host_run(root: Path):
-    """Bounded command fixture for systemd and root-mount interactions. The touchscreen apps start only as their start
-    checks allow (touchscreen_may_start)."""
-    from installer.runtime import touchscreen as screen
+    """The printer's commands carried out under the fake system root `root`, each change recorded
+    (installer/tests/host/commands.py). The touchscreen apps start only as their start checks allow
+    (touchscreen_may_start)."""
+    from installer.tests.host.commands import HostCommands
 
-    def service_state(service: str) -> dict:
-        path = root / "systemd" / f"{service}.json"
-        if not path.exists():
-            if service == screen.VO_SCREEN:
-                return {"exists": True, "service": service, "enabled": "disabled", "active": "inactive"}
-            return {"exists": True, "service": service, "enabled": "enabled", "active": "active"}
-        return json.loads(path.read_text(encoding="utf-8"))
-
-    def write_service_state(service: str, state: dict) -> None:
-        path = root / "systemd" / f"{service}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
-
-    def result(command, *, stdout="", returncode=0):
-        return CompletedProcess(command, returncode, stdout=stdout)
-
-    def run(command, **_kwargs):
-        command = list(command)
-        if command[:4] == ["sudo", "-S", "-p", ""]:
-            command = command[4:]
-        if command in (["-v"], ["-k", "-v"]):
-            return result(command)
-        if command[:2] == ["systemctl", "is-enabled"]:
-            state = service_state(command[2])
-            return result(command, stdout=f"{state['enabled']}\n")
-        if command[:2] == ["systemctl", "is-active"]:
-            state = service_state(command[2])
-            return result(command, stdout=f"{state['active']}\n")
-        if command[:2] == ["systemctl", "show"]:
-            service = command[2]
-            state = service_state(service)
-            prop = next((item.split("=", 1)[1] for item in command if item.startswith("--property=")), "")
-            if prop == "ExecStart":
-                dropin = root / "etc/systemd/system/rockchip.service.d/override.conf"
-                source = dropin if dropin.is_file() else root / "lib/systemd/system/rockchip.service"
-                values = [line.split("=", 1)[1].strip() for line in source.read_text(encoding="utf-8").splitlines() if line.strip().startswith("ExecStart=")]
-                return result(command, stdout=(values[-1] if values else "") + "\n")
-            values = {"ActiveState": state.get("active", "unknown"), "SubState": state.get("sub", "dead"), "Result": state.get("result", "success"), "ExecMainStatus": str(state.get("exec_main_status", 0))}
-            return result(command, stdout=values[prop] + "\n")
-        if command[:1] == ["findmnt"]:
-            return result(command, stdout=(root / "mounts/root.options").read_text(encoding="utf-8"))
-        if command[:2] == ["systemctl", "disable"]:
-            service = command[-1]
-            state = service_state(service)
-            state.update({"enabled": "disabled", "active": "inactive"})
-            write_service_state(service, state)
-            return result(command)
-        if command[:2] == ["systemctl", "enable"]:
-            service = command[-1]
-            state = service_state(service)
-            state["enabled"] = "enabled"
-            write_service_state(service, state)
-            return result(command)
-        if command[:2] in (["systemctl", "start"], ["systemctl", "stop"]):
-            service = command[-1]
-            if service == screen.VO_SCREEN and not (root / "etc/systemd/system" / service).exists():
-                return result(command, returncode=5)
-            state = service_state(service)
-            # Starting a unit that runs does nothing; one that doesn't runs its start checks first.
-            if command[1] == "stop" or (state["active"] != "active" and service in screen.UNITS
-                                        and not touchscreen_may_start(root, service)):
-                state["active"] = "inactive"
-            else:
-                state["active"] = "active"
-            write_service_state(service, state)
-            return result(command)
-        if command == ["/usr/sbin/sshd", "-t"]:
-            # A test makes sshd refuse its config by writing what sshd says to sshd.reject.
-            reject = root / "sshd.reject"
-            return result(command, stdout=reject.read_text(encoding="utf-8"), returncode=255) if reject.exists() else result(command)
-        if command[:2] == ["systemctl", "reload"]:
-            return result(command)
-        if command[:2] in (["systemctl", "restart"], ["systemctl", "try-restart"]):
-            # systemd can't restart a unit whose file is gone ("Unit ... not found."); the fixture holds only the
-            # package's own unit files.
-            service = command[-1]
-            if service.startswith("vo-") and not (root / "etc/systemd/system" / service).exists():
-                return result(command, returncode=5)
-            if service in screen.UNITS:
-                state = service_state(service)
-                if command[1] == "restart" or state["active"] == "active":
-                    state["active"] = "active" if touchscreen_may_start(root, service) else "inactive"
-                    write_service_state(service, state)
-            return result(command)
-        if command[:2] == ["systemctl", "daemon-reload"] or command[:2] == ["systemctl", "reset-failed"]:
-            return result(command)
-        if command[:1] == ["mount"]:
-            options = command[command.index("-o") + 1].split(",")
-            (root / "mounts/root.options").write_text(
-                ",".join(item for item in options if item not in {"remount", "sync", "async"})
-                + (",async" if "async" in options else ",sync" if "sync" in options else "")
-                + "\n",
-                encoding="utf-8",
-            )
-            return result(command)
-        if command and command[0].startswith("/etc/init.d/"):
-            return result(command)
-        if command[:2] == ["dpkg-deb", "-f"]:
-            return result(command, stdout=Path(command[2]).read_text(encoding="utf-8"))
-        if command[:1] == ["dpkg"] and command[1] == f"--root={root}" and command[2] == "-i":
-            _install_fake_dosfstools(root)
-            return result(command)
-        raise AssertionError(f"Unexpected host command: {command}")
-
-    return run
+    return HostCommands(root)
 
 
 def as_earlier_releases_wrote_state(state_path: Path) -> None:
@@ -686,11 +594,14 @@ def moonraker_urlopen(
     process = {"pid": 100}
 
     def saved_variables():
-        if saved_variables_path is None or not saved_variables_path.exists():
-            return {"box_count": 0, "enable_box": 0}
         from installer.runtime import klipper_cfg
 
-        text = saved_variables_path.read_text(encoding="utf-8")
+        text = saved_variables_path.read_text(encoding="utf-8") if (
+            saved_variables_path is not None and saved_variables_path.exists()) else ""
+        if not klipper_cfg.has_section(text, "Variables"):
+            # Klipper's save_variables reads a file without [Variables], such as one a power cut emptied, as no
+            # variables, as it does a missing file.
+            return {"box_count": 0, "enable_box": 0}
         section = klipper_cfg.resolve_unique_section(text, "Variables")
         values = {}
         for line in text.splitlines(keepends=True)[section.header_index + 1 : section.end_index]:
@@ -713,9 +624,12 @@ def moonraker_urlopen(
             raise AssertionError(f"Unexpected G-code: {script}")
         name, raw_value = match.groups()
         value = repr(ast.literal_eval(shlex.split(raw_value)[0]))
-        text = saved_variables_path.read_text(encoding="utf-8")
+        text = saved_variables_path.read_text(encoding="utf-8") if saved_variables_path.exists() else ""
         from installer.runtime import klipper_cfg
 
+        if not klipper_cfg.has_section(text, "Variables"):
+            # Klipper writes the whole file with its section, whatever was there.
+            text = "[Variables]\n"
         try:
             text = klipper_cfg.set_option_value(text, "Variables", name, value)
         except klipper_cfg.TargetResolutionError as exc:

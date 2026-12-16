@@ -1,0 +1,18 @@
+# Issue #655: after the operator paused a print and Klipper restarted, QIDI's power-loss resume took the toolhead
+# to be at the saved G-code Z rather than where the pause had lifted it, so the print went on above the part.
+# The fix starts QIDI's resume from the recorded toolhead position (71091045).
+# Property: S2.8
+# Run: --printer max4 --flow paused_restart --start no_box
+diff --git a/installer/klipper/extras/box_flow_recovery.py b/installer/klipper/extras/box_flow_recovery.py
+index 8c12899d..a70d259e 100644
+--- a/installer/klipper/extras/box_flow_recovery.py
++++ b/installer/klipper/extras/box_flow_recovery.py
+@@ -1482,8 +1482,6 @@ class BoxFlowRecovery:
+         def set_printer_state(*args, **kwargs):
+             set_state(*args, **kwargs)
+             restore = getattr(sdcard, "_printer_off_power_resume", None)
+-            if callable(restore) and args:
+-                self._resume_from_toolhead(restore, args[0])
+             if callable(restore):
+                 recorded = _recorded_file_position(args[0] if args else None)
+                 sdcard._printer_off_power_resume = \

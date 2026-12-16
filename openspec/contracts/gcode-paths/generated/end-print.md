@@ -181,7 +181,7 @@ Forbidden patterns:
 
 Condition: `keep filament loaded between prints is on, the Box is in use, and filament is at the toolhead`
 
-Source: `installer/klipper/macros/filament.cfg:546-553`
+Source: `installer/klipper/macros/filament.cfg:549-556`
 
 Direct visible macro calls in branch slice:
 
@@ -207,7 +207,7 @@ Forbidden patterns:
 
 Condition: `filament is not kept loaded for the next print`
 
-Source: `installer/klipper/macros/filament.cfg:554-569`
+Source: `installer/klipper/macros/filament.cfg:557-572`
 
 Direct visible macro calls in branch slice:
 
@@ -239,7 +239,7 @@ Forbidden patterns:
 
 Condition: `every print end; tool mappings reset only after a print that ended normally`
 
-Source: `installer/klipper/macros/filament.cfg:614-652`
+Source: `installer/klipper/macros/filament.cfg:620-658`
 
 Direct visible macro calls in branch slice:
 
@@ -277,7 +277,7 @@ Forbidden patterns:
 
 Condition: `after the cooldown starts; each wipe waits for the nozzle to cool to its stage`
 
-Source: `installer/klipper/macros/filament.cfg:665-681`
+Source: `installer/klipper/macros/filament.cfg:671-687`
 
 Direct visible macro calls in branch slice:
 
@@ -310,7 +310,7 @@ Forbidden patterns:
 
 Condition: `older slicer packs' single end-cleanup command`
 
-Source: `installer/klipper/macros/filament.cfg:685-688`
+Source: `installer/klipper/macros/filament.cfg:691-694`
 
 Direct visible macro calls in branch slice:
 
@@ -426,18 +426,19 @@ Forbidden patterns:
 
 Condition: `the cancel's move to the chute, and every other move to the chute after X and Y are homed`
 
-Source: `installer/klipper/macros/motion.cfg:46-55`
+Source: `installer/klipper/macros/motion.cfg:59-68`
 
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `_VO_CHUTE_MOVES`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_chute_approach_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `_VO_CHUTE_MOVES`
 - `SET_VELOCITY_LIMIT ACCEL={saved_accel}`
 - `RESTORE_GCODE_STATE NAME=vo_chute_approach_state`
@@ -455,7 +456,7 @@ Forbidden patterns:
 
 Condition: `the nozzle is at or above 170C when the print is stopped`
 
-Source: `installer/klipper/macros/cancel.cfg:127-138`
+Source: `installer/klipper/macros/cancel.cfg:127-141`
 
 Direct visible macro calls in branch slice:
 

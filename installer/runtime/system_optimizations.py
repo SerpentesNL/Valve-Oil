@@ -678,9 +678,11 @@ GUARDED_FILE_PATCHES = {
         create_if_missing=True,
     ),
     # The VO screen's start check goes before the units that run it, and the drop-in that gives it to QIDI's app goes
-    # after the VO screen's unit, so restoration removes the drop-in first and QIDI's app can start once the VO screen
-    # is gone. The drop-in and the rule take effect without a restart: systemd reads the drop-in at the reload, and
-    # udev the rule by itself (the VO screen's unit does what it does before each start).
+    # before the VO screen's unit (_selected_operation_ids). The check lets QIDI's app start until the VO screen's unit
+    # is enabled, so at every power cut one app has the screen: the drop-in is in place and flushed before the unit is
+    # enabled, and restoration disables the unit, flushed, before it removes the drop-in. The drop-in and the rule take
+    # effect without a restart: systemd reads the drop-in at the reload, and udev the rule by itself (the VO screen's
+    # unit does what it does before each start).
     vo_screen_service.CHECK_OPERATION: _GuardedFilePatch(
         label="touchscreen start check",
         file=lambda spec: vo_screen_service.CHECK_FILE,
@@ -861,6 +863,10 @@ class SystemOptimizationApplyError(SystemOptimizationError):
         self.ledger = ledger
 
 
+class HostUnreadableError(SystemOptimizationError):
+    """A command that reads the host's state, such as findmnt, failed."""
+
+
 class SystemOptimizationRecoveryError(SystemOptimizationError):
     def __init__(self, message: str, ledger: dict[str, Any] | None = None):
         super().__init__(message)
@@ -899,10 +905,15 @@ def maybe_apply_system_optimizations(
         reporter.debug(event="system_optimizations.skipped", reason="non-default-system-root")
         updated = _replace_system_ledger(state, ledger)
         write_installed_state(state_path, updated)
-        keep_system_ledger_copy(paths, updated.system_ledger, environ=environ)
+        keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
         return updated
     # A failure raises, after this transaction put back what it changed on the host; the install then puts its
-    # configuration back too (runner._execute_install), so the printer stays on one release.
+    # configuration back too (runner._execute_install), so the printer stays on one release. The transaction commits
+    # when the installed state holding its ledger is saved.
+    def commit(ledger: dict[str, Any]) -> None:
+        write_installed_state(state_path, _replace_system_ledger(state, ledger))
+        applied()
+
     ledger = apply_system_optimizations(
         paths=paths,
         spec=spec,
@@ -917,12 +928,10 @@ def maybe_apply_system_optimizations(
         run=run,
         urlopen=urlopen,
         restart_units=restart_units,
+        commit=commit,
     )
-    applied()
     updated = _replace_system_ledger(state, ledger)
-    write_installed_state(state_path, updated)
-    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ)
-    _clear_committed_rockchip_journal(paths, ledger)
+    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
     return updated
 
 
@@ -935,7 +944,8 @@ def record_unfinished_host_rollback(paths: RuntimePaths, *, state_path: Path, pr
         return
     if prior_state is not None:
         write_installed_state(state_path, _replace_system_ledger(prior_state, ledger))
-    keep_system_ledger_copy(paths, ledger, environ=environ)
+    keep_system_ledger_copy(paths, ledger, environ=environ,
+                            patch_ledger=prior_state.patch_ledger if prior_state is not None else None)
 
 
 def recover_pending_system_optimization(
@@ -960,7 +970,7 @@ def recover_pending_system_optimization(
         if state is not None and isinstance(state.system_ledger, dict):
             ledger = state.system_ledger
     root = _system_root(environ)
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter,
         input_stream=input_stream,
         environ=environ,
@@ -1016,6 +1026,13 @@ def maybe_reconcile_system_optimizations(
     ledger = _ledger_with_policy(state.system_ledger, _policy())
     if not _system_root_allowed(paths=paths, environ=environ):
         return
+    committed = False
+
+    def commit(applied: dict[str, Any]) -> None:
+        nonlocal committed
+        write_installed_state(state_path, _replace_system_ledger(state, applied))
+        committed = True
+
     try:
         ledger = apply_system_optimizations(
             paths=paths,
@@ -1030,6 +1047,7 @@ def maybe_reconcile_system_optimizations(
             block_qidi_updates=block_qidi_updates,
             run=run,
             urlopen=urlopen,
+            commit=commit,
         )
     except SystemOptimizationRecoveryError:
         raise
@@ -1040,9 +1058,9 @@ def maybe_reconcile_system_optimizations(
         reporter.line(f"{messages.SYSTEM_OPTIMIZATIONS_FAILED} {getattr(exc, 'message', str(exc))}")
     updated = _replace_system_ledger(state, ledger)
     # Unchanged, as on most hourly reconciles, neither is written again.
-    write_installed_state(state_path, updated)
-    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ)
-    _clear_committed_rockchip_journal(paths, ledger)
+    if not committed:
+        write_installed_state(state_path, updated)
+    keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
 
 
 
@@ -1654,32 +1672,22 @@ def _zram_swap_current(paths: RuntimePaths, spec: SystemOptimizationsSpec, root:
 
 def _stage_zram_swap(contents: dict[str, bytes], *, root: Path, sudo_password: str | None, run) -> None:
     """Write the modules directory beside its destination, owned by root so only root can change what boot loads."""
-    if _is_fake_root(root):
-        zram_swap.write_tree(contents, _map_path(root, zram_swap.STAGING))
-        return
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "tree"
         zram_swap.write_tree(contents, tree)
         run_sudo_or_raise(["cp", "-R", str(tree), zram_swap.STAGING], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
     run_sudo_or_raise(["chown", "-R", "root:root", zram_swap.STAGING], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    # Every file of the tree is on storage before it takes the destination's name, which its unit runs from at boot.
+    run_sudo_or_raise(["sync"], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 def _move_root_path(source: str, target: str, *, root: Path, sudo_password: str | None, run) -> None:
-    if _is_fake_root(root):
-        _map_path(root, source).rename(_map_path(root, target))
-        return
     run_sudo_or_raise(["mv", "-T", source, target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 def _remove_root_tree(path: str, *, root: Path, sudo_password: str | None, run) -> None:
     mapped = _map_path(root, path)
     if not mapped.exists() and not mapped.is_symlink():
-        return
-    if _is_fake_root(root):
-        if mapped.is_dir() and not mapped.is_symlink():
-            shutil.rmtree(mapped)
-        else:
-            mapped.unlink()
         return
     run_sudo_or_raise(["rm", "-rf", "--", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
@@ -1720,13 +1728,18 @@ def _retire_fluidd_bundle_patch(
     restore_preimages: dict[str, Any],
     outcomes: dict[str, Any],
     restarts: _ServiceRestarts,
+    pending: dict[str, Any] | None = None,
+    transaction_id: str | None = None,
 ) -> None:
-    """Restore an unchanged patched QIDI bundle file and give up its ownership; a changed file is left as it is."""
+    """Restore an unchanged patched QIDI bundle file and give up its ownership; a changed file is left as it is.
+    `pending` are the changes the transaction running it made, which its journal keeps naming."""
     preimage = restore_preimages[operation_id]
+    transaction_id = transaction_id or uuid.uuid4().hex
     if not _guarded_file_has_drift(operation_id, spec, root, restore_preimages, outcomes) and not _file_matches_preimage(preimage, root=root):
-        _write_host_journal(paths, operation_id=operation_id, transaction_id=uuid.uuid4().hex, phase="restore", preimage=preimage)
+        _write_host_journal(paths, operation_id=operation_id, transaction_id=transaction_id, phase="restore",
+                            preimage=preimage, preimages={**(pending or {}), operation_id: preimage})
         _restore_guarded_file(GUARDED_FILE_PATCHES[operation_id], preimage, paths=paths, root=root, sudo_password=sudo_password, run=run, restarts=restarts)
-        atomic_delete(_journal_path(paths))
+        _settle_host_journal(paths, pending or {}, transaction_id)
     del restore_preimages[operation_id]
 
 
@@ -1828,7 +1841,7 @@ def retire_earlier_host_names(*, paths: RuntimePaths, reporter, input_stream, en
     root = _system_root(environ)
     if not earlier_names.earlier_host_files(root):
         return
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
     )
     retire_earlier_names(root=root, sudo_password=sudo_password, run=run, reporter=reporter, folders=True)
@@ -1850,10 +1863,6 @@ def retire_earlier_names(*, root: Path, sudo_password: str | None, run, reporter
 def _replace_link_with_file(path: str, content: str, *, root: Path, sudo_password: str | None, run) -> None:
     """Replace the symlink at path with a regular file, in one rename."""
     mapped = _map_path(root, path)
-    if _is_fake_root(root):
-        mapped.unlink(missing_ok=True)
-        mapped.write_text(content, encoding="utf-8")
-        return
     _reject_parent_symlink_path(mapped, root=root)
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
         handle.write(content)
@@ -2113,13 +2122,18 @@ KEPT_LEDGER_FILE = ".vo_system_ledger.json"
 _DEFAULT_POLICY = {"system_optimizations": "enabled", "ai_detection": "keep_enabled"}
 
 
-def keep_system_ledger_copy(paths: RuntimePaths, ledger: dict[str, Any] | None, *, environ: dict[str, str]) -> None:
-    """Keep a copy of the ledger just written to the installed state beside it in printer_data."""
+def keep_system_ledger_copy(paths: RuntimePaths, ledger: dict[str, Any] | None, *, environ: dict[str, str],
+                            patch_ledger=None) -> None:
+    """Keep a copy of the ledger just written to the installed state beside it in printer_data, with the installed
+    state's config patches (`patch_ledger`), which QIDI's package leaves in the config files it keeps."""
     if not _system_root_allowed(paths=paths, environ=environ):
         return
     with suppress(OSError, TypeError, ValueError):
         if isinstance(ledger, dict) and ledger.get("restore_preimages"):
-            path, text = paths.printer_data_root / KEPT_LEDGER_FILE, json.dumps({"system_ledger": ledger}) + "\n"
+            kept: dict[str, Any] = {"system_ledger": ledger}
+            if patch_ledger:
+                kept["patch_ledger"] = [dict(entry.__dict__) for entry in patch_ledger]
+            path, text = paths.printer_data_root / KEPT_LEDGER_FILE, json.dumps(kept) + "\n"
             if path.is_symlink() or not path.is_file() or path.read_bytes() != text.encode("utf-8"):
                 atomic_write_text(path, text, mode=0o600)
         else:
@@ -2381,8 +2395,12 @@ def _recovered_system_ledger(ledger: dict[str, Any] | None, *, manifest: Manifes
             try:
                 validate_system_ledger({"schema_version": 2, "policy": policy, "restore_preimages": {operation_id: preimage},
                                         "outcomes": {operation_id: outcome}}, manifest=manifest, paths=paths)
-                decision, _ = _restore_decision(operation_id, preimage=preimage, outcome=outcome, manifest=manifest,
-                                                paths=paths, root=root, run=run)
+                try:
+                    decision, _ = _restore_decision(operation_id, preimage=preimage, outcome=outcome,
+                                                    manifest=manifest, paths=paths, root=root, run=run)
+                except HostUnreadableError:
+                    # Kept rather than lost for good: the uninstall judges the change again before it undoes it.
+                    decision = _RESTORE
             except (InstallerError, OSError, KeyError, TypeError, ValueError):
                 continue
             if decision == _RESTORE:
@@ -2427,20 +2445,18 @@ def restore_system_optimizations(
     ledger = state.system_ledger or {}
     validate_system_ledger(ledger, manifest=manifest, paths=paths)
     preimages = ledger.get("restore_preimages")
-    if not isinstance(preimages, dict):
-        return
     preimages = {
         operation_id: preimage
         for operation_id, preimage in preimages.items()
         if include_optional or not _is_optional_operation(operation_id)
-    }
-    if not preimages:
+    } if isinstance(preimages, dict) else {}
+    if not preimages and not host_leftovers_present(manifest, paths=paths, environ=environ):
         return
     if not _system_root_allowed(paths=paths, environ=environ):
         reporter.debug(event="system_optimizations.restore.skipped", reason="non-default-system-root")
         return
     root = _system_root(environ)
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
     )
     reporter.line(messages.SYSTEM_CHANGES_RESTORING)
@@ -2450,7 +2466,18 @@ def restore_system_optimizations(
     # that start it.
     order = [operation_id for operation_id in reversed(list(preimages)) if operation_id not in RESTORED_LAST]
     order.extend(operation_id for operation_id in preimages if operation_id in RESTORED_LAST)
+    # Earlier releases recorded the VO screen's unit before QIDI's app's drop-in. The unit is disabled first
+    # in either case, so the touchscreen never has both apps.
+    unit, dropin = vo_screen_service.UNIT_OPERATION, vo_screen_service.QIDI_DROPIN_OPERATION
+    if unit in order and dropin in order and order.index(dropin) < order.index(unit):
+        order.remove(unit)
+        order.insert(order.index(dropin), unit)
     restarts = _ServiceRestarts(paths=paths, root=root, sudo_password=sudo_password, run=run, urlopen=urlopen, reporter=reporter)
+    # What a failed `rm -f` of an install's left, before the folders that hold it go, and what an earlier run cut
+    # or stopped by a failed command left of the changes it had already undone.
+    _remove_staged_leftovers(order, spec=manifest.system_optimizations, root=root, sudo_password=sudo_password, run=run)
+    _remove_host_leftovers(_host_leftovers(manifest.system_optimizations, root), root=root, sudo_password=sudo_password,
+                           run=run)
     try:
         for operation_id in order:
             preimage = preimages[operation_id]
@@ -2462,6 +2489,9 @@ def restore_system_optimizations(
             decision, why = _restore_decision(operation_id, preimage=preimage, outcome=outcome, manifest=manifest,
                                               paths=paths, root=root, run=run)
             if decision == _UNCHANGED:
+                # The host already matches what it was, such as after a run a power cut or a failed check stopped
+                # once the remount was done; no reboot is owed for it any more.
+                rockchip_restored |= operation_id == ROCKCHIP_ROOT_SYNC_OPERATION
                 continue
             if operation_id in STATIC_BUILDS and _nginx_serves_static_build(operation_id, root):
                 reporter.line(f"{STATIC_BUILDS[operation_id].destination} was kept because nginx still serves it.")
@@ -2482,8 +2512,7 @@ def restore_system_optimizations(
             if operation_id == "dns":
                 for item in reversed(preimage.get("files", [])):
                     _restore_file_preimage(item, paths=paths, root=root, sudo_password=sudo_password, run=run)
-                if not _is_fake_root(root):
-                    run_sudo_ignore_failure(["resolvconf", "-u"], run=run, password=sudo_password or "")
+                run_sudo_ignore_failure(["resolvconf", "-u"], run=run, password=sudo_password or "")
             elif operation_id == "apt_sources":
                 _restore_file_preimage(preimage["file"], paths=paths, root=root, sudo_password=sudo_password, run=run)
             elif operation_id.startswith("service_"):
@@ -2527,6 +2556,9 @@ def restore_system_optimizations(
         with suppress(Exception):
             restarts.flush()
         raise
+    _remove_staged_leftovers(order, spec=manifest.system_optimizations, root=root, sudo_password=sudo_password, run=run)
+    _remove_host_leftovers(_host_leftovers(manifest.system_optimizations, root), root=root, sudo_password=sudo_password,
+                           run=run)
     restarts.flush()
     if rockchip_restored:
         clear_host_reboot_marker(paths)
@@ -2559,12 +2591,18 @@ def apply_system_optimizations(
     run=subprocess.run,
     urlopen=urllib.request.urlopen,
     restart_units: tuple[str, ...] = (),
+    commit: Callable[[dict[str, Any]], None] = lambda ledger: None,
 ) -> dict[str, Any]:
     """Apply the package's host changes. block_qidi_updates decides whether a reviewed touchscreen app is patched to
     refuse QIDI firmware packages and hide QIDI's online update, or keeps only the firmware-version notice fix. Valve
-    Oil's Klipper needs the manifest's printers and Klipper modules; without it the tree is left as it is."""
+    Oil's Klipper needs the manifest's printers and Klipper modules; without it the tree is left as it is.
+
+    The host journal names every change this transaction made until `commit` has saved the ledger returned, so a power
+    cut before then rolls the whole transaction back at the next run (_recover_pending_host_journal), and one after it
+    finds the ledger saved and only clears the journal. `commit` writes the ledger durably, or raises, which rolls the
+    transaction back."""
     root = _system_root(environ)
-    sudo_password = None if _is_fake_root(root) else _sudo_password(
+    sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
     )
     if source not in {"auto_update_child", "auto_update_reconcile"}:
@@ -2573,6 +2611,9 @@ def apply_system_optimizations(
     # Requested first, so the restarts after a failed host change run them too: the install's data changes stay.
     for unit in restart_units:
         restarts.request(unit)
+    # What an uninstall a power cut or a failed command stopped left of the changes it had already undone.
+    if _system_root_allowed(paths=paths, environ=environ):
+        _remove_host_leftovers(_host_leftovers(spec, root), root=root, sudo_password=sudo_password, run=run)
     actions = list(ledger.get("actions", [])) if isinstance(ledger.get("actions"), list) else []
     prior_action_count = len(actions)
     restore_preimages = dict(ledger.get("restore_preimages", {})) if isinstance(ledger.get("restore_preimages"), dict) else {}
@@ -2591,6 +2632,8 @@ def apply_system_optimizations(
     # Units, files, and Klipper-side .pth files from releases before 26.11.22.3 go before their replacements start.
     retire_earlier_names(root=root, sudo_password=sudo_password, run=run, reporter=reporter, folders=False)
     selected_ids = _selected_operation_ids(spec, policy)
+    # What an earlier run's failed `rm -f` left, and below what this one's left.
+    _remove_staged_leftovers(selected_ids, spec=spec, root=root, sudo_password=sudo_password, run=run)
     if "qidiclient_static_gifs" in selected_ids:
         _validate_qidiclient_archive(paths.installer_root / spec.qidiclient_static_gifs.archive, spec.qidiclient_static_gifs.sha256)
     applied_any = False
@@ -2599,8 +2642,8 @@ def apply_system_optimizations(
     # discarded once nothing in the ledger refers to it.
     binary_created: list[dict[str, Any]] = []
     binary_superseded: list[dict[str, Any]] = []
-    # The Rockchip journal stays until the installed state commits its transaction.
-    rockchip_journal: dict[str, Any] | None = None
+    # One transaction: the journal names it, and the changes it made, until the ledger that records them is saved.
+    transaction_id = uuid.uuid4().hex
     kept = _KeptRecords(paths)
     try:
         # Until the loop ends, a file checked again before anything was written is not read again. Each change to the
@@ -2621,9 +2664,11 @@ def apply_system_optimizations(
                 # An edited file is kept for uninstall to judge, but its unit no longer runs.
                 if guarded.service_unit:
                     if not _service_state_is_disabled(_service_state(guarded.service_unit, root=root, run=run)):
+                        folders = _unit_link_folders(guarded.service_unit, root)
                         run_sudo_ignore_failure(
                             printer_disruption.systemctl(paths, "disable", "--now", "--no-reload", guarded.service_unit),
                             run=run, password=sudo_password or "")
+                        _flush_unit_links(folders, root=root, sudo_password=sudo_password, run=run)
                         restarts.reload_units()
                     restarts.unit_removed(guarded.service_unit)
                 if operation_id == vo_screen_service.UNIT_OPERATION:
@@ -2664,6 +2709,7 @@ def apply_system_optimizations(
                     _retire_fluidd_bundle_patch(
                         operation_id, paths=paths, spec=spec, root=root, sudo_password=sudo_password, run=run,
                         restore_preimages=restore_preimages, outcomes=ledger.get("outcomes", {}), restarts=restarts,
+                        pending=current_preimages, transaction_id=transaction_id,
                     )
                     actions.append(
                         _action_record(
@@ -2902,7 +2948,7 @@ def apply_system_optimizations(
                 _write_host_journal(
                     paths,
                     operation_id=operation_id,
-                    transaction_id=uuid.uuid4().hex,
+                    transaction_id=transaction_id,
                     phase="apply",
                     preimage=preimage,
                     preimages=current_preimages,
@@ -2928,7 +2974,7 @@ def apply_system_optimizations(
                     )
                 )
                 restore_preimages.setdefault(operation_id, build.preimage)
-                _settle_host_journal(paths, rockchip_journal)
+                _settle_host_journal(paths, current_preimages, transaction_id)
                 applied_any = True
                 continue
             if operation_id == KLIPPER_TREE_OPERATION:
@@ -2975,7 +3021,7 @@ def apply_system_optimizations(
                     klipper_tree.stage(tree, staging, qidi_klippy=_map_path(root, klipper_tree.QIDI_KLIPPY),
                                        soc={"version": detected.version, "file": detected.soc_file},
                                        replacing=destination if state == klipper_tree.OUTDATED else None,
-                                       python=klippy_python if not _is_fake_root(root) and klippy_python.is_file() else None)
+                                       python=klippy_python if klippy_python.is_file() else None)
                 except BaseException:
                     with suppress(OSError):
                         klipper_tree.discard(staging)
@@ -2985,7 +3031,7 @@ def apply_system_optimizations(
                 _write_host_journal(
                     paths,
                     operation_id=operation_id,
-                    transaction_id=uuid.uuid4().hex,
+                    transaction_id=transaction_id,
                     phase="apply",
                     preimage=preimage,
                     preimages=current_preimages,
@@ -3013,7 +3059,7 @@ def apply_system_optimizations(
                     )
                 )
                 restore_preimages.setdefault(operation_id, dict(klipper_tree.PREIMAGE))
-                _settle_host_journal(paths, rockchip_journal)
+                _settle_host_journal(paths, current_preimages, transaction_id)
                 applied_any = True
                 continue
             if operation_id == MOONRAKER_SPEEDUPS_OPERATION:
@@ -3058,7 +3104,7 @@ def apply_system_optimizations(
                 _write_host_journal(
                     paths,
                     operation_id=operation_id,
-                    transaction_id=uuid.uuid4().hex,
+                    transaction_id=transaction_id,
                     phase="apply",
                     preimage=preimage,
                     preimages=current_preimages,
@@ -3083,7 +3129,7 @@ def apply_system_optimizations(
                     )
                 )
                 restore_preimages.setdefault(operation_id, dict(MOONRAKER_SPEEDUPS_PREIMAGE))
-                _settle_host_journal(paths, rockchip_journal)
+                _settle_host_journal(paths, current_preimages, transaction_id)
                 applied_any = True
                 continue
             if operation_id == ZRAM_SWAP_OPERATION:
@@ -3121,7 +3167,7 @@ def apply_system_optimizations(
                 _write_host_journal(
                     paths,
                     operation_id=operation_id,
-                    transaction_id=uuid.uuid4().hex,
+                    transaction_id=transaction_id,
                     phase="apply",
                     preimage=preimage,
                     preimages=current_preimages,
@@ -3131,6 +3177,7 @@ def apply_system_optimizations(
                     # A running unit keeps the old modules loaded until it restarts.
                     restarts.request(zram_swap.UNIT)
                 _move_root_path(zram_swap.STAGING, zram_swap.DESTINATION, root=root, sudo_password=sudo_password, run=run)
+                _sync_host_path(str(PurePosixPath(zram_swap.DESTINATION).parent), root=root, sudo_password=sudo_password, run=run)
                 if _zram_swap_state(paths, spec, root) != zram_swap.CURRENT:
                     raise SystemOptimizationError("Zram swap modules failed postflight.")
                 actions.append(
@@ -3146,7 +3193,7 @@ def apply_system_optimizations(
                     )
                 )
                 restore_preimages.setdefault(operation_id, dict(ZRAM_SWAP_PREIMAGE))
-                _settle_host_journal(paths, rockchip_journal)
+                _settle_host_journal(paths, current_preimages, transaction_id)
                 applied_any = True
                 continue
             if operation_id == ROCKCHIP_ROOT_SYNC_OPERATION:
@@ -3185,29 +3232,9 @@ def apply_system_optimizations(
                     classification=classification,
                     run=run,
                 )
-                transaction_id = uuid.uuid4().hex
-                journal = {
-                    "schema_version": 1,
-                    "operation": operation_id,
-                    "transaction_id": transaction_id,
-                    "started_at": started_at,
-                    "phase": "captured",
-                    "preimage": preimage,
-                }
-                atomic_write_text(
-                    _journal_path(paths),
-                    json.dumps(journal, sort_keys=True, indent=2) + "\n",
-                    mode=0o600,
-                    force_mode=True,
-                )
                 current_preimages[operation_id] = preimage
-                rockchip_journal = {
-                    "operation_id": operation_id,
-                    "transaction_id": transaction_id,
-                    "phase": "apply",
-                    "preimage": preimage,
-                }
-                _write_host_journal(paths, **rockchip_journal)
+                _write_host_journal(paths, operation_id=operation_id, transaction_id=transaction_id, phase="apply",
+                                    preimage=preimage, preimages=current_preimages)
                 _apply_rockchip(
                     spec=spec.rockchip_root_sync,
                     root=root,
@@ -3368,7 +3395,7 @@ def apply_system_optimizations(
             _write_host_journal(
                 paths,
                 operation_id=operation_id,
-                transaction_id=uuid.uuid4().hex,
+                transaction_id=transaction_id,
                 phase="apply",
                 preimage=preimage,
                 preimages=current_preimages,
@@ -3390,7 +3417,7 @@ def apply_system_optimizations(
                 _restore_guarded_file_preimage(operation_id, preimage, paths=paths, root=root,
                                                sudo_password=sudo_password, run=run, restarts=restarts)
                 del current_preimages[operation_id]
-                _settle_host_journal(paths, rockchip_journal)
+                _settle_host_journal(paths, current_preimages, transaction_id)
                 _discard_unreferenced_backups([preimage], restore_preimages, paths)
                 reporter.line(exc.message)
                 if operation_id in restore_preimages:
@@ -3439,7 +3466,7 @@ def apply_system_optimizations(
             )
             actions.append(action)
             restore_preimages.setdefault(operation_id, preimage)
-            _settle_host_journal(paths, rockchip_journal)
+            _settle_host_journal(paths, current_preimages, transaction_id)
             applied_any = True
             if repairing:
                 reporter.line(_repaired_message(guarded, spec))
@@ -3449,17 +3476,23 @@ def apply_system_optimizations(
             restore_preimages, actions, spec=spec, root=root, sudo_password=sudo_password, run=run, reporter=reporter,
             source=source,
         ) or applied_any
-        # Their folders go once nginx and the .pth files point at the current ones.
-        retire_earlier_names(root=root, sudo_password=sudo_password, run=run, reporter=reporter, folders=True)
-        if not _is_fake_root(root):
-            with suppress(InstallerError, OSError):
-                if thr_firmware.refresh_rescue_unit(paths, run=run, password=sudo_password or ""):
-                    reporter.debug(event="system_optimizations.thr_rescue_unit_refreshed")
+        with suppress(InstallerError, OSError):
+            if thr_firmware.refresh_rescue_unit(paths, run=run, password=sudo_password or ""):
+                reporter.debug(event="system_optimizations.thr_rescue_unit_refreshed")
+        _remove_staged_leftovers(selected_ids, spec=spec, root=root, sudo_password=sudo_password, run=run)
+        result = _compact_host_ledger(ledger, actions=actions, restore_preimages=restore_preimages)
+        if current_preimages:
+            # Saved with the ledger's digest, so a run after a power cut can tell whether the ledger was saved.
+            last_id = next(reversed(current_preimages))
+            _write_host_journal(paths, operation_id=last_id, transaction_id=transaction_id, phase="apply",
+                                preimage=current_preimages[last_id], preimages=current_preimages,
+                                ledger_sha256=_ledger_digest(result))
+        commit(result)
     except BaseException as exc:
         file_digest.end()
         if current_preimages:
             last_id = next(reversed(current_preimages))
-            _write_host_journal(paths, operation_id=last_id, transaction_id=uuid.uuid4().hex, phase="compensating", preimage=current_preimages[last_id], preimages=current_preimages, failure=_failure_text(exc))
+            _write_host_journal(paths, operation_id=last_id, transaction_id=transaction_id, phase="compensating", preimage=current_preimages[last_id], preimages=current_preimages, failure=_failure_text(exc))
         try:
             _restore_preimage_map(
                 current_preimages,
@@ -3503,6 +3536,16 @@ def apply_system_optimizations(
             restore_preimages=initial_restore_preimages,
         )
         raise SystemOptimizationApplyError(getattr(exc, "message", str(exc)), partial) from exc
+    # The ledger that records the transaction is saved, so nothing rolls it back now. A journal left here carries that
+    # ledger's digest, and the next run only clears it.
+    with suppress(OSError):
+        atomic_delete(_journal_path(paths))
+    # Their folders go once nginx and the .pth files point at the current ones for good. The transaction is saved, so
+    # a failure here leaves them for the next install or uninstall rather than failing this one.
+    try:
+        retire_earlier_names(root=root, sudo_password=sudo_password, run=run, reporter=reporter, folders=True)
+    except (InstallerError, OSError) as exc:
+        reporter.debug(event="system_optimizations.earlier_names_kept", error=_failure_text(exc))
     _discard_unreferenced_backups([*binary_created, *binary_superseded], restore_preimages, paths)
     # The replaced static builds and Moonraker speedups are kept only while the transaction can still roll back.
     for build in STATIC_BUILDS.values():
@@ -3533,11 +3576,7 @@ def apply_system_optimizations(
             if applied_any
             else "System optimizations already current."
         )
-    return _compact_host_ledger(
-        ledger,
-        actions=actions,
-        restore_preimages=restore_preimages,
-    )
+    return result
 
 
 def _failure_text(exc: BaseException) -> str:
@@ -3691,20 +3730,8 @@ def _apply_dns(*, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path
     _write_file(spec.dns.resolvconf_head, "", root=root, sudo_password=sudo_password, run=run)
     tail = "".join(f"nameserver {server}\n" for server in spec.dns.fallback_nameservers)
     _write_file(spec.dns.resolvconf_tail, tail, root=root, sudo_password=sudo_password, run=run)
-    if _is_fake_root(root):
-        target = _map_path(root, spec.dns.target_symlink)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(target, root=root)
-        target.write_text(tail, encoding="utf-8")
-        resolv = _map_path(root, spec.dns.resolv_conf)
-        resolv.parent.mkdir(parents=True, exist_ok=True)
-        if resolv.exists() and not resolv.is_symlink():
-            _reject_symlink_path(resolv, root=root)
-        resolv.unlink(missing_ok=True)
-        resolv.symlink_to(spec.dns.target_symlink)
-    else:
-        run_sudo_or_raise(["resolvconf", "-u"], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-        run_sudo_or_raise(["ln", "-sfn", spec.dns.target_symlink, spec.dns.resolv_conf], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    run_sudo_or_raise(["resolvconf", "-u"], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    run_sudo_or_raise(["ln", "-sfn", spec.dns.target_symlink, spec.dns.resolv_conf], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
 
 
 
@@ -3714,9 +3741,11 @@ def _apply_apt(*, spec: SystemOptimizationsSpec, root: Path, sudo_password: str 
 
 
 def _apply_service(service: str, *, root: Path, sudo_password: str | None, run, preimage: dict[str, Any]) -> None:
+    folders = _unit_link_folders(service, root)
     result = run_sudo(printer_disruption.systemctl(None, "disable", "--now", service), run=run, password=sudo_password or "")
     if result.returncode != 0 and preimage.get("exists", True):
         raise SystemOptimizationError(messages.SYSTEM_OPTIMIZATIONS_FAILED)
+    _flush_unit_links(folders, root=root, sudo_password=sudo_password, run=run)
     run_sudo_ignore_failure(printer_disruption.systemctl(None, "stop", service), run=run, password=sudo_password or "")
     if "." not in service:
         run_sudo_ignore_failure([f"/etc/init.d/{service}", "stop"], run=run, password=sudo_password or "")
@@ -3743,15 +3772,15 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
     if guarded.removes:
         # Recognized again, as it was when the transaction chose to remove it.
         guarded.patched(guarded.decoded(original or b""), spec=spec, root=root)
-        if _is_fake_root(root):
-            target.unlink(missing_ok=True)
-        else:
-            run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+        run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
         if guarded.restart_service:
             restarts.request(guarded.restart_service, required=not guarded.restart_optional)
         return
     staged_path = f"{path}.vo-{uuid.uuid4().hex}.tmp"
     staged = _map_path(root, staged_path)
+    # Folders install -D makes for the file, outermost first, whose names a power cut would lose with the file.
+    made = [str(folder) for folder in reversed(PurePosixPath(path).parents)
+            if folder != PurePosixPath("/") and not _map_path(root, str(folder)).exists()]
     try:
         if guarded.binary is not None:
             # The backup just taken is the reviewed original; its directory is on the printer's storage.
@@ -3759,34 +3788,26 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
             with tempfile.TemporaryDirectory(dir=backup.parent) as work:
                 guarded.binary.write_patched(backup, Path(work) / "patched", block=block_qidi_updates)
                 _install_file_preserving_preimage(staged_path, Path(work) / "patched", preimage=preimage, root=root, sudo_password=sudo_password, run=run)
-            # A power cut after the rename must not leave a truncated executable.
-            _sync_host_path(staged_path, root=root, sudo_password=sudo_password, run=run)
         else:
             patched = guarded.patched(guarded.decoded(original or b""), spec=spec, root=root)
             written = {**preimage, "mode": guarded.mode, "uid": 0, "gid": 0} if guarded.mode else preimage
             _write_file_preserving_preimage(staged_path, patched, preimage=written, root=root, sudo_password=sudo_password, run=run)
-            if guarded.raw:
-                # A power cut after the rename must not leave a truncated program.
-                _sync_host_path(staged_path, root=root, sudo_password=sudo_password, run=run)
+        # A power cut after the rename must not leave the file empty or truncated, which a later flush of its folder
+        # (another file's patch, or the journal's) would otherwise make lasting.
+        _sync_host_path(staged_path, root=root, sudo_password=sudo_password, run=run)
         _reject_symlink_path(target, root=root)
         if current() != original:
             raise SystemOptimizationError(f"{guarded.label} changed before replacement.")
         if original is None:
-            if _is_fake_root(root):
-                os.link(staged, target)
-            else:
-                run_sudo_or_raise(["ln", "-T", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-        elif _is_fake_root(root):
-            os.replace(staged, target)
+            run_sudo_or_raise(["ln", "-T", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
         else:
             run_sudo_or_raise(["mv", "-f", staged_path, path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-        if guarded.binary is not None or guarded.raw:
-            _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
     finally:
-        if _is_fake_root(root):
-            staged.unlink(missing_ok=True)
-        else:
-            run_sudo_ignore_failure(["rm", "-f", staged_path], run=run, password=sudo_password or "")
+        run_sudo_ignore_failure(["rm", "-f", staged_path], run=run, password=sudo_password or "")
+    # The patch lasts before the journal records it, and before a later patch of the same file backs it up. After the
+    # staged name is gone, so it doesn't last beside a new file's link.
+    for folder in [str(PurePosixPath(made[0]).parent), *made] if made else [str(PurePosixPath(path).parent)]:
+        _sync_host_path(folder, root=root, sudo_password=sudo_password, run=run)
     if guarded.check:
         result = run_sudo(list(guarded.check), run=run, password=sudo_password or "", stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT)
@@ -3798,6 +3819,7 @@ def _apply_guarded_file_patch(operation_id: str, *, spec: SystemOptimizationsSpe
         # enable reads the unit file itself; each reload takes seconds on the printer, so one before the restarts
         # loads every new unit.
         run_sudo_or_raise(["systemctl", "enable", "--no-reload", guarded.service_unit], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+        _flush_unit_links(_unit_link_folders(guarded.service_unit, root), root=root, sudo_password=sudo_password, run=run)
         restarts.reload_units()
         restarts.unit_installed(guarded.service_unit)
     if guarded.reloads_units:
@@ -3823,6 +3845,10 @@ def _apply_moonraker_metadata_patch(
     _reject_symlink_path(mapped, root=root)
     patched = _patched_moonraker_metadata_text(mapped.read_bytes().decode("utf-8"))
     _write_file_preserving_preimage(path, patched, preimage=preimage, root=root, sudo_password=sudo_password, run=run)
+    # Written in place: flushed before a later patch of the same file backs it up, so a power cut can't leave QIDI's
+    # file under a backup of this one.
+    _sync_host_path(path, root=root, sudo_password=sudo_password, run=run)
+    _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
     restarts.request(spec.moonraker_metadata_3mf.restart_service)
 
 
@@ -3953,33 +3979,21 @@ def _apply_gifs(*, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Pat
     with tarfile.open(archive_path, "r:gz") as archive:
         members = archive.getmembers()
         _validate_archive_members(members)
-        if _is_fake_root(root):
-            archive.extractall(destination, members=members)
-            _apply_fake_gif_metadata(destination=destination, replaced=replaced, metadata=metadata)
-        else:
-            tmp = Path(tempfile.mkdtemp(prefix="vo-static-gifs-"))
-            try:
-                archive.extractall(tmp, members=members)
-                for relative in [*replaced, *created]:
-                    source = tmp / relative
-                    target = f"{spec.qidiclient_static_gifs.destination.rstrip('/')}/{relative}"
-                    _reject_symlink_path(_map_path(root, target), root=root)
-                    file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
-                    mode = str(file_metadata.get("mode", "0644"))
-                    run_sudo_or_raise(["install", "-D", "-m", mode, str(source), target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-                    if "uid" in file_metadata and "gid" in file_metadata:
-                        run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+        tmp = Path(tempfile.mkdtemp(prefix="vo-static-gifs-"))
+        try:
+            archive.extractall(tmp, members=members)
+            for relative in [*replaced, *created]:
+                source = tmp / relative
+                target = f"{spec.qidiclient_static_gifs.destination.rstrip('/')}/{relative}"
+                _reject_symlink_path(_map_path(root, target), root=root)
+                file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
+                mode = str(file_metadata.get("mode", "0644"))
+                run_sudo_or_raise(["install", "-D", "-m", mode, str(source), target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+                if "uid" in file_metadata and "gid" in file_metadata:
+                    run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", target], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
     restarts.request(spec.qidiclient_static_gifs.restart_service)
-
-
-def _apply_fake_gif_metadata(*, destination: Path, replaced: list[str], metadata: dict[str, Any]) -> None:
-    for relative in replaced:
-        file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
-        mode = file_metadata.get("mode")
-        if mode is not None:
-            (destination / relative).chmod(int(str(mode), 8))
 
 
 def _restore_preimage_map(preimages: dict[str, Any], *, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path, sudo_password: str | None, run, restarts: _ServiceRestarts) -> None:
@@ -4053,11 +4067,13 @@ def _restore_guarded_file_preimage(operation_id: str, preimage: dict[str, Any], 
 
 def _restore_guarded_file(guarded: _GuardedFilePatch, preimage: dict[str, Any], *, paths: RuntimePaths, root: Path, sudo_password: str | None, run, restarts: _ServiceRestarts) -> None:
     if guarded.service_unit and not preimage.get("exists"):
+        folders = _unit_link_folders(guarded.service_unit, root)
         run_sudo_ignore_failure(printer_disruption.systemctl(paths, "disable", "--now", "--no-reload", guarded.service_unit),
                                 run=run, password=sudo_password or "")
+        # Disabled for good before its files go, and before what comes after it, such as QIDI's app's drop-in.
+        _flush_unit_links(folders, root=root, sudo_password=sudo_password, run=run)
         restarts.unit_removed(guarded.service_unit)
-    _restore_file_preimage(preimage, paths=paths, root=root, sudo_password=sudo_password, run=run,
-                           durable=guarded.binary is not None or guarded.raw)
+    _restore_file_preimage(preimage, paths=paths, root=root, sudo_password=sudo_password, run=run)
     if preimage.get("path") == klipper_jinja_cache.MODULE_FILE and not preimage.get("exists"):
         # Klipper writes its template cache once ready; the cache goes with the module that reads it.
         with suppress(OSError):
@@ -4074,6 +4090,8 @@ def _restore_guarded_file(guarded: _GuardedFilePatch, preimage: dict[str, Any], 
             # An earlier release's unit put back by a rollback runs again, as that release left it.
             run_sudo_ignore_failure(["systemctl", "enable", "--no-reload", guarded.service_unit], run=run,
                                     password=sudo_password or "")
+            _flush_unit_links(_unit_link_folders(guarded.service_unit, root), root=root, sudo_password=sudo_password,
+                              run=run)
             restarts.unit_installed(guarded.service_unit)
             restarts.request(guarded.service_unit)
     elif guarded.restart_service:
@@ -4084,16 +4102,121 @@ def _restore_guarded_file(guarded: _GuardedFilePatch, preimage: dict[str, Any], 
         restarts.reload_units()
 
 
+def _dropin_folder(directory: str) -> bool:
+    """Whether `directory` is a systemd unit's drop-in folder, /etc/systemd/system/<unit>.d."""
+    folder = PurePosixPath(directory)
+    return folder.parent == PurePosixPath("/etc/systemd/system") and folder.suffix == ".d"
+
+
+def _empty_directory(path: Path) -> bool:
+    try:
+        if not path.is_dir() or path.is_symlink():
+            return False
+        with os.scandir(path) as entries:
+            return not any(entries)
+    except OSError:
+        return False
+
+
 def _remove_empty_directory(directory: str, *, root: Path, sudo_password: str | None, run) -> None:
     """Remove a directory the package created once nothing is left in it."""
     mapped = _map_path(root, directory)
     if mapped.is_symlink() or not mapped.is_dir():
         return
-    if _is_fake_root(root):
-        with suppress(OSError):
-            mapped.rmdir()
-    else:
-        run_sudo_ignore_failure(["rmdir", "--ignore-fail-on-non-empty", directory], run=run, password=sudo_password or "")
+    run_sudo_ignore_failure(["rmdir", "--ignore-fail-on-non-empty", directory], run=run, password=sudo_password or "")
+    parent = str(PurePosixPath(directory).parent)
+    if not mapped.exists() and _map_path(root, parent).is_dir():
+        _sync_host_path(parent, root=root, sudo_password=sudo_password, run=run)
+
+
+# What a guarded file's staged copy (_apply_guarded_file_patch) and a restore's (_restore_file_preimage) are called,
+# after the file's own name, in the file's folder.
+STAGED_SUFFIX = re.compile(r"\.vo-(?:[0-9a-f]{32}|restore-\d{8}-\d{6}-\d{6})\.tmp")
+
+
+def _remove_staged_leftovers(operation_ids, *, spec: SystemOptimizationsSpec, root: Path, sudo_password: str | None,
+                             run) -> None:
+    """Remove the staged copies of these operations' guarded files that a failed `rm -f` left beside them."""
+    names: dict[str, set[str]] = {}
+    for operation_id in operation_ids:
+        guarded = GUARDED_FILE_PATCHES.get(operation_id)
+        if guarded is None:
+            continue
+        try:
+            path = PurePosixPath(guarded.file(spec))
+        except (AttributeError, KeyError, TypeError, InstallerError):
+            continue
+        names.setdefault(str(path.parent), set()).add(path.name)
+    for folder, files in sorted(names.items()):
+        mapped = _map_path(root, folder)
+        if _path_has_symlink_component(mapped, root=root) or not mapped.is_dir():
+            continue
+        try:
+            entries = sorted(entry.name for entry in os.scandir(mapped) if not entry.is_dir(follow_symlinks=False))
+        except OSError:
+            continue
+        for entry in entries:
+            if any(entry.startswith(name) and STAGED_SUFFIX.fullmatch(entry[len(name):]) for name in files):
+                run_sudo_ignore_failure(["rm", "-f", f"{folder}/{entry}"], run=run, password=sudo_password or "")
+
+
+def _host_leftovers(spec: SystemOptimizationsSpec | None, root: Path) -> list[tuple[str, str]]:
+    """What a host change already undone can leave when a power cut or a failed command stops its last steps, as
+    (kind, path): the zram modules' moved-aside folder ("tree"), a folder of Valve Oil's or a unit's drop-in folder
+    left empty ("folder"), and the link `systemctl enable` made for a unit of Valve Oil's whose file is gone ("link").
+    The ledger that named them may already be gone, so this reads only the host."""
+    if spec is None:
+        return []
+    found: list[tuple[str, str]] = []
+    removing = _map_path(root, zram_swap.REMOVING)
+    if os.path.lexists(removing) and not _path_has_symlink_component(removing, root=root):
+        found.append(("tree", zram_swap.REMOVING))
+    files: list[tuple[str, _GuardedFilePatch | None]] = []
+    for guarded in GUARDED_FILE_PATCHES.values():
+        try:
+            files.append((guarded.file(spec), guarded))
+        except (AttributeError, KeyError, TypeError, InstallerError):
+            continue
+    if spec.rockchip_root_sync is not None:
+        files.append((spec.rockchip_root_sync.dropin, None))
+    for file, guarded in files:
+        mapped = _map_path(root, file)
+        if _path_has_symlink_component(mapped, root=root) or os.path.lexists(mapped):
+            continue
+        path = PurePosixPath(file)
+        folders = [str(path.parent)] if _dropin_folder(str(path.parent)) else []
+        if guarded is not None and guarded.directory:
+            folders.append(guarded.directory)
+        for folder in folders:
+            if ("folder", folder) not in found and _empty_directory(_map_path(root, folder)):
+                found.append(("folder", folder))
+        if guarded is not None and guarded.service_unit and path == PurePosixPath("/etc/systemd/system", guarded.service_unit):
+            found.extend(("link", f"{folder}/{guarded.service_unit}")
+                         for folder in _unit_link_folders(guarded.service_unit, root))
+    return found
+
+
+def host_leftovers_present(manifest: Manifest, *, paths: RuntimePaths, environ: dict[str, str]) -> bool:
+    """Whether an undone host change left something behind that an uninstall still removes (_host_leftovers)."""
+    if not _system_root_allowed(paths=paths, environ=environ):
+        return False
+    return bool(_host_leftovers(manifest.system_optimizations, _system_root(environ)))
+
+
+def _remove_host_leftovers(leftovers: list[tuple[str, str]], *, root: Path, sudo_password: str | None, run) -> None:
+    for kind, path in leftovers:
+        if kind == "tree":
+            _remove_root_tree(path, root=root, sudo_password=sudo_password, run=run)
+        elif kind == "folder":
+            _remove_empty_directory(path, root=root, sudo_password=sudo_password, run=run)
+        else:
+            run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+            folder = str(PurePosixPath(path).parent)
+            # systemd removes a .wants folder its disable empties, and the unit stays disabled after a power cut.
+            if _empty_directory(_map_path(root, folder)):
+                _remove_empty_directory(folder, root=root, sudo_password=sudo_password, run=run)
+            else:
+                _sync_host_path(folder, root=root, sudo_password=sudo_password, run=run)
 
 
 def _file_matches_preimage(preimage: dict[str, Any], *, root: Path) -> bool:
@@ -4184,51 +4307,42 @@ def _operation_matches_preimage(
     return False
 
 
-def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, root: Path, sudo_password: str | None, run, durable: bool = False) -> None:
+def _restore_file_preimage(preimage: dict[str, Any], *, paths: RuntimePaths, root: Path, sudo_password: str | None, run) -> None:
     path = preimage["path"]
     mapped = _map_path(root, path)
     if not preimage.get("exists"):
-        if _is_fake_root(root):
-            mapped.unlink(missing_ok=True)
-        else:
-            _reject_parent_symlink_path(mapped, root=root)
-            run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_parent_symlink_path(mapped, root=root)
+        run_sudo_or_raise(["rm", "-f", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        # Gone for good before the journal that names it is cleared or rewritten, or a power cut brings it back
+        # with nothing left that knows it.
+        parent = str(PurePosixPath(path).parent)
+        if _map_path(root, parent).is_dir():
+            _sync_host_path(parent, root=root, sudo_password=sudo_password, run=run)
+        if _dropin_folder(parent) and _empty_directory(_map_path(root, parent)):
+            # A unit's drop-in folder the package's drop-in needed goes once nothing is left in it.
+            _remove_empty_directory(parent, root=root, sudo_password=sudo_password, run=run)
         return
     if preimage.get("type") == "symlink":
         target = preimage["target"]
-        if _is_fake_root(root):
-            mapped.unlink(missing_ok=True)
-            mapped.parent.mkdir(parents=True, exist_ok=True)
-            mapped.symlink_to(target)
-        else:
-            _reject_parent_symlink_path(mapped, root=root)
-            run_sudo_or_raise(["ln", "-sfn", target, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_parent_symlink_path(mapped, root=root)
+        run_sudo_or_raise(["ln", "-sfn", target, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
         return
     if _file_backup_lost(preimage):
         return
     backup_path = Path(preimage["backup_path"])
-    if _is_fake_root(root):
-        # Replaced in one rename, as `install` and `mv` do on the printer.
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        staged = mapped.with_name(f"{mapped.name}.vo-restore-{_now_for_path()}.tmp")
-        shutil.copy2(backup_path, staged)
-        os.replace(staged, mapped)
-        if durable:
-            _sync_host_path(path, root=root, sudo_password=sudo_password, run=run)
-    else:
-        _reject_parent_symlink_path(mapped, root=root)
-        tmp_path = f"{path}.vo-restore-{_now_for_path()}.tmp"
-        try:
-            run_sudo_or_raise(["install", "-D", "-m", preimage.get("mode", "0644"), str(backup_path), tmp_path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-            if durable:
-                _sync_host_path(tmp_path, root=root, sudo_password=sudo_password, run=run)
-            run_sudo_or_raise(["mv", "-f", tmp_path, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-            if durable:
-                _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
-            if "uid" in preimage and "gid" in preimage:
-                run_sudo_or_raise(["chown", f"{preimage['uid']}:{preimage['gid']}", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-        finally:
-            run_sudo_ignore_failure(["rm", "-f", tmp_path], run=run, password=sudo_password or "")
+    _reject_parent_symlink_path(mapped, root=root)
+    tmp_path = f"{path}.vo-restore-{_now_for_path()}.tmp"
+    try:
+        run_sudo_or_raise(["install", "-D", "-m", preimage.get("mode", "0644"), str(backup_path), tmp_path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        # Flushed as the patch was, so a later flush of the folder can't keep the restored name with its data lost.
+        _sync_host_path(tmp_path, root=root, sudo_password=sudo_password, run=run)
+        run_sudo_or_raise(["mv", "-f", tmp_path, path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _sync_host_path(str(PurePosixPath(path).parent), root=root, sudo_password=sudo_password, run=run)
+        if "uid" in preimage and "gid" in preimage:
+            run_sudo_or_raise(["chown", f"{preimage['uid']}:{preimage['gid']}", path], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+    finally:
+        run_sudo_ignore_failure(["rm", "-f", tmp_path], run=run, password=sudo_password or "")
 
 
 def _restore_service(preimage: dict[str, Any], *, root: Path, sudo_password: str | None, run) -> None:
@@ -4242,8 +4356,11 @@ def _restore_service(preimage: dict[str, Any], *, root: Path, sudo_password: str
         return
     if enabled == "enabled":
         run_sudo_or_raise(["systemctl", "enable", service], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        folders = _unit_link_folders(service, root)
     else:
+        folders = _unit_link_folders(service, root)
         run_sudo_or_raise(["systemctl", "disable", service], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+    _flush_unit_links(folders, root=root, sudo_password=sudo_password, run=run)
     if active == "active":
         run_sudo_or_raise(["systemctl", "start", service], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
     else:
@@ -4256,6 +4373,7 @@ def _restore_gifs(preimage: dict[str, Any], *, root: Path, sudo_password: str | 
     destination = _map_path(root, preimage["destination"])
     metadata = preimage.get("files", {}) if isinstance(preimage.get("files"), dict) else {}
     lost = set(_lost_gif_backups(preimage))
+    written: list[str] = []
     for relative in preimage.get("replaced", []):
         backup = backup_dir / relative
         target = destination / relative
@@ -4263,25 +4381,40 @@ def _restore_gifs(preimage: dict[str, Any], *, root: Path, sudo_password: str | 
             continue
         file_metadata = metadata.get(relative, {}) if isinstance(metadata.get(relative), dict) else {}
         mode = str(file_metadata.get("mode", "0644"))
-        if _is_fake_root(root):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            _reject_symlink_path(target, root=root)
-            shutil.copy2(backup, target)
-            target.chmod(int(mode, 8))
-        else:
-            _reject_symlink_path(target, root=root)
-            restore_target = f"{preimage['destination'].rstrip('/')}/{relative}"
-            run_sudo_or_raise(["install", "-D", "-m", mode, str(backup), restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
-            if "uid" in file_metadata and "gid" in file_metadata:
-                run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_symlink_path(target, root=root)
+        restore_target = f"{preimage['destination'].rstrip('/')}/{relative}"
+        run_sudo_or_raise(["install", "-D", "-m", mode, str(backup), restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        if "uid" in file_metadata and "gid" in file_metadata:
+            run_sudo_or_raise(["chown", f"{file_metadata['uid']}:{file_metadata['gid']}", restore_target], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        written.append(restore_target)
     for relative in preimage.get("created", []):
         target = destination / relative
-        if _is_fake_root(root):
-            _reject_symlink_path(target, root=root)
-            target.unlink(missing_ok=True)
-        else:
-            _reject_parent_symlink_path(target, root=root)
-            run_sudo_or_raise(["rm", "-f", f"{preimage['destination'].rstrip('/')}/{relative}"], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        _reject_parent_symlink_path(target, root=root)
+        removed = f"{preimage['destination'].rstrip('/')}/{relative}"
+        run_sudo_or_raise(["rm", "-f", removed], messages.SYSTEM_RESTORE_FAILED, run=run, password=sudo_password or "")
+        folder = str(PurePosixPath(removed).parent)
+        if folder not in written and _map_path(root, folder).is_dir():
+            written.append(folder)
+    if written:
+        # `install` puts each of QIDI's animations in place of the still image as a new file. The files and their
+        # folders reach storage before the record of the change goes, or a power cut brings the still images back
+        # with nothing left that knows them.
+        folders = [folder for folder in dict.fromkeys(str(PurePosixPath(path).parent) for path in written)
+                   if folder not in written and _map_path(root, folder).is_dir()]
+        run_sudo_or_raise(["sync", *written, *folders], messages.SYSTEM_RESTORE_FAILED, run=run,
+                          password=sudo_password or "")
+    # A folder the install made for its still images, where QIDI's app has none (the Smart 5's
+    # startup/remove/remove_img_4), goes once they are gone. QIDI's own folders keep its other images and folders.
+    top = PurePosixPath(preimage["destination"].rstrip("/"))
+    made: dict[str, None] = {}
+    for relative in preimage.get("created", []):
+        folder = (top / relative).parent
+        while folder != top and top in folder.parents:
+            made[str(folder)] = None
+            folder = folder.parent
+    for folder in sorted(made, key=lambda item: len(PurePosixPath(item).parts), reverse=True):
+        if _empty_directory(_map_path(root, folder)):
+            _remove_empty_directory(folder, root=root, sudo_password=sudo_password, run=run)
     if preimage.get("restart_service"):
         restarts.request(str(preimage["restart_service"]))
 
@@ -4364,12 +4497,6 @@ def _install_file_preserving_preimage(
 ) -> None:
     mapped = _map_path(root, path)
     mode = str(preimage.get("mode", "0644"))
-    if _is_fake_root(root):
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(mapped, root=root)
-        shutil.copyfile(source, mapped)
-        mapped.chmod(int(mode, 8))
-        return
     _reject_parent_symlink_path(mapped, root=root)
     if mapped.is_symlink():
         raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
@@ -4452,14 +4579,29 @@ def _discard_unreferenced_backups(preimages: list[dict[str, Any]], kept: dict[st
 
 def _sync_host_path(path: str, *, root: Path, sudo_password: str | None, run) -> None:
     """Flush a written file, or a directory after a rename in it, to the printer's storage."""
-    if _is_fake_root(root):
-        descriptor = os.open(_map_path(root, path), os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-    else:
-        run_sudo_or_raise(["sync", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+    run_sudo_or_raise(["sync", path], messages.SYSTEM_OPTIMIZATIONS_FAILED, run=run, password=sudo_password or "")
+
+
+def _unit_link_folders(unit: str, root: Path) -> list[str]:
+    """The folders under /etc/systemd/system holding a link `systemctl enable` made for the unit."""
+    base = _map_path(root, "/etc/systemd/system")
+    try:
+        names = sorted(entry.name for entry in os.scandir(base)
+                       if entry.name.endswith((".wants", ".requires")) and entry.is_dir(follow_symlinks=False))
+    except OSError:
+        return []
+    return [f"/etc/systemd/system/{name}" for name in names if os.path.lexists(base / name / unit)]
+
+
+def _flush_unit_links(folders: list[str], *, root: Path, sudo_password: str | None, run) -> None:
+    """Flush the folders whose links `systemctl enable` or `disable` just changed, and /etc/systemd/system, where
+    enable makes a folder and disable removes one it empties. Neither writes through to storage, and what comes next
+    counts on the unit staying enabled, or disabled, after a power cut."""
+    for folder in folders:
+        if _map_path(root, folder).is_dir():
+            _sync_host_path(folder, root=root, sudo_password=sudo_password, run=run)
+    if folders:
+        _sync_host_path("/etc/systemd/system", root=root, sudo_password=sudo_password, run=run)
 
 
 def _guarded_file_needs_patch(
@@ -4475,11 +4617,6 @@ def _guarded_file_needs_patch(
 
 def _write_file(path: str, content: str, *, root: Path, sudo_password: str | None, run) -> None:
     mapped = _map_path(root, path)
-    if _is_fake_root(root):
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(mapped, root=root)
-        mapped.write_text(content, encoding="utf-8")
-        return
     _reject_parent_symlink_path(mapped, root=root)
     if mapped.is_symlink():
         raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
@@ -4882,11 +5019,6 @@ def _install_rockchip_dropin(
     run,
 ) -> None:
     mapped = _map_path(root, spec.dropin)
-    if _is_fake_root(root):
-        mapped.parent.mkdir(parents=True, exist_ok=True)
-        _reject_symlink_path(mapped, root=root)
-        atomic_write_text(mapped, spec.dropin_content, mode=0o644, force_mode=True)
-        return
     _reject_parent_symlink_path(mapped, root=root)
     if mapped.is_symlink():
         raise SystemOptimizationError(f"Refusing to replace symlink: {spec.dropin}")
@@ -5066,7 +5198,7 @@ def _root_mount_options(*, spec: SystemRockchipRootSyncSpec, root: Path, run) ->
         stderr=subprocess.STDOUT,
     )
     if result.returncode != 0:
-        raise SystemOptimizationError("Could not inspect root mount options.")
+        raise HostUnreadableError("Could not inspect root mount options.")
     value = (result.stdout or "").strip()
     options = tuple(item.strip() for item in value.split(",") if item.strip())
     if not options:
@@ -5157,8 +5289,8 @@ def _selected_operation_ids(spec: SystemOptimizationsSpec, policy: dict[str, Any
         login_banner.SETTING_OPERATION,
         vo_screen_service.CHECK_OPERATION,
         vo_screen_service.FALLBACK_UNIT_OPERATION,
-        vo_screen_service.UNIT_OPERATION,
         vo_screen_service.QIDI_DROPIN_OPERATION,
+        vo_screen_service.UNIT_OPERATION,
         vo_screen_service.BACKLIGHT_RULE_OPERATION,
         box_config.MONITOR_OPERATION,
         box_config.UNIT_OPERATION,
@@ -6003,18 +6135,10 @@ def _compact_host_ledger(
     }
 
 
-def _ledger_commits_transaction(ledger: dict[str, Any], operation_id: str, transaction_id: str) -> bool:
-    committed = ledger.get("committed_transactions")
-    if isinstance(committed, dict) and committed.get(operation_id) == transaction_id:
-        return True
-    actions = ledger.get("actions")
-    return isinstance(actions, list) and any(
-        isinstance(action, dict)
-        and action.get("id") == operation_id
-        and action.get("transaction_id") == transaction_id
-        and action.get("status") in {"applied", "reconciled_unowned"}
-        for action in actions
-    )
+def _ledger_digest(ledger: dict[str, Any] | None) -> str:
+    """The SHA-256 of a ledger as the installed state saves it, compacted, so a ledger read back matches."""
+    text = json.dumps(_compact_host_ledger(ledger), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _replace_system_ledger(state: InstalledState, ledger: dict[str, Any]) -> InstalledState:
@@ -6036,10 +6160,6 @@ def _system_root(environ: dict[str, str]) -> Path:
     return Path(environ.get(SYSTEM_ROOT_ENV, "/"))
 
 
-def _is_fake_root(root: Path) -> bool:
-    return root != Path("/")
-
-
 def _system_root_allowed(*, paths: RuntimePaths, environ: dict[str, str]) -> bool:
     return SYSTEM_ROOT_ENV in environ or paths.printer_data_root == DEFAULT_PRINTER_DATA_ROOT
 
@@ -6049,7 +6169,9 @@ system_root_allowed = _system_root_allowed
 
 
 def _map_path(root: Path, absolute: str) -> Path:
-    if not _is_fake_root(root):
+    """Where an absolute host path is under the system root: itself on the printer, inside a test's stand-in for /
+    otherwise."""
+    if root == Path("/"):
         return Path(absolute)
     return root / absolute.lstrip("/")
 
@@ -6063,22 +6185,11 @@ def _reject_symlink_path(path: Path, *, root: Path) -> None:
 
 
 def _reject_parent_symlink_path(path: Path, *, root: Path) -> None:
-    if not _is_fake_root(root):
-        current = Path("/")
-        for part in path.parts[1:-1]:
-            current = current / part
-            if current.is_symlink():
-                raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
-        return
-    root_resolved = root.resolve()
-    try:
-        path.parent.resolve().relative_to(root_resolved)
-    except ValueError as exc:
-        raise SystemOptimizationError(f"Path escapes fake system root: {path}") from exc
+    """Refuse a path any of whose folders below the system root is a link."""
     current = root
-    for part in path.relative_to(root).parts[:-1]:
+    for part in path.parts[len(root.parts):-1]:
         current = current / part
-        if current.exists() and current.is_symlink():
+        if current.is_symlink():
             raise SystemOptimizationError(f"Refusing to write through symlink: {path}")
 
 
@@ -6167,6 +6278,7 @@ def _write_host_journal(
     preimage: dict[str, Any],
     preimages: dict[str, Any] | None = None,
     failure: str | None = None,
+    ledger_sha256: str | None = None,
 ) -> None:
     payload = {
         "schema_version": 2,
@@ -6179,6 +6291,10 @@ def _write_host_journal(
     if failure is not None:
         # What made the transaction roll back, for the run that finishes the rollback.
         payload["failure"] = failure
+    if ledger_sha256 is not None:
+        # The ledger about to be saved that records the transaction: once the installed state holds it, the
+        # transaction is committed and the journal is only cleared.
+        payload["ledger_sha256"] = ledger_sha256
     file_digest.forget()
     atomic_write_text(paths.printer_data_root / SYSTEM_JOURNAL, json.dumps(payload, sort_keys=True, indent=2) + "\n", mode=0o600, force_mode=True)
 
@@ -6235,12 +6351,20 @@ def _recover_pending_host_journal(
     except SystemOptimizationRecoveryError as exc:
         _set_journal_aside(path, exc.message, reporter)
         return None, False
+    if payload.get("ledger_sha256") and payload.get("ledger_sha256") == _ledger_digest(ledger):
+        # A power cut came after the installed state saved the transaction's ledger, before the journal was cleared.
+        atomic_delete(path)
+        return None, False
     failure = payload.get("failure") if isinstance(payload.get("failure"), str) else None
     earlier = f" The run that left it failed with: {failure}" if failure else ""
     # A journal is only cleared by explicit post-state verification, never legacy action text.
-    for key in reversed(list(preimages)):
+    keys = list(preimages)
+    for position in reversed(range(len(keys))):
+        key = keys[position]
         preimage = preimages[key]
         if _operation_matches_preimage(key, preimage=preimage, spec=spec, paths=paths, root=root, run=run):
+            continue
+        if _rolled_back_past(preimage, [preimages[earlier] for earlier in keys[:position]], root=root):
             continue
         try:
             _restore_preimage_for_operation(key, preimage, paths=paths, spec=spec, root=root, sudo_password=sudo_password, run=run, restarts=restarts)
@@ -6254,6 +6378,16 @@ def _recover_pending_host_journal(
             return failure, False
     atomic_delete(path)
     return failure, True
+
+
+def _rolled_back_past(preimage: dict[str, Any], earlier: list[dict[str, Any]], *, root: Path) -> bool:
+    """Whether the file a later change patched already holds what an earlier change of the same file found, as a
+    rollback cut after it put that one back leaves it. The later change is undone with it."""
+    path = preimage.get("path")
+    if not isinstance(path, str) or not path:
+        return False
+    return any(item.get("path") == path and item.get("exists") and item.get("sha256") and not _file_backup_lost(item)
+               and _file_matches_preimage(item, root=root) for item in earlier)
 
 
 def _count_failed_recovery(path: Path, payload: dict[str, Any], message: str, reporter, earlier: str, ledger: dict[str, Any], cause) -> None:
@@ -6327,30 +6461,16 @@ def _restore_preimage_for_operation(
         return
     raise SystemOptimizationRecoveryError("System optimization journal operation is invalid.")
 
-def _settle_host_journal(paths: RuntimePaths, rockchip_journal: dict[str, Any] | None) -> None:
-    """End an operation's journal, falling back to the Rockchip journal this transaction left pending."""
+def _settle_host_journal(paths: RuntimePaths, preimages: dict[str, Any], transaction_id: str) -> None:
+    """End an operation's journal: it names the changes the transaction finished, which a power cut before its ledger
+    is saved rolls back, or nothing when there are none."""
     file_digest.forget()
-    if rockchip_journal is None:
+    if not preimages:
         atomic_delete(_journal_path(paths))
-    else:
-        _write_host_journal(paths, **rockchip_journal)
-
-
-def _clear_committed_rockchip_journal(paths: RuntimePaths, ledger: dict[str, Any]) -> None:
-    path = _journal_path(paths)
-    if not path.exists():
         return
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise SystemOptimizationRecoveryError("System optimization journal is invalid after state persistence.") from exc
-    if isinstance(payload, dict) and payload.get("operation") == ROCKCHIP_ROOT_SYNC_OPERATION:
-        transaction_id = payload.get("transaction_id")
-        if not isinstance(transaction_id, str) or not _ledger_commits_transaction(
-            ledger, ROCKCHIP_ROOT_SYNC_OPERATION, transaction_id
-        ):
-            raise SystemOptimizationRecoveryError("Rockchip journal has no matching committed transaction.")
-        atomic_delete(path)
+    last = next(reversed(preimages))
+    _write_host_journal(paths, operation_id=last, transaction_id=transaction_id, phase="apply",
+                        preimage=preimages[last], preimages=preimages)
 
 
 def _journal_path(paths: RuntimePaths) -> Path:

@@ -326,6 +326,8 @@ def _trsync_start(self, print_time, report_offset,
     ffi_main, ffi_lib = mcu.chelper.get_ffi()
     ffi_lib.trdispatch_mcu_setup(self._trdispatch_mcu, clock, expire_clock,
                                  expire_ticks, min_extend_ticks)
+    # vo-actor: none of its own; Klipper's trsync handler for the homing or
+    # probing move that started it, as stock registers it.
     self._mcu.register_response(self._handle_trsync_state,
                                 "trsync_state", self._oid)
     self._trsync_start_cmd.send([self._oid, report_clock, report_ticks,
@@ -445,6 +447,8 @@ def _handle_stepper_enable(self, print_time, is_enable):
                 self._do_enable(print_time)
             else:
                 self._do_disable(print_time)
+    # vo-actor: none of its own; runs the TMC enable or disable stepper_enable
+    # asked for, one at a time, as upstream does.
     self.printer.get_reactor().register_callback(enable_disable)
 
 
@@ -639,6 +643,8 @@ class GCodeRequestQueue:
         self.next_min_flush_time = 0.
         self.toolhead = printer.lookup_object('toolhead')
         self.reactor = printer.get_reactor()
+        # vo-actor: none of its own; sends the fan and pin values G-code
+        # queued, at their print time, as upstream's output_pin queue does.
         self.timer = self.reactor.register_timer(self._handle_timer)
         mcu.register_flush_callback(self._flush_notification)
 

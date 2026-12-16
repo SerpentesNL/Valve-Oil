@@ -22,6 +22,12 @@ class Screen(StatusCase):
         self.printer.set_fake_state("systemctl", {"units": {
             unit: state if name == app else "inactive" for name, unit in UNITS.items()}})
 
+    def enable_vo_screen(self) -> None:
+        """The link `systemctl enable` makes for the VO screen's unit."""
+        link = self.printer.path(touchscreen.check_program().ENABLED)
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(vo_screen_service.UNIT_FILE)
+
     def screen(self) -> dict:
         return self.wait_until(lambda: self.status()["screen"], "the status")
 
@@ -42,6 +48,8 @@ class Screen(StatusCase):
         self.printer.write(vo_screen_service.UNIT_FILE, vo_screen_service.UNIT_CONTENT)
         self.assertFalse(self.status()["screen"]["installed"], "not without the program it runs")
         self.printer.write(vo_services.PROGRAM_FILE, "program\n")
+        self.assertFalse(self.status()["screen"]["installed"], "not until its unit is enabled")
+        self.enable_vo_screen()
         self.assertTrue(self.status()["screen"]["installed"])
         # A print running, paused, or starting refuses it; a heater that is on doesn't.
         self.moonraker.objects["print_stats"]["state"] = "printing"
@@ -76,6 +84,7 @@ class Screen(StatusCase):
         # The VO screen chosen kept failing: QIDI's app has the screen, and the switch offers the VO screen again.
         self.printer.write(vo_screen_service.UNIT_FILE, vo_screen_service.UNIT_CONTENT)
         self.printer.write(vo_services.PROGRAM_FILE, "program\n")
+        self.enable_vo_screen()
         self.write_json(touchscreen.FALLBACK_FILE, {"reason": "unsupported_panel", "result": "exit-code",
                                                     "error": "the panel is 480x272", "at": "2026-12-06T01:00:00Z"})
         self.run_app("qidi")

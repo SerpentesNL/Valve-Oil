@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import re
 import shutil
 import subprocess
 import urllib.request
@@ -10,7 +12,6 @@ from .addons_cli import maybe_remove_addons
 from . import boot_logo, box_config, camera, filament_database, filament_library, klipper_cfg, klipper_tree, messages, patches, touchscreen
 from .legacy_manual_install import install_started_path
 from .auto_update import (
-    SYSTEM_ROOT_ENV,
     auto_updates_configured,
     enrollment_path,
     remove_auto_update_units,
@@ -18,7 +19,7 @@ from .auto_update import (
     set_experimental_updates,
 )
 from . import printer_clock, printer_time_zone, update_check, update_folder, update_window
-from .box_enablement import saved_variable_verify_marker_path
+from .box_enablement import recover_saved_variables, saved_variable_verify_marker_path
 from . import firmware_update, thr_firmware
 from .board_firmware import ADMISSION_FILE
 from .board_restore import restore_board_firmware
@@ -83,8 +84,10 @@ from .state_file import (
 )
 from . import earlier_names
 from .system_optimizations import (
+    KEPT_LEDGER_FILE,
     ROCKCHIP_ROOT_SYNC_OPERATION,
     finalize_legacy_system_ledger_migration,
+    host_leftovers_present,
     maybe_prompt_restore_system_optimizations,
     migrate_legacy_system_ledger,
     recover_pending_legacy_system_ledger_migration,
@@ -135,6 +138,9 @@ def run_uninstall(
     state_path = paths.printer_data_root / manifest.state_file
     if not dry_run:
         recover_pending_legacy_system_ledger_migration(paths, state_path)
+        # Uninstall keeps the operator's saved variables, including what a power cut took during an earlier run's
+        # SAVE_VARIABLE.
+        recover_saved_variables(paths, reporter=reporter, urlopen=urlopen)
     include_line = manifest.include_line
     managed_tree_root = paths.printer_data_root / manifest.managed_tree.destination
     include_line_path = paths.printer_data_root / include_line.file
@@ -178,6 +184,24 @@ def run_uninstall(
         reporter.debug(event="uninstall.ledger.missing", state_path=state_path)
 
     if not any(non_patch_markers.values()) and not any(patch_markers.values()):
+        # No configuration of Valve Oil's is left, as after QIDI's firmware package replaced the config folder, a restore
+        # of a backup from before the install, or an uninstall a power cut stopped after it deleted the installed state.
+        # The host changes the kept record names are still undone.
+        host_ledger, kept_patches = orphaned_host_record(paths=paths, manifest=manifest, environ=env, run=run)
+        config_changes = _kept_patch_changes(paths=paths, manifest=manifest, patch_ledger=kept_patches,
+                                             include_line=include_line, firmware=current_firmware)
+        if (host_ledger is not None or config_changes or _extra_modules_present(paths, manifest)
+                or host_leftovers_present(manifest, paths=paths, environ=env)):
+            if dry_run:
+                reporter.line(messages.UNINSTALL_HOST_ONLY)
+                reporter.debug(event="uninstall.complete", dry_run=True, action="host-changes-only")
+                return UninstallResult(patch_results=(), managed_tree_drift=(), backup_label=None,
+                                       backup_zip_path=None, dry_run=True)
+            return _uninstall_host_changes(
+                paths=paths, manifest=manifest, ledger=host_ledger or {}, config_changes=config_changes,
+                reporter=reporter,
+                input_stream=input_stream, urlopen=urlopen, environ=env, system_options=system_options, run=run,
+            )
         if pending_saved_variables_marker.exists() and not dry_run:
             atomic_delete(pending_saved_variables_marker)
         if install_started_path(paths).exists() and not dry_run:
@@ -188,6 +212,9 @@ def run_uninstall(
             _remove_update_check(paths=paths, reporter=reporter, input_stream=input_stream, environ=env, run=run)
             # A boot partition an earlier uninstall left partly written, or a record of QIDI's it kept, is seen to.
             boot_logo.uninstall(paths, reporter=reporter, environ=env, input_stream=input_stream, run=run)
+            if paths.restart_marker_path.exists():
+                # The restart an uninstall a power cut stopped left pending.
+                _restart_after_uninstall(paths=paths, manifest=manifest, reporter=reporter, urlopen=urlopen)
         reporter.emit_nothing_to_uninstall()
         reporter.debug(event="uninstall.complete", action="nothing-to-uninstall")
         return UninstallResult(
@@ -496,13 +523,9 @@ def _execute_uninstall(
         uninstall_counters["include_removal"][0] = int(include_changed)
         reporter.emit_uninstall_counters(**_freeze_counters(uninstall_counters))
 
-        for module in manifest.install.extra_modules:
-            if remove_extra_module(paths=paths, module=module):
-                journal.note_write()
-        for removed in earlier_names.remove_earlier_klipper_modules(
-            paths, [module.destination for module in manifest.install.extra_modules], journal=journal
-        ):
-            reporter.debug(event="uninstall.earlier_module.removed", path=removed)
+        # The config no longer names them. Each is tracked, so a later step that fails puts them back with the config
+        # that names them, and Klipper still loads.
+        _remove_extra_modules(paths=paths, manifest=manifest, reporter=reporter, journal=journal)
 
         remove_tree(managed_tree_root, journal)
         uninstall_counters["managed_tree_removal"][0] = 1
@@ -517,57 +540,14 @@ def _execute_uninstall(
         uninstall_counters["postflight"][0] = 1
         reporter.emit_uninstall_counters(**_freeze_counters(uninstall_counters))
 
-        # Enrollment goes before the update check's units, so a check that survives their removal can't install or
-        # reconcile anything; a rollback puts it back.
-        journal.track_file(enrollment_path(paths))
-        if enrollment_path(paths).exists():
-            journal.note_write()
-            atomic_delete(enrollment_path(paths))
-        restore_system_optimizations(
-            paths=paths,
-            manifest=manifest,
-            state=state,
-            reporter=reporter,
-            input_stream=input_stream,
-            environ=environ,
-            include_optional=restore_system,
-            run=run,
-            urlopen=urlopen,
-        )
-        retire_earlier_host_names(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
-        boot_logo.uninstall(paths, reporter=reporter, environ=environ, input_stream=input_stream, run=run)
-        # QIDI's touchscreen app is back and writes box.cfg again; the Box monitor and its rule are gone with the host
-        # changes, and its records go with them.
-        box_config.remove_files(paths)
-        # The VO screen's unit went with the host changes; its copy and the operator's choice go too.
-        _remove_vo_screen(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
-        # Valve Oil's Klipper is gone with the host changes: the operator's choice, the launcher's record, and Klipper's
-        # acknowledgement go with it.
-        klipper_tree.remove_state_files(paths.printer_data_root)
-        # vo_box_rfid is gone: the filaments it moved out of QIDI's list for being above the nozzle's limit go back.
-        for problem in filament_database.restore_removed(paths.printer_data_root):
-            reporter.line(f"  QIDI's filaments above the nozzle limit could not all be put back: {problem}.")
-        # Stock QIDI code reads only QIDI's file, so the library filaments saved slots use go into it and none of them
-        # is an unknown ID that stops Klipper. The library stays for a later install.
-        for line in filament_library.export_for_uninstall(printer_data_root=paths.printer_data_root,
-                                                          config_root=paths.config_root, environ=environ,
-                                                          journal=journal):
-            reporter.line(f"  {line}")
-        # The camera's crowsnest.conf flag went with the config patches; QIDI's camera entry goes back with it.
-        camera.after_uninstall(paths, reporter=reporter, urlopen=urlopen)
-        # The 12-hour clock the status service set from the time zone, while nobody has changed it.
-        printer_clock.restore_at_uninstall(paths, reporter=reporter, urlopen=urlopen)
+        _undo_host_changes(paths=paths, manifest=manifest, ledger=state.system_ledger, reporter=reporter,
+                           input_stream=input_stream, environ=environ, restore_system=restore_system, run=run,
+                           urlopen=urlopen, journal=journal)
 
         if any(path.exists() for path in state_paths(state_path)):
             journal.note_write()
             delete_state_file(state_path)
-        remove_system_ledger_copy(paths)
-        if saved_variable_verify_marker_path(paths).exists():
-            journal.note_write()
-            atomic_delete(saved_variable_verify_marker_path(paths))
-        if install_started_path(paths).exists():
-            journal.note_write()
-            atomic_delete(install_started_path(paths))
+        _remove_records(paths, journal=journal)
         uninstall_counters["state_remove"][0] = 1
         reporter.emit_uninstall_counters(**_freeze_counters(uninstall_counters))
     except BaseException as exc:
@@ -590,25 +570,9 @@ def _execute_uninstall(
         backup_label=plan.backup_label,
         backup_zip_path=backup_zip_path,
     )
-    maybe_remove_addons(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
-    reporter.emit_uninstall_success(
-        patch_results=result.patch_results,
-        managed_tree_drift=result.managed_tree_drift,
-    )
-    _remove_update_check(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
-    _remove_firmware_delivery_state(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
-    _give_touchscreen_to_qidi(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run,
-                              root=screen_root, was_running=screen_was_running)
-    if paths.restart_marker_path.exists():
-        maybe_restart_pending_service_if_idle(
-            paths=paths,
-            allowed_entries=restart_entries(manifest),
-            reporter=reporter,
-            input_stream=None,
-            urlopen=urlopen,
-        )
-    else:
-        maybe_restart_klipper(paths=paths, reporter=reporter, urlopen=urlopen)
+    _finish_uninstall(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run,
+                      result=result, screen_root=screen_root, screen_was_running=screen_was_running)
+    _restart_after_uninstall(paths=paths, manifest=manifest, reporter=reporter, urlopen=urlopen)
     reporter.debug(
         event="uninstall.complete",
         dry_run=False,
@@ -621,6 +585,270 @@ def _execute_uninstall(
     )
     return result
 
+
+
+def _remove_extra_modules(*, paths: RuntimePaths, manifest: Manifest, reporter, journal: RollbackJournal | None) -> None:
+    """Valve Oil's modules in QIDI's Klipper, and their earlier names. Without a journal (no configuration of Valve
+    Oil's is left to undo), a module a config section still names stays, so Klipper loads what the config asks for."""
+    named = None if journal is not None else _sections_named(paths)
+    for module in manifest.install.extra_modules:
+        target = paths.managed_klipper_root / module.destination
+        if named is not None and Path(module.destination).stem in named:
+            continue
+        if journal is not None and target.is_file() and not target.is_symlink():
+            journal.track_file(target)
+        if remove_extra_module(paths=paths, module=module) and journal is not None:
+            journal.note_write()
+    if journal is None:
+        return
+    for removed in earlier_names.remove_earlier_klipper_modules(
+        paths, [module.destination for module in manifest.install.extra_modules], journal=journal
+    ):
+        reporter.debug(event="uninstall.earlier_module.removed", path=removed)
+
+
+def _sections_named(paths: RuntimePaths) -> set[str]:
+    """The first word of every section header in the config folder's .cfg files: the Klipper modules it loads."""
+    names: set[str] = set()
+    root = paths.config_root
+    if not root.is_dir():
+        return names
+    for path in root.rglob("*.cfg"):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for match in re.finditer(r"(?m)^\[\s*([^\s\]]+)", text):
+            names.add(match.group(1))
+    return names
+
+
+def _extra_modules_present(paths: RuntimePaths, manifest: Manifest) -> bool:
+    """Whether any of Valve Oil's modules, as this release ships it, is in QIDI's Klipper."""
+    for module in manifest.install.extra_modules:
+        target = paths.managed_klipper_root / module.destination
+        try:
+            if target.is_file() and not target.is_symlink() and \
+                    target.read_bytes() == (paths.installer_root / module.source).read_bytes():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def orphaned_host_record(*, paths: RuntimePaths, manifest: Manifest, environ: dict[str, str],
+                         run) -> tuple[dict | None, tuple[PatchLedgerEntry, ...]]:
+    """What Valve Oil changed that no installed state records any more: the host changes in the copy kept in
+    printer_data, with what it lost to a QIDI update recovered (system_optimizations.recovered_system_ledger), or what
+    the earlier ledgers and the files under Valve Oil's own names give without it, and the config patches the copy
+    holds. The host record is None when it names nothing to undo."""
+    if manifest.system_optimizations is None or not system_root_allowed(paths=paths, environ=environ):
+        return None, ()
+    kept, patch_ledger = None, ()
+    try:
+        data = json.loads((paths.printer_data_root / KEPT_LEDGER_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    if isinstance(data, dict):
+        candidate = data.get("system_ledger")
+        try:
+            if isinstance(candidate, dict) and not system_ledger_needs_migration(candidate):
+                validate_system_ledger(candidate, manifest=manifest, paths=paths)
+                kept = candidate
+        except StateValidationError:
+            kept = None
+        patch_ledger = _parse_kept_patches(data.get("patch_ledger"))
+    ledger = recovered_system_ledger(kept, manifest=manifest, paths=paths, environ=environ, run=run)
+    if not isinstance(ledger, dict) or not ledger.get("restore_preimages"):
+        return None, patch_ledger
+    try:
+        validate_system_ledger(ledger, manifest=manifest, paths=paths)
+    except StateValidationError:
+        return None, patch_ledger
+    return ledger, patch_ledger
+
+
+def _parse_kept_patches(raw) -> tuple[PatchLedgerEntry, ...]:
+    """The config patches the kept copy holds, as the installed state wrote them; none when any is malformed."""
+    if not isinstance(raw, list):
+        return ()
+    entries = []
+    for item in raw:
+        if not isinstance(item, dict):
+            return ()
+        try:
+            entry = PatchLedgerEntry(**{name: item[name] for name in (
+                "id", "file", "section", "option", "expected", "desired", "install_result")})
+        except (KeyError, TypeError):
+            return ()
+        if not all(isinstance(value, str) for value in entry.__dict__.values()) \
+                or entry.file.startswith("/") or ".." in Path(entry.file).parts:
+            return ()
+        entries.append(entry)
+    return tuple(entries)
+
+
+def _kept_patch_changes(*, paths: RuntimePaths, manifest: Manifest, patch_ledger: tuple[PatchLedgerEntry, ...],
+                        include_line: EnsureLineSpec, firmware: str | None):
+    """The config changes that undo the kept config patches still in place, as a whole uninstall undoes them. A QIDI
+    update replaced most of the files they were in, and kept others, such as timelapse.cfg."""
+    if not patch_ledger:
+        return ()
+    entries = tuple(entry for entry in patch_ledger if (paths.printer_data_root / entry.file).is_file())
+    try:
+        ledger = _uninstall_patch_ledger(paths=paths, manifest=manifest, state=_HostRecord({}, entries),
+                                         firmware=firmware)
+        return tuple(_build_uninstall_file_changes(paths=paths, ledger=ledger, include_line=include_line))
+    except (OSError, klipper_cfg.TargetResolutionError, ValueError):
+        return ()
+
+
+def _uninstall_host_changes(*, paths: RuntimePaths, manifest: Manifest, ledger: dict, config_changes, reporter,
+                            input_stream, urlopen, environ: dict[str, str],
+                            system_options: SystemOptimizationCliOptions, run) -> UninstallResult:
+    """Uninstall with no installed state or macros left: the config patches the kept record names that are still in
+    place, Valve Oil's modules in QIDI's Klipper, and the host changes the record names are undone, with the same
+    questions as a whole uninstall, and its records go."""
+    reporter.line(messages.UNINSTALL_HOST_ONLY)
+    if not confirm_yes(
+        reporter=reporter,
+        input_stream=input_stream,
+        question=messages.UNINSTALL_CONFIRMATION_PROMPT,
+        instruction=messages.UNINSTALL_CONFIRMATION_INSTRUCTION,
+        cancel_message=messages.UNINSTALL_CANCELLED,
+    ):
+        raise OperationCancelled(messages.UNINSTALL_CANCELLED)
+    record = _HostRecord(ledger)
+    restore_system = maybe_prompt_restore_system_optimizations(state=record, reporter=reporter,
+                                                               input_stream=input_stream, cli_options=system_options)
+    reboot_authorized = system_options.reboot_host
+    if (restore_system and not reboot_authorized and input_stream is not None
+            and ROCKCHIP_ROOT_SYNC_OPERATION in (ledger.get("restore_preimages") or {})):
+        reboot_authorized = prompt_yes(reporter=reporter, input_stream=input_stream,
+                                       question=messages.UNINSTALL_REBOOT_PROMPT,
+                                       instruction=messages.UNINSTALL_REBOOT_PROMPT_INSTRUCTION)
+    reporter.status(messages.UNINSTALLING)
+    restore_board_firmware(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run,
+                           urlopen=urlopen)
+    screen_root = touchscreen.system_root(environ)
+    screen_was_running = touchscreen.running(run, screen_root)
+    if config_changes:
+        journal = RollbackJournal(paths.recovery_sentinel_path, printer_data_root=paths.printer_data_root,
+                                  source_directory=manifest.backup.source_directory)
+        for change in config_changes:
+            journal.track_file(change.path)
+        try:
+            apply_file_change_plan(config_changes, journal=journal)
+        except BaseException as exc:
+            if journal.write_started:
+                journal.rollback_or_raise(exc, backup_label=None, backup_zip_path=None)
+            raise
+    _remove_extra_modules(paths=paths, manifest=manifest, reporter=reporter, journal=None)
+    _undo_host_changes(paths=paths, manifest=manifest, ledger=ledger, reporter=reporter, input_stream=input_stream,
+                       environ=environ, restore_system=restore_system, run=run, urlopen=urlopen, journal=None)
+    _remove_records(paths, journal=None)
+    result = UninstallResult(patch_results=(), managed_tree_drift=(), backup_label=None, backup_zip_path=None,
+                             reboot_authorized=reboot_authorized)
+    _finish_uninstall(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run,
+                      result=result, screen_root=screen_root, screen_was_running=screen_was_running)
+    _restart_after_uninstall(paths=paths, manifest=manifest, reporter=reporter, urlopen=urlopen)
+    reporter.debug(event="uninstall.complete", dry_run=False, action="host-changes-only")
+    return result
+
+
+def _restart_after_uninstall(*, paths: RuntimePaths, manifest: Manifest, reporter, urlopen) -> None:
+    """Klipper restarts on what the uninstall left, or the restart an earlier run left pending runs and its marker
+    goes."""
+    if paths.restart_marker_path.exists():
+        maybe_restart_pending_service_if_idle(
+            paths=paths,
+            allowed_entries=restart_entries(manifest),
+            reporter=reporter,
+            input_stream=None,
+            urlopen=urlopen,
+        )
+    else:
+        maybe_restart_klipper(paths=paths, reporter=reporter, urlopen=urlopen)
+
+
+class _HostRecord:
+    """The parts of an installed state the host restore and the config patches' undoing read."""
+
+    def __init__(self, ledger: dict, patch_ledger: tuple[PatchLedgerEntry, ...] = ()) -> None:
+        self.system_ledger = ledger
+        self.patch_ledger = patch_ledger
+
+
+def _undo_host_changes(*, paths: RuntimePaths, manifest: Manifest, ledger, reporter, input_stream,
+                       environ: dict[str, str], restore_system: bool, run, urlopen,
+                       journal: RollbackJournal | None) -> None:
+    """Every host change, and what goes with them, after the configuration no longer uses them."""
+    # Enrollment goes before the update check's units, so a check that survives their removal can't install or
+    # reconcile anything; a rollback puts it back.
+    if journal is not None:
+        journal.track_file(enrollment_path(paths))
+    if enrollment_path(paths).exists():
+        if journal is not None:
+            journal.note_write()
+        atomic_delete(enrollment_path(paths))
+    restore_system_optimizations(
+        paths=paths,
+        manifest=manifest,
+        state=_HostRecord(ledger),
+        reporter=reporter,
+        input_stream=input_stream,
+        environ=environ,
+        include_optional=restore_system,
+        run=run,
+        urlopen=urlopen,
+    )
+    retire_earlier_host_names(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
+    boot_logo.uninstall(paths, reporter=reporter, environ=environ, input_stream=input_stream, run=run)
+    # QIDI's touchscreen app is back and writes box.cfg again; the Box monitor and its rule are gone with the host
+    # changes, and its records go with them.
+    box_config.remove_files(paths)
+    # The VO screen's unit went with the host changes; its copy and the operator's choice go too.
+    _remove_vo_screen(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
+    # Valve Oil's Klipper is gone with the host changes: the operator's choice, the launcher's record, and Klipper's
+    # acknowledgement go with it.
+    klipper_tree.remove_state_files(paths.printer_data_root)
+    # vo_box_rfid is gone: the filaments it moved out of QIDI's list for being above the nozzle's limit go back.
+    for problem in filament_database.restore_removed(paths.printer_data_root):
+        reporter.line(f"  QIDI's filaments above the nozzle limit could not all be put back: {problem}.")
+    # Stock QIDI code reads only QIDI's file, so the library filaments saved slots use go into it and none of them
+    # is an unknown ID that stops Klipper. The library stays for a later install.
+    for line in filament_library.export_for_uninstall(printer_data_root=paths.printer_data_root,
+                                                      config_root=paths.config_root, environ=environ,
+                                                      journal=journal):
+        reporter.line(f"  {line}")
+    # The camera's crowsnest.conf flag went with the config patches; QIDI's camera entry goes back with it.
+    camera.after_uninstall(paths, reporter=reporter, urlopen=urlopen)
+    # The 12-hour clock the status service set from the time zone, while nobody has changed it.
+    printer_clock.restore_at_uninstall(paths, reporter=reporter, urlopen=urlopen)
+
+
+def _remove_records(paths: RuntimePaths, *, journal: RollbackJournal | None) -> None:
+    """The kept record of the host changes, once they are undone and the installed state is gone, and the markers an
+    install left."""
+    remove_system_ledger_copy(paths)
+    for marker in (saved_variable_verify_marker_path(paths), install_started_path(paths)):
+        if marker.exists():
+            if journal is not None:
+                journal.note_write()
+            atomic_delete(marker)
+
+
+def _finish_uninstall(*, paths: RuntimePaths, reporter, input_stream, environ, run, result: UninstallResult,
+                      screen_root, screen_was_running: bool) -> None:
+    maybe_remove_addons(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
+    reporter.emit_uninstall_success(
+        patch_results=result.patch_results,
+        managed_tree_drift=result.managed_tree_drift,
+    )
+    _remove_update_check(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
+    _remove_firmware_delivery_state(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
+    _give_touchscreen_to_qidi(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run,
+                              root=screen_root, was_running=screen_was_running)
 
 
 def detect_patch_markers(*, paths: RuntimePaths, state: InstalledState) -> dict[str, bool]:
@@ -664,13 +892,11 @@ def _remove_update_check(*, paths: RuntimePaths, reporter, input_stream, environ
         pass
     if not auto_updates_configured(environ):
         return
-    password = None
-    if not environ.get(SYSTEM_ROOT_ENV):
-        try:
-            password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
-        except SudoError as exc:
-            reporter.line(f"{messages.AUTO_UPDATE_DISABLE_FAILED} {exc.message}")
-            return
+    try:
+        password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
+    except SudoError as exc:
+        reporter.line(f"{messages.AUTO_UPDATE_DISABLE_FAILED} {exc.message}")
+        return
     remove_auto_update_units(environ=environ, run=run, password=password)
 
 
@@ -706,9 +932,9 @@ def _remove_firmware_delivery_state(*, paths: RuntimePaths, reporter, input_stre
         except OSError:
             pass
     firmware_update.remove_files(paths)
-    units = [(directory / name, remove) for directory, name, remove in (
-        (firmware_update.SYSTEMD_DIR, firmware_update.UNIT, firmware_update.remove_unit),
-        (thr_firmware.SYSTEMD_DIR, thr_firmware.RESCUE_UNIT, thr_firmware.remove_rescue_unit))]
+    units = [(firmware_update.unit_path(environ),
+              lambda **kwargs: firmware_update.remove_unit(**kwargs, environ=environ)),
+             (thr_firmware.SYSTEMD_DIR / thr_firmware.RESCUE_UNIT, thr_firmware.remove_rescue_unit)]
     if not any(target.exists() for target, _ in units):
         return
     try:

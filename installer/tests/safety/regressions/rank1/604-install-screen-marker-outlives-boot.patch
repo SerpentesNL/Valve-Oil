@@ -1,0 +1,38 @@
+# Issue #604 (fix 3b5cf0c6, PR #607): the install's .vo_install_screen marker outlived a restart in the middle of an
+# install, and the boot animation took it as an install holding the screen in every later boot, so it never played and
+# never set the framebuffer's mode, and the screen stayed on the boot logo.
+# Property: S1.3
+# Run: install-max4-installed
+diff --git a/installer/system/vo_boot_animation.py b/installer/system/vo_boot_animation.py
+--- a/installer/system/vo_boot_animation.py
++++ b/installer/system/vo_boot_animation.py
+@@ -244,28 +244,7 @@ def app_running(proc="/proc"):
+ 
+ 
+ def screen_owned():
+-    if os.path.exists(os.path.join(PRINTER_DATA, FIRMWARE_UPDATE)):
+-        return True
+-    marker = os.path.join(PRINTER_DATA, INSTALL_SCREEN)
+-    try:
+-        with open(marker, encoding="utf-8") as handle:
+-            lines = handle.read().split()
+-    except OSError:
+-        return False
+-    try:
+-        with open(BOOT_ID, encoding="utf-8") as handle:
+-            boot_id = handle.read().strip()
+-    except OSError:
+-        return True  # which boot wrote it can't be told: the install may be running
+-    if lines[1:2] == [boot_id]:
+-        return True
+-    # Left by an install the printer restarted in the middle of: nothing holds the screen.
+-    try:
+-        os.unlink(marker)
+-        log("removed an install's screen marker from an earlier boot")
+-    except OSError as exc:
+-        log(f"an install's screen marker from an earlier boot could not be removed: {exc}")
+-    return False
++    return any(os.path.exists(os.path.join(PRINTER_DATA, name)) for name in SCREEN_OWNERS)
+ 
+ 
+ def crop(rgb, width, x, y, w, h):

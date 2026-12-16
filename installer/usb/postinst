@@ -121,6 +121,8 @@ copy_set() {
   done <<EOF
 $(plain_sums "$1/SHA256SUMS")
 EOF
+  # The app restarts once dpkg returns, and a power cut after that must find the files whole, not empty.
+  sync
   if check_sums "$1/SHA256SUMS" "$UPDATE"; then
     RESULT=$2
     log "restored QIDI's update folder from $3"
@@ -231,6 +233,8 @@ main() {
   if [ "$RESULT" != restored ] && [ "$RESULT" != restored-copy ]; then
     echo "result=$RESULT" > "$UPDATE/$NO_RESTORE_MARKER" && chmod 0644 "$UPDATE/$NO_RESTORE_MARKER"
   fi
+  # The bundle, the status, and the marker on disk before the launcher reads them.
+  sync
 
   if [ ! -f "$LAUNCHER" ]; then
     log "the zip has no launch.sh; the installer is not started"

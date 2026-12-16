@@ -14,6 +14,7 @@ import time
 import zipfile
 from typing import Iterator, Optional, Union
 
+from . import bundle_swap
 from .fs_atomic import atomic_write_bytes, fsync_directory
 from .path_safety import (
     ensure_external_path_has_no_symlink_components,
@@ -578,10 +579,17 @@ def restore_staged_snapshot_tree(
         destination_root=destination_root,
     )
     try:
-        if destination_root.exists():
-            os.replace(destination_root, old_root)
-            fsync_directory(destination_root.parent)
-        os.replace(replacement_root, destination_root)
+        # One exchange, so a power cut leaves the old tree or the new one at the name; the old one is then at
+        # replacement_root, which the finally removes. Where the kernel can't exchange, two renames with no flush
+        # between, and a lost tree is put back from old_root by the next restore (_swap_leftovers).
+        try:
+            exchanged = destination_root.exists() and bundle_swap.exchange_paths(replacement_root, destination_root)
+        except OSError:
+            exchanged = False
+        if not exchanged:
+            if destination_root.exists():
+                os.replace(destination_root, old_root)
+            os.replace(replacement_root, destination_root)
         fsync_directory(destination_root.parent)
     except Exception:
         if old_root.exists() and not destination_root.exists():
@@ -601,6 +609,7 @@ def _copy_staged_tree_for_swap(
 ) -> tuple[Path, Path]:
     parent = destination_root.parent
     parent.mkdir(parents=True, exist_ok=True)
+    _swap_leftovers(destination_root)
     replacement_root = Path(
         tempfile.mkdtemp(prefix=f".{destination_root.name}.restore-new.", dir=parent)
     )
@@ -623,6 +632,25 @@ def _copy_staged_tree_for_swap(
         if old_root.exists():
             shutil.rmtree(old_root)
         raise
+
+
+def _swap_leftovers(destination_root: Path) -> None:
+    """Remove the trees a restore a power cut stopped left beside `destination_root`, putting the old tree back first
+    when the cut came between the two renames and left nothing at the name."""
+    parent = destination_root.parent
+    old = sorted(parent.glob(f".{destination_root.name}.restore-old.*"), key=lambda item: item.stat().st_mtime)
+    if not (destination_root.exists() or destination_root.is_symlink()) and old:
+        os.replace(old[-1], destination_root)
+        fsync_directory(parent)
+    found = [item for item in parent.glob(f".{destination_root.name}.restore-*.*")
+             if item.name.startswith((f".{destination_root.name}.restore-new.", f".{destination_root.name}.restore-old."))]
+    for item in found:
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+    if found:
+        fsync_directory(parent)
 
 
 def _preserve_ignored_config_symlinks(

@@ -27,6 +27,7 @@ from .box_enablement import (
     maybe_enable_box,
     maybe_initialize_filament_retention,
     maybe_write_required_tool_slot_variables,
+    recover_saved_variables,
     saved_variable_verify_marker_path,
     verify_pending_saved_variable_expectations,
     write_saved_variable_verify_marker,
@@ -250,6 +251,9 @@ def run_install(
     if new_install:
         ensure_klipper_ready_for_new_install(paths, urlopen=urlopen)
 
+    if not dry_run:
+        # Before anything reads or saves them: what a power cut took during an earlier run's SAVE_VARIABLE.
+        recover_saved_variables(paths, reporter=reporter, urlopen=urlopen)
     if saved_variable_verify_marker_path(paths).exists() and safety.klipper_halted(
         paths.moonraker_url, urlopen=urlopen
     ):

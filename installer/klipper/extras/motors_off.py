@@ -46,6 +46,10 @@ class MotorsOff:
                                             self._printing)
 
     def _ready(self):
+        # vo-actor: idle only; skips unless idle_timeout is Ready with no print
+        # printing, paused, or active, and waits while the G-code lock, a
+        # manual probe, a QIDI Box task, a tool change, or a slot motor is
+        # busy.
         self.timer = self.reactor.register_timer(self._check)
 
     def _saved_minutes(self):

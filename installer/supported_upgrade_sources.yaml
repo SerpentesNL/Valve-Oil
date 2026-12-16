@@ -144,6 +144,9 @@ allowed_patch_targets:
 - file: config/klipper-macros-qd/beep.cfg
   section: gcode_macro m300
   option: __section__
+- file: config/timelapse.cfg
+  section: gcode_macro TEST_STREAM_DELAY
+  option: __section__
 - file: config/klipper-macros-qd/filament.cfg
   section: gcode_macro M603
   option: __section__

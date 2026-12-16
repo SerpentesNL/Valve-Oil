@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from . import file_digest
 from .errors import InstallerError
+from .fs_atomic import fsync_directory
 
 
 # Package-built web front ends that nginx serves from their own directories. Each is a pinned zip archive that is
@@ -116,6 +117,9 @@ class StaticBuild:
         discard(removing)
         directory.rename(removing)
         discard(removing)
+        # Gone for good before the record that names it goes, or a power cut brings it back with nothing that
+        # knows it.
+        fsync_directory(directory.parent)
 
 
 # The project's Fluidd fork; QIDI's bundled Fluidd stays untouched as the rollback.

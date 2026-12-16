@@ -186,5 +186,37 @@ class InstallWithConfigLinksTests(unittest.TestCase):
         self.assertEqual((macros / "park.cfg").read_text(encoding="utf-8"), "[gcode_macro MY_PARK]\ngcode:\n")
 
 
+class RestoreSwapLeftoverTests(unittest.TestCase):
+    """A restore swaps the restored config folder in; one a power cut stopped between its two renames (a kernel
+    without exchange) left no config folder, and the next restore puts the old one back before it starts."""
+
+    def test_a_config_folder_a_cut_left_beside_its_name_is_put_back_and_the_rest_removed(self):
+        import tempfile
+
+        from installer.runtime import backup
+
+        printer_data = Path(tempfile.mkdtemp(prefix="vo-restore-swap-")) / "printer_data"
+        old = printer_data / ".config.restore-old.abcd1234"
+        new = printer_data / ".config.restore-new.efgh5678"
+        (old / "KAMP").mkdir(parents=True)
+        (old / "printer.cfg").write_text("[printer]\n", encoding="utf-8")
+        new.mkdir()
+        backup._swap_leftovers(printer_data / "config")
+        self.assertEqual((printer_data / "config/printer.cfg").read_text(encoding="utf-8"), "[printer]\n")
+        self.assertEqual(sorted(path.name for path in printer_data.iterdir()), ["config"])
+
+    def test_leftovers_beside_a_whole_config_folder_are_removed(self):
+        import tempfile
+
+        from installer.runtime import backup
+
+        printer_data = Path(tempfile.mkdtemp(prefix="vo-restore-swap-")) / "printer_data"
+        (printer_data / "config").mkdir(parents=True)
+        (printer_data / "config/printer.cfg").write_text("[printer]\n", encoding="utf-8")
+        (printer_data / ".config.restore-old.abcd1234").mkdir()
+        backup._swap_leftovers(printer_data / "config")
+        self.assertEqual(sorted(path.name for path in printer_data.iterdir()), ["config"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ from subprocess import CompletedProcess
 from unittest import mock
 
 from installer.runtime import addons
+from installer.tests.host.commands import HostCommands
 from installer.runtime.models import AddonSpec, AddonsSpec, SystemKernelModuleSpec, SystemWheelSpec
 
 ADDON = addons.OCTOEVERYWHERE
@@ -27,16 +28,23 @@ UNIT_FILE = f"{addons.UNIT_DIR}/{ADDON.unit}"
 
 
 class FakeHost:
-    """systemctl, venv, and pip as the add-on runtime calls them, against a fake root."""
+    """systemctl, venv, and pip as the add-on runtime calls them, against a fake root. What it runs as root other than
+    systemctl, the test host's stand-ins carry out (installer/tests/host/commands.py)."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.host = HostCommands(root)
         self.commands: list[list[str]] = []
         self.active = "active"
         self.polls = 0
 
     def __call__(self, command, **kwargs):
         command = [str(part) for part in command]
+        if command[:4] == ["sudo", "-S", "-p", ""] and command[4:5] != ["systemctl"]:
+            self.commands.append(command[4:])
+            return self.host(command, **kwargs)
+        if command[:4] == ["sudo", "-S", "-p", ""]:
+            command = command[4:]
         self.commands.append(command)
         if command[:2] == ["systemctl", "is-active"]:
             return CompletedProcess(command, 0, stdout=f"{self.active}\n")
@@ -96,7 +104,8 @@ class AddonLifecycleTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "root"
-        self.root.mkdir()
+        # The folder the printer keeps its units in.
+        (self.root / "etc/systemd/system").mkdir(parents=True)
         self.installer_root = Path(tmp.name) / "bundle/installer"
         self.host = FakeHost(self.root)
 

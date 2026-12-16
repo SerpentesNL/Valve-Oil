@@ -248,6 +248,9 @@ class Status(StatusCase):
             self.write_json(SETTINGS, saved)
             with self.subTest(saved=saved):
                 self.assertEqual(self.status()["auto_update"]["window"], expected)
+        # A file a power cut left empty: no window, as a fresh install has.
+        self.printer.write(SETTINGS, "")
+        self.assertEqual(self.status()["auto_update"]["window"], None)
 
     def test_the_printers_time_zone_is_shown_and_set(self) -> None:
         self.start()

@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from . import file_digest
 from .errors import InstallerError
+from .fs_atomic import fsync_directory
 from .naming import has_marker
 
 
@@ -181,6 +182,9 @@ def remove(directory: Path, removing: Path) -> None:
     discard(removing)
     directory.rename(removing)
     discard(removing)
+    # Gone for good before the record that names it goes, or a power cut brings it back with nothing that
+    # knows it.
+    fsync_directory(directory.parent)
 
 
 def discard(directory: Path) -> None:

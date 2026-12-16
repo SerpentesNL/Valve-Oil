@@ -19,6 +19,8 @@ UNKNOWN_ON_THE_PRINTER = {
     "BUFFER_MONITORING": "stock pause and resume with the Box",
     # QIDI's power-loss resume (virtual_sdcard.py) sends it; the Smart 5's 01.01.02.01 macros don't define it.
     "CLEAR_NOZZLE_PLR": "QIDI's power-loss resume on the Smart 5",
+    # The Q2's stock [idle_timeout] gcode ends with it, and the Q2's 01.01.03.04 config defines no such macro.
+    "_KM_IDLE_TIMEOUT": "the Q2's stock idle timeout",
     # QIDI's PRINT_END sends both; no stock config defines them (config/klipper-macros-qd/start_end.cfg).
     "RESET_FAN_SCALING": "QIDI's PRINT_END",
     "_RESET_LAYER_GCODE": "QIDI's PRINT_END",
@@ -27,12 +29,54 @@ UNKNOWN_ON_THE_PRINTER = {
 CHUTE_REACH = 5.
 
 
+class _Exceptions(logging.Handler):
+    """Every exception logged inside a timer callback or event handler while a flow runs, such as one a Valve Oil
+    module's timer catches and logs. One logged by a command the test sent is the command's error."""
+
+    def __init__(self):
+        super().__init__(logging.ERROR)
+        self.found: list[str] = []
+
+    def emit(self, record):
+        if record.exc_info and record.exc_info[1] is not None and hardware.in_background():
+            error = record.exc_info[1]
+            self.found.append("%s: %s: %s" % (record.getMessage(), type(error).__name__, error))
+
+
 class FlowTestCase(unittest.TestCase):
-    """Klipper's modules log freely while a flow runs; a flow test keeps that out of its output."""
+    """Klipper's modules log freely while a flow runs; a flow test keeps that out of its output.
+
+    An exception out of a timer callback (hardware.ERRORS), or one a module's timer or event handler caught and
+    logged, fails the test unless the test expects it with expect_errors()."""
 
     def setUp(self):
-        logging.disable(logging.CRITICAL)
+        hardware.ERRORS.clear()
+        self.expected_errors: list[tuple[str, str]] = []
+        self.addCleanup(self._check_errors)
+        self.addCleanup(close_printers)
+        logging.disable(logging.WARNING)
         self.addCleanup(logging.disable, logging.NOTSET)
+        root = logging.getLogger()
+        self.exceptions = _Exceptions()
+        handlers, root.handlers = root.handlers, [self.exceptions]
+        self.addCleanup(setattr, root, "handlers", handlers)
+
+    def expect_errors(self, pattern: str, why: str):
+        """Let exceptions whose text contains `pattern` through; `why` names the known.yaml entry or the reason."""
+        self.expected_errors.append((pattern, why))
+
+    def _check_errors(self):
+        found = [text for text, _error in hardware.ERRORS] + self.exceptions.found
+        unexpected = [text for text in found if not any(pattern in text for pattern, _ in self.expected_errors)]
+        self.assertEqual(unexpected, [], "a timer or event handler raised")
+
+
+def close_printers():
+    """End the timer callbacks every printer built since the last call left waiting."""
+    from installer.tests.gcode_flow import printer
+
+    while printer.REACTORS:
+        printer.REACTORS.pop().close()
 
 
 def chute(printer):

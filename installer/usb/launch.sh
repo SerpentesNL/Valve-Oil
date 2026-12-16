@@ -65,8 +65,11 @@ release_touchscreen() {
   start_touchscreen
 }
 
+# The clean-up rule goes only once the drop-in's removal is on disk, so a power cut can't keep the grant without it.
 cleanup() {
-  rm -f "$SUDOERS_DIR/$SUDOERS_NAME" "$SUDOERS_DIR/.$SUDOERS_NAME.tmp" "$TMPFILES_DIR/$TMPFILES_NAME"
+  rm -f "$SUDOERS_DIR/$SUDOERS_NAME" "$SUDOERS_DIR/.$SUDOERS_NAME.tmp"
+  sync
+  rm -f "$TMPFILES_DIR/$TMPFILES_NAME"
   release_touchscreen
   rm -rf "$RUN_DIR"
 }
@@ -209,6 +212,8 @@ grant_sudo() {
   mkdir -p "$TMPFILES_DIR" "$SUDOERS_DIR"
   printf 'r %s\nr %s\n' "$SUDOERS_DIR/$SUDOERS_NAME" "$TMPFILES_DIR/$TMPFILES_NAME" > "$TMPFILES_DIR/$TMPFILES_NAME" \
     || fail "could not write $TMPFILES_DIR/$TMPFILES_NAME"
+  # On disk before the grant, so the next boot removes a grant a power cut leaves.
+  sync
   temporary="$SUDOERS_DIR/.$SUDOERS_NAME.tmp"
   printf '# Valve Oil USB installer: removed when its unit stops, or at the next boot.\n%s ALL=(ALL) NOPASSWD: ALL\n' \
     "$USER_NAME" > "$temporary" || fail "could not write $temporary"
@@ -217,6 +222,7 @@ grant_sudo() {
     fail "visudo rejected the sudoers drop-in"
   fi
   mv "$temporary" "$SUDOERS_DIR/$SUDOERS_NAME" || fail "could not install the sudoers drop-in"
+  sync
   log "gave $USER_NAME passwordless sudo until the unit stops"
 }
 
@@ -280,7 +286,8 @@ unpack_bundle() {
   archive="$HOME_DIR/.cache/valve-oil/usb/$BUNDLE"
   [ -f "$archive" ] || fail "the bundle was not copied from the drive (see the postinst lines above)"
   [ "$(sha256sum < "$archive" | cut -d' ' -f1)" = "$BUNDLE_SHA256" ] || fail "$archive does not match the zip's pin"
-  stage=$(mktemp -d "$HOME_DIR/.valve-oil-usb.XXXXXX") || fail "could not make a staging folder in $HOME_DIR"
+  # Beside ~/valve-oil, named so the next run removes it if this one stops (installer/runtime/bundle_swap.py).
+  stage=$(mktemp -d "$HOME_DIR/.$BUNDLE_NAME.swap-$$-XXXXXX") || fail "could not make a staging folder in $HOME_DIR"
   mkdir "$stage/extract" || { rm -rf "$stage"; fail "could not make a staging folder in $HOME_DIR"; }
   problem=$(python3 -I -c "$UNPACK" "$archive" "$stage/extract" "$BUNDLE_NAME")
   case $? in
@@ -290,8 +297,9 @@ unpack_bundle() {
   esac
   [ -f "$stage/extract/$BUNDLE_NAME/install.sh" ] || { rm -rf "$stage"; fail "the bundle has no install.sh"; }
   chown -R "$OWNER" "$stage/extract/$BUNDLE_NAME" || { rm -rf "$stage"; fail "could not give the bundle to $USER_NAME"; }
-  rm -rf "$INSTALL_DIR"
-  mv "$stage/extract/$BUNDLE_NAME" "$INSTALL_DIR" || { rm -rf "$stage"; fail "could not move the bundle to $INSTALL_DIR"; }
+  # Flushed and swapped in whole, so a power cut leaves the old bundle or the new one.
+  python3 -I "$stage/extract/$BUNDLE_NAME/installer/runtime/bundle_swap.py" "$stage/extract/$BUNDLE_NAME" "$INSTALL_DIR" \
+    || { rm -rf "$stage"; fail "could not move the bundle to $INSTALL_DIR"; }
   rm -rf "$stage"
   rm -f "$archive"
   log "unpacked the bundle to $INSTALL_DIR"

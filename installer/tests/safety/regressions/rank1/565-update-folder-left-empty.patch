@@ -1,0 +1,19 @@
+# Issue #565 (fix c636603e): a Valve Oil USB drive built for older QIDI firmware emptied /home/qidi/update, and every
+# later install, uninstall, restore, and update check stopped with "Could not detect firmware version." This takes out
+# the runs' restore of QIDI's update folder.
+# Property: S1.5
+# Run: install-max4-earlier_usb
+# Cuts: none
+diff --git a/installer/runtime/update_folder.py b/installer/runtime/update_folder.py
+--- a/installer/runtime/update_folder.py
++++ b/installer/runtime/update_folder.py
+@@ -168,8 +168,7 @@ def restore_for_run(paths: RuntimePaths, manifest: Manifest, *, reporter, enviro
+                     dry_run: bool = False, run=subprocess.run, urlopen=None) -> Restored | None:
+     """restore_if_missing for an installer run: as root through sudo (or the root helper) on the printer, asking for
+     the password only when there is something to write."""
+-    if not manifest_missing(paths):
+-        return None
++    return None
+     sudo = None
+     if paths.firmware_manifest_path == PRINTER_MANIFEST:
+         from .sudo import authenticate_sudo, run_sudo
