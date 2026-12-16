@@ -24,6 +24,7 @@
 - `Z_TILT_ADJUST` and `BED_MESH_CALIBRATE` sent with the toolhead at the waste chute, such as from the console right after a print, now come straight forward out of the chute before moving to the first probe point. Before, they cut diagonally across the area behind the bed, outside the space the toolhead has there on the Plus 5 and Q2.
 - While a print runs or is paused, `TOOL_CHANGE_START` from the console is now refused. A QIDI same-slot tool change left without its end no longer makes the next print skip its moves.
 - A bed soak that ends because something changed one heater's target now turns off the other heaters it had turned on.
+- On the Max 4, Plus 5, and Smart 5, the RGB light's status bar now fills with the print's progress for a print started on the VO screen. Before, it stayed at the first LED unless Valve Oil UI was open in a browser. See [issue #745](https://github.com/thelegendtubaguy/valve-oil/issues/745).
 - When a motor [loses steps](docs/tools.md#xy-step-loss-monitor) during print start, the VO screen now explains why the printer cancelled the job and what to check before moving the toolhead. Home on the VO screen and in Valve Oil UI then shows the last print as auto-cancelled.
 
 ## 26.12.14.1

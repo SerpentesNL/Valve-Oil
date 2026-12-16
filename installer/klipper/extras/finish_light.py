@@ -1,4 +1,4 @@
-# The finished print light for Valve Oil.
+# The finished print light for Valve Oil, and the status light's progress.
 #
 # When a print completes, the RGB light breathes in the printer's accent
 # color, the one Valve Oil UI and the VO screen save in Moonraker's database
@@ -18,6 +18,13 @@
 # The accent is read once, as the print completes, from Moonraker's Unix
 # socket on a thread of its own, so Klipper doesn't wait on Moonraker.
 #
+# QIDI's status light fills with the print's progress, but QIDI's neopixel
+# module counts the lit LEDs only when a client reads its status. Valve Oil UI
+# reads it and the VO screen doesn't, so with only the VO screen the bar stayed
+# at the print start's one LED (issue #745). While a print runs, this module
+# reads the light's status every PROGRESS_EVERY seconds. QIDI's module then
+# sends the new count only when it changed, and only on the status light.
+#
 # Saved variable:
 #   vo_finish_light  1 (default) breathes when a print completes, 0 doesn't
 
@@ -30,6 +37,9 @@ import threading
 VARIABLE = "vo_finish_light"
 MACRO = "gcode_macro VO_LIGHT_EFFECT"
 LIGHT_COMMANDS = ("NEOPIXEL_ENABLE", "NEOPIXEL_MODE", "VO_LIGHT_EFFECT")
+# QIDI's RGB light on the Max 4, Plus 5, and Smart 5.
+LIGHT = "neopixel RGB"
+PROGRESS_EVERY = 10.0
 # Valve Oil's own accent, as Valve Oil UI and the VO screen have it.
 DEFAULT_COLOR = (0xf2, 0xb0, 0x5a)
 NAMESPACE = "valve_oil_ui"
@@ -103,6 +113,7 @@ class FinishLight:
         # breathes and VO_LIGHT_EFFECT's colors from before.
         self.lit = None
         self.asker = None
+        self.progress_at = 0.
         self.printer.register_event_handler("klippy:ready", self._ready)
 
     def _ready(self):
@@ -113,8 +124,9 @@ class FinishLight:
             logging.info("vo_finish_light: inactive: no RGB light")
             return
         self.last_state = self._print_state(self.reactor.monotonic())
-        # vo-actor: a print reaching complete, or a print starting; sends only
-        # the RGB light commands, which move nothing.
+        # vo-actor: a print reaching complete, a print starting, or a running
+        # print's progress; sends only the RGB light commands, which move
+        # nothing.
         self.reactor.register_timer(self._tick, self.reactor.NOW)
 
     # ----------------------------------------------------------------- state
@@ -160,6 +172,11 @@ class FinishLight:
                     logging.info("vo_finish_light: a print started")
                     self._put_back()
                 self.last_state = state
+            if state == "printing":
+                if eventtime >= self.progress_at:
+                    self._progress(eventtime)
+            else:
+                self.progress_at = eventtime + PROGRESS_EVERY
             if self.lit is not None and not self._ours():
                 self._taken_over()
             if self.lit is not None and not self._on():
@@ -168,6 +185,13 @@ class FinishLight:
         except Exception:
             logging.exception("vo_finish_light: light failed")
         return eventtime + CHECK
+
+    def _progress(self, eventtime):
+        """Lets QIDI's status light show the print's progress now."""
+        self.progress_at = eventtime + PROGRESS_EVERY
+        light = self.printer.lookup_object(LIGHT, None)
+        if light is not None:
+            light.get_status(eventtime)
 
     def _finished(self):
         if not self._on():
