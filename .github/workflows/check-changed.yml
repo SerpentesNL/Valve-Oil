@@ -116,15 +116,16 @@ jobs:
       - name: Run checks
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --skip core-tests --skip rust
 
-  # The core tests, shared over three runners. Each shard plans the same shares from the same test times and runs
+  # The core tests, shared over four runners. Each shard plans the same shares from the same test times and runs
   # its own; the checks job then checks the shards planned alike, so together they ran every test.
   core-tests:
-    name: core-tests (${{ matrix.shard }}/3)
+    name: core-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # The checks job counts the shards' plans; change it with this.
+        shard: [1, 2, 3, 4]
     steps:
       - *checkout
       - *setup-python
@@ -146,7 +147,7 @@ jobs:
           restore-keys: test-durations-
       - if: steps.plan.outputs.run == 'true'
         name: Run core tests
-        run: python3 scripts/run_installer_core_tests.py --shard ${{ matrix.shard }}/3 --plan-out build/core-tests-plan-${{ matrix.shard }}.json
+        run: python3 scripts/run_installer_core_tests.py --shard ${{ matrix.shard }}/${{ strategy.job-total }} --plan-out build/core-tests-plan-${{ matrix.shard }}.json
       - if: steps.plan.outputs.run != 'true'
         name: No core tests to run
         run: mkdir -p build && echo '{}' > build/core-tests-plan-${{ matrix.shard }}.json
@@ -219,12 +220,13 @@ jobs:
       - name: Check the core test shards planned alike
         run: |
           set -- plans/*.json
-          [ $# -eq 3 ] || { echo "::error::Expected three core test plans, found $*."; exit 1; }
-          if ! cmp -s plans/core-tests-plan-1.json plans/core-tests-plan-2.json \
-             || ! cmp -s plans/core-tests-plan-1.json plans/core-tests-plan-3.json; then
-            echo "::error::The core test shards planned from different test times, so some tests may not have run. Re-run the workflow."
-            exit 1
-          fi
+          [ $# -eq 4 ] || { echo "::error::Expected four core test plans, found $*."; exit 1; }
+          for plan in "$@"; do
+            if ! cmp -s "$1" "$plan"; then
+              echo "::error::The core test shards planned from different test times, so some tests may not have run. Re-run the workflow."
+              exit 1
+            fi
+          done
       - if: github.event_name == 'pull_request'
         name: Name the tree this run checked
         id: tested
