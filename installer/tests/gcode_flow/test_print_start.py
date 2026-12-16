@@ -633,13 +633,26 @@ class PrintStartTests(checks.FlowTestCase):
                 self.assertIn("_VO_PREPARE_PRINT_MESH", [c.name for c in printer.trace])
                 self.assert_primes_only_on_the_prime_line(printer, job)
 
-    def test_another_file_drops_the_retry(self):
-        """Kept, a pause in the next print would resume into this one's homing and leveling, over the part."""
+    def test_another_file_waits_for_the_cancel_that_drops_the_retry(self):
+        """Another file doesn't start over the paused print, so the retry stays for its resume. Kept past the cancel, a
+        pause in the next print would resume into this one's homing and leveling, over the part."""
+        next_print = "G28\nG1 X150 Y150 Z2 F600\nPAUSE\nG1 X155 Y150 F3000\n"
         for printer_id in self.LOAD_PRINTERS:
             with self.subTest(printer=printer_id):
                 printer, _ = self.failed_load(printer_id)
-                printer.print_file("G28\nG1 X150 Y150 Z2 F600\nPAUSE\nG1 X155 Y150 F3000\n")
+                with self.assertRaisesRegex(printer.command_error, "SDCARD_PRINT_FILE can't run"):
+                    printer.print_file(next_print)
+                self.assertEqual(printer.status("print_stats")["state"], "paused")
+                self.assertEqual(printer.status(self.RETRY)["pending"], 1)
+                printer.command("CANCEL_PRINT")
                 self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+                printer.vendor.load_failure = None
+                printer.print_file(next_print)
+                printer.command("RESUME")
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                names = [c.name for c in printer.trace]
+                self.assertNotIn("_VO_START_LOAD_RETRY", names)
+                self.assertNotIn("BOX_PRINT_START", names)
 
     def test_a_box_load_that_leaves_the_toolhead_empty_pauses(self):
         """Nothing paused the print, so print start does."""
