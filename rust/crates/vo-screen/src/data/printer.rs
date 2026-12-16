@@ -119,6 +119,8 @@ const SUBSCRIBE: &[&str] = &[
     "vo_start_stages",
     "vo_box_runout_continue",
     "vo_box_heat",
+    // Settings → Printer's bed mesh area and probe points; it changes only when Klipper starts.
+    super::mesh_grid::OBJECT,
     super::bed_dry::OBJECT,
     super::lights::CASELIGHT_PIN,
     super::control::POLAR_COOLER,
