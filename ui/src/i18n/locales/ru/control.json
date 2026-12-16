@@ -150,7 +150,8 @@
       "part_fan": "Обдув модели",
       "auxiliary_cooling_fan": "Вспомогательный",
       "auxiliary_cooling_fan2": "Вспомогательный 2",
-      "chamber_circulation_fan": "Вытяжной"
+      "chamber_circulation_fan": "Вытяжной",
+      "chamber_fan": "Вентилятор нагревателя камеры"
     },
     "fans": "Вентиляторы",
     "run_by_klipper": "Управляется Klipper",

@@ -12,6 +12,8 @@ export type VoSettingContext = {
   closedLoop: boolean
   /** A QIDI Box is connected. */
   box: boolean
+  /** vo_bed_mesh_grid can set the bed mesh's area and probe points. */
+  meshGrid?: boolean
 }
 
 type Base = {
@@ -41,7 +43,11 @@ export type VoMeshProfile = Base & { kind: 'mesh'; default: '' }
 /** One of `options`, each titled settings.printer.<name>_<option>. `test` is the command that plays an option.
  * A `numeric` choice's options are numbers, saved unquoted. */
 export type VoChoice = Base & { kind: 'choice'; default: string; options: string[]; test?: string; numeric?: boolean }
-export type VoSetting = VoSwitch | VoNumber | VoMeshProfile | VoChoice
+/** An X and a Y for [bed_mesh] `option`, whose default and limits come from vo_bed_mesh_grid (meshGrid*). */
+export type VoMeshGrid = Base & { kind: 'grid'; option: MeshGridOption; default: null }
+export type VoSetting = VoSwitch | VoNumber | VoMeshProfile | VoChoice | VoMeshGrid
+/** A setting saved as one value with a default of its own. */
+export type VoValueSetting = Exclude<VoSetting, VoMeshGrid>
 
 const has = (object: string) => (c: VoSettingContext) => c.objects.includes(object)
 /** vo_motors_off's choices, in minutes; 0 never turns the motors off. */
@@ -66,6 +72,9 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_chamber_heat_aux_fan', group: 'print', kind: 'choice', numeric: true, default: '50', options: CHAMBER_HEAT_AUX_FAN, bare: true, when: (c) => c.objects.includes('heater_generic chamber') && c.objects.includes('fan_generic auxiliary_cooling_fan'), doc: 'print-start.md#auxiliary-fan-while-heating-the-chamber' },
   { name: 'vo_pause_timeout_hours', group: 'print', kind: 'number', default: 72, min: 1, max: 720, step: 1, digits: 0, unit: 'h', when: has('vo_pause_timeout'), doc: 'print-start.md#long-pauses' },
   { name: 'vo_bed_mesh_fade_end', group: 'print', kind: 'number', default: 10, min: 0, max: 100, step: 1, digits: 0, unit: 'mm', restart: true, when: has('vo_bed_mesh_fade'), doc: 'print-start.md#bed-mesh-fade' },
+  { name: 'vo_bed_mesh_min', group: 'print', kind: 'grid', option: 'mesh_min', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
+  { name: 'vo_bed_mesh_max', group: 'print', kind: 'grid', option: 'mesh_max', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
+  { name: 'vo_bed_mesh_probe_count', group: 'print', kind: 'grid', option: 'probe_count', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
   { name: 'vo_polar_cooler_attached', group: 'print', kind: 'switch', default: false, when: has('output_pin polar_cooler'), doc: 'print-start.md#polar-cooler' },
   { name: 'vo_keep_loaded_between_prints', group: 'print', kind: 'switch', default: true, when: (c) => c.box, doc: 'print-start.md#end-of-print-filament' },
 
@@ -99,7 +108,7 @@ const TRUE_WORDS = ['1', 'true', 'yes', 'on', 'enable', 'enabled']
 
 /** The setting's value from save_variables. While it isn't saved, the value in use (`inUse`) where that is one of its
  * values, else its default. Read as Valve Oil's modules read it. */
-export function voSettingValue(setting: VoSetting, variables: Record<string, unknown>, status: Status = {}): boolean | number | string {
+export function voSettingValue(setting: VoValueSetting, variables: Record<string, unknown>, status: Status = {}): boolean | number | string {
   const raw = variables[setting.name]
   if (raw === undefined || raw === null) return voSettingInUse(setting, variables, status) ?? setting.default
   return read(setting, raw) ?? setting.default
@@ -107,7 +116,7 @@ export function voSettingValue(setting: VoSetting, variables: Record<string, unk
 
 /** The config's own value while the setting isn't saved and that differs from its default, which saving keeps
  * through a QIDI update. */
-export function voSettingInUse(setting: VoSetting, variables: Record<string, unknown>, status: Status): boolean | number | string | undefined {
+export function voSettingInUse(setting: VoValueSetting, variables: Record<string, unknown>, status: Status): boolean | number | string | undefined {
   if (!setting.inUse || (variables[setting.name] !== undefined && variables[setting.name] !== null)) return undefined
   const [object, field] = setting.inUse
   const raw = status[object]?.[field]
@@ -118,7 +127,7 @@ export function voSettingInUse(setting: VoSetting, variables: Record<string, unk
 
 type Status = Record<string, Record<string, unknown> | undefined>
 
-function read(setting: VoSetting, raw: unknown): boolean | number | string | undefined {
+function read(setting: VoValueSetting, raw: unknown): boolean | number | string | undefined {
   if (setting.kind === 'switch') return typeof raw === 'string' ? TRUE_WORDS.includes(raw.trim().toLowerCase()) : Number(raw) !== 0
   if (setting.kind === 'number') {
     const n = Number(raw)
@@ -132,7 +141,7 @@ function read(setting: VoSetting, raw: unknown): boolean | number | string | und
 }
 
 /** The command that saves `value`. A bed mesh profile and a choice are saved quoted, as docs/settings.md asks. */
-export function voSettingCommand(setting: VoSetting, value: boolean | number | string) {
+export function voSettingCommand(setting: VoValueSetting, value: boolean | number | string) {
   if (setting.kind === 'switch') return gcode`SAVE_VARIABLE VARIABLE=${setting.name} VALUE=${value ? 1 : 0}`
   if (setting.kind === 'number' || (setting.kind === 'choice' && setting.numeric)) return gcode`SAVE_VARIABLE VARIABLE=${setting.name} VALUE=${Number(value)}`
   const name = String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
@@ -140,3 +149,60 @@ export function voSettingCommand(setting: VoSetting, value: boolean | number | s
 }
 
 export const voDocUrl = (doc: string) => `https://github.com/thelegendtubaguy/Valve-Oil/blob/main/docs/${doc}`
+
+export type MeshGridOption = 'mesh_min' | 'mesh_max' | 'probe_count'
+export type Pair = [number, number]
+export type MeshGrid = Record<MeshGridOption, Pair>
+/** vo_bed_mesh_grid's status: printer.cfg's own [bed_mesh] values, the probe counts Klipper takes for its algorithm,
+ * and the area's smallest side. */
+export type MeshGridStatus = MeshGrid & { probe_count_limits: Pair; min_span: number }
+
+const MESH_GRID_VARIABLES: Record<MeshGridOption, string> = { mesh_min: 'vo_bed_mesh_min', mesh_max: 'vo_bed_mesh_max', probe_count: 'vo_bed_mesh_probe_count' }
+
+function pair(raw: unknown, whole = false): Pair | null {
+  if (!Array.isArray(raw) || raw.length !== 2) return null
+  const [x, y] = raw
+  const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && (!whole || Number.isInteger(v))
+  return ok(x) && ok(y) ? [x, y] : null
+}
+
+/** vo_bed_mesh_grid's status, or null while it can't set the mesh. */
+export function meshGridStatus(raw: Record<string, unknown> | undefined): MeshGridStatus | null {
+  const mesh_min = pair(raw?.mesh_min)
+  const mesh_max = pair(raw?.mesh_max)
+  const probe_count = pair(raw?.probe_count, true)
+  const probe_count_limits = pair(raw?.probe_count_limits, true)
+  const min_span = Number(raw?.min_span)
+  if (!mesh_min || !mesh_max || !probe_count || !probe_count_limits || !Number.isFinite(min_span)) return null
+  return { mesh_min, mesh_max, probe_count, probe_count_limits, min_span }
+}
+
+/** The mesh Klipper builds at its next start: each saved value vo_bed_mesh_grid takes, else printer.cfg's. It
+ * takes a count within the limits, and an area inside printer.cfg's at least min_span a side. */
+export function meshGridValues(variables: Record<string, unknown>, status: MeshGridStatus): MeshGrid {
+  const [low, high] = status.probe_count_limits
+  const saved = (option: MeshGridOption) => pair(variables[MESH_GRID_VARIABLES[option]], option === 'probe_count')
+  const count = saved('probe_count')
+  const out: MeshGrid = {
+    mesh_min: saved('mesh_min') ?? status.mesh_min,
+    mesh_max: saved('mesh_max') ?? status.mesh_max,
+    probe_count: count && count.every((n) => n >= low && n <= high) ? count : status.probe_count,
+  }
+  const inside = [0, 1].every((i) => out.mesh_min[i] >= status.mesh_min[i] && out.mesh_max[i] <= status.mesh_max[i] && out.mesh_max[i] - out.mesh_min[i] >= status.min_span)
+  if (!inside) Object.assign(out, { mesh_min: status.mesh_min, mesh_max: status.mesh_max })
+  return out
+}
+
+/** What the X (0) or Y (1) of `option` can be set to, given the others. */
+export function meshGridRange(option: MeshGridOption, axis: 0 | 1, values: MeshGrid, status: MeshGridStatus): Pair {
+  if (option === 'probe_count') return status.probe_count_limits
+  // Whole mm, rounded inward, as the VO screen's keypad takes them.
+  const [low, high] = option === 'mesh_min' ? [status.mesh_min[axis], values.mesh_max[axis] - status.min_span] : [values.mesh_min[axis] + status.min_span, status.mesh_max[axis]]
+  return [Math.ceil(low), Math.floor(high)]
+}
+
+/** The command that saves `value` for `option`, or with null goes back to printer.cfg's. */
+export function meshGridCommand(option: MeshGridOption, value: Pair | null) {
+  const name = MESH_GRID_VARIABLES[option]
+  return value ? gcode`SAVE_VARIABLE VARIABLE=${name} VALUE=[${value[0]},${value[1]}]` : `SAVE_VARIABLE VARIABLE=${name} VALUE=None`
+}

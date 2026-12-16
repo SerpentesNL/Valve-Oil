@@ -16,19 +16,21 @@ export const nameOf = (obj: string) => (obj.includes(' ') ? obj.slice(obj.indexO
 /** Whether a pin takes a level rather than on or off. The beeper plays notes as a pwm_cycle_time pin, and stays a switch. */
 export const isPwmPin = (obj: string, cfg?: Record<string, unknown>) => nameOf(obj) !== 'beeper' && (cfg?.pwm === true || typeOf(obj) !== 'output_pin')
 
-/** A fan's name as the Fluidd fork shows it: the part fan, and QIDI's chamber_circulation_fan as the exhaust fan. */
+/** A fan's name as the Fluidd fork shows it: the part fan, QIDI's chamber_circulation_fan as the exhaust fan, and the
+ * chamber_fan Klipper runs with the chamber heater as the chamber heater fan. */
 export function fanLabel(obj: string) {
   if (obj === 'fan') return t('control.outputs.fan_names.part_fan')
   const key = QIDI_FAN_NAMES[nameOf(obj)]
   return key ? t(key) : objectLabel(obj)
 }
 
-// QIDI's fan names, as Valve Oil's touchscreen labels them.
+// QIDI's fan names, as Valve Oil's touchscreen labels the ones it shows.
 const QIDI_FAN_NAMES: Record<string, MessageKey> = {
   cooling_fan: 'control.outputs.fan_names.part_fan',
   auxiliary_cooling_fan: 'control.outputs.fan_names.auxiliary_cooling_fan',
   auxiliary_cooling_fan2: 'control.outputs.fan_names.auxiliary_cooling_fan2',
   chamber_circulation_fan: 'control.outputs.fan_names.chamber_circulation_fan',
+  chamber_fan: 'control.outputs.fan_names.chamber_fan',
 }
 export const QIDI_FAN_ORDER = Object.keys(QIDI_FAN_NAMES)
 
