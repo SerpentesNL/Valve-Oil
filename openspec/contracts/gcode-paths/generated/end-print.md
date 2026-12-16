@@ -181,7 +181,7 @@ Forbidden patterns:
 
 Condition: `keep filament loaded between prints is on, the Box is in use, and filament is at the toolhead`
 
-Source: `installer/klipper/macros/filament.cfg:549-556`
+Source: `installer/klipper/macros/filament.cfg:616-623`
 
 Direct visible macro calls in branch slice:
 
@@ -207,7 +207,7 @@ Forbidden patterns:
 
 Condition: `filament is not kept loaded for the next print`
 
-Source: `installer/klipper/macros/filament.cfg:557-572`
+Source: `installer/klipper/macros/filament.cfg:624-639`
 
 Direct visible macro calls in branch slice:
 
@@ -239,7 +239,7 @@ Forbidden patterns:
 
 Condition: `every print end; tool mappings reset only after a print that ended normally`
 
-Source: `installer/klipper/macros/filament.cfg:620-658`
+Source: `installer/klipper/macros/filament.cfg:694-732`
 
 Direct visible macro calls in branch slice:
 
@@ -277,7 +277,7 @@ Forbidden patterns:
 
 Condition: `after the cooldown starts; each wipe waits for the nozzle to cool to its stage`
 
-Source: `installer/klipper/macros/filament.cfg:671-687`
+Source: `installer/klipper/macros/filament.cfg:745-761`
 
 Direct visible macro calls in branch slice:
 
@@ -310,7 +310,7 @@ Forbidden patterns:
 
 Condition: `older slicer packs' single end-cleanup command`
 
-Source: `installer/klipper/macros/filament.cfg:691-694`
+Source: `installer/klipper/macros/filament.cfg:765-768`
 
 Direct visible macro calls in branch slice:
 
@@ -356,7 +356,7 @@ Forbidden patterns:
 
 Condition: `the operator stops the print from Fluidd, the touchscreen, or the console`
 
-Source: `installer/klipper/macros/cancel.cfg:70-95`
+Source: `installer/klipper/macros/cancel.cfg:71-97`
 
 Direct visible macro calls in branch slice:
 
@@ -387,7 +387,7 @@ Forbidden patterns:
 
 Condition: `every operator cancel; the bed drops only with Z homed in Klipper, and the toolhead goes to the chute only with X and Y homed`
 
-Source: `installer/klipper/macros/cancel.cfg:99-119`
+Source: `installer/klipper/macros/cancel.cfg:101-121`
 
 Direct visible macro calls in branch slice:
 
@@ -456,7 +456,7 @@ Forbidden patterns:
 
 Condition: `the nozzle is at or above 170C when the print is stopped`
 
-Source: `installer/klipper/macros/cancel.cfg:127-141`
+Source: `installer/klipper/macros/cancel.cfg:129-143`
 
 Direct visible macro calls in branch slice:
 
@@ -483,7 +483,7 @@ Forbidden patterns:
 
 Condition: `a print error cancels the print, dropping the bed up to 50 mm when Z is homed and moving nothing else`
 
-Source: `installer/klipper/macros/cancel.cfg:26-64`
+Source: `installer/klipper/macros/cancel.cfg:26-65`
 
 Direct visible macro calls in branch slice:
 

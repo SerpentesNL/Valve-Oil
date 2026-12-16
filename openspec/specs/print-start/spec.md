@@ -184,6 +184,38 @@ Valve Oil's print start SHALL report, while it runs, every stage of that start i
 - **WHEN** a print starts on a Smart 5
 - **THEN** the stages have no leveling or Z home
 
+### Requirement: A failed Box load stops print start
+When the Box load at print start fails, print start SHALL stop, pause the print, and turn the nozzle off before it purges, waits for the bed or chamber, levels, or probes.
+
+#### Scenario: The filament sticks before the toolhead
+- **WHEN** the first load ends with `QDE_004_006`
+- **THEN** the print pauses without a purge, a leveling probe, or a mesh
+- **AND** resuming with the filament free loads it, levels, meshes, primes, and prints
+
+#### Scenario: The load cell doesn't respond
+- **WHEN** the first load ends with `QDE_004_024` and filament is at the toolhead sensor
+- **THEN** the print pauses and the console says to check that the filament entered the extruder
+- **AND** resuming purges, levels, meshes, primes, and prints without another load, since QIDI takes the slot as loaded
+
+### Requirement: Resume retries a failed Box load
+Resume, from any client, SHALL run print start's filament prep again, with the tool's slot as mapped then, and carry the print on only once filament is at the toolhead and the prep has finished. A retry that fails or ends with an error SHALL leave the print paused and able to be retried. Cancel, a print error, another file, and a Klipper restart SHALL clear the retry.
+
+#### Scenario: The retry fails too
+- **WHEN** the operator resumes and the load fails again
+- **THEN** the print stays paused with the nozzle off, and the next resume tries the load again
+
+#### Scenario: The retry ends with an error
+- **WHEN** the operator resumes and a step after the load raises an error
+- **THEN** the print stays paused, and the next resume runs the whole prep again
+
+#### Scenario: Another print started instead
+- **WHEN** the operator starts another file during the pause, and that print pauses later
+- **THEN** resuming it doesn't run the first print's prep
+
+#### Scenario: The Box was turned off since
+- **WHEN** the operator turns Use QIDI Box off during the pause and resumes with no filament at the toolhead
+- **THEN** the print stays paused and the console says to load filament
+
 ### Requirement: Print start stages end with the start
 The reported stages SHALL clear when the start ends, is cancelled, or fails, and SHALL stay through a pause during the start, all without new start G-code.
 

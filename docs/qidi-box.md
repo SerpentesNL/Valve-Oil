@@ -395,6 +395,10 @@ When a step of a Box load, unload, or eject fails, QIDI pauses it with a line su
 
 With QIDI's code, `FLOW_STOP` never finished and only a Klipper restart got the printer back. It now finishes straight away. A step that ends with an error, such as `Communication timeout during homing` from a Box motor, is now paused like a failed step, so Retry and Stop work. A load, unload, or eject outside a print also switches to absolute positioning first, which stops `Move out of range` failures after something left relative positioning on.
 
+### Failed load at print start
+
+When the Box doesn't load the first filament, the print pauses right away with the nozzle off. Free the filament, then **Resume** to load it again and carry on with print start, or cancel the print. After `QDE_004_024` the filament is at the toolhead and the Box doesn't load it again, so check that it entered the extruder before you resume.
+
 ### Failed tool changes during a print
 
 When a step of a filament change during a print fails, the print pauses, and **Resume** finishes the change and carries on. A step that ended with an error, such as `Error during homing b_endstop: Communication timeout during homing`, used to cancel the print. It now pauses it too, and the console says which step failed and why. Only a Klipper shutdown, such as a lost Box connection, still ends the print.

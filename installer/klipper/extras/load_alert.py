@@ -137,6 +137,7 @@ OPERATOR_SCRIPTS = ("PAUSE", "M601", "M25")
 OPERATOR_ENDPOINTS = ("pause_resume/pause",)
 PRINT_STATES = ("printing", "paused")
 SPOOL_CHOICE = "gcode_macro _VO_START_SPOOL_CHOICE"
+LOAD_RETRY = "gcode_macro _VO_START_LOAD_RETRY"
 STEP_LOSS = "vo_step_loss_monitor"
 STEP_LOSS_ACTIONS = ("pause", "recover")
 # QIDI's sub statuses that say why a print paused.
@@ -187,10 +188,22 @@ class LoadAlert:
         # Nonzero while the operator's own pause request runs.
         self.operator = 0
         self.pause_wait = None
+        # PAUSE commands so far, also ones sent while paused. Print start
+        # compares it across the Box load, whose failure only sends PAUSE.
+        self.pauses = 0
         self.gcode.register_command("VO_LOAD_ALERT_TEST",
                                     self.cmd_VO_LOAD_ALERT_TEST,
                                     desc=self.cmd_VO_LOAD_ALERT_TEST_help)
         self.printer.register_event_handler("klippy:ready", self._ready)
+        self.printer.register_event_handler("virtual_sdcard:reset_file",
+                                            self._forget_retry)
+
+    def _forget_retry(self):
+        # The print it belongs to is gone. A later print's resume would home
+        # and probe over its part.
+        retry = self.printer.lookup_object(LOAD_RETRY, None)
+        if retry is not None:
+            retry.variables = dict(retry.variables, pending=0)
 
     def _ready(self):
         beeper = self.printer.lookup_object(BEEPER, None)
@@ -405,6 +418,7 @@ class LoadAlert:
 
     # ----------------------------------------------------------------- pause
     def cmd_PAUSE(self, gcmd):
+        self.pauses += 1
         was_paused = self._paused()
         operator = self.operator > 0
         step_loss = getattr(self.printer.lookup_object(STEP_LOSS, None),
@@ -482,6 +496,9 @@ class LoadAlert:
         runout = self._status("vo_box_runout_continue", eventtime)
         if runout.get("cause") == "tangled":
             return "tangled", ""
+        retry = self.printer.lookup_object(LOAD_RETRY, None)
+        if _truthy(getattr(retry, "variables", {}).get("pending")):
+            return "box_step", "BOX_LOAD"
         sub = self._status("print_stats_manager", eventtime).get("sub_status")
         if sub in SUB_STATUS_REASONS:
             return SUB_STATUS_REASONS[sub], ""
@@ -587,7 +604,8 @@ class LoadAlert:
         if wait is not None and wait["reason"] is not None:
             pause = {"reason": wait["reason"], "step": wait["step"],
                      "since": wait["since"]}
-        return {"waiting": self.episode is not None, "pause": pause}
+        return {"waiting": self.episode is not None, "pause": pause,
+                "pauses": self.pauses}
 
 
 def _truthy(value):

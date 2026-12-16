@@ -492,6 +492,115 @@ class PrintStartTests(checks.FlowTestCase):
                 self.assert_no_box_commands(printer)
                 self.assertEqual(printer.variables()["enable_box"], 1)
 
+    LOAD_PRINTERS = (*FIRMWARE, "q2")
+    RETRY = "gcode_macro _VO_START_LOAD_RETRY"
+
+    def failed_load(self, printer_id, failure="QDE_004_006", slicer_name="orca"):
+        """A print on 1A whose load at print start fails."""
+        box = BoxSetup(boxes=1, enable_box=1, tools={0: "slot0", 1: "slot1"}, loaded_slot="slot16", current_tool=0,
+                       load_failure=failure)
+        printer = FlowPrinter(printer_id, box=box)
+        printer.set_filament_detected(False)
+        job = slicer.print_from_start(slicer_name, printer_id, filaments=[slicer.Filament()] * 2, tool=0,
+                                      toolchanges=0)
+        printer.print_file(job.text)
+        return printer, job
+
+    def assert_stopped_at_the_load(self, printer, loads):
+        self.assertEqual(printer.status("print_stats")["state"], "paused")
+        self.assertEqual(printer.status(self.RETRY)["pending"], 1)
+        self.assertEqual(printer.status("extruder")["target"], 0.)
+        names = [c.name for c in printer.trace]
+        self.assertEqual(names.count("BOX_PRINT_START"), loads)
+        self.assertFalse({"VO_EXTRUSION_AND_FLUSH", "VO_WAIT_BED", "Z_TILT_ADJUST", "_VO_PREPARE_PRINT_MESH"} &
+                         set(names))
+        printer.reactor.advance(printer.reactor.monotonic() + 2.)
+        pause = printer.status("vo_load_alert")["pause"]
+        self.assertEqual((pause["reason"], pause["step"]), ("box_step", "BOX_LOAD"))
+
+    def test_a_failed_box_load_stops_print_start_and_resume_loads_again(self):
+        """QIDI's failed load only sends PAUSE, which a macro outruns. A load cell that never responds (QDE_004_024)
+        fails with filament at the sensor."""
+        for printer_id in self.LOAD_PRINTERS:
+            for failure, slicer_name in (("QDE_004_006", "orca"), ("QDE_004_024", "qidistudio")):
+                with self.subTest(printer=printer_id, failure=failure):
+                    printer, job = self.failed_load(printer_id, failure, slicer_name)
+                    self.assert_stopped_at_the_load(printer, 1)
+
+                    if failure == "QDE_004_006":
+                        printer.command("RESUME")
+                        self.assert_stopped_at_the_load(printer, 2)
+                        printer.vendor.load_failure = None
+                    # With filament at the sensor QIDI's print start takes the slot as loaded and tries no load again.
+                    printer.command("RESUME")
+                    self.assertEqual(printer.status("print_stats")["state"], "complete")
+                    self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+                    self.assertTrue(printer.status("filament_switch_sensor filament_switch_sensor")
+                                    ["filament_detected"])
+                    self.assert_primes_only_on_the_prime_line(printer, job)
+                    self.assert_z_homes_after_leveling(printer)
+                    checks.assert_rear_moves_around_the_chute(self, printer)
+
+    def test_cancel_after_a_failed_box_load_clears_the_retry(self):
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, _ = self.failed_load(printer_id)
+                printer.command("CANCEL_PRINT")
+                self.assertEqual(printer.status("print_stats")["state"], "cancelled")
+                self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+
+    def test_resume_after_a_failed_box_load_wants_filament_with_the_box_turned_off(self):
+        """Without the Box, print start would carry on from an external spool that isn't there."""
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, job = self.failed_load(printer_id)
+                printer.command("SAVE_VARIABLE VARIABLE=enable_box VALUE=0")
+                printer.command("RESUME")
+                self.assert_stopped_at_the_load(printer, 1)
+                printer.vendor.hub_slot = None
+                printer.set_filament_detected(True)
+                printer.command("RESUME")
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertEqual([c.name for c in printer.trace].count("BOX_PRINT_START"), 1)
+                self.assert_primes_only_on_the_prime_line(printer, job)
+
+    def test_an_error_in_the_retry_keeps_it_for_the_next_resume(self):
+        """A resume that dropped the retry would print without print start's leveling and mesh."""
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, job = self.failed_load(printer_id)
+                printer.vendor.load_failure = None
+                wait_bed = printer.gcode.gcode_handlers["VO_WAIT_BED"]
+
+                def fail(gcmd):
+                    raise gcmd.error("bed wait failed")
+                printer.gcode.gcode_handlers["VO_WAIT_BED"] = fail
+                with self.assertRaisesRegex(Exception, "bed wait failed"):
+                    printer.command("RESUME")
+                self.assertEqual(printer.status("print_stats")["state"], "paused")
+                self.assertEqual(printer.status(self.RETRY)["pending"], 1)
+                printer.gcode.gcode_handlers["VO_WAIT_BED"] = wait_bed
+                printer.command("RESUME")
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+                self.assertIn("_VO_PREPARE_PRINT_MESH", [c.name for c in printer.trace])
+                self.assert_primes_only_on_the_prime_line(printer, job)
+
+    def test_another_file_drops_the_retry(self):
+        """Kept, a pause in the next print would resume into this one's homing and leveling, over the part."""
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, _ = self.failed_load(printer_id)
+                printer.print_file("G28\nG1 X150 Y150 Z2 F600\nPAUSE\nG1 X155 Y150 F3000\n")
+                self.assertEqual(printer.status(self.RETRY)["pending"], 0)
+
+    def test_a_box_load_that_leaves_the_toolhead_empty_pauses(self):
+        """Nothing paused the print, so print start does."""
+        for printer_id in self.LOAD_PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer, _ = self.failed_load(printer_id, "silent")
+                self.assert_stopped_at_the_load(printer, 1)
+
     def test_other_toolhead_and_hub_readings_keep_the_box_start(self):
         """Filament at the hub (the Box's own, or left there by a failed load), an empty toolhead, or Use QIDI Box
         off leave print start as it was."""

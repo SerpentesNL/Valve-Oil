@@ -83,6 +83,7 @@ CODES = {
     # 01.01.07.02 sends it where 01.01.07.01 responded `can not recognize the loaded filament` (static-recovered).
     "QDE_004_021": "Unable to recognize loaded filament.",
     "QDE_004_022": "",
+    "QDE_004_024": "",
     "QDE_004_027": "",
     # From 01.01.07.02's RS-485 tool change with no Box attached (BoxAdapterV2.filament_printing_manager).
     "QDE_004_029": "Unable to recognize the loaded filament.",
@@ -122,6 +123,7 @@ class BoxSetup:
     caught: bool = False
     # An error a Box motor raises during an unload, such as a homing timeout.
     unload_error: str | None = None
+    load_failure: str | None = None
     auto_reload_detect: int = 0
     # How far back each slot's filament moves on its own motor before its tip passes the inlet sensor, in mm; a slot
     # not listed never clears.
@@ -751,7 +753,10 @@ class BoxStepper:
         arms its auto-feed (auto_start(40, 40, 18, 1, slot)), and saves slot_sync as the slot. A hub that never
         triggers, or another slot's filament at it, saves the slot state -2, disables the slot motor, and reports
         QDE_004_006; a toolhead sensor that never triggers runs retries at X30 Y30 and X390 Y30 first. Here the
-        filament reaches the hub and the toolhead, and the load cell responds after the first 40 mm."""
+        filament reaches the hub and the toolhead, and the load cell responds after the first 40 mm, unless
+        vendor.load_failure is QDE_004_006, the toolhead sensor never triggering, or QDE_004_024, the load cell never
+        responding with filament at the sensor; the retries and shakes before them aren't modelled. "silent" isn't seen
+        in QIDI's code: the load reports nothing and the toolhead stays empty."""
         vendor = self.vendor
         self.gcode.run_script_from_command("M400")
         if self.slot not in vendor.inlets:
@@ -764,7 +769,15 @@ class BoxStepper:
             return False
         vendor.hub_slot = self.slot
         vendor.save("last_load_slot", self.slot)
+        if vendor.load_failure == "silent":
+            return True
+        if vendor.load_failure == "QDE_004_006":
+            vendor.report(vendor.load_failure)
+            return False
         vendor.printer.set_filament_detected(True)
+        if vendor.load_failure:
+            vendor.report(vendor.load_failure)
+            return False
         vendor.save(self.slot, 2)
         vendor.printer.lookup_object("box_autofeed").auto_abort()
         self.extruder_stepper.sync_to_extruder("extruder")
@@ -1493,6 +1506,7 @@ class Vendor:
         self.inlets = self.setup.inlet_slots()
         self.caught = self.setup.caught
         self.unload_error = self.setup.unload_error
+        self.load_failure = self.setup.load_failure
         # Which of QIDI's modules are the builds with the 01.01.07.02 changes (see the module docstring).
         builds = printer.qidi_builds
         self.controller_0702 = builds.get("extras/multi_color_controller.so") == CONTROLLER_0702
