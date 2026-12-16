@@ -929,23 +929,6 @@ class RunoutSettingTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("vo_box_runout_continue")["mode"], mode)
 
 
-def run_callbacks_between_lines(printer):
-    """On the printer QIDI's wrap handler runs from the reactor while the print loop waits between two lines, and its
-    PAUSE takes the G-code lock before the next line. The print loop here is one timer that lets no other run, so
-    this runs the callbacks already due after each line it sends, and leaves those they schedule for later."""
-    recorder = printer.lookup_object("virtual_sdcard").recorder
-    reactor = printer.reactor
-    send = recorder.run_script
-
-    def run_script(script):
-        result = send(script)
-        for timer in [t for t in reactor.timers if t.waketime <= reactor.now and t.callback.__name__ == "once"]:
-            timer.waketime = timer.callback(reactor.now)
-        return result
-
-    recorder.run_script = run_script
-
-
 TANGLE_SLOTS = filaments(slot0=(PETG_BASIC, BLACK), slot1=(PETG_BASIC, WHITE), slot2=(PLA_BASIC, BLACK))
 
 
@@ -970,9 +953,8 @@ class TangledSpoolTests(checks.FlowTestCase):
                 vendor.autofeed.feed_done(True)
 
         printer.gcode.register_command("TEST_SPOOL_TANGLES", tangles)
-        run_callbacks_between_lines(printer)
         x, y = AT
-        body = [f"G1 X{x - 10:g} Y{y:g} F12000", "G1 Z2 F600", f"G1 X{x:g} Y{y:g} E0.5 F3000", "TEST_SPOOL_TANGLES",
+        body = [f"G1 X{x - 10:g} Y{y:g} F12000", "G1 Z2 F600", f"G1 X{x:g} Y{y:g} E0.5 F3000", "TEST_SPOOL_TANGLES", "M400",
                 f"G1 X{x + 5:g} Y{y:g} E0.25 F3000", *after, f"G1 X{x:g} Y{y:g} E0.25 F3000"]
         printer.start_print("\n".join(body), nozzle=PRINT_TEMPERATURE)
         return printer
@@ -1022,6 +1004,9 @@ class TangledSpoolTests(checks.FlowTestCase):
     def test_a_tangled_slot_that_doesnt_unload_keeps_the_print_paused(self):
         """1A's filament is held in the toolhead, so its unload stops. Nothing else loads over it, T0 keeps 1A, and
         the card says why."""
+        # The tangle's callback logs the failed unload it reports.
+        self.expect_errors("the automatic continue failed: CommandError: VO_RUNOUT_CONTINUE: 1A didn't unload",
+                           "1A's filament is held on purpose")
         printer = self.tangle(variables={"vo_box_runout": "type"}, setup=box(caught=True))
         self.assertEqual(hardware.GAPS, [])
         self.assertTrue(printer.status("pause_resume")["is_paused"])

@@ -379,6 +379,9 @@ class BoxRunoutContinue:
             self.cause = "tangled"
             self.tangled_tool, self.ran_slot = seen[:2]
             pause = self.pause_id
+            # vo-actor: QIDI's pause for a tangled Box slot; marks the slot
+            # and continues only for that same pause, while still paused,
+            # with the tool still on that slot and no continue running.
             self.reactor.register_callback(
                 lambda eventtime: self._run(
                     "_VO_BOX_TANGLE_PAUSE PAUSE_ID=%d" % pause))
