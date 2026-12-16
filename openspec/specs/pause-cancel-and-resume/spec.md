@@ -561,6 +561,10 @@ The operator's `RESUME_PRINT` on a paused print SHALL apply `RESUME`'s filament 
 - **WHEN** `M23`, `SDCARD_PRINT_FILE`, or `SDCARD_POWER_OFF_CONTINUES_PINT_FILE` is sent while a print is paused, with a file or without
 - **THEN** it's refused, the paused print keeps its file, position, and heaters, and resuming finishes it
 
+#### Scenario: A client starts another print during a print
+- **WHEN** a client asks Moonraker to start a print, or to download and start one, while a print is running, paused, or extracting
+- **THEN** it's refused with Klipper's `SDCARD_PRINT_FILE` refusal before anything in `~/printer_data/.cache` changes, so a power-loss resume still prints the print's own file
+
 #### Scenario: Done after a print
 - **WHEN** Valve Oil UI's or the VO screen's Done, or Fluidd's reset, sends `SDCARD_RESET_FILE` after a print has ended
 - **THEN** it clears the print as before
