@@ -1025,6 +1025,7 @@ class RetainedFilamentReuseTest(unittest.TestCase):
     def start(self, slot_filament, retained):
         status = _q2_status()
         status["vo_macro_status"] = {"box_available": True}
+        status["vo_load_alert"] = {"pauses": 0}
         status["box_extras"] = {}
         status["filament_switch_sensor filament_switch_sensor"] = {"filament_detected": True}
         status.setdefault("save_variables", {}).setdefault("variables", {}).update(

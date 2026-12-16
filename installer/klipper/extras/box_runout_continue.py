@@ -136,6 +136,7 @@ TANGLE_PAUSE_WITHIN = 60.
 # The sub status of a plain Box runout, the one an automatic continue follows.
 BOX_RUNOUT = "box_filament_exhausted"
 WATCH_TIME = 1.0
+LOAD_RETRY = "gcode_macro _VO_START_LOAD_RETRY"
 # The external spool's load steps that wait for filament.
 WAIT_STEPS = ("EXT_BITE", "EXT_LOAD")
 NYLONS = ("PA", "PA6", "PA11", "PA12", "ULTRAPA", "PAHT")
@@ -926,6 +927,15 @@ class BoxRunoutContinue:
         gcmd.respond_info(self.error)
 
     def cmd_RESUME_PRINT(self, gcmd):
+        if self._start_retry_pending():
+            # Print start stopped at a failed Box load. Carrying on from here
+            # would print without its purge, leveling, and mesh, and leave
+            # the retry to rerun them over the part at a later pause. RESUME
+            # runs the retry; VO's RESUME never sends RESUME_PRINT then.
+            logging.info("vo_box_runout_continue: RESUME_PRINT while print"
+                         " start's load retry is pending; running RESUME")
+            self.gcode.run_script_from_command("RESUME")
+            return None
         # TRY_RESUME_PRINT loads first, then calls this macro to return to
         # the part. Checking after RESUME returns would be too late.
         number = self.continuing
@@ -951,6 +961,13 @@ class BoxRunoutContinue:
             logging.info("vo_box_runout_continue: the print resumed from %s,"
                          " so it's no longer Tangled", slot_label(slot))
         return result
+
+    def _start_retry_pending(self):
+        retry = self.printer.lookup_object(LOAD_RETRY, None)
+        resume = self.printer.lookup_object("gcode_macro RESUME", None)
+        return (self._paused() and retry is not None
+                and _truthy(getattr(retry, "variables", {}).get("pending"))
+                and not getattr(resume, "in_script", False))
 
     def cmd_VO_BOX_TANGLE_CLEAR(self, gcmd):
         number = gcmd.get_int("SLOT", minval=0, maxval=EXTERNAL_SLOT - 1)
