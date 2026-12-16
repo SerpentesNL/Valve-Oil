@@ -262,7 +262,7 @@ Diagnostics lists every error code QIDI's Box code reported, `Code:QDE_004_008; 
 | `QDE_004_005` | Load the slot named first |
 | `QDE_004_006`, `QDE_004_024` | The filament didn't reach, or enter, the extruder |
 | `QDE_004_008`, `QDE_004_009`, `QDE_004_025` | The extruder didn't unload; see [Box unload stopped with filament at the toolhead](#box-unload-stopped-with-filament-at-the-toolhead) |
-| `QDE_004_013` | The Box detected filament wrapping around a spool |
+| `QDE_004_013` | The Box couldn't feed a spool that's tangled or stuck. See [When a spool is tangled](qidi-box.md#when-a-spool-is-tangled) |
 | `QDE_004_016` | A slot ran out |
 | `QDE_004_019` | Check that the PTFE tube isn't bent |
 | `QDE_004_023` | Automatic reload after a runout failed |

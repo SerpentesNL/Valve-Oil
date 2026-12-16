@@ -14,6 +14,8 @@ fn runout() -> App {
     let p = &mut a.state.printer;
     let mut vars = p.get("save_variables", "variables").clone();
     vars["box_count"] = json!(2);
+    // T1 printed from 1D when it ran out.
+    vars["value_t1"] = json!("slot3");
     p.merge(&json!({"save_variables":{"variables":vars},"vo_box_runout_continue":{"runout_slot":3,"choices":[0,1,2,3,4,16]}}));
     a.after_status();
     a
@@ -287,6 +289,103 @@ fn try_again_shows_only_when_it_can_help() {
     status(&mut a, json!({"box_stepper slot3":{"runout_button":1}}));
     assert!(!labels(&a).contains("Try 1D again"));
     assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
+}
+
+fn tangled() -> App {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/runout-tangled.json")).unwrap();
+    a.after_status();
+    a
+}
+
+/// The running tool prints from `slot`, loaded at the toolhead, as after a Box load during the pause.
+fn tool_moved_to(a: &mut App, slot: &str) {
+    let mut vars = a.state.printer.get("save_variables", "variables").clone();
+    vars["value_t1"] = json!(slot);
+    vars["slot_sync"] = json!(slot);
+    a.notify("notify_status_update", json!([{"save_variables": {"variables": vars}}, 0]));
+}
+
+#[test]
+fn a_tangle_says_the_box_couldnt_feed_and_continuing_unloads_it_first() {
+    let mut a = tangled();
+    let card = labels(&a);
+    for text in [
+        "Paused · The Box couldn't feed 1B",
+        "Its spool may be tangled or stuck. Continue from a PLA slot in any color.",
+        "Continuing unloads 1B first.",
+        "Free 1B's filament, then Resume carries on from it.",
+        "Resume print",
+    ] {
+        assert!(card.contains(text), "{text}: {card}");
+    }
+    assert!(!card.contains("External spool") && !card.contains("Try 1B again"), "{card}");
+    a.state.system.prefs.language = Language::Russian;
+    let card = labels(&a);
+    for text in [
+        "Пауза · Box не смог подать 1B",
+        "Перед продолжением 1B будет выгружен.",
+        "Освободите филамент 1B, и «Продолжить» продолжит печать с него.",
+        "Продолжить печать",
+    ] {
+        assert!(card.contains(text), "{text}: {card}");
+    }
+    tap(&mut a, PrintAction::Continue(3));
+    assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 3 && q.load));
+}
+
+#[test]
+fn a_tangle_with_no_material_reuses_the_any_material_hint() {
+    let mut a = tangled();
+    a.notify("notify_status_update", json!([{"vo_box_runout_continue": {"family": ""}}, 0]));
+    let card = labels(&a);
+    assert!(card.contains("Check the material first") && !card.contains("tangled or stuck"), "{card}");
+    assert!(card.contains("Continuing unloads 1B first."), "{card}");
+}
+
+#[test]
+fn a_tangle_resumes_from_the_tangled_slot() {
+    let mut a = tangled();
+    tap(&mut a, PrintAction::RetryRunout);
+    assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 1 && !q.load));
+}
+
+#[test]
+fn resume_says_and_resumes_from_the_slot_the_tool_now_prints_from() {
+    for tangle in [false, true] {
+        let mut a = tangled();
+        if !tangle {
+            let status = json!({"vo_box_runout_continue": {"cause": "runout", "tangled": [], "choices": [0, 3, 16]},
+                "box_stepper slot1": {"runout_button": 1}});
+            a.notify("notify_status_update", json!([status, 0]));
+            assert!(!labels(&a).contains("Try 1B again"), "nothing at 1B's inlet");
+        }
+        tool_moved_to(&mut a, "slot3");
+        let card = labels(&a);
+        assert!(card.contains("Resume carries on from 1D.") && card.contains("Resume print"), "{card}");
+        assert!(!card.contains("Free 1B's filament") && !card.contains("Try 1B again"), "{card}");
+        tap(&mut a, PrintAction::RetryRunout);
+        assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 3 && !q.load));
+        a.notify("notify_status_update", json!([{"vo_pause_timeout": {"resuming": true}}, 0]));
+        let live = labels(&a);
+        assert!(live.contains("Resuming print") && live.contains("1D"), "{live}");
+    }
+}
+
+#[test]
+fn resume_shows_for_another_slot_only_while_its_loaded() {
+    let mut a = runout();
+    a.state.system.prefs.language = Language::English;
+    // 1D is offered as a new spool, so Try 1D again doesn't show.
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
+    let mut vars = a.state.printer.get("save_variables", "variables").clone();
+    vars["value_t1"] = json!("slot0");
+    vars["slot_sync"] = json!("slot2");
+    a.notify("notify_status_update", json!([{"save_variables": {"variables": vars.clone()}}, 0]));
+    assert!(!labels(&a).contains("Resume carries on"), "1A isn't loaded at the toolhead");
+    vars["slot_sync"] = json!("slot0");
+    a.notify("notify_status_update", json!([{"save_variables": {"variables": vars}}, 0]));
+    assert!(labels(&a).contains("Resume carries on from 1A."));
 }
 
 /// A slip at print start that the monitor cancelled, with print_stats in `state` and `filename` loaded.

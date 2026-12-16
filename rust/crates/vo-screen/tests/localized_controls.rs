@@ -92,6 +92,7 @@ fn tag_homing_and_repeat_buttons_keep_full_labels() {
             ("finished", vec!["Print again"]),
             ("box-slot-at-box", vec!["Read tag"]),
             ("box-slot-edit", vec!["Read tag"]),
+            ("box-slot-tangled", vec!["Clear Tangled", "Eject", "Read tag"]),
             ("control-move", vec!["All", "Motors off"]),
             ("control-move-unhomed", vec!["XYZ", "Motors off", "No homing"]),
             ("control-move-unhomed-on", vec!["XYZ", "Unhomed"]),

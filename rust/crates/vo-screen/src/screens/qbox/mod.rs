@@ -87,6 +87,8 @@ pub enum BoxAction {
     Unload(usize),
     /// Out of the Box altogether, from the toolhead or the slot.
     Eject(usize),
+    /// Clear a slot's Tangled mark.
+    ClearTangled(usize),
     Cut,
     ReadTag(usize),
     Retry,
@@ -377,6 +379,11 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         BoxAction::Eject(i) => {
             if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).eject) {
                 return vec![gcode(cmd::eject(&b, i))];
+            }
+        }
+        BoxAction::ClearTangled(i) => {
+            if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).clear_tangled) {
+                return vec![gcode(cmd::clear_tangled(i))];
             }
         }
         BoxAction::Cut => {

@@ -1281,3 +1281,24 @@ fn backups_hide_clear_and_a_lone_handle() {
     act(&mut v, &mut s, BoxAction::BackupAdd(3));
     assert_eq!(icons(&build(&s, &look, &v, &fonts, None)), 2);
 }
+
+#[test]
+fn a_tangled_slot_offers_clear_tangled_instead_of_load() {
+    let (mut s, mut v) = load("box-slot-tangled.json");
+    let shown = texts(&s, &v);
+    for text in ["Tangled", "Free its filament, then clear Tangled.", "Clear Tangled"] {
+        assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+    }
+    let offered = targets(&s, &v);
+    assert!(!offered.contains(&BoxAction::Load(2).into()), "Klipper refuses to load a Tangled slot");
+    assert!(offered.contains(&BoxAction::Eject(2).into()));
+    assert!(act(&mut v, &mut s, BoxAction::Load(2)).is_empty());
+    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::ClearTangled(2))), vec!["VO_BOX_TANGLE_CLEAR SLOT=2"]);
+    assert!(act(&mut v, &mut s, BoxAction::ClearTangled(0)).is_empty(), "1A isn't marked");
+    // Cleared, the slot loads again.
+    s.printer.merge(&json!({"vo_box_runout_continue": {"tangled": []}}));
+    let offered = targets(&s, &v);
+    assert!(offered.contains(&BoxAction::Load(2).into()));
+    assert!(!offered.contains(&BoxAction::ClearTangled(2).into()));
+    assert!(!texts(&s, &v).iter().any(|t| t == "Tangled" || t == "Clear Tangled"));
+}

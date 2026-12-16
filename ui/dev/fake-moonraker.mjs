@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A fake Moonraker for developing Valve Oil UI without a printer.
 //
-//   node dev/fake-moonraker.mjs [--port 7125] [--scenario printing|idle|box-busy|box-failed|stranded|external-box|external-start|no-box|runout]
+//   node dev/fake-moonraker.mjs [--port 7125] [--scenario printing|idle|box-busy|box-failed|stranded|external-box|external-start|no-box|runout|tangled]
 //                               [--updates none|release-off|firmware-printing|boards|running|failed|interrupted|refused|
 //                                          firmware-failed|firmware-rescue|closed-loop|thr-waiting|reinstall|dev|absent|
 //                                          uninstall-fails]
@@ -432,6 +432,9 @@ async function gcode(script) {
       set('print_stats', { filename: '', state: 'standby', print_duration: 0, total_duration: 0, message: '' })
       set('virtual_sdcard', { progress: 0, is_active: false })
       set('display_status', { progress: 0 })
+    } else if (C === 'LOAD_FILAMENT_CONTROL' && state.status.vo_box_runout_continue?.tangled?.includes(Number(p.SLOT))) {
+      // Valve Oil's vo_box_runout_continue refuses to load a slot marked Tangled.
+      throw rpcError(`${Math.floor(p.SLOT / 4) + 1}${'ABCD'[p.SLOT % 4]} is marked Tangled. Free its filament and clear Tangled before loading it.`)
     } else if (C === 'LOAD_FILAMENT_CONTROL') startFlow(Number(p.SLOT), Number(p.SLOT) === EXTERNAL ? ['EXT_HEAT', 'EXT_BITE', 'EXT_LOAD', 'EXT_WIPE'] : ['BOX_HEAT', 'BOX_CUT', 'BOX_UNLOAD', 'BOX_LOAD', 'BOX_WIPE'])
     else if (C === 'UNLOAD_FILAMENT_CONTROL') startFlow(Number(p.SLOT), Number(p.SLOT) === EXTERNAL ? ['EXT_HEAT', 'EXT_CUT', 'EXT_UNLOAD'] : ['BOX_CUT', 'BOX_UNLOAD'], 'unload')
     else if (C === 'EJECT_FILAMENT_CONTROL') startFlow(Number(p.SLOT), ['BOX_CUT', 'BOX_UNLOAD', 'BOX_EJECT'], 'unload')

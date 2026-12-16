@@ -1,6 +1,8 @@
 # Changelog
 
 ## 26.12.15.1
+- When a QIDI Box spool is tangled or stuck and the Box can't feed it, QIDI's firmware pauses the print with `QDE_004_013`. Valve Oil now treats that pause like a runout of the slot. The print card says the Box couldn't feed it, and the print carries on by itself from [Backups](docs/qidi-box.md#choosing-backups) or **When a spool runs out**, or lets you pick a slot. It unloads the tangled slot first, and stays paused if the filament doesn't come out of the toolhead and the hub. The slot is marked **Tangled** on the Box card and the VO screen, and isn't loaded or picked again until you press **Clear Tangled** or resume from it. See [When a spool is tangled](docs/qidi-box.md#when-a-spool-is-tangled).
+- A slot you load from the Box card while a print is paused is now the one the print resumes from. Before, **Resume** unloaded it and loaded the tool's old slot again.
 - When a motor [loses steps](docs/tools.md#xy-step-loss-monitor) during print start, the VO screen now explains why the printer cancelled the job and what to check before moving the toolhead. Home on the VO screen and in Valve Oil UI then shows the last print as auto-cancelled.
 
 ## 26.12.14.1

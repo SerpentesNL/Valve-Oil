@@ -70,6 +70,7 @@
   },
   "units": {
     "status": {
+      "tangled": "Tangled",
       "loaded": "Loaded",
       "hub": "At hub",
       "reading": "Reading tag"
@@ -208,7 +209,10 @@
     "change_filament": "Change the material, brand, or color",
     "no_toolhead_sensor": "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting.",
     "at_toolhead": "Loaded to the toolhead",
-    "not_at_toolhead": "Not loaded"
+    "not_at_toolhead": "Not loaded",
+    "tangled": "Tangled",
+    "tangled_hint": "Free its filament, then clear Tangled.",
+    "clear_tangled": "Clear Tangled"
   },
   "tool_map": {
     "default": "Default",

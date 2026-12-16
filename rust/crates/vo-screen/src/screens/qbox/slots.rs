@@ -250,6 +250,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
     y += 18.0 + 4.0;
     // Tool badges and the slot's state, centred on one line.
     let status = match model::slot_status(b, slot) {
+        SlotStatus::Tangled => Some((ui.tr("Tangled"), t.warn_tint, t.warn)),
         SlotStatus::Loaded => Some((ui.tr("Loaded"), t.accent_tint, t.accent_ink)),
         SlotStatus::Hub => Some((ui.tr("At hub"), t.warn_tint, t.warn)),
         SlotStatus::Reading => Some((ui.tr("Reading tag"), t.accent_tint, t.accent_ink)),
@@ -285,6 +286,9 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
     let shown = model::shown_buttons(b, slot);
     let is_box = slot.index != EXTERNAL_SLOT;
     let mut out = Vec::new();
+    if is_box && b.tangled.contains(&slot.index) {
+        out.push(("Clear Tangled", Icon::CircleCheck, BoxAction::ClearTangled(slot.index), a.clear_tangled));
+    }
     if shown.load {
         out.push(("Load", Icon::ArrowDownToLine, BoxAction::Load(slot.index), a.load));
     }
@@ -319,6 +323,9 @@ fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
     let shown = model::shown_buttons(b, slot);
     let loads = shown.load || shown.unload;
     let mut out = Vec::new();
+    if b.tangled.contains(&slot.index) && slot.index != EXTERNAL_SLOT {
+        out.push((ui.tr("Free its filament, then clear Tangled.").into(), t.warn));
+    }
     if a.hint.is_some() {
         out.push((model::stranded_hint(b, slot, ui.locale()), t.warn));
     }

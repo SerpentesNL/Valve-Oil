@@ -76,6 +76,8 @@ CODES = {
     "QDE_004_005": "",
     "QDE_004_006": "Extruder loading failure.",
     "QDE_004_008": "Extruder unloading failure.",
+    # box_autofeed's wrap handling (harness, 2026-12-16).
+    "QDE_004_013": "Detected wrapping filament,please check the filament.",
     "QDE_004_017": "",
     "QDE_004_018": "",
     # 01.01.07.02 sends it where 01.01.07.01 responded `can not recognize the loaded filament` (static-recovered).
@@ -1597,6 +1599,8 @@ class Vendor:
         elif module == "box_autofeed":
             # QIDI's box_autofeed with each Box's auto-feed as Box firmware 02.03.01.21 runs it (klipper_fakes).
             self.autofeed = BoxAutoFeed(printer.get_reactor(), self.steppers)
+            self.autofeed.printer = printer
+            self.autofeed.report = self.report
             printer.add_object(section, self.autofeed)
             gcode.register_command("SET_LIMIT_A", self.autofeed.cmd_SET_LIMIT_A)
         elif module == "ai_func_manager":

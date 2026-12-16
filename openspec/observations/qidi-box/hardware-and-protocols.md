@@ -370,7 +370,12 @@ set_limit_a: [oid, state]
 
 Velocity, acceleration, and max length are converted from visible millimeter units through step distance. The fake setup encoded `!PC15` as pin `47`, invert `1`.
 
-Runtime fields included `limit_a_state`, `wrapping_num`, `bind_stepper`, `active_slot`, and selected stepper/MCU caches. `QDE_004_013` and a pause-command string associate this path with wrapped-filament handling; callback payloads, event-count gate, and physical anti-wrap behavior are unresolved.
+Runtime fields included `limit_a_state`, `wrapping_num`, `bind_stepper`, `active_slot`, and selected stepper/MCU caches.
+
+Wrap detection (`QDE_004_013`) counts feeds that end with the buffer switch still asking for filament and pauses the print from the eighth in a row. The stand-in is `BoxAutoFeed.feed_done` and `wrapping_operate` in `installer/tests/klipper_fakes.py` (harness, 2026-12-16, the Max 4, Plus 5, and Smart 5 builds).
+
+- **Runtime-confirmed (operator `klippy.log`, Plus 5 `01.01.02.02`, one USB Box, 2026-12-15):** a PETG spool held by a filament cutter caught in its side. The buffer switch asked for filament at 17:27:48 and stayed asking while the Box fed about once a second, and 8 s later `QDE_004_013` was logged and the print paused, with the filament still at the toolhead and the hub. The same slot paused again 57 s after a resume reloaded it. Its unload from the toolhead during each pause cleared the toolhead and the hub.
+- Whether the Box sends `MCB_DONE` after an abort is **unresolved**.
 
 ## RFID protocol
 

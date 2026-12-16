@@ -44,7 +44,7 @@ SLICER_MACROS = {
     "OPTIMIZED_START_PRINT_FILAMENT_PREP",
 }
 # Commands QIDI's compiled modules register, so they're in no source here (openspec/observations/qidi-platform.md).
-QIDI_COMPILED_COMMANDS = {"AUTO_RELOAD_FUNC", "RESET_MOTOR_POSITION_ERROR", "RELOAD_ALL"}
+QIDI_COMPILED_COMMANDS = {"AUTO_RELOAD_FUNC", "LOAD_FILAMENT_CONTROL", "RESET_MOTOR_POSITION_ERROR", "RELOAD_ALL"}
 # QIDI's and the system's units, and the tltg- units earlier releases installed, which the installer removes.
 SYSTEM_UNITS = {
     "algo_app", "cpufrequtils", "crowsnest", "irqbalance", "klipper", "makerbase-webcam", "makerbase-wlan0",

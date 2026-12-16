@@ -8,6 +8,7 @@ import { locale, t, type MessageKey } from '../i18n'
 import { BOX_RUNOUT_MODES, type BoxRunoutMode } from './vo-settings'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot } from '../qidi/qidi-box'
 import type { LibraryFilament } from './filament-library-model'
+import { tangledSlots } from './runout'
 import { qidiBoxExternalAtToolhead, qidiBoxHubSensor, qidiBoxHubSlot, qidiBoxLastError, qidiBoxLoadedSlot, qidiBoxStrandedRecovery, qidiBoxTask, qidiBoxTaskText, qidiBoxWarnings, QIDI_BOX_STEP_UNKNOWN, type QidiBoxStepText, type QidiBoxTask } from '../qidi/qidi-box-task'
 
 /** Valve Oil's filament library as the pickers read it (filament-library.ts's filamentLists store). */
@@ -34,6 +35,11 @@ export type BoxState = {
   slots: QidiBoxSlot[]
   /** Loaded Box slots the print continues between when one runs out, by runoutMode, keyed by slot. */
   runoutGroups: RunoutGroups
+  /**
+   * Box slots marked Tangled after the Box couldn't feed them (vo_box_runout_continue). Klipper refuses to load one
+   * until VO_BOX_TANGLE_CLEAR clears it, and never continues a print from one.
+   */
+  tangled: number[]
   toolMap: Record<number, number>
   loadedSlot: number | null
   lastLoadSlot: number | null
@@ -189,6 +195,7 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     runoutMode,
     slots,
     runoutGroups: runoutGroups(slots, runoutMode),
+    tangled: tangledSlots(st.vo_box_runout_continue),
     toolMap,
     loadedSlot,
     lastLoadSlot: qidiBoxSlotNumber(variables.last_load_slot),
@@ -247,7 +254,7 @@ function stepText(s: QidiBoxStepText, failed: boolean): string {
 
 // ---- actions: the commands the Fluidd fork sends ----
 
-export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; rfidHint: string | null; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null }
+export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; rfidHint: string | null; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null; tangled: boolean }
 
 /**
  * With no Box connected, the external spool loads and unloads through QIDI's controller, as from the touchscreen:
@@ -281,6 +288,8 @@ export const externalIdle = (box: BoxState, slot: QidiBoxSlot) =>
 export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   const base = !box.busy && isBox && slot.present
+  // Klipper refuses to load a Tangled slot until it's cleared. It unloads and ejects as usual.
+  const tangled = isBox && box.tangled.includes(slot.index)
   // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
   const loadedBox = box.loadedSlot != null && box.loadedSlot < QIDI_BOX_EXTERNAL_SLOT ? box.loadedSlot : null
   const needsUnload = base && box.hasController && (loadedBox != null || box.hubSensor === 0)
@@ -304,7 +313,7 @@ export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
   if (box.spareEject.includes(slot.index)) eject = true
   const spare = box.spareSlots.includes(slot.index)
   return {
-    load: (base && box.enabled && !atHubLoaded) || (external && box.toolheadFilament === false) || externalLoadWithBox,
+    load: (base && box.enabled && !atHubLoaded && !tangled) || (external && box.toolheadFilament === false) || externalLoadWithBox,
     unload,
     eject,
     rfid: base && !needsUnload,
@@ -317,6 +326,7 @@ export function slotActions(box: BoxState, slot: QidiBoxSlot): SlotActions {
     jog: box.canJog && isBox && box.jogFree,
     cut: box.canCut && !box.mappingLocked,
     hint: box.strandedRecovery ? strandedHint(box, slot) : null,
+    tangled,
   }
 }
 
@@ -327,7 +337,7 @@ export type ShownButtons = { load: boolean; unload: boolean; eject: boolean; cut
  * it's at the toolhead, Load and Eject while it's at its slot (Eject alone with Use QIDI Box off), and Cut only for
  * the filament at the toolhead. An empty
  * slot has none of them. With no Box, the external spool shows Load or Unload as the toolhead sensor says, and both
- * when it says nothing. The VO screen's `shown_buttons` is the same.
+ * when it says nothing. A Tangled slot doesn't show Load. The VO screen's `shown_buttons` is the same.
  */
 export function shownButtons(box: BoxState, slot: QidiBoxSlot): ShownButtons {
   const a = slotActions(box, slot)
@@ -341,7 +351,7 @@ export function shownButtons(box: BoxState, slot: QidiBoxSlot): ShownButtons {
   const atToolhead = a.unload || (!a.load && box.loadedSlot === slot.index)
   // With Use QIDI Box off the Box loads nothing (vo_box_flow_recovery refuses it), so Load is hidden. Unload and
   // Eject stay, for a slot loaded before the switch was turned off.
-  return { load: !atToolhead && box.enabled, unload: atToolhead, eject: true, cut: box.canCut && atToolhead }
+  return { load: !atToolhead && box.enabled && !a.tangled, unload: atToolhead, eject: true, cut: box.canCut && atToolhead }
 }
 
 /** Loaded Box slots the print continues between when one runs out, lettered in slot order. */
@@ -402,9 +412,10 @@ export function runoutText(box: BoxState, slot: QidiBoxSlot) {
   return t('box.slot.runout_with', { slots: group.members.filter((m) => m !== slot.index).map(qidiBoxSlotLabel).join(', ') })
 }
 
-/** A slot tile's state: loaded to the toolhead, parked at the hub, ready at its inlet, or empty. */
-export function slotStatus(box: BoxState, slot: QidiBoxSlot): 'loaded' | 'hub' | 'ready' | 'empty' | 'reading' {
+/** A slot tile's state: marked Tangled, loaded to the toolhead, parked at the hub, ready at its inlet, or empty. */
+export function slotStatus(box: BoxState, slot: QidiBoxSlot): 'tangled' | 'loaded' | 'hub' | 'ready' | 'empty' | 'reading' {
   if (slot.reading) return 'reading'
+  if (box.tangled.includes(slot.index)) return 'tangled'
   if (box.loadedSlot === slot.index) return 'loaded'
   if (box.hubSensor === 0 && box.hubSlot === slot.index) return 'hub'
   return slot.present ? 'ready' : 'empty'
@@ -454,6 +465,7 @@ export const boxCommands = {
   cut: () => 'VO_CUT_FILAMENT',
   jog: (slot: number, mm: number) => gcode`VO_BOX_SLOT_JOG SLOT=${slot} DISTANCE=${mm}`,
   retry: () => 'FLOW_RETRY',
+  clearTangled: (slot: number) => gcode`VO_BOX_TANGLE_CLEAR SLOT=${slot}`,
   stop: () => 'FLOW_STOP',
   mapTool: (tool: number, slot: number) => gcode`SAVE_VARIABLE VARIABLE=value_t${tool} VALUE="'slot${slot}'"`,
   // QIDI's SET_ENABLE_INIT_READ_RFID only saves its variable, so that stays a direct save.

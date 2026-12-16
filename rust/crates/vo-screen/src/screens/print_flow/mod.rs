@@ -208,6 +208,12 @@ pub struct Runout {
     pub suggested: Option<usize>,
     pub continuing: Option<usize>,
     pub error: String,
+    /// QIDI's wrap detection paused the print because the Box couldn't feed the slot (`cause` "tangled"), not a
+    /// runout.
+    pub tangled: bool,
+    /// The slot the print's Resume carries on from: the running tool's saved slot (`value_t<tool>`), which a Box load
+    /// during the pause moves, else the slot that ran out.
+    pub resume_slot: usize,
 }
 
 impl Runout {
@@ -227,13 +233,20 @@ pub fn runout(p: &Printer) -> Option<Runout> {
     let choices = r.get("choices").and_then(|v| v.as_array()).map_or_else(Vec::new, |a| {
         a.iter().filter_map(|v| v.as_i64()).filter(|s| *s >= 0).map(|s| s as usize).collect()
     });
+    let slot = slot_at("runout_slot")?;
+    let resume_slot = slot_at("tool")
+        .and_then(|tool| crate::data::qbox::slot_number(p.variable(&format!("value_t{tool}"))))
+        .filter(|s| *s <= EXTERNAL_SLOT)
+        .unwrap_or(slot);
     Some(Runout {
-        slot: slot_at("runout_slot")?,
+        slot,
         family: r.get("family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         choices,
         suggested: slot_at("suggested"),
         continuing: slot_at("continuing"),
         error: r.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        tangled: r.get("cause").and_then(|v| v.as_str()) == Some("tangled"),
+        resume_slot,
     })
 }
 
@@ -343,9 +356,11 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
             } else {
                 crate::data::qbox::slot_label(r.slot)
             };
-            let status = match s.language() {
-                crate::data::i18n::Language::English => format!("Paused · {slot} ran out"),
-                crate::data::i18n::Language::Russian => format!("Пауза · закончился филамент: {slot}"),
+            let status = match (s.language(), r.tangled) {
+                (crate::data::i18n::Language::English, false) => format!("Paused · {slot} ran out"),
+                (crate::data::i18n::Language::Russian, false) => format!("Пауза · закончился филамент: {slot}"),
+                (crate::data::i18n::Language::English, true) => format!("Paused · The Box couldn't feed {slot}"),
+                (crate::data::i18n::Language::Russian, true) => format!("Пауза · Box не смог подать {slot}"),
             };
             Some(Bar { status, warn: true, progress, ..Bar::default() })
         }
@@ -582,6 +597,7 @@ mod tests {
             family: "PLA".into(),
             choices: vec![3, 0, EXTERNAL_SLOT],
             suggested: Some(3),
+            resume_slot: 1,
             ..Runout::default()
         };
         assert_eq!(screen(&s, &v, &Job::read(&s.printer)), Some(Screen::Runout(r)));
