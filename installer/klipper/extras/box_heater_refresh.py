@@ -18,6 +18,16 @@
 # refuses I2C reads; QIDI's aht20_f does not catch the resulting error, which
 # would crash Klippy and replace the shutdown reason with a generic error.
 #
+# While a Box heater is off, with a target of 0 and an output of 0, its AHT20
+# is read every IDLE_READ_TIME instead of at QIDI's rate of about 0.75 s. Each
+# read costs Klipper's main loop about 7 ms on the Max 4. Once the target drops
+# to 0 the reads keep QIDI's rate until one has sent the heater its 0, since
+# the MCU's limit runs only while the output isn't 0. Setting a target above 0
+# reads the sensor at once and goes back to QIDI's rate for the heater's
+# control and its checks. Klipper reads a heater as 0 C once its last reading
+# is STALE_TIME old, and the Box fans run on that temperature, so while the
+# heater is off its last reading stands for IDLE_READ_TIME longer.
+#
 # The saved variable vo_box_heater_pwm_cycle_time sets how often each Box
 # heater switches on and off, as pwm_cycle_time does for the bed and chamber
 # heaters. QIDI's box_config builds the Box heaters from a fixed list of
@@ -39,6 +49,14 @@ CYCLE_TIME_VARIABLE = "vo_box_heater_pwm_cycle_time"
 # Klipper's default, is the longest allowed.
 MIN_CYCLE_TIME = 0.01
 STOCK_CYCLE_TIME = 0.1
+# How often an off Box heater reads its sensor.
+IDLE_READ_TIME = 10.
+# How old a heater's last reading is when Klipper reads the heater as 0 C:
+# Valve Oil's Klipper, and QIDI's with vo_klipper_fixes. QIDI's own is 5 s.
+STALE_TIME = 7.
+# What an off Box heater's reads go by, on QIDI's Klipper and Valve Oil's.
+IDLE_READ_ATTRS = ("target_temp", "last_pwm_value", "last_temp_time",
+                   "smoothed_temp", "lock", "mcu_pwm", "set_temp", "get_temp")
 
 
 class BoxHeaterRefresh:
@@ -136,18 +154,30 @@ class BoxHeaterRefresh:
             timer = getattr(getattr(heater, "sensor", None), "sample_timer", None)
             if not BOX_HEATER_NAME.match(name) or not callable(getattr(timer, "callback", None)):
                 continue
-            timer.callback = self._guarded(name, timer.callback, reactor)
+            reads = None
+            if all(hasattr(heater, attr) for attr in IDLE_READ_ATTRS):
+                reads = IdleReads(reactor, heater, timer)
+            else:
+                logging.warning("vo_box_heater_refresh: %s has an unexpected"
+                                " heater layout; sensor read at QIDI's rate"
+                                " while off", name)
+            timer.callback = self._guarded(name, timer.callback, reactor, reads)
 
-    def _guarded(self, name, callback, reactor):
+    def _guarded(self, name, callback, reactor, reads):
         def sample(eventtime):
             try:
-                return callback(eventtime)
+                waketime = callback(eventtime)
             except Exception:
                 if not self.printer.is_shutdown():
                     raise
                 logging.info("vo_box_heater_refresh: %s sensor read failed after"
                              " shutdown; polling stopped", name)
+                if reads is not None:
+                    reads.slow = False
                 return reactor.NEVER
+            if reads is None:
+                return waketime
+            return reads.next_read(eventtime, waketime)
         return sample
 
     def _wrap(self, heater, set_pwm):
@@ -160,6 +190,47 @@ class BoxHeaterRefresh:
                     heater.next_pwm_time,
                     read_time + heater.pwm_delay + REFRESH_TIME)
         return refreshing_set_pwm
+
+
+class IdleReads:
+    """Reads an off Box heater's AHT20 every IDLE_READ_TIME."""
+
+    def __init__(self, reactor, heater, timer):
+        self.reactor, self.heater, self.timer = reactor, heater, timer
+        # Whether the read that just ran put the next one IDLE_READ_TIME out.
+        self.slow = False
+        self.set_temp, self.get_temp = heater.set_temp, heater.get_temp
+        heater.set_temp = self._set_temp
+        heater.get_temp = self._get_temp
+
+    def next_read(self, eventtime, waketime):
+        heater = self.heater
+        self.slow = (waketime != self.reactor.NEVER
+                     and heater.target_temp <= 0. and not heater.last_pwm_value)
+        if self.slow:
+            return max(waketime, eventtime + IDLE_READ_TIME)
+        return waketime
+
+    def _set_temp(self, degrees):
+        self.set_temp(degrees)
+        if degrees > 0. and self.slow:
+            # The PID's first step then spans up to IDLE_READ_TIME. Its output
+            # is full unless the air is within a few degrees of the target,
+            # and Klipper keeps no integral from a full step.
+            self.slow = False
+            self.reactor.update_timer(self.timer, self.reactor.NOW)
+
+    def _get_temp(self, eventtime):
+        temp, target = self.get_temp(eventtime)
+        if self.slow and not temp and not target:
+            heater = self.heater
+            mcu = heater.mcu_pwm.get_mcu()
+            oldest = (mcu.estimated_print_time(eventtime)
+                      - IDLE_READ_TIME - STALE_TIME)
+            with heater.lock:
+                if heater.last_temp_time >= oldest:
+                    return heater.smoothed_temp, heater.target_temp
+        return temp, target
 
 
 def load_config(config):

@@ -285,6 +285,21 @@ Valve Oil's configuration SHALL give each USB QIDI Box heater QIDI's 5 s heater 
 - **WHEN** the extruder, bed, or chamber heater holds a steady output
 - **THEN** it is resent on Klipper's normal schedule
 
+### Requirement: Off QIDI Box heaters read their sensor every 10 s
+While a USB QIDI Box heater's target is 0 and its output is 0, Valve Oil's configuration SHALL read that Box's AHT20 every 10 s instead of at QIDI's rate, with QIDI's Klipper or Valve Oil's. A heater whose target drops to 0 SHALL keep QIDI's rate until its output is 0. A target above 0, from any command, SHALL read the sensor at once and return to QIDI's rate. Between the slower reads the Box heater's temperature SHALL be its last reading, not 0.
+
+#### Scenario: Box heater off
+- **WHEN** a Box heater has no target and no output, between prints or during one
+- **THEN** the Box's temperature and humidity update every 10 s, and its fans run on the last temperature between updates
+
+#### Scenario: Box heat starts
+- **WHEN** a Box heater target is set above 0, by drying, Valve Oil UI, the VO screen, QIDI's app, or the console
+- **THEN** the sensor is read at once and then at QIDI's rate while the heater has a target or an output, and heating starts as it does on stock
+
+#### Scenario: Box heat ends
+- **WHEN** a heating Box heater's target is set to 0
+- **THEN** the sensor keeps QIDI's rate until the heater's output has been set to 0, then reads every 10 s
+
 ### Requirement: QIDI Box heater switching speed
 Valve Oil's configuration SHALL let the saved variable `vo_box_heater_pwm_cycle_time` set the PWM cycle time of every USB QIDI Box heater, from 0.01 s to 0.1 s and no longer than the heater sensor's report time, taking effect when Klipper next configures the Box MCUs. Without the variable, or with any other value, Box heaters SHALL keep QIDI's 0.1 s. Other heaters SHALL be unchanged.
 
