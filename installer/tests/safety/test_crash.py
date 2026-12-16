@@ -151,8 +151,9 @@ class UnreachedScanTests(unittest.TestCase):
                           "(paths.printer_data_root / 'scratch').write_text(...)"])
 
 
-class CounterexampleTests(unittest.TestCase):
-    """Cuts the first PR-depth runs of a Max 4 install from stock failed, at the same points in the run."""
+class _CounterexampleCuts(unittest.TestCase):
+    """Cuts the first PR-depth runs of a Max 4 install from stock failed, at the same points in the run. The tests are
+    in its subclasses, each with this setup, so the core test runner can run them on different workers."""
 
     @classmethod
     def setUpClass(cls):
@@ -177,6 +178,25 @@ class CounterexampleTests(unittest.TestCase):
         result = crash._parallel(self.context, [Case("cut", self.context.scenario.id, index)], 1)[0]
         found = [(prop, text) for prop, text in result.problems if prop in (*properties, "harness")]
         self.assertEqual(found, [], f"cut before change {index}: {self.steps[index].describe()}")
+
+    def _rollback(self) -> tuple[int, list[Step]]:
+        """A cut before the patch after moonraker.asvc's, with the journal naming every patch before it for
+        rollback, and the rollback the next install makes."""
+        asvc = "/home/qidi/printer_data/moonraker.asvc"
+        renamed = self._index(lambda step: step.kind == "rename" and step.paths[-1] == asvc)
+        cut = self._index(lambda step: step.kind == "write" and step.paths[0].endswith(".tmp")
+                          and ".vo-" in step.paths[0], renamed + 1)
+        first = crash._parallel(self.context, [Case("cut", self.context.scenario.id, cut)], 1)[0]
+        return cut, first.recovery_steps
+
+    def _rollback_holds(self, cut: int, second: int, properties: tuple[str, ...]) -> None:
+        result = crash._parallel(self.context, [Case("recovery-cut", self.context.scenario.id, cut, second)], 1)[0]
+        found = [(prop, text) for prop, text in result.problems if prop in (*properties, "harness")]
+        self.assertEqual(found, [])
+
+
+class CounterexampleTests(_CounterexampleCuts):
+    """Cuts in the install itself."""
 
     def test_saved_variables_the_install_saved_survive_a_later_cut(self):
         # Klipper's SAVE_VARIABLE writes the file without fsync, and nothing flushed it before.
@@ -210,20 +230,32 @@ class CounterexampleTests(unittest.TestCase):
         second = self._index(lambda step: step.kind == "write" and step.paths[0].startswith(metadata + ".vo-"), first)
         self._holds(second, ("S1.5",))
 
-    def _rollback(self) -> tuple[int, list[Step]]:
-        """A cut before the patch after moonraker.asvc's, with the journal naming every patch before it for
-        rollback, and the rollback the next install makes."""
-        asvc = "/home/qidi/printer_data/moonraker.asvc"
-        renamed = self._index(lambda step: step.kind == "rename" and step.paths[-1] == asvc)
-        cut = self._index(lambda step: step.kind == "write" and step.paths[0].endswith(".tmp")
-                          and ".vo-" in step.paths[0], renamed + 1)
-        first = crash._parallel(self.context, [Case("cut", self.context.scenario.id, cut)], 1)[0]
-        return cut, first.recovery_steps
+    def test_host_changes_stay_recorded_until_the_state_that_records_them_is_saved(self):
+        # The journal was cleared after each change and the ledger saved only at the end, so a cut before the state
+        # was saved left every host change with no record, which uninstall then left behind.
+        saved = max(step.seq for step in self.steps
+                    if step.kind == "rename" and step.paths[-1] == "/home/qidi/printer_data/config/vo_state.yaml")
+        self._holds(saved, ("S1.5", "S1.6"))
 
-    def _rollback_holds(self, cut: int, second: int, properties: tuple[str, ...]) -> None:
-        result = crash._parallel(self.context, [Case("recovery-cut", self.context.scenario.id, cut, second)], 1)[0]
-        found = [(prop, text) for prop, text in result.problems if prop in (*properties, "harness")]
-        self.assertEqual(found, [])
+    def test_a_staged_file_a_failed_rm_left_is_removed(self):
+        # `rm -f` of a guarded patch's staged copy failed, and neither the install nor uninstall removed what it left.
+        for path in ("/usr/local/lib/valve-oil/vo-services.vo-", "/etc/ssh/sshd_config.d/vo-limits.conf.vo-"):
+            index = next(step.seq for step in self.context.listed.commands
+                         if step.paths and step.paths[0].startswith("rm -f " + path))
+            with self.subTest(command=self.context.listed.commands[index].describe()):
+                result = crash._parallel(self.context, [Case("fail", self.context.scenario.id, index)], 1)[0]
+                found = [(prop, text) for prop, text in result.problems if prop in ("S1.6", "S1.8", "harness")]
+                self.assertEqual(found, [])
+
+    def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
+        # vo-zram-swap.service lasted while the folder it runs its script from was lost.
+        enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()
+                              and "verb=enable" in step.detail)
+        self._holds(enabled + 1, ("S1.1",))
+
+
+class RollbackCounterexampleTests(_CounterexampleCuts):
+    """Cuts in the rollback the next install makes."""
 
     def test_a_rollback_of_a_guarded_patch_is_whole_after_a_cut_in_it(self):
         # The rollback put moonraker.asvc back unflushed, and a later flush of printer_data kept it empty.
@@ -258,22 +290,9 @@ class CounterexampleTests(unittest.TestCase):
                        if step.kind == "flush" and step.paths == ("/home/qidi/printer_data",))
         self._rollback_holds(cut, cleared + 1, ("S1.6",))
 
-    def test_host_changes_stay_recorded_until_the_state_that_records_them_is_saved(self):
-        # The journal was cleared after each change and the ledger saved only at the end, so a cut before the state
-        # was saved left every host change with no record, which uninstall then left behind.
-        saved = max(step.seq for step in self.steps
-                    if step.kind == "rename" and step.paths[-1] == "/home/qidi/printer_data/config/vo_state.yaml")
-        self._holds(saved, ("S1.5", "S1.6"))
 
-    def test_a_staged_file_a_failed_rm_left_is_removed(self):
-        # `rm -f` of a guarded patch's staged copy failed, and neither the install nor uninstall removed what it left.
-        for path in ("/usr/local/lib/valve-oil/vo-services.vo-", "/etc/ssh/sshd_config.d/vo-limits.conf.vo-"):
-            index = next(step.seq for step in self.context.listed.commands
-                         if step.paths and step.paths[0].startswith("rm -f " + path))
-            with self.subTest(command=self.context.listed.commands[index].describe()):
-                result = crash._parallel(self.context, [Case("fail", self.context.scenario.id, index)], 1)[0]
-                found = [(prop, text) for prop, text in result.problems if prop in ("S1.6", "S1.8", "harness")]
-                self.assertEqual(found, [])
+class SharedCutTests(_CounterexampleCuts):
+    """One run of the operation cutting many cases."""
 
     def test_one_run_of_the_operation_cuts_as_a_run_for_each_cut_does(self):
         # crash.run cuts every case from one run of the operation in each worker, copying each cut out and covering a
@@ -300,16 +319,11 @@ class CounterexampleTests(unittest.TestCase):
             self.assertEqual(sorted(_normal(result.problems)), sorted(_normal(first.problems)), result.case.id)
             self.assertEqual(result.next_run, first.next_run, result.case.id)
 
-    def test_a_service_unit_is_never_on_storage_without_the_program_it_runs(self):
-        # vo-zram-swap.service lasted while the folder it runs its script from was lost.
-        enabled = self._index(lambda step: step.kind == "service" and "vo-zram-swap.service" in step.describe()
-                              and "verb=enable" in step.detail)
-        self._holds(enabled + 1, ("S1.1",))
 
-
-class UninstallCounterexampleTests(unittest.TestCase):
+class _UninstallCounterexampleCuts(unittest.TestCase):
     """Cuts and command failures of a Max 4 uninstall from an installed printer that left Valve Oil's changes behind,
-    and the runs from other start states that did."""
+    and the runs from other start states that did. The tests are in its subclasses, each with this setup, so the core
+    test runner can run them on different workers."""
 
     @classmethod
     def setUpClass(cls):
@@ -347,11 +361,9 @@ class UninstallCounterexampleTests(unittest.TestCase):
         index = next(step.seq for step in listed.commands if step.paths and step.paths[0] == command)
         self._holds(scenario_id, Case("fail", scenario_id, index), properties)
 
-    def test_the_next_uninstall_removes_what_a_cut_before_a_folders_removal_left(self):
-        for folder in ("/usr/local/lib/valve-oil", "/etc/systemd/system/irqbalance.service.d"):
-            with self.subTest(folder=folder):
-                self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
-                                 and step.paths[0] == folder)
+
+class UninstallCounterexampleTests(_UninstallCounterexampleCuts):
+    """Cuts and failed commands in an uninstall from an installed printer."""
 
     def test_the_next_uninstall_removes_what_a_failed_removal_left(self):
         for command in ("systemctl disable --now --no-reload vo-zram-swap.service",
@@ -368,18 +380,19 @@ class UninstallCounterexampleTests(unittest.TestCase):
         self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
                          and step.paths[0] == "/home/qidi/printer_data/.vo_host_reboot_required")
 
-    def test_an_uninstall_cut_after_the_state_went_finishes(self):
-        # The kept ledger copy is all that names the host changes, and a pending Klipper restart still runs.
-        self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
-                         and step.paths[0] == "/home/qidi/printer_data/.vo_system_ledger.json")
-
     def test_qidis_animations_are_on_storage_before_their_record_goes(self):
         self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
                          and step.paths[0] == "/home/qidi/printer_data/config/vo_auto_update_state.json")
 
-    def test_a_restore_of_the_backup_from_before_the_install_leaves_uninstall_able_to_undo_the_host(self):
-        # restore.sh put back the config from before the install, and uninstall then found nothing to undo.
-        self._holds("restore-max4-installed", Case("uncut", "restore-max4-installed"), ("S1.6",))
+
+class UninstallCutTests(_UninstallCounterexampleCuts):
+    """More cuts in an uninstall, and the runs from other start states."""
+
+    def test_the_next_uninstall_removes_what_a_cut_before_a_folders_removal_left(self):
+        for folder in ("/usr/local/lib/valve-oil", "/etc/systemd/system/irqbalance.service.d"):
+            with self.subTest(folder=folder):
+                self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
+                                 and step.paths[0] == folder)
 
     def test_a_change_a_qidi_update_lost_stays_recorded_when_the_host_cant_be_read(self):
         # findmnt failed while the install recovered the root mount change from the earlier ledgers, which dropped it
@@ -395,6 +408,16 @@ class UninstallCounterexampleTests(unittest.TestCase):
         # left the next run never rewrote them.
         self._cut_before("uninstall-max4-tltg_era", lambda step: step.kind == "write"
                          and step.paths[0].startswith("/home/qidi/printer_data/config/.vo_state.yaml."))
+
+    def test_an_uninstall_cut_after_the_state_went_finishes(self):
+        # The kept ledger copy is all that names the host changes, and a pending Klipper restart still runs.
+        self._cut_before("uninstall-max4-installed", lambda step: step.kind == "remove"
+                         and step.paths[0] == "/home/qidi/printer_data/.vo_system_ledger.json")
+
+    def test_a_restore_of_the_backup_from_before_the_install_leaves_uninstall_able_to_undo_the_host(self):
+        # restore.sh put back the config from before the install, and uninstall then found nothing to undo.
+        self._holds("restore-max4-installed", Case("uncut", "restore-max4-installed"), ("S1.6",))
+
 
 
 def _normal(problems):
