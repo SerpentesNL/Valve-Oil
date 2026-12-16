@@ -442,8 +442,11 @@ def retire_earlier_host_files(
         if run_sudo(["systemctl", "disable", unit], run=run, password=sudo_password or "").returncode != 0:
             # Its links go by hand, so none is left naming a unit that is gone, which nothing would remove later, and
             # each folder that leaves empty goes too, as systemctl disable removes it.
-            for link in sorted(_map(root, SYSTEMD_DIR).glob(f"*.wants/{unit}")):
-                folder = f"{SYSTEMD_DIR}/{link.parent.name}"
+            # A link is found by name, even one whose unit is gone, which glob skips before Python 3.13.
+            for wants in sorted(_map(root, SYSTEMD_DIR).glob("*.wants")):
+                if not os.path.lexists(wants / unit):
+                    continue
+                folder = f"{SYSTEMD_DIR}/{wants.name}"
                 _remove(f"{folder}/{unit}", root=root, run=run, password=sudo_password)
                 _sudo(["rmdir", "--ignore-fail-on-non-empty", folder], root=root, run=run, password=sudo_password)
         _remove(f"{SYSTEMD_DIR}/{unit}", root=root, run=run, password=sudo_password)

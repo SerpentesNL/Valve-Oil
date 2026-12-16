@@ -572,7 +572,7 @@ def build_tltg_era(root: Path, fix: Fixture) -> None:
                                       ("vo-auto-update.service", earlier_names.EARLIER_AUTO_UPDATE_SERVICE, service)):
         (units / current).unlink()
         (units / earlier).write_text(content, encoding="utf-8")
-        for link in units.glob(f"*.wants/{current}"):
+        for link in [wants / current for wants in units.glob("*.wants") if os.path.lexists(wants / current)]:
             link.unlink()
             os.symlink(f"/etc/systemd/system/{earlier}", link.parent / earlier)
         record = root / "systemd" / f"{current}.json"
