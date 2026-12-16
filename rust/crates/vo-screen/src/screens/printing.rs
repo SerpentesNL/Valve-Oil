@@ -1,10 +1,11 @@
-//! Printing (mockup `printing`, approved 2026-12-06): the slicer's picture filling up as the print rises beside the
-//! percentage, layer, and time left; tiles for speed, flow, filament used, and fans; Pause, Tune, and Cancel; and a
+//! Printing (mockup `printing`, approved 2026-12-06, with Objects from `print-objects` B, chosen 2026-12-16): the print's
+//! title with Objects beside it when the file defines objects; the slicer's picture filling up as the print rises beside
+//! the percentage, layer, and time left; tiles for speed, flow, filament used, and fans; Pause, Tune, and Cancel; and a
 //! column with each heater's reading, power, and last ten minutes. Touching a heater opens the chart of all of them.
 //! While the print is paused on its own, a card in place of the tiles says why and what to do.
 
 use super::frame::CONTENT;
-use super::print_flow::PrintView;
+use super::print_flow::{objects, PrintAction, PrintView};
 use super::Action;
 use crate::data::box_model;
 use crate::data::format;
@@ -12,12 +13,13 @@ use crate::data::job::{FileMeta, Job, JobState};
 use crate::data::printer::{trend, Heater, Trend};
 use crate::data::qbox::{self, EXTERNAL_SLOT};
 use crate::data::state::State;
+use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::{baseline, TextStyle};
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
-use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, SEMIBOLD};
+use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, SEMIBOLD};
 use serde_json::Value;
 
 const GAP: f32 = 12.0;
@@ -35,12 +37,18 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, view: &PrintView) {
 /// The mockups' `PrintTitle` at the top of `inner`, 51 tall: the file, what it prints with, and the feeding spool
 /// (`right` keeps that much room at the right for something else instead of the spool).
 pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>) {
+    title_beside(ui, inner, s, job, right, 0.0);
+}
+
+/// [`title`], keeping `beside` wide left of the spool for something else. Gives where that ends on the right.
+fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>, beside: f32) -> f32 {
     let t = ui.theme;
     let (ink, ink_2) = (t.ink, t.ink_2);
     let meta = s.meta.get(&job.filename);
     let b = qbox::derive(&s.printer);
     let slot = b.loaded.and_then(|i| b.slot(i));
-    let text_w = inner.w - 12.0 - right.unwrap_or(46.0);
+    let beside = if beside > 0.0 { beside + 12.0 } else { 0.0 };
+    let text_w = inner.w - 12.0 - right.unwrap_or(46.0) - beside;
     widgets::text_fit(
         ui,
         inner.x,
@@ -72,9 +80,46 @@ pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Opti
         (None, None) => String::new(),
     };
     widgets::text_fit(ui, inner.x, inner.y + lh(20.0), lh(14.0), &sub, TextStyle::new(14.0, 400), ink_2, text_w);
-    if let Some(sl) = slot.filter(|_| right.is_none()) {
-        widgets::spool(ui, inner.right() - 23.0, inner.y + 23.0, 40.0, sl.color, sl.present, false);
+    match slot.filter(|_| right.is_none()) {
+        Some(sl) => {
+            widgets::spool(ui, inner.right() - 23.0, inner.y + 23.0, 40.0, sl.color, sl.present, false);
+            inner.right() - 46.0 - 12.0
+        }
+        None => inner.right(),
     }
+}
+
+/// Objects by the title (mockup `print-objects` B, VO UI's Objects chip on its print card), when the file defines
+/// objects: how many, or how many are left of them once some are left out. Gives its width, for [`title_beside`].
+fn objects_width(ui: &Ui<Action>, s: &State) -> Option<(f32, String)> {
+    let (count, left_out) = objects::count(&s.printer);
+    if count == 0 {
+        return None;
+    }
+    let n = match (s.language(), left_out) {
+        (_, 0) => count.to_string(),
+        (crate::data::i18n::Language::English, n) => format!("{} of {count}", count - n),
+        (crate::data::i18n::Language::Russian, n) => format!("{} из {count}", count - n),
+    };
+    let runs = objects_runs(ui, &n);
+    Some((12.0 + 18.0 + 8.0 + widgets::runs_width(ui, &runs) + 12.0, n))
+}
+
+/// "Objects" and the count after it, as [`objects_button`] sets them.
+fn objects_runs<'a>(ui: &Ui<Action>, n: &'a str) -> [(&'a str, TextStyle, Color, f32); 2] {
+    let style = TextStyle::new(15.0, CONTROL);
+    [(ui.tr("Objects"), style, ui.theme.ink, 0.0), (n, style, ui.theme.ink_3, 6.0)]
+}
+
+/// The Objects button, `w` wide and ending at `right`, level with the spool.
+fn objects_button(ui: &mut Ui<Action>, inner: Rect, right: f32, w: f32, n: &str) {
+    let r = Rect::new(right - w, inner.y + 1.0, w, 44.0);
+    let action = Action::Print(PrintAction::Objects);
+    widgets::button(ui, r, ButtonKind::Plain, Label::new("", 15.0), action, true);
+    let ink = ui.theme.ink;
+    ui.push(Step::Icon { icon: Icon::Shapes, x: r.x + 12.0, y: r.center_y() - 9.0, size: 18.0, color: ink });
+    let runs = objects_runs(ui, n);
+    widgets::text_runs(ui, r.x + 12.0 + 18.0 + 8.0, baseline(r.y, r.h, 15.0), &runs);
 }
 
 /// The mockups' `PrintCard`.
@@ -84,7 +129,13 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let meta = s.meta.get(&job.filename);
-    title(ui, inner, s, job, None);
+    match objects_width(ui, s) {
+        Some((w, n)) => {
+            let right = title_beside(ui, inner, s, job, None, w);
+            objects_button(ui, inner, right, w, &n);
+        }
+        None => title(ui, inner, s, job, None),
+    }
 
     // The picture filling up, and the numbers beside it.
     // The title block is 51 tall: a 30 px line of 20 px text and a 21 px line of 14 px text.

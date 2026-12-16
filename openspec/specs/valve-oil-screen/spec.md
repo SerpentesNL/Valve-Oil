@@ -154,6 +154,18 @@ Before starting a file, the VO screen SHALL offer the same one-print choices as 
 - **WHEN** the printer has no polar cooler pin, or Polar cooler attached is off
 - **THEN** neither Tune nor Control → Fans shows a polar cooler switch
 
+### Requirement: Leaving out objects from the touchscreen
+When a print's file defines objects, the VO screen SHALL offer Objects on the print card, by the print's title, and in Tune, as VO UI offers it on its print card. Objects SHALL show the plate with each object and leave one out only after the operator confirms, with VO UI's command.
+
+#### Scenario: Leaving out an object from the print card
+- **WHEN** a print's file defines objects and an operator touches Objects by the print's title
+- **THEN** Objects opens as it does from Tune, and leaving an object out asks first
+- **AND** the button shows how many objects are left once some are left out, as VO UI's print card does
+
+#### Scenario: A file without objects
+- **WHEN** a print's file defines no objects
+- **THEN** neither the print card nor Tune offers Objects
+
 ### Requirement: Continue from another slot after a runout
 When a print pauses because a Box slot ran out, the VO screen SHALL offer the same continue choices as VO UI, through the same Klipper command.
 

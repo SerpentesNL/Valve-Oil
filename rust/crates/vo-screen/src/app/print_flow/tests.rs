@@ -464,3 +464,20 @@ fn step_loss_report_only_for_the_state_it_belongs_to() {
     let shown = labels(&a);
     assert!(shown.contains("Cancelled") && !shown.contains("Auto-cancelled"), "{shown}");
 }
+
+#[test]
+fn objects_by_the_print_title_opens_objects() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/printing-objects.json")).unwrap();
+    let home = labels(&a);
+    assert!(home.contains("Objects") && home.contains("3 of 4"), "{home}");
+    tap(&mut a, PrintAction::Objects);
+    assert_eq!(a.view.print.page, Page::Objects);
+    assert!(labels(&a).contains("Leave out"));
+    tap(&mut a, PrintAction::Back);
+    assert_eq!(a.view.print.page, Page::Main);
+
+    // A file without objects has no Objects button.
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/printing.json")).unwrap();
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::Objects)));
+}
