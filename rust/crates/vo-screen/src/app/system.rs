@@ -7,6 +7,7 @@
 use super::{App, Event, Req};
 use crate::data::commands;
 use crate::data::lights;
+use crate::data::mesh_grid;
 use crate::data::printer::Klippy;
 use crate::data::status_service::{self, Answer};
 use crate::data::system::{ScreenPrefs, Versions};
@@ -23,6 +24,7 @@ use crate::screens::settings::{
 };
 use crate::screens::{klipper, scroll, Action, Tab, View};
 use crate::ui::keyboard::Keys;
+use crate::ui::keypad;
 use crate::ui::slider;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -709,7 +711,10 @@ impl App {
     /// A finger went down: where a drag of Settings → Screen or Printer starts from.
     pub(super) fn screen_press(&mut self) {
         let local = &mut self.view.settings;
-        let scrolls = local.scrolling_rows_visible() && local.ask.is_none() && local.choose.is_none();
+        let scrolls = local.scrolling_rows_visible()
+            && local.ask.is_none()
+            && local.choose.is_none()
+            && local.mesh_keypad.is_none();
         local.pane_drag_from = (self.view.tab == Tab::Settings && scrolls).then_some(local.pane_scroll);
     }
 
@@ -722,6 +727,7 @@ impl App {
             || !local.scrolling_rows_visible()
             || local.ask.is_some()
             || local.choose.is_some()
+            || local.mesh_keypad.is_some()
             || !viewport.contains(from.0, from.1)
         {
             return;
@@ -813,6 +819,7 @@ impl App {
                 local.time_zone = None;
                 local.timelapse = None;
                 local.choose = None;
+                local.mesh_keypad = None;
             }
             Act::TimeZone => {
                 let Some(info) = &self.state.system.time_zone.info else { return };
@@ -898,6 +905,39 @@ impl App {
             Act::BoxRunout(mode) => {
                 if self.state.printer.klippy == Klippy::Ready {
                     self.send(commands::box_runout(mode));
+                }
+            }
+            Act::MeshOpen(field, axis) => {
+                let ready = self.state.printer.klippy == Klippy::Ready;
+                if let Some(grid) = mesh_grid::read(&self.state.printer).filter(|_| ready) {
+                    let entry = crate::data::gcode::number(grid.value(field)[axis]);
+                    local.mesh_keypad = Some(settings::MeshKeypad { field, axis, entry, fresh: true });
+                }
+            }
+            Act::MeshKey(key) => {
+                let Some(k) = local.mesh_keypad.as_mut() else { return };
+                match key {
+                    keypad::Key::Cancel => local.mesh_keypad = None,
+                    keypad::Key::Set => {
+                        let Some(grid) = mesh_grid::read(&self.state.printer) else { return };
+                        let Some(v) = settings::printer::mesh_entry(&grid, k) else { return };
+                        let call = commands::mesh_grid(k.field, Some(grid.with(k.field, k.axis, v)));
+                        local.mesh_keypad = None;
+                        if self.state.printer.klippy == Klippy::Ready {
+                            self.send(call);
+                        }
+                    }
+                    keypad::Key::Off | keypad::Key::Card => {}
+                    keypad::Key::Digit(_) | keypad::Key::Delete => {
+                        let from = if k.fresh { "" } else { k.entry.as_str() };
+                        k.entry = keypad::press(from, key);
+                        k.fresh = false;
+                    }
+                }
+            }
+            Act::MeshReset(field) => {
+                if self.state.printer.klippy == Klippy::Ready {
+                    self.send(commands::mesh_grid(field, None));
                 }
             }
             Act::Timelapse => {
@@ -1769,6 +1809,40 @@ mod tests {
         app.state.printer.klippy = Klippy::Ready;
         app.settings_act(Act::ChamberAuxFan(75));
         assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 1);
+    }
+
+    #[test]
+    fn the_bed_mesh_keypad_saves_the_pair_with_klipper_ready() {
+        use crate::data::mesh_grid::Field;
+        use crate::ui::keypad::Key;
+        let mut app = app("tests/fixtures/settings-printer.json");
+        app.state.printer.klippy = Klippy::Shutdown;
+        app.settings_act(Act::MeshOpen(Field::Max, 1));
+        assert_eq!(app.view.settings.mesh_keypad, None, "nothing while Klipper isn't ready");
+        app.state.printer.klippy = Klippy::Ready;
+        app.settings_act(Act::MeshOpen(Field::Max, 1));
+        let k = app.view.settings.mesh_keypad.clone().unwrap();
+        assert_eq!((k.field, k.axis, k.entry.as_str(), k.fresh), (Field::Max, 1, "375", true));
+        app.screen_press();
+        assert_eq!(app.view.settings.pane_drag_from, None, "the keypad does not scroll the rows under it");
+        for key in [Key::Digit(3), Key::Digit(9), Key::Digit(9)] {
+            app.settings_act(Act::MeshKey(key));
+        }
+        app.settings_act(Act::MeshKey(Key::Set));
+        assert!(app.view.settings.mesh_keypad.is_some(), "399 is past printer.cfg's 375");
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 0);
+        app.settings_act(Act::MeshKey(Key::Delete));
+        app.settings_act(Act::MeshKey(Key::Delete));
+        app.settings_act(Act::MeshKey(Key::Digit(0)));
+        app.settings_act(Act::MeshKey(Key::Digit(0)));
+        assert_eq!(app.view.settings.mesh_keypad.as_ref().unwrap().entry, "300");
+        app.settings_act(Act::MeshKey(Key::Set));
+        assert_eq!(app.view.settings.mesh_keypad, None);
+        app.settings_act(Act::MeshReset(Field::Count));
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 2, "the pair, then the reset");
+        app.settings_act(Act::MeshOpen(Field::Count, 0));
+        app.settings_act(Act::MeshKey(Key::Cancel));
+        assert_eq!(app.view.settings.mesh_keypad, None);
     }
 
     #[test]

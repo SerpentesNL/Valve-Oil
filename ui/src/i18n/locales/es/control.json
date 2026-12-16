@@ -150,7 +150,8 @@
       "part_fan": "Ventilador de pieza",
       "auxiliary_cooling_fan": "Ventilador auxiliar",
       "auxiliary_cooling_fan2": "Ventilador auxiliar 2",
-      "chamber_circulation_fan": "Ventilador de extracción del recinto"
+      "chamber_circulation_fan": "Ventilador de extracción del recinto",
+      "chamber_fan": "Ventilador del calentador del recinto"
     },
     "fans": "Ventiladores",
     "run_by_klipper": "Controlados por Klipper",

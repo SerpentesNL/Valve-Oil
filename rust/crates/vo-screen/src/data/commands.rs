@@ -222,6 +222,22 @@ pub fn vo_choice(name: &str, value: &str) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE={name} VALUE='\"{value}\"'"))
 }
 
+/// Settings → Printer's bed mesh area or probe points (`meshGridCommand`): an X and a Y, or None to go back to
+/// printer.cfg's.
+pub fn mesh_grid(field: crate::data::mesh_grid::Field, value: Option<[f64; 2]>) -> Call {
+    let name = field.variable();
+    Call::gcode(match value {
+        Some([x, y]) => {
+            format!(
+                "SAVE_VARIABLE VARIABLE={name} VALUE=[{},{}]",
+                crate::data::gcode::number(x),
+                crate::data::gcode::number(y)
+            )
+        }
+        None => format!("SAVE_VARIABLE VARIABLE={name} VALUE=None"),
+    })
+}
+
 /// What a Box slot runout does (`vo_box_runout`, a choice in VO UI's Settings → Printer).
 pub fn box_runout(mode: crate::data::box_model::RunoutMode) -> Call {
     vo_choice("vo_box_runout", mode.id())
@@ -361,6 +377,19 @@ mod tests {
         ] {
             assert_eq!(box_runout(mode), Call::gcode(saved.into()), "{mode:?}");
         }
+        use crate::data::mesh_grid::Field;
+        assert_eq!(
+            mesh_grid(Field::Min, Some([30.0, 20.5])),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_bed_mesh_min VALUE=[30,20.5]".into())
+        );
+        assert_eq!(
+            mesh_grid(Field::Count, Some([11.0, 9.0])),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_bed_mesh_probe_count VALUE=[11,9]".into())
+        );
+        assert_eq!(
+            mesh_grid(Field::Max, None),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_bed_mesh_max VALUE=None".into())
+        );
         assert_eq!(load_alert_test("chime"), Call::gcode("VO_LOAD_ALERT_TEST TUNE=chime".into()));
         assert_eq!(
             timelapse_setting("park_time", json!(0.5)),

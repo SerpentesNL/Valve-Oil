@@ -150,7 +150,8 @@
       "part_fan": "Part fan",
       "auxiliary_cooling_fan": "Auxiliary fan",
       "auxiliary_cooling_fan2": "Auxiliary fan 2",
-      "chamber_circulation_fan": "Chamber exhaust fan"
+      "chamber_circulation_fan": "Chamber exhaust fan",
+      "chamber_fan": "Chamber heater fan"
     },
     "fans": "Fans",
     "run_by_klipper": "Run by Klipper",

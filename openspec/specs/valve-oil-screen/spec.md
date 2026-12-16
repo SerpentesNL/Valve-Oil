@@ -254,7 +254,7 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 - **THEN** Language is a full-width row below Brightness, and a drag reveals every lower Screen setting, warning, printer-name control, and accent swatch without exposing touch targets outside the visible content area
 
 #### Scenario: Lower Printer settings
-- **WHEN** an operator opens Settings → Printer on a printer with a chamber heater, a Box, the load alert, and the timelapse, in English or Russian
+- **WHEN** an operator opens Settings → Printer on a printer with a chamber heater, the bed mesh settings, a Box, the load alert, and the timelapse, in English or Russian
 - **THEN** a drag reveals Timelapse and every other row without exposing touch targets outside the visible content area, and the tune list over the rows doesn't scroll them
 
 #### Scenario: Russian action and status labels fit their controls

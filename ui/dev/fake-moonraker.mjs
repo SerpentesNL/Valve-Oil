@@ -392,6 +392,7 @@ async function gcode(script) {
         v = JSON.parse(v.replace(/'/g, '"'))
       } catch {}
       if (typeof v === 'string') v = v.replace(/^["']+|["']+$/g, '')
+      if (v === 'None') v = null
       set('save_variables', { variables: { ...vars(), [p.VARIABLE]: v } })
       // Valve Oil's vo_box_runout_continue reports the runout setting it follows.
       if (p.VARIABLE === 'vo_box_runout' && state.status.vo_box_runout_continue) set('vo_box_runout_continue', { mode: v })
