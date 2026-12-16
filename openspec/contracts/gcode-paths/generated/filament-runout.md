@@ -57,15 +57,16 @@ Forbidden patterns:
 
 ### resume_by_filament_source
 
-Condition: `the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first`
+Condition: `the print is paused; a print start waiting on the external spool question resumes through _VO_START_SPOOL_CHOICE first, and one whose Box load failed through _VO_START_LOAD_RETRY`
 
-Source: `installer/klipper/macros/filament.cfg:582-615`
+Source: `installer/klipper/macros/filament.cfg:660-695`
 
 Direct visible macro calls in branch slice:
 
 - `_VO_KNOWN_FRAME`
 - `g28`
 - `_VO_START_SPOOL_CHOICE`
+- `_VO_START_LOAD_RETRY`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `m109`
 - `RESUME_PRINT`
@@ -75,6 +76,8 @@ Ordered invariants:
 - `_VO_KNOWN_FRAME`
 - `{% if printer["gcode_macro _VO_START_SPOOL_CHOICE"].pending %}`
 - `_VO_START_SPOOL_CHOICE`
+- `{% elif printer["gcode_macro _VO_START_LOAD_RETRY"].pending %}`
+- `_VO_START_LOAD_RETRY`
 - `{% elif box_enabled %}`
 - `{% set resume_temp = rp.saved_extruder_temp|default(rp.etemp|default(0))|float %}`
 - `OPTIMIZED_MOVE_TO_TRASH`

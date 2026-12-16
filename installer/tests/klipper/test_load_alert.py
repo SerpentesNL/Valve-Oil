@@ -126,6 +126,7 @@ class Printer:
         self.pause_resume = PauseResume()
         self.step_loss = type("StepLossMonitor", (), {"action": None})()
         self.spool_choice = type("Macro", (), {"variables": {"pending": 0}})()
+        self.load_retry = type("Macro", (), {"variables": {"pending": 0}})()
         self.webhooks = Webhooks(self.gcode)
         # What PAUSE does besides pausing, as the macro that paused would: a sub status, a Box step.
         self.on_pause = []
@@ -140,6 +141,7 @@ class Printer:
             "webhooks": self.webhooks,
             alert.STEP_LOSS: self.step_loss,
             alert.SPOOL_CHOICE: self.spool_choice,
+            alert.LOAD_RETRY: self.load_retry,
         }
         if controller:
             self.objects["multi_color_controller"] = Status({"task": self.task})
@@ -414,6 +416,10 @@ class PauseAlertTest(unittest.TestCase):
         calls = 1 + 1 + int((alert.REMIND_FOR - alert.FIRST_REMINDER) // alert.REMINDER)
         self.assertEqual(len(printer.ons()), calls * notes_of("fanfare", "call"))
         self.assertEqual(printer.module.get_status(1000.)["pause"]["reason"], "external_runout", "kept while paused")
+        # Print start's load retry runs with the print paused, and counts on a PAUSE then showing too.
+        pauses = printer.module.get_status(1000.)["pauses"]
+        printer.gcode.command("PAUSE")
+        self.assertEqual(printer.module.get_status(1000.)["pauses"], pauses + 1)
         printer.resume()
         printer.run(1001.)
         self.assertIsNone(printer.module.get_status(1001.)["pause"])
