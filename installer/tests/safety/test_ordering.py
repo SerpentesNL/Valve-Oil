@@ -37,13 +37,10 @@ SCRATCH_FLOW = flows.Flow("scratch probe", lambda run: [flows.command("BED_MESH_
 
 
 class OrderingCheckTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
+    # Per test, not per class, so the runner can spread the tests over its workers.
+    def setUp(self):
         logging.disable(logging.CRITICAL)
-
-    @classmethod
-    def tearDownClass(cls):
-        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.NOTSET)
 
     def explore(self, flow, start):
         explorer = explore.Explorer(jobs=4)
