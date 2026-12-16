@@ -58,9 +58,16 @@ COMMAND_SECONDS = 20
 # match the uninjected run's state or not by when each ran, and a case pass in one run and fail in the next.
 WALL_EPOCH = 1.8e9
 _clock_run = [None]
+_REAL_TIME = time.time
+# How many simulated_wall_clock blocks are open. A module first imported in one keeps _wall_time wherever it took
+# time.time as a default argument (qidi_package.free_up_space's clock), and the test worker goes on to run other
+# tests, so outside a block _wall_time reads the real clock.
+_clock_depth = [0]
 
 
 def _wall_time():
+    if not _clock_depth[0]:
+        return _REAL_TIME()
     run = _clock_run[0]
     printer = getattr(run, "printer", None)
     return WALL_EPOCH + (printer.reactor.monotonic() if printer is not None else 0.)
@@ -75,9 +82,11 @@ def follow_wall_clock(run):
 def simulated_wall_clock():
     real = time.time
     time.time = _wall_time
+    _clock_depth[0] += 1
     try:
         yield
     finally:
+        _clock_depth[0] -= 1
         time.time = real
         _clock_run[0] = None
 

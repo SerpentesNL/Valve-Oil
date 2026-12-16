@@ -178,6 +178,14 @@ class OrderingCheckTests(unittest.TestCase):
         self.assertEqual(ends[0], ends[1])
         self.assertEqual(ends[0][0], ends[0][1])
 
+    def test_a_clock_taken_during_a_run_reads_the_real_time_after_it(self):
+        """A module first imported while a flow runs keeps the stand-in clock wherever it took time.time as a default
+        argument, as qidi_package.free_up_space does, and the test worker goes on to run other tests with it."""
+        with events.simulated_wall_clock():
+            taken = time.time
+            self.assertEqual(taken(), events.WALL_EPOCH)
+        self.assertLess(abs(taken() - time.time()), 60.)
+
     def test_each_run_draws_the_same_random_numbers(self):
         """Valve Oil's Z home draws its point with Jinja's random filter, so each run starts the random numbers
         afresh, and a child and its replay draw the same."""
