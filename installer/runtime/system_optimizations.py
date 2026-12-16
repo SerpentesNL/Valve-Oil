@@ -4403,6 +4403,18 @@ def _restore_gifs(preimage: dict[str, Any], *, root: Path, sudo_password: str | 
                    if folder not in written and _map_path(root, folder).is_dir()]
         run_sudo_or_raise(["sync", *written, *folders], messages.SYSTEM_RESTORE_FAILED, run=run,
                           password=sudo_password or "")
+    # A folder the install made for its still images, where QIDI's app has none (the Smart 5's
+    # startup/remove/remove_img_4), goes once they are gone. QIDI's own folders keep its other images and folders.
+    top = PurePosixPath(preimage["destination"].rstrip("/"))
+    made: dict[str, None] = {}
+    for relative in preimage.get("created", []):
+        folder = (top / relative).parent
+        while folder != top and top in folder.parents:
+            made[str(folder)] = None
+            folder = folder.parent
+    for folder in sorted(made, key=lambda item: len(PurePosixPath(item).parts), reverse=True):
+        if _empty_directory(_map_path(root, folder)):
+            _remove_empty_directory(folder, root=root, sudo_password=sudo_password, run=run)
     if preimage.get("restart_service"):
         restarts.request(str(preimage["restart_service"]))
 

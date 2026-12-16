@@ -1581,6 +1581,25 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         self.assertEqual((system_root / "home/qidi/QIDI_Client/access/account/process.gif").read_bytes(), b"old")
         self.assertFalse((system_root / zram_swap.DESTINATION.lstrip("/")).exists())
 
+    def test_uninstall_removes_the_folders_the_still_images_needed(self):
+        # The Smart 5's app has no startup/remove/remove_img_4, which the install made for its still images, and
+        # uninstall removed the images but left the folder.
+        paths, manifest, env, root = self._host_context()
+        access = root / manifest.system_optimizations.qidiclient_static_gifs.destination.lstrip("/")
+        (access / "startup/remove").mkdir(parents=True)
+        (access / "startup/remove/remove.png").write_bytes(b"QIDI's")
+        before = sorted(str(path.relative_to(access)) for path in access.rglob("*"))
+        run_install(paths, manifest, PlainReporter(io.StringIO()), input_stream=io.StringIO("yes\nno\nno\n"),
+                    urlopen=moonraker_urlopen(saved_variables_path=paths.config_root / "saved_variables.cfg"),
+                    environ=env, run=fake_host_run(root))
+        self.assertTrue((access / "startup/remove/remove_img_4/1.gif").is_file())
+        compatibility = load_supported_upgrade_sources(REPO_ROOT / "installer/supported_upgrade_sources.yaml")
+        run_uninstall(paths, manifest, compatibility, PlainReporter(io.StringIO()),
+                      input_stream=io.StringIO("yes\nyes\nno\n"), urlopen=moonraker_urlopen(), environ=env,
+                      run=fake_host_run(root))
+        self.assertEqual(sorted(str(path.relative_to(access)) for path in access.rglob("*")), before)
+        self.assertEqual((access / "account/process.gif").read_bytes(), b"old")
+
     def test_static_images_are_applied_only_on_a_screen_they_fit(self):
         manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
         compatibility = load_supported_upgrade_sources(REPO_ROOT / "installer/supported_upgrade_sources.yaml")

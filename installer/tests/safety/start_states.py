@@ -461,18 +461,31 @@ def _build_stock_tree(root: Path, fix: Fixture) -> None:
     _qidi_animations(root, fix)
 
 
+# The folders and animations of the still images' archive that QIDI's touchscreen app lacks, by printer, as QIDI's SOC
+# packages hold the app: the Plus 5's (01.01.02.01, 01.01.02.02) has startup/remove/remove_img_4 with only its still
+# images in it, and the Smart 5's (01.01.02.01) has no such folder. The install adds the still images there.
+QIDI_APP_LACKS = {"plus5": ("startup/remove/remove_img_4/*",),
+                  "smart5": ("startup/remove/remove_img_4", "startup/remove/remove_img_4/*")}
+
+
 def _qidi_animations(root: Path, fix: Fixture) -> None:
     """The touchscreen app's animations, which Valve Oil's still images replace: one of QIDI's for each image the
-    install writes, where the app ships it."""
+    install writes, where the app ships it (`QIDI_APP_LACKS`). Each of the app's folders also holds one of QIDI's
+    other images, for the images and folders QIDI keeps in every one of them."""
+    import fnmatch
     import tarfile as tar_module
 
     spec = fix.manifest.system_optimizations.qidiclient_static_gifs
     destination = root / spec.destination.lstrip("/")
+    lacks = QIDI_APP_LACKS.get(fix.printer, ())
     with tar_module.open(REPO_ROOT / "installer" / spec.archive, "r:gz") as archive:
         for member in archive.getmembers():
             target = destination / member.name
+            if any(fnmatch.fnmatchcase(member.name, pattern) for pattern in lacks):
+                continue
             if member.isdir():
                 target.mkdir(parents=True, exist_ok=True)
+                (target / "qidi.png").write_bytes(f"QIDI's image in {member.name}\n".encode())
             elif member.isfile() and not target.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(f"QIDI's animation {member.name}\n".encode())
