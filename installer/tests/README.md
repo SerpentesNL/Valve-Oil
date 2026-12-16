@@ -21,6 +21,40 @@
 - Static invariants belong in `openspec/contracts/` or a standalone checker in `scripts/`; run checkers directly rather than wrapping them in tests.
 - No test sleeps for real; tests move a fake clock.
 
+## Testing on a fake printer
+
+A change to what the printer does can be tried on a fake Max 4, Plus 5, Smart 5, or Q2 without a printer. `gcode_flow.printer.FlowPrinter` installs Valve Oil into the printer's stock config and runs Klipper's own G-code and macro code on it, with stand-ins for the motors, heaters, sensors, and QIDI's Box code. Each one builds in about a second and uses little memory.
+
+```python
+from installer.tests.gcode_flow import checks
+from installer.tests.gcode_flow.printer import FlowPrinter
+from installer.tests.gcode_flow.qidi import BoxSetup
+
+
+class MeshFromTheChuteTests(checks.FlowTestCase):
+    def test_the_mesh_from_the_chute_stays_clear_of_the_rear(self):
+        """Why the test is needed: the incident or risk it guards."""
+        for printer_id in ("max4", "plus5", "smart5", "q2"):
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                printer.idle(at=(*checks.chute(printer), 20.))  # homed, parked at the chute, heaters off
+                printer.operator("BED_MESH_CALIBRATE")         # as the console or Fluidd sends it
+                checks.assert_no_errors(self, printer)
+                checks.assert_rear_moves_around_the_chute(self, printer)
+                first = printer.toolhead.moves[0]              # each move's start, end, and the command stack
+                self.assertEqual(first.end[0], first.start[0])  # straight forward, X unchanged
+```
+
+- **Set the printer up.** `FlowPrinter(printer_id, box=BoxSetup(...))` takes the Box setup (`BoxSetup(boxes=1, enable_box=1, tools=..., loaded_slot=...)`, or `test_box_flows.LOADED`), saved variables (`variables=`), and whether the toolhead sees filament (`filament_detected=`). `idle(at=..., homed=...)` puts it between prints, and `start_print(text)` prints G-code from the virtual SD card. `gcode_flow/slicer.py` builds the slicer packs' start, layer change, and filament change G-code.
+- **Act.** `operator(script)` sends G-code the way Valve Oil UI, the VO screen, and Fluidd's console do, through Moonraker's endpoint, so the print guard sees it. `command(script)` runs it as a macro would. `set_filament_detected(False)` trips the toolhead's switch.
+- **Check what it did.** `printer.toolhead.moves` holds every move, with where it started and ended and the commands that sent it. `printer.trace` holds every command run, `printer.status(name)` any object's status, `printer.variables()` the saved variables, and `printer.responses.lines` what the console showed. `gcode_flow/checks.py` has the common checks, such as no errors or unknown commands, moves clear of the rear, purges only at the chute, and where it homed.
+- **Run it.** `build/test-venv/bin/python3 -m unittest installer.tests.gcode_flow.test_<name>` runs one module. `python3 scripts/run_installer_core_tests.py` sets up `build/test-venv` the first time.
+- **When it stops with "has no stand-in".** The flow reached QIDI code nobody has recorded. Trace it on a printer with `scripts/box_trace/` and add the stand-in to `gcode_flow/qidi.py` with the evidence in its docstring.
+
+The installer runs against a fake printer too. In `installer/tests/helpers.py`, `stock_printer_data` builds a stock `printer_data` for a firmware, `fake_system_root` the host's files, and `build_env` points the installer at them with `VO_PRINTER_DATA_ROOT`, `VO_FIRMWARE_MANIFEST`, and `VO_MOONRAKER_URL`. `host/commands.py` stands in for the commands it runs as root, inside the fake root. The `lifecycle/` tests show both.
+
+To see a change against the safety checks, run one printer and one part, such as `python3 scripts/check_safety.py --only ordering --printer plus5`, a couple of minutes. The full check takes hours and much of the machine's memory, and the maintainer runs it.
+
 ## Adding to the safety checks
 
 Run a case alone with `python3 scripts/check_safety.py --replay <id>`, and run one printer with `--printer`. A failing safety check is fixed in the code, never by weakening a property or adding an exception or a known counterexample ([`openspec/contracts/safety/README.md`](../../openspec/contracts/safety/README.md)).
