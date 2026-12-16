@@ -712,6 +712,7 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         self.assertIn("No loaded PLA backup remains", printer.status("vo_box_runout_continue")["error"])
         self.assertNotIn("AUTO_RELOAD_FILAMENT", [c.name for c in printer.trace])
         # However this print ends, the next one starts by resetting the print file, and the order starts again.
+        printer.command("CANCEL_PRINT")
         printer.command("SDCARD_RESET_FILE")
         self.assertFalse(printer.status("vo_box_runout_continue")["ordered_runout"])
 

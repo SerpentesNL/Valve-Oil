@@ -15,8 +15,8 @@
 # A QIDI firmware update restarts the services and the host and doesn't hold
 # the lock in between, so its pending record also stops a start.
 #
-# Commands run inside a print that has already started (a resume, M24 on a
-# paused print) aren't held up: the installer doesn't run while a print does.
+# M24 on a paused print, which resumes it, isn't held up: the installer
+# doesn't run while a print does.
 #
 # Nor does a print start while vo_probe_offset_notice holds a probe Z offset
 # reset the operator hasn't acknowledged, since the nozzle sits at a different
@@ -47,9 +47,16 @@
 # the chute, on the Plus 5 across the rear window's corner. Only the print
 # file sends it, so the operator's is refused while a print runs or is paused.
 #
-# The operator's SDCARD_RESET_FILE ended a running or paused print without
-# the cancel, so its heaters stayed on. It is refused then too. Valve Oil UI's,
-# the VO screen's, and Fluidd's Done or reset send it after a print has ended.
+# Klipper's virtual_sdcard drops the loaded print before M23,
+# SDCARD_PRINT_FILE, QIDI's SDCARD_POWER_OFF_CONTINUES_PINT_FILE, or
+# SDCARD_RESET_FILE loads or resets a file. It refuses them only while it is
+# reading the file, so a paused print was dropped without the cancel. Its
+# heaters stayed on until the pause timeout, and a print started over it kept
+# its pause, so the new print's own pauses, a runout's included, didn't stop
+# it. From anyone, a macro and QIDI's code included, they are refused while a
+# print runs, is paused, or is extracting, as a malformed one dropped the print
+# too. Valve Oil UI's, the VO screen's, and Fluidd's Done or reset send
+# SDCARD_RESET_FILE after a print has ended.
 #
 # QIDI's RESUME_PRINT is the last step of a resume. Valve Oil's RESUME and
 # QIDI's TRY_RESUME_PRINT call it once filament is at the toolhead, loading it
@@ -86,6 +93,9 @@ PRINT_COMMANDS = ("SDCARD_PRINT_FILE", "SDCARD_POWER_OFF_CONTINUES_PINT_FILE",
                   "M24")
 COMMANDS = PRINT_COMMANDS + ("BOX_START_DRYING", "ENABLE_BOX_DRY",
                               "VO_BED_DRY")
+# Klipper's commands that drop the loaded print before they load or reset one.
+FILE_LOADS = ("M23", "SDCARD_PRINT_FILE",
+              "SDCARD_POWER_OFF_CONTINUES_PINT_FILE", "SDCARD_RESET_FILE")
 RESUME_COMMAND = "SDCARD_POWER_OFF_CONTINUES_PINT_FILE"
 TOOLHEAD_SENSOR = "filament_switch_sensor filament_switch_sensor"
 INSTALLER_LOCK = ".vo_installer.lock"
@@ -142,6 +152,13 @@ class PrintGuard:
             original = self.gcode.register_command(name, None)
             if original is not None:
                 self.gcode.register_command(name, self._guarded(name, original),
+                                            desc=self.gcode.gcode_help.get(name))
+        # After the installer's guard, so a print in progress is kept before
+        # that guard lets a command through for it.
+        for name in FILE_LOADS:
+            original = self.gcode.register_command(name, None)
+            if original is not None:
+                self.gcode.register_command(name, self._keeping_print(name, original),
                                             desc=self.gcode.gcode_help.get(name))
         for name in LEAVE_CHUTE_FIRST:
             original = self.gcode.register_command(name, None)
@@ -248,6 +265,15 @@ class PrintGuard:
                 self.printer.get_reactor().monotonic())["homed_axes"]
             if "x" in homed and "y" in homed:
                 self.gcode.run_script_from_command(LEAVE_CHUTE)
+            return original(gcmd)
+        return handler
+
+    def _keeping_print(self, name, original):
+        def handler(gcmd):
+            if self._print_active():
+                logging.info("vo_print_guard: %s refused: a print is in progress", name)
+                raise gcmd.error("%s can't run while a print is running or paused. "
+                                 "Cancel the print first." % (name,))
             return original(gcmd)
         return handler
 

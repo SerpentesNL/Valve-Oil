@@ -171,6 +171,42 @@ class OperatorMoveTests(checks.FlowTestCase):
                 self.assertIsNone(operator(paused, "CANCEL_PRINT"))
                 self.assertEqual(paused.status("print_stats")["state"], "cancelled")
 
+    def test_a_file_load_keeps_a_paused_print(self):
+        """Klipper drops the loaded print before M23, SDCARD_PRINT_FILE, QIDI's power-loss resume, or SDCARD_RESET_FILE
+        loads a file, and refused them only while it read the file. A paused print was dropped without the cancel, so
+        its heaters stayed on, and a print started over it kept the pause, so its own pauses didn't stop it. From the
+        operator or from a macro, malformed or not, each is refused while paused, and the print resumes."""
+        scripts = ("M23 other.gcode", "M23", "SDCARD_PRINT_FILE FILENAME=other.gcode", "SDCARD_PRINT_FILE",
+                   "SDCARD_POWER_OFF_CONTINUES_PINT_FILE STATE=xx", "SDCARD_RESET_FILE")
+        heaters = ("extruder", "heater_bed")
+        for printer_id in PRINTERS:
+            for sender in ("operator", "macro"):
+                with self.subTest(printer=printer_id, sender=sender):
+                    printer = FlowPrinter(printer_id, box=BoxSetup())
+                    printer.start_print(slicer.print_with_pause("orca", printer_id).text, nozzle=220.)
+                    sd = printer.lookup_object("virtual_sdcard")
+                    before = (sd.current_file, sd.file_position, [printer.status(h)["target"] for h in heaters])
+                    self.assertGreater(before[2][1], 0.)
+                    for script in scripts:
+                        command = script.split()[0]
+                        if sender == "operator":
+                            refusal = operator(printer, script)
+                        else:
+                            with self.assertRaises(printer.command_error) as caught:
+                                printer.command(script)
+                            refusal = str(caught.exception)
+                        self.assertEqual(refusal, "%s can't run while a print is running or paused. Cancel the print "
+                                                  "first." % command, script)
+                        self.assertEqual(printer.status("print_stats")["state"], "paused")
+                        self.assertTrue(printer.status("pause_resume")["is_paused"])
+                        self.assertEqual((sd.current_file, sd.file_position,
+                                          [printer.status(h)["target"] for h in heaters]), before)
+                    self.assertIsNone(operator(printer, "RESUME"))
+                    printer.reactor.advance(printer.reactor.monotonic())
+                    self.assertEqual(printer.status("print_stats")["state"], "complete")
+                    self.assertIsNone(operator(printer, "SDCARD_RESET_FILE"))
+                    self.assertEqual(printer.status("print_stats")["state"], "standby")
+
     def test_a_tool_on_no_box_is_refused_during_a_print(self):
         """With one Box, T4 to T15 name slots on no Box. Sent by the operator while paused, QIDI's tool change saved
         the tool, and the resume looked its slot up and shut Klipper down. It's refused before QIDI's code saves the
