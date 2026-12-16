@@ -1,7 +1,8 @@
 // Fluidd's SpoolSelectionDialog: search, sort, and filter the unarchived spools, then make one the active spool. With
 // Valve Oil's Moonraker patch the active spool also becomes the loaded Box slot's spool. Opened for a slot, it gives that
-// slot its spool through vo_spoolman instead, loaded or not. The spool it opened on has a pencil for the filament left on
-// it, when Spoolman knows its initial weight.
+// slot its spool through vo_spoolman instead, loaded or not. Either way the slot also takes the spool's filament and
+// color when it could be edited now. The spool it opened on has a pencil for the filament left on it, when Spoolman
+// knows its initial weight.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, Search, X } from 'lucide-react'
 import { CancelButton, Choices, Dialog, Empty, Toggle, confirm } from '../ui'
@@ -9,7 +10,10 @@ import { attempt } from '../toast'
 import { fmtAgo } from '../../lib/format'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
-import { qidiBoxSlotLabel } from '../../state/box'
+import { ensureFilamentLists, filamentLists, qidiBoxSlotLabel, sharedBox } from '../../state/box'
+import { nozzleLimit } from '../../state/filament-library'
+import { withinNozzle } from '../../state/filament-library-model'
+import { spoolSlotLines } from '../box/filament-choices'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { getSpoolman, retrySpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
 import { SpoolIcon } from './SpoolIcon'
@@ -58,6 +62,17 @@ function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
 export type SlotChoice = { slot: number; spool: number | null; loaded: boolean }
 
 /**
+ * The lines that give a slot the spool's filament and color, from the printer as it is when the choice is sent: for the
+ * slot chosen, or for Change spool the loaded slot, which Valve Oil's Moonraker patch gives the spool.
+ */
+function filamentLines(slot: number | null, spool: Spool | null) {
+  const state = printer.get()
+  const lists = filamentLists.get()
+  const target = slot ?? slotSpools(state.status.vo_spoolman)?.loadedSlot ?? null
+  return spoolSlotLines(sharedBox(state, lists), withinNozzle(lists.database ?? [], nozzleLimit(state)), target, spool)
+}
+
+/**
  * Shown when there are no rows to choose from. Each case has its own next step, as on the VO screen's spool page.
  */
 function NoRows({ icon, title, detail, action }: { icon?: ReactNode; title: string; detail?: string | null; action?: { label: string; icon: ReactNode; run: () => void } | null }) {
@@ -92,6 +107,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   const picker = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!open) return
+    ensureFilamentLists()
     const stop = watchCatalog()
     picker.current = stop
     return () => {
@@ -142,7 +158,13 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
     const now = getSpoolman()
     if (opened !== picker.current || !now.catalogReady || (spool && !now.spools.some((s) => s.id === spool.id && !s.archived))) return
     setBusy(true)
-    const ok = await attempt(() => (slot ? setSlotSpool(slot.slot, spool?.id ?? null) : setActiveSpool(spool?.id ?? null)).then(() => true))
+    const filament = filamentLines(slot?.slot ?? null, spool)
+    const give = async () => {
+      if (slot) return setSlotSpool(slot.slot, spool?.id ?? null, filament)
+      await setActiveSpool(spool?.id ?? null)
+      if (filament.length) await runGcode(filament.join('\n'))
+    }
+    const ok = await attempt(() => give().then(() => true))
     if (opened !== picker.current) return
     setBusy(false)
     if (ok) onClose()

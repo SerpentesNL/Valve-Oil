@@ -91,9 +91,13 @@ pub fn use_box(on: bool) -> Call {
 }
 
 /// A slot's Spoolman spool (`components/spoolman/store.ts` `setSlotSpool`): Valve Oil's `VO_SPOOLMAN_SLOT`, with 0 for
-/// none.
-pub fn slot_spool(slot: usize, spool: Option<u64>) -> Call {
-    Call::gcode(format!("VO_SPOOLMAN_SLOT SLOT={slot} SPOOL={}", spool.unwrap_or(0)))
+/// none, then any lines that set the slot's filament from the spool.
+pub fn slot_spool(slot: usize, spool: Option<u64>, filament: Option<&str>) -> Call {
+    let give = format!("VO_SPOOLMAN_SLOT SLOT={slot} SPOOL={}", spool.unwrap_or(0));
+    Call::gcode(match filament {
+        Some(lines) => format!("{give}\n{lines}"),
+        None => give,
+    })
 }
 
 /// Moonraker's active spool (`store.ts` `setActiveSpool`): `server.spoolman.post_spool_id`, with no ID for none.
@@ -429,8 +433,14 @@ mod tests {
 
     #[test]
     fn spoolman_matches_vo_ui() {
-        assert_eq!(slot_spool(1, Some(3)), Call::gcode("VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3".into()));
-        assert_eq!(slot_spool(16, None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=16 SPOOL=0".into()));
+        assert_eq!(slot_spool(1, Some(3), None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3".into()));
+        assert_eq!(slot_spool(16, None, None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=16 SPOOL=0".into()));
+        assert_eq!(
+            slot_spool(1, Some(3), Some("SAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"")),
+            Call::gcode(
+                "VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"".into()
+            )
+        );
         assert_eq!(active_spool(Some(3)), Call::new("server.spoolman.post_spool_id", json!({"spool_id": 3})));
         assert_eq!(active_spool(None), Call::new("server.spoolman.post_spool_id", json!({})));
         assert_eq!(

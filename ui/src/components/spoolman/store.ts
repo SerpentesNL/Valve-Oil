@@ -275,7 +275,10 @@ export async function setSpoolWeight(id: number, grams: number) {
   else if (isSpool(spool) && spool.id === id) session?.changed({ resource: 'spool', type: 'updated', payload: spool })
 }
 
-/** Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. */
-export async function setSlotSpool(slot: number, id: number | null) {
-  await runGcode(`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`)
+/**
+ * Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. `filament`
+ * holds any lines that set the slot's filament from the spool, sent in the same script.
+ */
+export async function setSlotSpool(slot: number, id: number | null, filament: readonly string[] = []) {
+  await runGcode([`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`, ...filament].join('\n'))
 }
