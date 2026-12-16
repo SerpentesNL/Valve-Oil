@@ -776,16 +776,9 @@ class Box485Monitor:
         return self.printer.lookup_object("box485", None)
 
     def _variables(self):
-        save_variables = self.printer.lookup_object("save_variables", None)
-        if save_variables is None:
-            return {}
-        try:
-            variables = save_variables.get_status(0.0).get("variables")
-        except Exception:
-            variables = None
-        if isinstance(variables, dict):
-            return variables
-        return getattr(save_variables, "allVariables", {}) or {}
+        # allVariables, as box_link_monitor reads them.
+        return getattr(self.printer.lookup_object("save_variables", None),
+                       "allVariables", None) or {}
 
     def _status(self, name):
         obj = self.printer.lookup_object(name, None)
