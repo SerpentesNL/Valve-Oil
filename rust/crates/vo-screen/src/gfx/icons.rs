@@ -63,6 +63,7 @@ pub enum Icon {
     Router,
     Scissors,
     Search,
+    Shapes,
     SlidersHorizontal,
     Snowflake,
     Square,
@@ -220,6 +221,10 @@ const DATA: &[(Icon, &str)] = &[
         r#"<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>"#,
     ),
     (Icon::Search, r#"<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>"#),
+    (
+        Icon::Shapes,
+        r#"<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>"#,
+    ),
     (
         Icon::SlidersHorizontal,
         r#"<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>"#,
