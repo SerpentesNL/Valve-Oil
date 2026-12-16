@@ -10,7 +10,7 @@ import struct
 import sys
 import tempfile
 from types import SimpleNamespace
-from collections import deque
+from collections import Counter, deque
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -342,7 +342,9 @@ def check_capture(stock, boot, manifest):
                 status = run_tool(manifest, ["snapshot", "--output-dir", str(directory), "--printer-idle-confirmed"])
         supported = tool.digest(boot) in tool.thr_bootloaders.ADMITTED_BOOTLOADERS
         assert status == (0 if supported else tool.UNSUPPORTED_BOOTLOADER)
-        assert len(commands) == len(set(commands)) and addresses
+        # A known board's flash is read once; any other is read again one word at a time before it is reported.
+        flash_reads = Counter(address for address in addresses if 0x08000000 <= address < 0x08020000)
+        assert flash_reads and set(flash_reads.values()) == {1 if supported else 2}
         assert (directory / "bootloader.bin").read_bytes() == boot
         assert (directory / "application.bin").read_bytes() == stock
         summary = json.loads((directory / "report.json").read_text())

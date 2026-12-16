@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import sys
 import threading
 import types
 import unittest
@@ -12,9 +11,10 @@ from installer.tests.klipper_fakes import FEED_TIME, BoxAutoFeed, CommandError, 
 
 cold_cut = load_extra("cold_cut")
 
-# Klipper's greenlet, which only names the running command here.
-sys.modules.setdefault("greenlet", types.SimpleNamespace(getcurrent=lambda: None))
-box_flow_recovery = load_extra("box_flow_recovery")
+# Klipper's greenlet, which only names the running command here. A stand-in only while the module imports, as the test
+# worker goes on to run flow tests that need the real one.
+box_flow_recovery = load_extra("box_flow_recovery",
+                               stand_ins={"greenlet": types.SimpleNamespace(getcurrent=lambda: None)})
 
 MIN_EXTRUDE_TEMP = 135.
 

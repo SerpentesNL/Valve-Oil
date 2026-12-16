@@ -21,11 +21,11 @@ MANIFEST = FIRMWARE / MANIFESTS[0]
 if __package__:
     from . import thr_bootloaders
     from .build_box_firmware import programmable_images, terminal_signals_ignored
-    from .klipper_debug_read import read_bytes
+    from .klipper_debug_read import read_bytes, read_confirmed
 else:
     import thr_bootloaders
     from build_box_firmware import programmable_images, terminal_signals_ignored
-    from klipper_debug_read import read_bytes
+    from klipper_debug_read import read_bytes, read_confirmed
 
 identify_bootloader = thr_bootloaders.identify_bootloader
 WAITS, HALTS = thr_bootloaders.WAITS, thr_bootloaders.HALTS
@@ -596,6 +596,25 @@ def read_application_region(block, manifest: dict, *, supported: bool) -> bytes:
     return region
 
 
+def read_flash(block, manifest: dict) -> tuple[bytes, bytes]:
+    """The bootloader and the application region a snapshot keeps, read with block(start, end)."""
+    boot = block(0x08000000, 0x08008000)
+    supported = len(boot) == 0x8000 and digest(boot) in thr_bootloaders.ADMITTED_BOOTLOADERS
+    return boot, read_application_region(block, manifest, supported=supported)
+
+
+def recognised_flash(flash: tuple[bytes, bytes], manifest: dict) -> bool:
+    """Whether a read holds an admitted bootloader and application."""
+    boot, region = flash
+    if len(boot) != 0x8000 or digest(boot) not in thr_bootloaders.ADMITTED_BOOTLOADERS:
+        return False
+    try:
+        admitted_image(region[:manifest["thr"]["size"]], manifest)
+    except ValueError:
+        return False
+    return True
+
+
 def application_session(manifest: dict, *, reset: bool = False,
                         expected_boot: bytes | None = None, capture_root: Path | None = None):
     # Reuse the installed vendor transport without its unrelated AVR reset preamble.
@@ -628,10 +647,10 @@ def application_session(manifest: dict, *, reset: bool = False,
                         "id_registers": {name: hex(read(address, order)) for name, address, order in (
                             ("cpuid", 0xe000ed00, 2), ("dbgmcu_idcode", 0xe0042000, 2),
                             ("flash_size_kib", 0x1ffff7e0, 1))}}
-            boot = read_bytes(reader, 0x08000000, 0x08008000)
+            boot, region = read_confirmed(
+                lambda batch: read_flash(lambda start, end: read_bytes(reader, start, end, batch=batch), manifest),
+                lambda flash: recognised_flash(flash, manifest))
             supported = len(boot) == 0x8000 and digest(boot) in thr_bootloaders.ADMITTED_BOOTLOADERS
-            region = read_application_region(lambda start, end: read_bytes(reader, start, end), manifest,
-                                             supported=supported)
             app = region[:manifest["thr"]["size"]]
             result["snapshot"] = boot, app, metadata, region
             if reset:

@@ -20,11 +20,11 @@ from pathlib import Path
 if __package__:
     from .build_box_firmware import (CARRIED, PATCH_MANIFEST, PREDECESSOR, known_images, load_manifest,
                                      programmable_images, terminal_signals_ignored)
-    from .klipper_debug_read import read_bytes
+    from .klipper_debug_read import read_bytes, read_confirmed
 else:
     from build_box_firmware import (CARRIED, PATCH_MANIFEST, PREDECESSOR, known_images, load_manifest,
                                     programmable_images, terminal_signals_ignored)
-    from klipper_debug_read import read_bytes
+    from klipper_debug_read import read_bytes, read_confirmed
 
 UNSUPPORTED = 3
 # installer/runtime/board_guard.py SERVICES: Klipper, both touchscreen apps, and the update check's timer, under its
@@ -315,6 +315,23 @@ def read_application_region(block, manifest: dict, board: Board, *, supported: b
     return region + block(APPLICATION_BASE + length, end)
 
 
+def read_flash(block, manifest: dict, board: Board, *, application: bool = True) -> tuple[bytes, bytes]:
+    """The bootloader and, with application, the application region a snapshot keeps, read with block(start, end)."""
+    boot = block(0x08000000, 0x08000000 + BOOTLOADER_BYTES)
+    region = b""
+    if application:
+        region = read_application_region(block, manifest, board,
+                                         supported=admitted_bootloader(boot, manifest) is not None)
+    return boot, region
+
+
+def recognised_flash(flash: tuple[bytes, bytes], manifest: dict, *, application: bool = True) -> bool:
+    """Whether a read holds an admitted bootloader and, with application, an admitted image."""
+    boot, region = flash
+    return admitted_bootloader(boot, manifest) is not None and (
+        not application or any(image_identity(region[:size], manifest) for size in application_sizes(manifest)))
+
+
 def application_session(tty: str, manifest: dict, *, application: bool = True, reset_expected_boot: bytes | None = None,
                         board: Board = BOX):
     # Reuse the installed Klipper transport.
@@ -337,17 +354,13 @@ def application_session(tty: str, manifest: dict, *, application: bool = True, r
             if constants.get("MCU") != board.mcu:
                 raise ValueError("Unexpected application identity")
 
-            def block(start, end):
-                return read_bytes(reader, start, end)
-
             version, build_versions = parser.get_version_info()
             metadata = {"version": version, "build_versions": build_versions,
                         "constants": {key: constants[key] for key in ("MCU", "CLOCK_FREQ") if key in constants}}
-            boot = block(0x08000000, 0x08000000 + BOOTLOADER_BYTES)
-            region = b""
-            if application:
-                region = read_application_region(block, manifest, board,
-                                                 supported=admitted_bootloader(boot, manifest) is not None)
+            boot, region = read_confirmed(
+                lambda batch: read_flash(lambda start, end: read_bytes(reader, start, end, batch=batch), manifest,
+                                         board, application=application),
+                lambda flash: recognised_flash(flash, manifest, application=application))
             result["snapshot"] = boot, region, metadata
             if reset_expected_boot is not None:
                 if boot != reset_expected_boot:
