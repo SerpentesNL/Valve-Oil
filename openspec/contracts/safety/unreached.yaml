@@ -416,6 +416,10 @@ unreached:
     call: "atomic_delete(...)"
     reason: "drops a saved-variable marker an earlier run left that no longer matches, which no start state has"
   - file: installer/runtime/box_enablement.py
+    function: recover_saved_variables
+    call: "atomic_delete(...)"
+    reason: "drops a copy kept before a save that can't be read; atomic_write_text writes the copy whole and flushed, so no cut leaves one unreadable, and no start state has a damaged one"
+  - file: installer/runtime/box_enablement.py
     function: _write_runtime_state
     call: "atomic_write_text(...)"
     reason: "the Box enablement state the runtime service writes, not a lifecycle operation"
@@ -1128,6 +1132,18 @@ unreached:
     call: "atomic_delete(...)"
     reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
   - file: installer/runtime/system_optimizations.py
+    function: _restore_file_preimage
+    call: "run_sudo_or_raise(...)"
+    reason: "puts back a host file that was a link when a run recorded it, as /etc/resolv.conf is on the Max 4 before QIDI's package from 01.01.06.04 makes it a file; every printer in the check starts with a file there, and the journal keeps each change until the state is saved, so no cut leaves Valve Oil's own link unrecorded for a later run to record"
+  - file: installer/runtime/system_optimizations.py
+    function: _capture_binary_original
+    call: "backup_path.parent.mkdir(...)"
+    reason: "keeps QIDI's executable from a patched touchscreen app or Klipper helper that no record owns, as an earlier release left after a power cut before its state was saved; the journal now keeps each change until then, and no start state has an earlier release's host changes"
+  - file: installer/runtime/system_optimizations.py
+    function: _settle_host_journal
+    call: "atomic_delete(...)"
+    reason: "clears the journal of a run whose only host change so far was taken back: a VO screen retired from a touchscreen it can't draw on, QIDI's Fluidd patch retired once the fork is served, or a first patch that sshd -t rejected; no start state has the first two, and every run that patches sshd_config.d makes other changes first"
+  - file: installer/runtime/system_optimizations.py
     function: _set_journal_aside
     call: "os.replace(...)"
     reason: "sets aside a host journal after its last failed recovery, which the stand-ins don't make happen"
@@ -1271,6 +1287,10 @@ unreached:
     function: run_uninstall
     call: "atomic_delete(...)"
     reason: "removes run markers when nothing is installed, which no start state with markers is"
+  - file: installer/runtime/uninstall.py
+    function: _remove_records
+    call: "atomic_delete(...)"
+    reason: "removes the marker of a new install that stopped before its end, and the saved-variable check's marker while Klipper's restart is owed; the check uninstalls only after a next run that finished, which clears both, or from start states without them"
   - file: installer/runtime/uninstall.py
     function: _remove_update_check
     call: "atomic_delete(...)"
