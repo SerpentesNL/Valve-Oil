@@ -140,18 +140,13 @@ class BoxLinkMonitor:
         return self.printer.get_start_args().get("log_file")
 
     def _variables(self):
+        # allVariables, which save_variables' status reports as "variables".
+        # QIDI's get_status() also copies about 100 defaults each call, which
+        # the sample every second doesn't need.
         if self._variables_object is None:
             self._variables_object = self.printer.lookup_object(
                 "save_variables", None)
-        if self._variables_object is None:
-            return {}
-        try:
-            variables = self._variables_object.get_status(0.0).get("variables")
-        except Exception:
-            variables = None
-        if isinstance(variables, dict):
-            return variables
-        return getattr(self._variables_object, "allVariables", {}) or {}
+        return getattr(self._variables_object, "allVariables", None) or {}
 
     def _open(self):
         if self._handle is not None:
