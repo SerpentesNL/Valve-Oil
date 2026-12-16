@@ -283,7 +283,7 @@ Valve Oil's configuration SHALL fade the bed mesh from 1 mm to the height in the
 - **THEN** the mesh fades out by 5 mm and loads, where Klipper would refuse a mesh with a point further from Z0 than the fade distance
 
 ### Requirement: Bed mesh area and probe points
-Valve Oil's configuration SHALL set `[bed_mesh]`'s `mesh_min`, `mesh_max`, and `probe_count` from the saved variables `vo_bed_mesh_min`, `vo_bed_mesh_max`, and `vo_bed_mesh_probe_count`, each an X and a Y, before Klipper builds the bed mesh, so the full mesh and print start's adaptive mesh use them. An unset or `None` value SHALL leave `printer.cfg`'s. A change SHALL take effect when Klipper next restarts, and the values SHALL outlast Valve Oil updates and QIDI firmware updates. The configuration SHALL use only values Klipper builds a mesh from and that keep every point inside `printer.cfg`'s area: whole probe counts of 3 to 6 for `lagrange` and 4 to 11 for `bicubic`, and an area inside `printer.cfg`'s `mesh_min` and `mesh_max` at least 20 mm a side, otherwise `printer.cfg`'s value, logged. A round mesh, or a `zero_reference_position`, `relative_reference_index`, or `faulty_region` in `[bed_mesh]`, SHALL leave the mesh as configured. Valve Oil UI and the VO screen SHALL offer the three values in Settings → Printer within those limits, with a way back to `printer.cfg`'s, and SHALL NOT show them where the configuration can't set them.
+Valve Oil's configuration SHALL set `[bed_mesh]`'s `mesh_min`, `mesh_max`, and `probe_count` from the saved variables `vo_bed_mesh_min`, `vo_bed_mesh_max`, and `vo_bed_mesh_probe_count`, each an X and a Y, before Klipper builds the bed mesh. An unset or `None` value SHALL leave `printer.cfg`'s. A change SHALL take effect when Klipper next restarts. Valve Oil UI and the VO screen SHALL offer them in Settings → Printer, with a way back to `printer.cfg`'s.
 
 #### Scenario: More probe points for a warped bed
 - **WHEN** `vo_bed_mesh_probe_count` is `[11,11]` on a printer whose `printer.cfg` probes 7 by 7 with `bicubic`, and Klipper has restarted
@@ -292,6 +292,9 @@ Valve Oil's configuration SHALL set `[bed_mesh]`'s `mesh_min`, `mesh_max`, and `
 #### Scenario: Values kept through a QIDI firmware update
 - **WHEN** the bed mesh values are saved and a QIDI firmware update puts `printer.cfg` back to stock
 - **THEN** Klipper's next start uses the saved values, as before the update
+
+### Requirement: Bed mesh values Klipper can build
+The bed mesh settings SHALL take only whole probe counts of 3 to 6 for `lagrange` and 4 to 11 for `bicubic`, and an area inside `printer.cfg`'s `mesh_min` and `mesh_max` at least 20 mm a side, and SHALL otherwise use `printer.cfg`'s value and log why. A round mesh, or a `zero_reference_position`, `relative_reference_index`, or `faulty_region` in `[bed_mesh]`, SHALL leave the mesh as configured, and the settings SHALL NOT be shown.
 
 #### Scenario: An area or count the mesh can't take
 - **WHEN** a saved area reaches outside `printer.cfg`'s, is under 20 mm a side, or a saved count is outside the algorithm's limits

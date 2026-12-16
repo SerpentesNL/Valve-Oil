@@ -593,7 +593,7 @@ Forbidden patterns:
 
 Condition: `vo_start_bed_mesh_profile is non-empty`
 
-Source: `installer/klipper/macros/bed_mesh.cfg:20-25`
+Source: `installer/klipper/macros/bed_mesh.cfg:26-31`
 
 Direct visible macro calls in branch slice:
 
@@ -616,7 +616,7 @@ Forbidden patterns:
 
 Condition: `vo_start_bed_mesh_profile is absent or empty`
 
-Source: `installer/klipper/macros/bed_mesh.cfg:26-35`
+Source: `installer/klipper/macros/bed_mesh.cfg:32-41`
 
 Direct visible macro calls in branch slice:
 
