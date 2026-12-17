@@ -8,6 +8,7 @@
 ## 26.12.17.1
 - Valve Oil UI works better with screen readers. They now announce toasts, say which option in a row of choices is picked, and name the SSH console's find and paste fields. On Home's jog wheel, Space now presses the Home X and Y button as Enter does.
 - In Valve Oil UI's console, turning a filter on or off from the keyboard now keeps focus on it.
+- While a `.gcode.3mf` file prints, a QIDI Box slot the print doesn't use now has **Eject** in Valve Oil UI and on the VO screen, and `VO_BOX_SLOT_EJECT` ejects it. Before, every slot counted as used by a 3MF print, so none could be ejected until the print ended or paused. See [Ejecting during a print](docs/qidi-box.md#ejecting-during-a-print).
 
 ## 26.12.15.1
 - Valve Oil UI can now add your own macros under **Control → Macros → New macro**. Build one from steps, such as Home, Move back and forth, Repeat, Heat, and Wait, with the G-code they send shown beside them, or write G-code with Jinja, parameters, and variables. Pasting a `[gcode_macro]` section you already use takes it whole, and a relube example runs each axis end to end. A saved macro loads without restarting Klipper and runs from Control and Home. One Klipper can't load is shown with its error and doesn't stop Klipper from starting. Your macros are refused from the screen and the console while a print runs or is paused. See [Your own macros](docs/valve-oil-ui.md#your-own-macros).
