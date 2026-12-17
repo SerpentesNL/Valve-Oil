@@ -160,3 +160,14 @@ export function acceptedScrews(current: number, accepted: number, total: number)
   for (let i = 1; i <= Math.min(Math.max(0, accepted), total); i++) set.add((((current - i) % total) + total) % total)
   return set
 }
+
+export type EndstopQuery = Record<string, string | number>
+
+/**
+ * The endstops to show: a Refresh's answer while the printer's last QUERY_ENDSTOPS is still the one it answered over,
+ * else that last query, so a later query from the console shows too.
+ */
+export function endstopStates(last: EndstopQuery | undefined, queried: { states: Record<string, string>; over: string } | null): Record<string, string> | null {
+  if (queried && queried.over === JSON.stringify(last ?? null)) return queried.states
+  return last && Object.keys(last).length ? Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v === 1 || v === 'TRIGGERED' ? 'TRIGGERED' : 'open'])) : null
+}
