@@ -5,7 +5,7 @@
 import { Card } from '../ui'
 import { attempt } from '../toast'
 import { boxCommands, useBox, type BoxState, type QidiBoxSlot } from '../../state/box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
 
 /** A slot's label and what it holds. */
@@ -22,7 +22,7 @@ export function BoxTools() {
 }
 
 function BoxToolButtons({ box }: { box: BoxState }) {
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const buttons = useToolButtons(box)
   if (buttons.length === 0) return null
   const disabled = !ready || box.printState === 'printing' || box.busy

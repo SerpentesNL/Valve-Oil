@@ -90,7 +90,7 @@ it("puts the pencil only beside the slot's spool, and only when Spoolman knows i
 it('sets the filament left with Set, and Spool selection shows the new weight', async () => {
   vi.useFakeTimers()
   const p = await page()
-  expect(p.selection(3)).toContain('612.40 g')
+  expect(p.selection(3)).toContain('612.4 g')
 
   const onClose = vi.fn()
   dialogs.length = 0
@@ -104,8 +104,8 @@ it('sets the filament left with Set, and Spool selection shows the new weight', 
   expect(p.sent).toEqual([{ request_method: 'PATCH', path: '/v1/spool/3', body: { remaining_weight: 612 }, use_v2_response: true }])
   expect(onClose).toHaveBeenCalled()
   const after = p.selection(3)
-  expect(after).toContain('612.00 g')
-  expect(after).not.toContain('612.40 g')
+  expect(after).toContain('612 g')
+  expect(after).not.toContain('612.4 g')
 })
 
 it('clears a slot with a button that says what it clears, only when there is something to clear, and has no Select', async () => {

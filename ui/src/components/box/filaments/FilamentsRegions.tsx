@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Download, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { Card, confirm, Empty, Loading, Notice, confirmDelete, SearchField } from '../../ui'
 import { toast } from '../../toast'
-import { errorText, saveBlob, useMedia } from '../../../lib/browser'
+import { errorText, saveBlob, useWide } from '../../../lib/browser'
 import { qidiBoxSlotLabel } from '../../../qidi/qidi-box'
 import {
   baseFilament,
@@ -44,7 +44,7 @@ export function useFilamentsRegions() {
   const { library, loading, unavailable, busy } = useFilamentLibrary()
   const [instanceName] = useUiSetting('general.instanceName')
   // One layout at a time, the table on a wide page and the list on a narrow one.
-  const wide = useMedia('(min-width: 48rem)')
+  const wide = useWide()
   const [search, setSearch] = useState('')
   const [vendor, setVendor] = useState<string | null>(null)
   const [mine, setMine] = useState(false)

@@ -63,10 +63,5 @@
     "days_ago_few": "{{count}} дня назад",
     "days_ago_many": "{{count}} дней назад",
     "days_ago_other": "{{count}} дня назад"
-  },
-  "bytes": {
-    "b": "{{n}} B",
-    "kb": "{{n}} KB",
-    "mb": "{{n}} MB"
   }
 }

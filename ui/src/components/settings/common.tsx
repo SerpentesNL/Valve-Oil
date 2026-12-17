@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { LoaderCircle, Plus, X } from 'lucide-react'
 import { Card, Spinner, Toggle } from '../ui'
 import { useUiSetting, type UI_DEFAULTS, type UiSettingPath } from './fluidd'
-import { locale, t } from '../../i18n'
+import { t } from '../../i18n'
 
 // Building blocks for the Settings sections and the Updates screen: a card of rows, each a title with an optional
 // explanation on the left and its control on the right, stacking on phones.
@@ -197,5 +197,3 @@ export function KV({ k, children }: { k: ReactNode; children: ReactNode }) {
   )
 }
 
-export const fmtDateTime = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
-export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { timeStyle: 'short' })

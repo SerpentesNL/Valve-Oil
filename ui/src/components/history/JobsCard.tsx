@@ -4,9 +4,9 @@ import { Card, Choices, Dialog, Empty, Loading, MenuButton, SortHeader, Spinner,
 import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { deleteAllJobs, history, loadHistory, useHistoryState } from '../../state/history'
-import { displayName } from '../../lib/format'
-import { saveBlob, useMedia } from '../../lib/browser'
-import { csvHeader, exportValue, filterJobs, fmtDateTime, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
+import { displayName, fmtDateTime, fmtLength } from '../../lib/format'
+import { saveBlob, useWide } from '../../lib/browser'
+import { csvHeader, exportValue, filterJobs, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
 import { Cell, Thumb, askDeleteJob } from './bits'
 import { StatusPill } from '../files/cells'
@@ -40,7 +40,7 @@ export function JobsCard() {
   }, [jobs])
   const list = useMemo(() => sortJobs(filterJobs(jobs, query, group), sort.key, sort.desc), [jobs, query, group, sort])
   // One layout at a time, the table on wider screens and the list on phones.
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
   const pages = Math.max(1, Math.ceil(list.length / PAGE))
   const p = Math.min(page, pages - 1)
   const rows = list.slice(p * PAGE, p * PAGE + PAGE)
@@ -129,7 +129,7 @@ export function JobsCard() {
                     <span className="truncate font-semibold">{displayName(j.filename)}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
                       <StatusPill status={j.status} />
-                      <span>{fmtDateTime(j.start_time)}</span>
+                      <span>{fmtDateTime(j.start_time * 1000)}</span>
                       <span className="num">{fmtSpan(j.print_duration)}</span>
                       {j.filament_used > 0 && <span className="num">{fmtLength(j.filament_used)}</span>}
                     </span>

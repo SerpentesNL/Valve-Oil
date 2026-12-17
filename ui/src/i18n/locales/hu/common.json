@@ -61,10 +61,5 @@
     "hours_ago": "{{h}} órája",
     "days_ago_one": "{{count}} napja",
     "days_ago_other": "{{count}} napja"
-  },
-  "bytes": {
-    "b": "{{n}} B",
-    "kb": "{{n}} KB",
-    "mb": "{{n}} MB"
   }
 }

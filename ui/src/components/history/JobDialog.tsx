@@ -5,10 +5,10 @@ import { attempt, toast } from '../toast'
 import { PrintDialog } from '../PrintDialog'
 import { queueActions, useComponent } from '../../state/history'
 import { useJobActive } from '../../state/job'
-import { displayName } from '../../lib/format'
+import { displayName, fmtDateTime, fmtLength } from '../../lib/format'
 import { useFileMeta, useGcodesFile } from '../../state/files'
 import { t } from '../../i18n'
-import { cellText, columnColors, fmtDateTime, fmtLength, fmtSpan, historyColumns, type Column, type Job } from './logic'
+import { cellText, columnColors, fmtSpan, historyColumns, type Column, type Job } from './logic'
 import { Cell, Thumb, askDeleteJob } from './bits'
 import { StatusPill } from '../files/cells'
 
@@ -75,8 +75,8 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
             {!job.exists && <span className="chip ml-2">{t('history.job.file_deleted')}</span>}
           </div>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-            <Fact label={t('history.columns.start_time')} value={fmtDateTime(job.start_time)} />
-            <Fact label={t('history.columns.end_time')} value={job.end_time ? fmtDateTime(job.end_time) : '—'} />
+            <Fact label={t('history.columns.start_time')} value={fmtDateTime(job.start_time * 1000)} />
+            <Fact label={t('history.columns.end_time')} value={job.end_time ? fmtDateTime(job.end_time * 1000) : '—'} />
             <Fact label={t('history.columns.filament_used')} value={job.filament_used > 0 ? fmtLength(job.filament_used) : '—'} />
             <Fact label={t('history.columns.print_duration')} value={fmtSpan(job.print_duration)} />
             <Fact label={t('history.columns.total_duration')} value={fmtSpan(job.total_duration)} />

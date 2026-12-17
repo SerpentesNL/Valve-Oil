@@ -4,10 +4,10 @@ import { thumbnailUrl, type FileMeta } from '../../state/files'
 import { confirmDelete } from '../ui'
 import { attempt } from '../toast'
 import { deleteJob } from '../../state/history'
-import { displayName } from '../../lib/format'
+import { displayName, fmtDateTime } from '../../lib/format'
 import { t } from '../../i18n'
 import { StatusPill, Swatches } from '../files/cells'
-import { cellText, columnColors, fmtDateTime, type Column, type Job } from './logic'
+import { cellText, columnColors, type Column, type Job } from './logic'
 
 /** A G-code file's slicer thumbnail, or a file icon (crossed out when the file is gone). */
 export function Thumb({ filename, meta, size = 40, exists = true, className = '' }: { filename: string; meta: FileMeta | Record<string, never> | null | undefined; size?: number; exists?: boolean; className?: string }) {
@@ -21,7 +21,7 @@ export function Thumb({ filename, meta, size = 40, exists = true, className = ''
 }
 
 export async function askDeleteJob(j: Job) {
-  if (await confirmDelete(t('history.job.delete_title'), t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time) }))) await attempt(() => deleteJob(j.job_id))
+  if (await confirmDelete(t('history.job.delete_title'), t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time * 1000) }))) await attempt(() => deleteJob(j.job_id))
 }
 
 /** A history table cell: status as a pill, colors as swatches, the rest as text. */

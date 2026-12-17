@@ -88,6 +88,9 @@ export function useMedia(query: string) {
   return match
 }
 
+/** Whether the page is 768px or wider, where screens leave their phone layout. */
+export const useWide = () => useMedia('(min-width: 768px)')
+
 /** A popup's open state, closed by a press outside `ref` or by Escape. */
 export function usePopup<T extends HTMLElement = HTMLDivElement>() {
   const [open, setOpen] = useState(false)

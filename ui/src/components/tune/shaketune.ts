@@ -7,7 +7,8 @@
 // [key, value] pairs (openspec/changes/archive/2026-12-06-add-shaketune/design.md, rust/vo-services/src/shaketune/README.md).
 // Everything here reads missing or misshapen fields as absent, so a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
-import { isObj, num, nums, pair, sessionTime, strings, type Json, type Obj } from './json'
+import { isObj, sessionTime, type Json, type Obj } from './json'
+import { num, nums, pair, strings } from '../../lib/json'
 
 export const SHAKETUNE_ROOT = 'config'
 export const SHAKETUNE_FOLDER = 'vo_shaketune'

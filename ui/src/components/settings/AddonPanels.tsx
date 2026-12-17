@@ -17,7 +17,8 @@ import {
 } from '../../qidi/vo-addons'
 import { addonsRequest } from '../../state/addons'
 import { errorText } from '../../lib/browser'
-import { fmtDateTime, fmtTime, KV } from './common'
+import { KV } from './common'
+import { fmtDateTime, fmtTime } from '../../lib/format'
 import { t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
 

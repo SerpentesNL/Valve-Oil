@@ -4,6 +4,7 @@
 // understand is no answer, and a network without a name is left out. Network names are shown as they arrive.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
+import { isRecord, record } from '../../lib/json'
 
 export type WifiScanState = 'idle' | 'scanning' | 'done' | 'failed'
 export type WifiSecurity = 'open' | 'wep' | 'wpa' | 'enterprise'
@@ -72,8 +73,6 @@ const SECURITIES: WifiSecurity[] = ['open', 'wep', 'wpa', 'enterprise']
 const JOIN_STATES: WifiJoinState[] = ['idle', 'joining', 'joined', 'failed']
 const JOIN_OUTCOMES: WifiJoinOutcome[] = ['joined', 'wrong_password', 'not_found', 'timed_out', 'no_address', 'failed']
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const record = (value: unknown) => (isRecord(value) ? value : {})
 const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const integer = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null)
 

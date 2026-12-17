@@ -41,7 +41,8 @@ import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
-import { Cell, fmtDate, fmtSize } from './cells'
+import { Cell, fmtDate } from './cells'
+import { fmtSize } from '../../lib/format'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,
@@ -91,12 +92,12 @@ import {
   type FileMeta,
   type HistoryJob,
 } from '../../state/files'
-import { client, runGcode, usePrinter } from '../../state/printer'
+import { client, runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
 import { displayName, fmtDuration } from '../../lib/format'
 import { useSeen } from './seen'
-import { useMedia } from '../../lib/browser'
+import { useWide } from '../../lib/browser'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 
@@ -130,7 +131,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
 
   const { dir, error, loading } = useDirectory(root, path)
   const components = usePrinter((s) => s.server?.components ?? [])
-  const klippyReady = usePrinter((s) => s.klippy === 'ready')
+  const klippyReady = useKlippyReady()
   // Printing and preheating wait for Klipper, for any print to end, and for a dry on the bed to end.
   const { printStart } = useBedDryHome()
   const cantStart = useJobActive() || !klippyReady || !printStart
@@ -165,7 +166,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const [shownCount, setShownCount] = useState(PAGE_ROWS)
   useEffect(() => setShownCount(PAGE_ROWS), [root, path, q])
   const shown = entries.length > shownCount ? entries.slice(0, shownCount) : entries
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
 
   // ---- selection ----
   const [selected, setSelected] = useState<Set<string>>(new Set())

@@ -17,7 +17,7 @@ import { pickClock, printerClock } from '../../state/printer-clock'
 import { ICON_MAX_BYTES, iconFileProblem, iconHref, isSvgIcon, PALETTE } from '../../lib/identity'
 import type { MessageKey } from '../../i18n'
 import { previewColor as showPreview, useAccentColor, useCurrentIcon, useIcon } from '../../state/identity'
-import { fmtBytes } from '../../lib/format'
+import { fmtSize } from '../../lib/format'
 
 export function GeneralSettings() {
   const theme = useThemePreference()
@@ -292,14 +292,14 @@ function IconRow() {
     if (!file) return
     const problem = iconFileProblem(file)
     if (problem === 'type') return toast(t('settings.general.icon_not_svg', { name: file.name }), 'error')
-    if (problem === 'size') return toast(t('settings.general.icon_too_large', { name: file.name, size: fmtBytes(ICON_MAX_BYTES) }), 'error')
+    if (problem === 'size') return toast(t('settings.general.icon_too_large', { name: file.name, size: fmtSize(ICON_MAX_BYTES) }), 'error')
     const text = await file.text()
     if (!isSvgIcon(text) || !(await drawable(iconHref(text)))) return toast(t('settings.general.icon_unreadable', { name: file.name }), 'error')
     await attempt(() => setIcon(text))
   }
 
   return (
-    <Row title={t('settings.general.icon')} sub={t('settings.general.icon_sub', { size: fmtBytes(ICON_MAX_BYTES) })}>
+    <Row title={t('settings.general.icon')} sub={t('settings.general.icon_sub', { size: fmtSize(ICON_MAX_BYTES) })}>
       <img src={shown} alt={t('settings.general.icon_preview')} width={28} height={28} className="h-7 w-7 flex-none object-contain" />
       <button className="btn btn-sm" onClick={() => input.current?.click()}>
         <Upload size={13} /> {t('settings.general.icon_upload')}

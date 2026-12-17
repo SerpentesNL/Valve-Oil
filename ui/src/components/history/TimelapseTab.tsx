@@ -3,10 +3,11 @@ import { Archive, Download, Ellipsis, Film, Image as ImageIcon, Pencil, Play, Se
 import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirmDelete } from '../ui'
 import { href } from '../../lib/router'
 import { saveUrl } from '../../lib/browser'
+import { fmtDateTime, fmtSize } from '../../lib/format'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { postTimelapseSettings, renderTimelapse, saveTimelapseFrames, useTimelapse, useTimelapseFiles } from '../../state/history'
-import { fmtDateTime, fmtSize, frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
+import { frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
 import { usePageVisible } from '../visibility'
 import { t } from '../../i18n'
 
@@ -330,7 +331,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
             {item.title}
           </div>
           <div className="text-[12px] text-ink-3">
-            {fmtDateTime(item.when ?? item.file.modified)} · {fmtSize(item.file.size)}
+            {fmtDateTime((item.when ?? item.file.modified) * 1000)} · {fmtSize(item.file.size)}
             {item.kind === 'archive' ? ` · ${t('history.timelapse.kind_frames')}` : item.kind === 'image' ? ` · ${t('history.timelapse.kind_image')}` : ''}
           </div>
         </div>
@@ -357,7 +358,7 @@ function PlayerDialog({ item, onClose }: { item: TimelapseItem; onClose: () => v
       footer={
         <>
           <span className="mr-auto text-[12.5px] text-ink-3">
-            {fmtDateTime(item.when ?? item.file.modified)} · {fmtSize(item.file.size)}
+            {fmtDateTime((item.when ?? item.file.modified) * 1000)} · {fmtSize(item.file.size)}
           </span>
           <button className="btn btn-danger" onClick={() => remove(item).then((gone) => gone && onClose())}>
             <Trash2 size={15} /> {t('common.delete')}

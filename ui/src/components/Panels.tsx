@@ -7,10 +7,6 @@ import { usePopup } from '../lib/browser'
 import { KV } from './ui'
 import { t } from '../i18n'
 
-/** Filament length as Fluidd reads it: mm under a metre, then metres. */
-export function fmtLength(mm: number) {
-  return mm < 1000 ? `${Math.round(mm)} mm` : t('app.units.m', { n: (mm / 1000).toFixed(2) })
-}
 
 // ---- printer health ----
 type Disk = { total: number; used: number; free: number }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { createStore, useStore } from '../../lib/store'
-import { afterKlipperAnswers, client, hostClockOffset, printer, queueConsole, replaceConsoleHistory, runGcode, usePrinter, type ConsoleLine } from '../../state/printer'
+import { afterKlipperAnswers, client, hostClockOffset, printer, queueConsole, replaceConsoleHistory, runGcode, useKlippyReady, usePrinter, type ConsoleLine } from '../../state/printer'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { CONSOLE_RETENTION, EXTRA_KNOWN, addToHistory, fromStore, normalizeFilter, visibleEntries, type ConsoleEntry, type ConsoleFilter } from './model'
 
@@ -220,7 +220,7 @@ const NO_HELP: Record<string, string> = {}
 export function useGcodeHelp(): GcodeHelp {
   const commands = usePrinter((s) => s.commands)
   const fromStatus = usePrinter((s) => s.commandHelp)
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const asked = useStore(helpStore, (h) => h)
   const missing = ready && commands.length > 0 && !(fromStatus && Object.keys(fromStatus).length)
   useEffect(() => {

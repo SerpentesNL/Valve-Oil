@@ -1,51 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Status } from './printer'
 import { fakeStorage } from './test-moonraker'
+import { answering, statusResponse, stubPage } from './test-page'
 
 const UPDATING_KEY = 'vo-status.updating-since'
-
-function statusResponse(busy: boolean) {
-  return new Response(
-    JSON.stringify({
-      schema: 1,
-      updated_at: '2026-11-23T20:00:00Z',
-      release: { installed: '26.11.23.1' },
-      printer: { id: 'max4', name: 'QIDI Max 4', firmware: '01.01.07.01', target_firmware: '01.01.07.01' },
-      auto_update: { enabled: true, scheduled: true },
-      check: { at: '2026-11-23T20:00:00Z', result: 'ok', message: '', next_at: null },
-      pending: [],
-      boards: [],
-      run: null,
-      job: null,
-      busy,
-      printer_busy: false,
-      update_now: { allowed: !busy, blocked_by: busy ? [{ code: 'run_in_progress', message: 'an update is running' }] : [] },
-    }),
-    { status: 200, headers: { 'Content-Type': 'application/json' } },
-  )
-}
-
-function stubPage(fetchResult: Response | Error) {
-  vi.resetModules()
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', fakeStorage())
-  vi.stubGlobal('sessionStorage', fakeStorage())
-  vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
-  vi.stubGlobal('fetch', vi.fn().mockImplementation(() => (fetchResult instanceof Error ? Promise.reject(fetchResult) : Promise.resolve(fetchResult))))
-}
 
 /**
  * A page that saw an update start, reloaded or left open while the status service stopped answering, with Klipper
  * as `klipper` describes it.
  */
 async function pageDuringUpdate(klipper: { klippy: 'ready' | 'startup'; warnings?: readonly string[] }) {
-  vi.resetModules()
   const session = fakeStorage({ [UPDATING_KEY]: String(Date.now() - 60_000) })
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', fakeStorage())
-  vi.stubGlobal('sessionStorage', session)
-  vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+  stubPage(vi.fn().mockRejectedValue(new TypeError('Failed to fetch')), { session })
   const { printer } = await import('./printer')
   const { valveOil, startValveOilStatus, updateRunning, printerReportsUpdateRunning, KLIPPER_QUIET_MS } = await import('./valve-oil')
   const warnings = klipper.warnings?.map((id) => ({ id, level: 'error', title: id, message: '' }))
@@ -101,7 +67,7 @@ it.each<[string, Response | Error, 'running' | 'idle' | 'unknown']>([
   ['timeout', new DOMException('The operation timed out', 'TimeoutError'), 'unknown'],
   ['malformed payload', new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }), 'unknown'],
 ])('reports a fresh %s state for a consequential action', async (_, response, expected) => {
-  stubPage(response)
+  stubPage(answering(response))
   const { readLiveUpdateState, updateRunningNow } = await import('./valve-oil')
   expect(updateRunningNow()).toBe(false)
   expect(await readLiveUpdateState()).toBe(expected)
@@ -109,7 +75,7 @@ it.each<[string, Response | Error, 'running' | 'idle' | 'unknown']>([
 })
 
 it('bounds the live status read instead of waiting forever', async () => {
-  stubPage(statusResponse(false))
+  stubPage(answering(statusResponse(false)))
   const { readLiveUpdateState } = await import('./valve-oil')
   expect(await readLiveUpdateState()).toBe('idle')
   const signal = vi.mocked(fetch).mock.calls[0]?.[1]?.signal
@@ -117,7 +83,7 @@ it('bounds the live status read instead of waiting forever', async () => {
 })
 
 it('does not authorize from a stale cached idle state when the live read fails', async () => {
-  stubPage(statusResponse(false))
+  stubPage(answering(statusResponse(false)))
   const { readLiveUpdateState } = await import('./valve-oil')
   expect(await readLiveUpdateState()).toBe('idle')
   vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
@@ -125,13 +91,8 @@ it('does not authorize from a stale cached idle state when the live read fails',
 })
 
 it('does not let a delayed idle response overwrite a newly observed update', async () => {
-  vi.resetModules()
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', fakeStorage())
-  vi.stubGlobal('sessionStorage', fakeStorage())
-  vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
   let answer!: (response: Response) => void
-  vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve))))
+  stubPage(vi.fn().mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve))))
 
   const { readLiveUpdateState, updateRunningNow, valveOil } = await import('./valve-oil')
   const check = readLiveUpdateState()

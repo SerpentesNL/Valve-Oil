@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Dialog } from '../ui'
-import { useObject, usePrinter } from '../../state/printer'
+import { useObject, usePrinter, useKlippyReady } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { send } from '../control/common'
 import { FLUIDD, useDbItem } from '../../state/database'
@@ -38,7 +38,7 @@ export function ManualProbeDialog() {
   const active = !!mp.is_active
   const [open, setOpen] = useAutoOpen('manual', active)
   const printing = useJobActive()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [distances] = useDbItem<number[]>(FLUIDD, 'uiSettings.general.zAdjustDistances', [0.005, 0.01, 0.025, 0.05])
   const offsets = [...new Set([1, 0.1, ...distances])].sort((a, b) => b - a)
   const fmt = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : '—')

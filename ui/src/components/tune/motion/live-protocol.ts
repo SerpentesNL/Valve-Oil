@@ -14,7 +14,7 @@
 //
 // The planes are typed-array views on the message's own buffer, not copies, whenever the host is little-endian and
 // the plane is aligned (always, for a whole message).
-import { num } from '../json'
+import { num } from '../../../lib/json'
 
 export const FRAME_SPECTRUM = 1
 export const FRAME_TRACES = 2

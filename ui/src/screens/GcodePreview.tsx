@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 import { Empty, PageHeader } from '../components/ui'
 import { href } from '../lib/router'
-import { displayName, fmtBytes } from '../lib/format'
+import { displayName, fmtSize } from '../lib/format'
 import { useFileMeta, useGcodesFile } from '../state/files'
 import { usePrinter } from '../state/printer'
 import { isActive } from '../state/job'
@@ -55,7 +55,7 @@ export function GcodePreview({ path }: { path: string }) {
           <div className="gp-overlay">
             {big && !asked && !file ? (
               <div className="grid justify-items-center gap-3 rounded-xl bg-surface p-4 text-center" style={{ boxShadow: 'var(--shadow-overlay)' }}>
-                <span className="text-ink-2">{t('preview.live.file_size', { size: fmtBytes(meta!.size!) })}</span>
+                <span className="text-ink-2">{t('preview.live.file_size', { size: fmtSize(meta!.size!) })}</span>
                 <button className="btn btn-sm btn-primary" onClick={() => setAskedFor(path)}>
                   {t('preview.load.load')}
                 </button>
@@ -72,7 +72,7 @@ export function GcodePreview({ path }: { path: string }) {
     <>
       <PageHeader title={title}>
         {printing && <span className="pill tone-accent">{t('common.printing')}</span>}
-        {meta?.size != null && <span className="chip num hidden sm:inline-flex">{fmtBytes(meta.size)}</span>}
+        {meta?.size != null && <span className="chip num hidden sm:inline-flex">{fmtSize(meta.size)}</span>}
         {meta?.slicer && <span className="chip hidden sm:inline-flex">{meta.slicer}</span>}
         {data && meta?.size != null && meta.modified != null && (
           <button className="btn btn-sm btn-ghost" onClick={() => loadGcode(path, meta.size!, meta.modified!)} title={t('preview.screen.reload_title')}>

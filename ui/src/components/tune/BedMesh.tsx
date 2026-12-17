@@ -4,14 +4,14 @@ import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, c
 import { useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { encodeGcodeParamValue } from '../control/gcode'
-import { useStore } from '../../lib/store'
+import { patcher, useStore } from '../../lib/store'
 import voProbeReportPoints, { type VoProbeReportPoint } from '../../qidi/vo-probe-report'
 import { MeshSurface3D, type MeshSurfaceHandle } from './MeshSurface3D'
 import { MeshHeatmap } from './MeshHeatmap'
-import { bedBounds, fmtMm, MESH_GRADIENT, meshGrid, meshPreview, meshProfiles, meshScale, meshStats, meshView, type BedMeshStatus, type MeshMarker, type MeshView } from './mesh'
+import { bedBounds, fmtMm, MESH_GRADIENT, meshGrid, meshPreview, meshProfiles, meshScale, meshStats, meshView, type BedMeshStatus, type MeshMarker } from './mesh'
 import { Stat, usePrinterFlags } from './common'
 import { bedSoakPointName } from './bed-soak-format'
-import { useMedia } from '../../lib/browser'
+import { useWide } from '../../lib/browser'
 import { locale, t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { HelpTip } from './HelpTip'
@@ -35,9 +35,9 @@ export function MeshCard() {
   const report = useObject('vo_probe_report')
   const preview = useStore(meshPreview, (p) => p)
   const view = useStore(meshView, (v) => v)
-  const setView = (v: Partial<MeshView>) => meshView.set((s) => ({ ...s, ...v }))
+  const setView = patcher(meshView)
   const problems = useProblemPoints()
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
   const surface = useRef<MeshSurfaceHandle>(null)
 
   const grid = useMemo(

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowDownUp, BookOpen, Copy, Eraser } from 'lucide-react'
-import { useMedia } from '../lib/browser'
+import { useMedia, useWide } from '../lib/browser'
 import { Dialog, SearchField } from '../components/ui'
 import { toast } from '../components/toast'
 import { ConsoleOutput } from '../components/console/ConsoleOutput'
@@ -32,7 +32,7 @@ export function ConsoleScreen() {
   const filter = useDebounced(search)
   const { shown, loaded } = useConsoleEntries(filter)
   const { known } = useGcodeHelp()
-  const desktop = useMedia('(min-width: 768px)')
+  const desktop = useWide()
   const wide = useMedia('(min-width: 1280px)')
   const definition = regionPage({
     route: 'console',

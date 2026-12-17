@@ -3,7 +3,7 @@ import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'l
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { fmtLength } from '../components/Panels'
+import { fmtLength } from '../lib/format'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'

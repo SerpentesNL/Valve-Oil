@@ -5,7 +5,7 @@
 import { Dialog, Toggle } from '../ui'
 import { attempt } from '../toast'
 import { boxCommands, type BoxSetting, type BoxState } from '../../state/box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { BoxMotion } from './BoxMotion'
 import { t, type MessageKey } from '../../i18n'
 
@@ -15,7 +15,7 @@ const row = (key: BoxSetting, value: boolean) => ({ key, title: t(`box.settings.
 
 export function BoxSettingsDialog({ box, open, onClose }: { box: BoxState; open: boolean; onClose: () => void }) {
   const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const hasMotion = usePrinter((s) => s.status.vo_box_feed_motion != null)
   const rows = SETTINGS.map((key) => row(key, Number(variables[key] ?? 0) === 1))
   return (

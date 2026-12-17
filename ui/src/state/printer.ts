@@ -114,6 +114,7 @@ export function usePrinter<S>(selector: (s: PrinterState) => S): S {
 }
 
 export const useConnected = () => usePrinter((s) => s.conn === 'open')
+export const useKlippyReady = () => usePrinter((s) => s.klippy === 'ready')
 
 /** The revision of one file root's contents, which moves when Moonraker reports a change in that root. */
 export const useFilesRev = (root = 'gcodes') => usePrinter((s) => s.fileRevs[root] ?? 0)
