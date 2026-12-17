@@ -15,22 +15,8 @@ const FIELDS = ['fast_length', 'fast_speed_1', 'fast_speed_2', 'approach_speed',
 // Settings that apply to every slot and have no per-slot override.
 const GLOBAL_ONLY = ['unload_extruder_length']
 
-// The fields with a label; any other the module publishes shows its own name.
-const LABELS: Record<string, MessageKey> = {
-  approach_speed: 'box.motion.labels.approach_speed',
-  hub_speed: 'box.motion.labels.hub_speed',
-  fast_length: 'box.motion.labels.fast_length',
-  fast_speed: 'box.motion.labels.fast_speed',
-  fast_speed_1: 'box.motion.labels.fast_speed_1',
-  fast_speed_2: 'box.motion.labels.fast_speed_2',
-  load_accel: 'box.motion.labels.load_accel',
-  park_speed: 'box.motion.labels.park_speed',
-  unload_accel: 'box.motion.labels.unload_accel',
-  unload_extruder_length: 'box.motion.labels.unload_extruder_length',
-  unload_speed: 'box.motion.labels.unload_speed',
-  unload_speed_1: 'box.motion.labels.unload_speed_1',
-  unload_speed_2: 'box.motion.labels.unload_speed_2',
-}
+// The fields with a label (box.motion.labels.<field>); any other the module publishes shows its own name.
+const LABELLED = new Set(['approach_speed', 'hub_speed', 'fast_length', 'fast_speed', 'fast_speed_1', 'fast_speed_2', 'load_accel', 'park_speed', 'unload_accel', 'unload_extruder_length', 'unload_speed', 'unload_speed_1', 'unload_speed_2'])
 
 type Values = Record<string, unknown>
 type Limit = { min: number; max: number; unit?: string }
@@ -160,7 +146,7 @@ export function BoxMotion() {
           const wrong = f in d && invalid(f, d[f])
           return (
             <label key={f} className="grid min-w-0 content-start gap-1">
-              <span className="lbl truncate">{LABELS[f] ? t(LABELS[f]) : f}</span>
+              <span className="lbl truncate">{LABELLED.has(f) ? t(`box.motion.labels.${f}` as MessageKey) : f}</span>
               <input
                 className="field num"
                 style={wrong || bad ? { boxShadow: 'inset 0 0 0 1.5px var(--crimson)' } : undefined}

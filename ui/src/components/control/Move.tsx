@@ -36,7 +36,6 @@ export function useClientMacro() {
   return usePrinter((s) => (s.objects.includes('gcode_macro _CLIENT_LINEAR_MOVE') ? '_CLIENT_LINEAR_MOVE' : null))
 }
 
-
 /** Whether any stepper is powered. Printers without stepper_enable status count as on. */
 export function useSteppersOn() {
   return usePrinter((s) => {

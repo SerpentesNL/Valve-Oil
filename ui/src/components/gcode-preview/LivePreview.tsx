@@ -44,20 +44,15 @@ export function LivePreview({ className = 'aspect-square' }: { className?: strin
   const toolhead = useMemo(() => (print.x != null && print.y != null ? { x: print.x, y: print.y } : null), [print.x, print.y])
 
   if (!active) return null
-  if (missing || !path)
-    return (
-      <div className={`relative overflow-hidden rounded-xl bg-canvas ${className}`} style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
-        <div className="absolute inset-0 grid place-items-center p-4 text-center text-[12.5px] text-ink-3">{missing ? t('preview.live.no_file') : null}</div>
-      </div>
-    )
   const layer = data && layers.length ? layerByFilePosition(layers, print.filePosition) : 0
   const moveEnd = data ? moveIndexByFilePosition(data.moves, print.filePosition) : 0
-  const link = href('files', 'preview', ...path.split('/'))
 
   return (
     <div className={`relative overflow-hidden rounded-xl bg-canvas ${className}`} style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
-      {data && data.moves.length > 0 ? (
-        <a href={link} aria-label={t('preview.live.open')} className="absolute inset-0 block">
+      {missing || !path ? (
+        <div className="absolute inset-0 grid place-items-center p-4 text-center text-[12.5px] text-ink-3">{missing ? t('preview.live.no_file') : null}</div>
+      ) : data && data.moves.length > 0 ? (
+        <a href={href('files', 'preview', ...path.split('/'))} aria-label={t('preview.live.open')} className="absolute inset-0 block">
           <PreviewCanvas
             className="absolute inset-0"
             data={data}

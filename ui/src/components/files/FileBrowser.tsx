@@ -42,7 +42,7 @@ import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
-import { Cell } from './cells'
+import { Cell, fmtDate, fmtSize } from './cells'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,
@@ -96,7 +96,6 @@ import { client, runGcode, usePrinter } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
 import { displayName, fmtDuration } from '../../lib/format'
-import { fmtDate, fmtSize } from './cells'
 import { useSeen } from './seen'
 import { useMedia } from '../../lib/browser'
 import { gcode } from '../control/gcode'
@@ -463,7 +462,7 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
             { value: 'grid', label: <LayoutGrid size={16} aria-label={t('files.browser.grid')} /> },
           ]}
         />
-        <Popover label={t('files.browser.filters')} button={<Filter size={16} className={filters.length ? 'text-accent-ink' : ''} />} className="iconbtn">
+        <Popover label={t('files.browser.filters')} button={<Filter size={16} className={filters.length ? 'text-accent-ink' : ''} />}>
           <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.filters')}</div>
           {props.filterTypes.map((f) => (
             <Check key={f} checked={filters.includes(f)} onChange={(on) => setFilters(on ? [...filters, f] : filters.filter((x) => x !== f))}>
@@ -473,7 +472,7 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
         </Popover>
         {view === 'list' && (
           <span className="hidden md:inline-flex">
-            <Popover label={t('files.browser.columns')} button={<Columns3 size={16} />} className="iconbtn">
+            <Popover label={t('files.browser.columns')} button={<Columns3 size={16} />}>
               <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.columns')}</div>
               {columns.map((c) => (
                 <Check key={c.value} checked={c.visible} onChange={(on) => setSavedHeaders(columns.map((x) => ({ value: x.value, visible: x.value === c.value ? on : x.visible })))}>
@@ -489,7 +488,7 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
           </span>
         ) : (
           <>
-            <Popover label={t('common.add')} button={<Plus size={17} />} className="iconbtn">
+            <Popover label={t('common.add')} button={<Plus size={17} />}>
               {[
                 { Icon: FilePlus, label: t('files.browser.add_file'), onClick: newFile },
                 { Icon: FolderPlus, label: t('files.browser.add_dir'), onClick: newFolder },
