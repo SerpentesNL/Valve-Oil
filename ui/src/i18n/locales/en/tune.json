@@ -618,7 +618,6 @@
     "motor": "Motor",
     "no_motors": "This report has no motors to show.",
     "no_summary": "No point of this motor kept a correction.",
-    "console_output": "Console output",
     "estimate": "Estimate",
     "exact": "Exact",
     "before": "Before",

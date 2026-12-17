@@ -5,6 +5,7 @@ import { RotateCcw } from 'lucide-react'
 import { Segmented } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
+import { Tip } from './chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
 import { orbitProject, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
@@ -342,13 +343,13 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           <span className="pointer-events-none absolute rounded-full" style={{ left: dot.sx - 5.5, top: dot.sy - 5.5, width: 11, height: 11, background: '#fff', border: '2px solid #0b0b0b' }} />
         )}
         {hover && hv && (
-          <div className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug" style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56), boxShadow: 'var(--shadow-overlay)' }}>
+          <Tip wrap style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56) }}>
             <div className="num text-ink-2">
               {Math.round(hv.f)} Hz · {fmtSpeed(hv.s)} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <div className="num font-bold">{`${fmtUm(10 ** (hv.d / 20))} µm`}</div>
-          </div>
+          </Tip>
         )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -446,13 +447,13 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
           })}
         </svg>
         {hover && (
-          <div className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap" style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50), boxShadow: 'var(--shadow-overlay)' }}>
+          <Tip style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50) }}>
             <div className="num text-ink-3">
               {Math.round(land.freqs[hover.j])} Hz · {fmtSpeed(land.speeds[hover.i])} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <b className="num">{cell != null && Number.isFinite(cell) ? `${cell > 0 ? '+' : cell < 0 ? '−' : ''}${Math.abs(cell).toFixed(1)} dB` : t('tune.phase.too_small')}</b>
-          </div>
+          </Tip>
         )}
       </div>
       <div className="mt-1">

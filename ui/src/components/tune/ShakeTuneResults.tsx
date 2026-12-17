@@ -2,7 +2,8 @@
 import { memo, useMemo, useState } from 'react'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import { Stat } from './common'
-import { ChartFrame, Heatmap, LineChart, PolarEnergy, SERIES, TraceChart, fmtValue, type ChartMark, type LineSeries } from './ShakeTuneCharts'
+import { ChartFrame, Heatmap, LineChart, PolarEnergy, TraceChart, type ChartMark, type LineSeries } from './ShakeTuneCharts'
+import { SERIES, fmtValue } from './chart'
 import {
   compactAxesMap,
   isValidAxesMap,
@@ -18,10 +19,8 @@ import {
 } from './shaketune'
 import { t } from '../../i18n'
 
-const hz = (v: number) => `${Math.round(v)}`
-const mmps = (v: number) => `${Math.round(v)}`
+const whole = (v: number) => `${Math.round(v)}`
 const deg = (v: number) => `${Math.round(v)}°`
-const secs = (v: number) => `${Math.round(v)}`
 const GOOD_BAND = 'rgb(27 175 122 / 0.13)'
 
 /**
@@ -112,7 +111,7 @@ export function InputShaperDetails({ data }: { data: InputShaperData }) {
           ) : null
         }
       >
-        <LineChart x={data.freqs} series={series} marks={marks} hlines={thresholds} xLabel={hz} xMax={maxFreq} height={260} />
+        <LineChart x={data.freqs} series={series} marks={marks} hlines={thresholds} xLabel={whole} xMax={maxFreq} height={260} />
       </ChartFrame>
       {data.shapers.length > 0 && (
         <div className="-mx-2 overflow-x-auto">
@@ -147,7 +146,7 @@ export function InputShaperDetails({ data }: { data: InputShaperData }) {
       )}
       {data.spectrogram && spectro && (
         <ChartFrame title={t('tune.shaketune.chart_spectrogram')} unit={t('tune.shaketune.axis_time_freq')}>
-          <Heatmap matrix={spectro} cols={data.spectrogram.freqs} rows={data.spectrogram.times} xLabel={hz} yLabel={secs} xMax={maxFreq} height={220} />
+          <Heatmap matrix={spectro} cols={data.spectrogram.freqs} rows={data.spectrogram.times} xLabel={whole} yLabel={whole} xMax={maxFreq} height={220} />
         </ChartFrame>
       )}
     </>
@@ -191,7 +190,7 @@ function BeltsView({ data }: { data: BeltsData }) {
         {(data.unpaired1.length > 0 || data.unpaired2.length > 0) && <Stat label={t('tune.shaketune.unpaired_peaks')} value={String(data.unpaired1.length + data.unpaired2.length)} unit="" />}
       </div>
       <ChartFrame title={t('tune.shaketune.chart_belts')} legend={series.map((s) => ({ name: s.name, color: s.color }))}>
-        <LineChart x={data.freqs} series={series} marks={marks} xLabel={hz} xMax={data.maxFreq ?? undefined} height={260} />
+        <LineChart x={data.freqs} series={series} marks={marks} xLabel={whole} xMax={data.maxFreq ?? undefined} height={260} />
       </ChartFrame>
       {data.paired.length > 0 && (
         <div className="-mx-2 overflow-x-auto">
@@ -274,14 +273,14 @@ function VibrationsView({ data }: { data: VibrationsData }) {
           series={speedSeries}
           marks={data.peakSpeeds.map((s, i) => ({ x: s, y: metricAt(s), label: String(i + 1), color: 'var(--series-8)', right: true }))}
           bands={data.goodSpeeds.map(([from, to]) => ({ from, to, color: GOOD_BAND }))}
-          xLabel={mmps}
+          xLabel={whole}
           height={220}
         />
       </ChartFrame>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
         {data.map.length > 0 && (
           <ChartFrame title={t('tune.shaketune.chart_vibrations_map')} unit={t('tune.shaketune.axis_speed_angle')}>
-            <Heatmap matrix={data.map} cols={data.mapSpeeds} rows={data.mapAngles} xLabel={mmps} yLabel={deg} height={240} />
+            <Heatmap matrix={data.map} cols={data.mapSpeeds} rows={data.mapAngles} xLabel={whole} yLabel={deg} height={240} />
           </ChartFrame>
         )}
         {data.angleEnergy.length > 0 && (
@@ -298,7 +297,7 @@ function VibrationsView({ data }: { data: VibrationsData }) {
       )}
       {motorSeries.length > 0 && data.motorFreqs.length > 0 && (
         <ChartFrame title={t('tune.shaketune.chart_motors')} legend={motorSeries.map((s) => ({ name: s.name, color: s.color, dash: s.dash }))}>
-          <LineChart x={data.motorFreqs} series={motorSeries} vlines={data.motorFr != null ? [{ x: data.motorFr, color: 'var(--series-8)', label: `${data.motorFr.toFixed(1)} Hz` }] : []} xLabel={hz} xMax={motorXMax} height={200} />
+          <LineChart x={data.motorFreqs} series={motorSeries} vlines={data.motorFr != null ? [{ x: data.motorFr, color: 'var(--series-8)', label: `${data.motorFr.toFixed(1)} Hz` }] : []} xLabel={whole} xMax={motorXMax} height={200} />
         </ChartFrame>
       )}
       <MotorsTable data={data} />
@@ -449,10 +448,10 @@ function StaticView({ data }: { data: StaticData }) {
       {s && spectro && (
         <>
           <ChartFrame title={t('tune.shaketune.chart_spectrogram')} unit={t('tune.shaketune.axis_time_freq')}>
-            <Heatmap matrix={spectro} cols={s.freqs} rows={s.times} xLabel={hz} yLabel={secs} xMax={data.maxFreq ?? undefined} height={240} />
+            <Heatmap matrix={spectro} cols={s.freqs} rows={s.times} xLabel={whole} yLabel={whole} xMax={data.maxFreq ?? undefined} height={240} />
           </ChartFrame>
           <ChartFrame title={t('tune.shaketune.chart_peak_power')}>
-            <LineChart x={s.freqs} series={[{ name: t('tune.shaketune.peak_power'), color: 'var(--series-7)', y: peak, fill: true }]} vlines={data.freq != null ? [{ x: data.freq, color: 'var(--series-8)' }] : []} xLabel={hz} xMax={data.maxFreq ?? undefined} height={180} />
+            <LineChart x={s.freqs} series={[{ name: t('tune.shaketune.peak_power'), color: 'var(--series-7)', y: peak, fill: true }]} vlines={data.freq != null ? [{ x: data.freq, color: 'var(--series-8)' }] : []} xLabel={whole} xMax={data.maxFreq ?? undefined} height={180} />
           </ChartFrame>
         </>
       )}

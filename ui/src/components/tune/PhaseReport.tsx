@@ -1,10 +1,10 @@
 // One phase correction report drawn: the hero row, then the calibration or verification detail, per motor.
 import { useMemo, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Segmented } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { AFTER, BEFORE, Caption, Panel, ChangeBars, ChartHead, DASH, DOT, HeatmapWipe, ScaleBar, XYChart, fmtPct, fmtSpeed, fmtUm, harmonicColor, seqStops, type XYSeries } from './PhaseCharts'
 import { HeadlineFigure, MotorRing, ToolheadTrace } from './PhaseHero'
+import { ConsoleSummary } from './ShakeTuneResults'
 import { ChangeHeatmap, LandscapeSurface } from './PhaseLandscape'
 import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, motorRing, nearestIndex, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
 import { hasTables, type CalMotor, type CalibrationReport, type PhaseReport, type Profile, type VerifyMotor, type VerifyReport } from './phase-correction'
@@ -32,18 +32,6 @@ export function PhaseReportView({ report, profile }: { report: PhaseReport; prof
         </div>
       )}
       {report.summary.length > 0 && <ConsoleSummary lines={report.summary} />}
-    </div>
-  )
-}
-
-function ConsoleSummary({ lines }: { lines: string[] }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <ChevronDown size={14} className={open ? 'rotate-180' : ''} /> {t('tune.phase.console_output')}
-      </button>
-      {open && <pre className="mt-2 overflow-x-auto rounded-lg bg-inset px-3 py-2 text-[12px] leading-snug whitespace-pre-wrap text-ink-2">{lines.join('\n')}</pre>}
     </div>
   )
 }
@@ -81,7 +69,6 @@ function Hero({ m, kind, harmonics, tables }: { m: CalMotor | VerifyMotor; kind:
   )
 }
 
-const mms = (v: number) => fmtSpeed(v)
 /** A log axis tick: 100, 10, 1, 0.1, 0.01. */
 const tickFmt = (v: number) => String(Number(v.toPrecision(2)))
 
@@ -119,7 +106,7 @@ function CalibrationView({ report, m }: { report: CalibrationReport; m: CalMotor
               { name: t('tune.phase.after'), color: 'var(--ink-3)' },
             ]}
           />
-          <XYChart x={m.speeds} series={harmonicSeries} xLog yLog yMin={yMin} xFmt={mms} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" label={t('tune.phase.per_harmonic_title')} />
+          <XYChart x={m.speeds} series={harmonicSeries} xLog yLog yMin={yMin} xFmt={fmtSpeed} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" label={t('tune.phase.per_harmonic_title')} />
           <Caption>{t('tune.phase.per_harmonic_caption')}</Caption>
         </Panel>
         <Panel className="xl:col-span-2">
@@ -132,7 +119,7 @@ function CalibrationView({ report, m }: { report: CalibrationReport; m: CalMotor
             ]}
           />
           {tableSeries.length ? (
-            <XYChart x={m.speeds} series={tableSeries} xLog xFmt={mms} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" height={210} label={t('tune.phase.stored_title')} />
+            <XYChart x={m.speeds} series={tableSeries} xLog xFmt={fmtSpeed} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" height={210} label={t('tune.phase.stored_title')} />
           ) : (
             <p className="m-0 py-6 text-center text-[12.5px] text-ink-3">{t('tune.phase.no_tables')}</p>
           )}
@@ -176,7 +163,7 @@ function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMot
             ]}
             gap={{ upper: 0, lower: 1, color: AFTER }}
             xLog
-            xFmt={mms}
+            xFmt={fmtSpeed}
             yFmt={tickFmt}
             vFmt={fmtUm}
             xTitle={t('tune.phase.axis_motor_speed')}
@@ -187,7 +174,7 @@ function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMot
         </Panel>
         <Panel>
           <ChartHead title={t('tune.phase.bars_title')} legend={bars.map((g) => ({ name: g.name, color: g.color, swatch: 'box' as const }))} />
-          <ChangeBars groups={bars} speedFmt={mms} label={t('tune.phase.bars_title')} />
+          <ChangeBars groups={bars} speedFmt={fmtSpeed} label={t('tune.phase.bars_title')} />
           <Caption>{t('tune.phase.bars_caption')}</Caption>
         </Panel>
       </div>

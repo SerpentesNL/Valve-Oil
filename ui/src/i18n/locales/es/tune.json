@@ -618,7 +618,6 @@
     "motor": "Motor",
     "no_motors": "Este informe no tiene motores que mostrar.",
     "no_summary": "Ningún punto de este motor conservó una corrección.",
-    "console_output": "Salida de la consola",
     "estimate": "Estimación",
     "exact": "Exacto",
     "before": "Antes",

@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
+import { Tip } from './chart'
 import { orbitProject, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
@@ -422,16 +423,13 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
       />
       <canvas ref={overlay} aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: '100%', height, pointerEvents: 'none', display: 'block' }} />
       {hover && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug"
-          style={{ left: Math.min(hover.sx + 12, width - 190), top: Math.max(0, hover.sy - 60), boxShadow: 'var(--shadow-overlay)' }}
-        >
+        <Tip wrap style={{ left: Math.min(hover.sx + 12, width - 190), top: Math.max(0, hover.sy - 60) }}>
           {hover.label && <div className="mb-0.5 font-semibold text-warn">{hover.label}</div>}
           <div className="num text-ink-2">
             X {hover.x.toFixed(1)} · Y {hover.y.toFixed(1)}
           </div>
           <div className="num font-bold">Z {fmtZ(hover.z, unit, true)}</div>
-        </div>
+        </Tip>
       )}
     </div>
   )

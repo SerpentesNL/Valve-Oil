@@ -618,7 +618,6 @@
     "motor": "Motor",
     "no_motors": "A jelentésben nincs megjeleníthető motor.",
     "no_summary": "A motor egyik mérési pontjához sem maradt korrekció.",
-    "console_output": "Konzol kimenete",
     "estimate": "Becslés",
     "exact": "Pontos",
     "before": "Előtte",
