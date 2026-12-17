@@ -11,6 +11,7 @@ import { PathCache } from './results'
 import { send } from '../../control/common'
 import { Banner, usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
+import { ResultRow } from './ResultScreen'
 import { PhaseReportView } from '../PhaseReport'
 import { HowItWorks } from '../PhaseHowItWorks'
 import { fmtPct, fmtSpeed, fmtUm, seqColor } from '../PhaseCharts'
@@ -144,7 +145,6 @@ export default function PhaseTool() {
   // The report picked from the list, or the newest.
   const shown = status.active || how ? null : (entries.find((e) => e.path === picked) ?? entries[0] ?? null)
   const loaded = useReport(shown?.path ?? null)
-  const kind = (e: ReportEntry) => (e.kind === 'calibration' ? t('tune.phase.kind_calibration') : t('tune.phase.kind_verify'))
 
   return (
     <>
@@ -254,38 +254,24 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
     ? t('tune.phase.moves_area', { x0: area.area[0], y0: area.area[1], x1: area.area[2], y1: area.area[3] })
     : t('tune.phase.moves_no_area')
   const center = area.center ? t('tune.phase.moves_center', { x: area.center[0], y: area.center[1] }) : t('tune.phase.moves_center_bed')
-  const calibrate = async () => {
+  const run = async (title: string, moves: string, after: string, label: string, command: string) => {
     if (
       await confirm({
-        title: t('tune.phase.calibrate_title'),
+        title,
         body: (
           <div className="grid gap-2">
             <p className="m-0 font-semibold text-ink">{t('tune.phase.confirm_empty')}</p>
-            <p className="m-0">{homesFirst(t('tune.phase.calibrate_moves', { center, where }))}</p>
-            <p className="m-0">{t('tune.phase.calibrate_after')}</p>
+            <p className="m-0">{homesFirst(moves)}</p>
+            <p className="m-0">{after}</p>
           </div>
         ),
-        confirm: t('tune.phase.calibrate'),
+        confirm: label,
       })
     )
-      send(`${homed ? '' : 'G28\n'}${calibrateCommand()}`)
+      send(`${homed ? '' : 'G28\n'}${command}`)
   }
-  const verify = async () => {
-    if (
-      await confirm({
-        title: t('tune.phase.verify_title'),
-        body: (
-          <div className="grid gap-2">
-            <p className="m-0 font-semibold text-ink">{t('tune.phase.confirm_empty')}</p>
-            <p className="m-0">{homesFirst(t('tune.phase.verify_moves', { center, where }))}</p>
-            <p className="m-0">{t('tune.phase.verify_after')}</p>
-          </div>
-        ),
-        confirm: t('tune.phase.verify'),
-      })
-    )
-      send(`${homed ? '' : 'G28\n'}${verifyCommand()}`)
-  }
+  const calibrate = () => run(t('tune.phase.calibrate_title'), t('tune.phase.calibrate_moves', { center, where }), t('tune.phase.calibrate_after'), t('tune.phase.calibrate'), calibrateCommand())
+  const verify = () => run(t('tune.phase.verify_title'), t('tune.phase.verify_moves', { center, where }), t('tune.phase.verify_after'), t('tune.phase.verify'), verifyCommand())
   const restore = async () => {
     if (await confirm({ title: t('tune.phase.restore_title'), body: t('tune.phase.restore_body'), confirm: t('tune.phase.restore') })) send(PHASE_COMMANDS.restore)
   }
@@ -450,6 +436,8 @@ function LiveGrid({ grid, mode }: { grid: ProgressGrid; mode: 'calibrate' | 'ver
   )
 }
 
+const kind = (e: ReportEntry) => (e.kind === 'calibration' ? t('tune.phase.kind_calibration') : t('tune.phase.kind_verify'))
+
 function ReportList({ entries, shown, onOpen }: { entries: ReportEntry[]; shown: string | null; onOpen: (path: string) => void }) {
   return (
     <>
@@ -457,10 +445,7 @@ function ReportList({ entries, shown, onOpen }: { entries: ReportEntry[]; shown:
       {entries.length ? (
         <div className="grid gap-1">
           {entries.map((e) => (
-            <button key={e.path} type="button" className={`motion-result-row ${shown === e.path ? 'on' : ''}`} aria-label={t('tune.phase.open_named', { name: e.filename })} onClick={() => onOpen(e.path)}>
-              <span className="num">{fmtDateTime(e.time / 1000)}</span>
-              <small>{e.kind === 'calibration' ? t('tune.phase.kind_calibration') : t('tune.phase.kind_verify')}</small>
-            </button>
+            <ResultRow key={e.path} on={shown === e.path} time={e.time} note={kind(e)} label={t('tune.phase.open_named', { name: e.filename })} onClick={() => onOpen(e.path)} />
           ))}
         </div>
       ) : (
