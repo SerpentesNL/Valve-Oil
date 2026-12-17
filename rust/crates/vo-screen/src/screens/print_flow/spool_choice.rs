@@ -57,7 +57,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     }
 
     let resuming = s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true) || view.resume_sent.is_some();
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     let cancel = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     let print = Rect::new(inner.x, cancel.y - GAP - 52.0, inner.w, 52.0);
     if resuming {

@@ -222,7 +222,7 @@ pub fn blocked(s: &State) -> Option<&'static str> {
     if !s.connected {
         return Some("Moonraker is offline.");
     }
-    if s.printer.klippy != Klippy::Ready {
+    if !s.printer.ready() {
         return Some("Wait for Klipper to be ready.");
     }
     if s.printer.job_active() {
@@ -920,6 +920,8 @@ fn by_hand_side(ui: &mut Ui<Action>, s: &State, side: Rect, list: &[Screw], curr
     if !s.connected || s.printer.klippy != Klippy::Ready {
         return;
     }
+    // Drawn but off until Klipper has answered this connection, so they don't come and go after a reconnect.
+    let ready = s.printer.ready();
     let abort = Rect::new(side.x, side.bottom() - 44.0, side.w, 44.0);
     let row = Rect::new(side.x, abort.y - 10.0 - 52.0, side.w, 52.0);
     widgets::button_row(
@@ -927,12 +929,12 @@ fn by_hand_side(ui: &mut Ui<Action>, s: &State, side: Rect, list: &[Screw], curr
         row,
         10.0,
         &[
-            (ButtonKind::Plain, Label::new(ui.tr("Adjusted"), 15.0), action(Act::Adjusted), true),
-            (ButtonKind::Primary, Label::new(ui.tr("Accept"), 15.0), action(Act::Accept), true),
+            (ButtonKind::Plain, Label::new(ui.tr("Adjusted"), 15.0), action(Act::Adjusted), ready),
+            (ButtonKind::Primary, Label::new(ui.tr("Accept"), 15.0), action(Act::Accept), ready),
         ],
     );
     let label = Label::new(ui.tr("Abort"), 14.0).icon(Icon::X, 17.0);
-    widgets::button(ui, abort, ButtonKind::Danger, label, action(Act::Abort), true);
+    widgets::button(ui, abort, ButtonKind::Danger, label, action(Act::Abort), ready);
 }
 
 /// Calibration's way in, at the foot of its page on the left: "Bed screws" and a chevron.

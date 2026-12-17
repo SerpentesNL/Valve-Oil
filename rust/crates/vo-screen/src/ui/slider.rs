@@ -11,10 +11,11 @@ use crate::gfx::geom::Rect;
 pub const THUMB: f32 = 34.0;
 
 /// Draws a slider across `r` (its height is the thumb's area) at `fraction` from 0 to 1. Touching anywhere in `target`
-/// sends `action`, so a drag can start from it.
-pub fn slider<A: Clone + PartialEq>(ui: &mut Ui<A>, r: Rect, fraction: f32, target: Rect, action: A) {
+/// sends `action` when `enabled`, so a drag can start from it. A disabled slider is faded, as a disabled button.
+pub fn slider<A: Clone + PartialEq>(ui: &mut Ui<A>, r: Rect, fraction: f32, target: Rect, action: A, enabled: bool) {
     let t = ui.theme;
-    let (inset, accent, page) = (t.inset, t.accent, t.page);
+    let fade = |c: crate::gfx::color::Color| if enabled { c } else { c.with_alpha(c.a as f32 / 255.0 * 0.45) };
+    let (inset, accent, page) = (fade(t.inset), fade(t.accent), t.page);
     let f = fraction.clamp(0.0, 1.0);
     let track = Rect::new(r.x, r.center_y() - 5.0, r.w, 10.0);
     ui.push(Step::Box { r: track, radius: 5.0, fill: inset, ring: None });
@@ -31,7 +32,9 @@ pub fn slider<A: Clone + PartialEq>(ui: &mut Ui<A>, r: Rect, fraction: f32, targ
         fill: Some(page),
         stroke: Some((accent, 3.0, None)),
     });
-    ui.hit(target, action);
+    if enabled {
+        ui.hit(target, action);
+    }
 }
 
 /// The value a drag of `dx` pixels along a track `width` wide makes of `from`, in `min..=max` by `step`, as VO UI's

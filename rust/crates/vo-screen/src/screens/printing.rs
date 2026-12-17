@@ -214,7 +214,7 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
 
     // Pause or Resume, Tune, Cancel.
     let row = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     let pause = pause_control(ui, s, job, view);
     widgets::button_row(
         ui,
@@ -275,7 +275,7 @@ fn pause_control(
     job: &Job,
     view: &PrintView,
 ) -> (ButtonKind, Label<'static>, Action, bool) {
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     let paused = job.state == JobState::Paused;
     let resuming =
         paused && (s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true) || view.resume_sent.is_some());
@@ -291,7 +291,7 @@ fn pause_control(
 
 /// Tune and Cancel side by side in `r`, 12 apart. Holding Cancel cancels at once; a tap asks first.
 pub fn tune_cancel(ui: &mut Ui<Action>, r: Rect, s: &State) {
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     widgets::button_row(
         ui,
         r,

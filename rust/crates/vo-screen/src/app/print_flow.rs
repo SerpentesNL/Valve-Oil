@@ -180,7 +180,7 @@ impl App {
         };
         let v = &mut self.view.print;
         if !self.state.connected
-            || p.klippy != Klippy::Ready
+            || !p.ready()
             || v.resume_sent.is_some()
             || v.recovery.blocked()
             || r.working(p).is_some()

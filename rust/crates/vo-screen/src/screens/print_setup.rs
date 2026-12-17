@@ -13,7 +13,6 @@ use crate::data::files::{
 };
 use crate::data::format;
 use crate::data::job::FileMeta;
-use crate::data::printer::Klippy;
 use crate::data::qbox::{self, BoxState, Slot, EXTERNAL_SLOT};
 use crate::data::state::State;
 use crate::gfx::color::Color;
@@ -116,7 +115,7 @@ pub fn info<'a>(s: &'a State, setup: &Setup) -> Info<'a> {
         _ => true,
     };
     let busy = s.printer.job_active();
-    let ready = s.connected && s.printer.klippy == Klippy::Ready;
+    let ready = s.connected && s.printer.ready();
     let drying = crate::data::bed_dry::drying(&s.printer);
     let can_start = ready && !busy && !drying && mapping_ok && !setup.starting && meta.is_some();
     Info { meta, qbox, has_box, use_box, external, tools, defaults, chosen, mapping_ok, busy, drying, can_start }

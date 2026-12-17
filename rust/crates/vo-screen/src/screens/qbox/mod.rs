@@ -301,7 +301,7 @@ pub fn use_box_switch(s: &State) -> Option<(bool, bool)> {
     if qbox::derive(p).box_count == 0 {
         return None;
     }
-    let ready = s.connected && p.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.connected && p.ready();
     let printing = matches!(p.text("print_stats", "state"), "printing" | "paused");
     Some((qbox::box_enabled(p), ready && !printing))
 }
