@@ -28,6 +28,8 @@ through the `Printer`.
 - `wifi_join`, the bundle's `installer/runtime/wifi_join.py`: keeps its input in `.fake/wifi_join.input`, and answers
   `joined` with `address` when the request's password is `password` (or for an open network when `password` is
   None), and `wrong_password` otherwise; `answer`, when set, is printed instead.
+- `wifi_power`, the bundle's `installer/runtime/wifi_power.py`: records each input line in `.fake/wifi_power.jsonl`, and
+  answers `{"enabled": <the request's>}`; `answer`, when set, is printed instead, and exits with `status`.
 - `klippy_python`, Klipper's Python running the launcher's `--check`: prints `check` (a string as it is) and exits
   with `status`.
 """
@@ -282,6 +284,18 @@ def wifi_join(args):
     return data.get("status", 0)
 
 
+def wifi_power(args):
+    data = state("wifi_power")
+    given = sys.stdin.read()
+    with (FAKE / "wifi_power.jsonl").open("a") as requests:
+        requests.write(given)
+    if "answer" in data:
+        print(data["answer"] if isinstance(data["answer"], str) else json.dumps(data["answer"]))
+    else:
+        print(json.dumps({"enabled": json.loads(given)["enabled"]}))
+    return data.get("status", 0)
+
+
 def klippy_python(args):
     data = state("klippy_python")
     check = data.get("check")
@@ -298,5 +312,6 @@ def main(name):
                "tailscale": tailscale, "zerotier-one": zerotier_one, "sudo": sudo, "su": su, "chpasswd": chpasswd,
                "nice": priority, "ionice": priority,
                "bootstrap": bootstrap, "wifi_scan": wifi_scan, "wifi_join": wifi_join,
+               "wifi_power": wifi_power,
                "klippy_python": klippy_python}[name]
     sys.exit(handler(list(args)))

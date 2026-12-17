@@ -6,6 +6,12 @@
 //! network through the same socket, keeping the printer on its network until the new one works; it reads the request,
 //! password included, from its input. The last scan and join are kept in memory until this service restarts.
 //!
+//! installer/runtime/wifi_power.py turns Wi-Fi off and on through the same socket, as QIDI's touchscreen Wi-Fi switch
+//! does, and the switch itself, general.wlan in QIDI Moonraker's config table, keeps the choice. Wi-Fi is turned off
+//! only while the printer is connected over Ethernet, so it can't take the printer off the network. QIDI's app turns
+//! Wi-Fi off at its start while its switch is off; while the VO screen has the touchscreen instead, this service does
+//! that at its own start, and only on Ethernet ([`Wifi::keep_switch_at_start`]).
+//!
 //! The password change checks the current password with `sudo -v`, as sudo asks the qidi user for its own, or with `su`
 //! where sudo refuses that user, and sets the new one with chpasswd as root. All read it from their input, so it is on
 //! no command line and in no environment, and neither password is logged or kept.
@@ -34,6 +40,18 @@ const WIFI_INTERFACE: &str = "wlan0";
 const ETHERNET_INTERFACE: &str = "eth0";
 const WIFI_SCAN: &str = "/home/qidi/valve-oil/installer/runtime/wifi_scan.py";
 const WIFI_JOIN: &str = "/home/qidi/valve-oil/installer/runtime/wifi_join.py";
+const WIFI_POWER: &str = "/home/qidi/valve-oil/installer/runtime/wifi_power.py";
+/// The switch sends wpa_supplicant two commands, after systemd-run starts Python.
+const WIFI_POWER_TIMEOUT: u64 = 30;
+/// How long QIDI Moonraker's config table may take to answer GET api/wifi.
+const SWITCH_READ_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long the start waits for the touchscreen app and QIDI Moonraker, how often it looks, and how long it then waits
+/// for Ethernet. QIDI's app turned Wi-Fi off 50 seconds after a boot.
+const START_WAIT_SECONDS: f64 = 600.0;
+const START_POLL_SECONDS: f64 = 5.0;
+const START_ETHERNET_SECONDS: f64 = 60.0;
+const START_TRIES: u32 = 3;
+const SWITCH_UNSAVED: &str = "Moonraker didn't save the Wi-Fi setting.";
 const WIFI_SCAN_TIMEOUT: u64 = 45;
 /// Longer than the join's own waits: connecting twice, an address each time, and putting the old network back.
 const WIFI_JOIN_TIMEOUT: u64 = 300;
@@ -61,6 +79,8 @@ fn wifi_message(code: &str) -> &'static str {
     match code {
         "scan_running" => "a Wi-Fi scan is running",
         "join_running" => "a Wi-Fi network is being joined",
+        "switch_running" => "Wi-Fi is being turned on or off",
+        "no_ethernet" => "the printer isn't connected over Ethernet",
         "no_wifi_adapter" => "this printer has no Wi-Fi adapter",
         "printing" => "a print is running or paused",
         _ => "Klipper didn't report whether a print is running",
@@ -84,9 +104,23 @@ fn idle_join() -> Object {
 struct State {
     scan: Object,
     join: Object,
+    /// Wi-Fi is being turned on or off.
+    switching: bool,
 }
 
-/// Wi-Fi scans and joins: one at a time, the last of each kept in memory.
+impl State {
+    fn blockers(&self, adapter: bool, live: &Live) -> Vec<Value> {
+        blockers(
+            adapter,
+            self.scan["state"] == json!("scanning"),
+            live,
+            self.join["state"] == json!("joining"),
+            self.switching,
+        )
+    }
+}
+
+/// Wi-Fi scans, joins, and the switch: one at a time, the last scan and join kept in memory.
 #[derive(Clone)]
 pub struct Wifi {
     state: Arc<Mutex<State>>,
@@ -102,6 +136,7 @@ impl Wifi {
             state: Arc::new(Mutex::new(State {
                 scan: idle_scan(),
                 join: idle_join(),
+                switching: false,
             })),
         }
     }
@@ -113,9 +148,9 @@ impl Wifi {
     /// The Wi-Fi body (GET api/wifi), with the printer's state read now unless `live` is given.
     pub fn body(&self, live: Option<&Live>) -> Value {
         let adapter = adapter();
-        let (scan, join) = {
+        let (scan, join, switching) = {
             let state = self.lock();
-            (state.scan.clone(), state.join.clone())
+            (state.scan.clone(), state.join.clone(), state.switching)
         };
         let read;
         let live = match live {
@@ -131,14 +166,17 @@ impl Wifi {
             scan["state"] == json!("scanning"),
             live,
             join["state"] == json!("joining"),
+            switching,
         );
-        let ethernet = if ethernet_port() {
-            link(ETHERNET_INTERFACE)
+        let ethernet = ethernet();
+        let enabled = if adapter {
+            qidi_switch(SWITCH_READ_TIMEOUT)
         } else {
-            json!({"present": false, "up": false, "address": null})
+            None
         };
         json!({
             "adapter": adapter,
+            "enabled": enabled,
             "wifi": link(WIFI_INTERFACE),
             "ethernet": ethernet,
             "scan": scan,
@@ -153,12 +191,7 @@ impl Wifi {
         let live = live_printer();
         {
             let mut state = self.lock();
-            let blocked = blockers(
-                adapter,
-                state.scan["state"] == json!("scanning"),
-                &live,
-                state.join["state"] == json!("joining"),
-            );
+            let blocked = state.blockers(adapter, &live);
             if !blocked.is_empty() {
                 return Err(Refusal::conflict("Wi-Fi can't be scanned now", blocked));
             }
@@ -217,12 +250,7 @@ impl Wifi {
         let live = live_printer();
         {
             let mut state = self.lock();
-            let blocked = blockers(
-                adapter,
-                state.scan["state"] == json!("scanning"),
-                &live,
-                state.join["state"] == json!("joining"),
-            );
+            let blocked = state.blockers(adapter, &live);
             if !blocked.is_empty() {
                 return Err(Refusal::conflict("Wi-Fi can't be joined now", blocked));
             }
@@ -320,6 +348,145 @@ impl Wifi {
     }
 }
 
+impl Wifi {
+    /// Turn Wi-Fi off or on (POST api/wifi-power `{"enabled": false | true}`), and keep the choice in QIDI's switch. Off
+    /// is refused unless the printer is connected over Ethernet. Off forgets the last scan, whose networks and current
+    /// one no longer apply; on leaves the printer to reconnect, which takes a few seconds.
+    pub fn power(&self, request: &Object) -> Result<Value, Refusal> {
+        let enabled = match request.get("enabled") {
+            Some(Value::Bool(enabled)) if request.len() == 1 => *enabled,
+            _ => {
+                return Err(Refusal::request(
+                    400,
+                    "Expected {\"enabled\": false} or {\"enabled\": true}.",
+                ))
+            }
+        };
+        let adapter = adapter();
+        let live = live_printer();
+        {
+            let mut state = self.lock();
+            let mut blocked = state.blockers(adapter, &live);
+            if !enabled && !ethernet_connected() {
+                blocked.push(body::blocker("no_ethernet", wifi_message("no_ethernet")));
+            }
+            if !blocked.is_empty() {
+                let prefix = if enabled {
+                    "Wi-Fi can't be turned on now"
+                } else {
+                    "Wi-Fi can't be turned off now"
+                };
+                return Err(Refusal::conflict(prefix, blocked));
+            }
+            state.switching = true;
+        }
+        let switched = if enabled { switch_on() } else { switch_off() };
+        {
+            let mut state = self.lock();
+            state.switching = false;
+            if !enabled && switched.is_ok() {
+                state.scan = idle_scan();
+            }
+        }
+        switched.map_err(|error| {
+            log(&format!(
+                "Wi-Fi wasn't turned {}: {error}",
+                if enabled { "on" } else { "off" }
+            ));
+            Refusal::request(500, &error)
+        })?;
+        log(if enabled { "Turned Wi-Fi on" } else { "Turned Wi-Fi off" });
+        Ok(self.body(Some(&live)))
+    }
+
+    /// While the VO screen has the touchscreen, turn Wi-Fi off at this service's start when QIDI's switch is off, as
+    /// QIDI's app does at its own start, so the choice lasts through a reboot. Only on Ethernet: without it Wi-Fi stays
+    /// on and the switch is turned back on, so the printer stays on the network. Nothing is done while QIDI's app has
+    /// the touchscreen, as it applies its switch itself.
+    pub fn keep_switch_at_start(&self) {
+        if !adapter() || !super::screen::installed() || super::screen::choice() != "valve_oil" {
+            return;
+        }
+        let wifi = self.clone();
+        let started = thread::Builder::new()
+            .name("wifi-switch".into())
+            .spawn(move || wifi.keep_switch());
+        if let Err(error) = started {
+            log(&format!("Couldn't start the Wi-Fi switch check: {error}"));
+        }
+    }
+
+    fn keep_switch(&self) {
+        let sleep = |seconds| thread::sleep(vo_common::clock::seconds(seconds));
+        let waited = std::time::Instant::now();
+        loop {
+            match super::screen::running() {
+                Some("qidi") => return,
+                Some(_) => match qidi_switch(SWITCH_READ_TIMEOUT) {
+                    Some(true) => return,
+                    Some(false) => break,
+                    None => {}
+                },
+                None => {}
+            }
+            if waited.elapsed() >= vo_common::clock::seconds(START_WAIT_SECONDS) {
+                log("The VO screen or QIDI's Wi-Fi switch didn't answer, so Wi-Fi was left as it is");
+                return;
+            }
+            sleep(START_POLL_SECONDS);
+        }
+        let waited = std::time::Instant::now();
+        while !ethernet_connected() && waited.elapsed() < vo_common::clock::seconds(START_ETHERNET_SECONDS) {
+            sleep(1.0);
+        }
+        self.lock().switching = true;
+        if ethernet_connected() {
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                match run_power(false) {
+                    Ok(()) => {
+                        log("Turned Wi-Fi off, as its switch is off");
+                        break;
+                    }
+                    Err(error) if tries >= START_TRIES => {
+                        log(&format!("Wi-Fi wasn't turned off, though its switch is off: {error}"));
+                        break;
+                    }
+                    Err(_) => sleep(10.0),
+                }
+            }
+        } else if turn_qidi_wifi_switch_on() {
+            log("Wi-Fi's switch is off but the printer isn't connected over Ethernet, so Wi-Fi stays on and its switch \
+                 was turned on");
+        } else {
+            log("Wi-Fi's switch is off but the printer isn't connected over Ethernet, so Wi-Fi stays on");
+        }
+        self.lock().switching = false;
+    }
+}
+
+/// Wi-Fi off now, then QIDI's switch off so it stays off. Wi-Fi goes back on when the switch can't be saved.
+fn switch_off() -> Result<(), String> {
+    run_power(false)?;
+    if set_qidi_switch("0") {
+        return Ok(());
+    }
+    let _ = run_power(true);
+    Err(format!("{SWITCH_UNSAVED} Wi-Fi was left on."))
+}
+
+/// QIDI's switch on, which QIDI's app, while it runs, follows at once, then Wi-Fi on. The switch goes back off when
+/// Wi-Fi can't be turned on.
+fn switch_on() -> Result<(), String> {
+    if !turn_qidi_wifi_switch_on() {
+        return Err(SWITCH_UNSAVED.into());
+    }
+    run_power(true).inspect_err(|_| {
+        set_qidi_switch("0");
+    })
+}
+
 /// Why `password` can't be a WPA password: 8 to 63 printable ASCII characters, or 64 hexadecimal digits.
 fn wifi_password_problem(password: &str) -> Option<&'static str> {
     let count = password.chars().count();
@@ -332,13 +499,16 @@ fn wifi_password_problem(password: &str) -> Option<&'static str> {
     None
 }
 
-fn blockers(adapter: bool, scanning: bool, live: &Live, joining: bool) -> Vec<Value> {
+fn blockers(adapter: bool, scanning: bool, live: &Live, joining: bool, switching: bool) -> Vec<Value> {
     let mut codes = Vec::new();
     if scanning {
         codes.push("scan_running");
     }
     if joining {
         codes.push("join_running");
+    }
+    if switching {
+        codes.push("switch_running");
     }
     if !adapter {
         codes.push("no_wifi_adapter");
@@ -363,6 +533,21 @@ fn ethernet_port() -> bool {
         _ => Object::new(),
     };
     printer.get("ethernet_port") != Some(&json!(false))
+}
+
+/// The Ethernet link, as GET api/wifi shows it: none on a printer without a port an operator can reach.
+fn ethernet() -> Value {
+    if ethernet_port() {
+        link(ETHERNET_INTERFACE)
+    } else {
+        json!({"present": false, "up": false, "address": null})
+    }
+}
+
+/// Whether the printer is connected over Ethernet with an address, so turning Wi-Fi off leaves it on the network.
+fn ethernet_connected() -> bool {
+    let ethernet = ethernet();
+    ethernet["up"] == json!(true) && ethernet["address"].is_string()
 }
 
 /// Whether the interface is there and connected, and its IPv4 address, read without privilege. A link whose only
@@ -494,15 +679,46 @@ fn run_join(ssid: &str, password: Option<&str>) -> Result<Object, String> {
     Err("The join failed.".into())
 }
 
+/// Turn Wi-Fi off or on with installer/runtime/wifi_power.py, run as root; Err with why when it didn't.
+fn run_power(enabled: bool) -> Result<(), String> {
+    if !is_file(WIFI_POWER) {
+        return Err(format!("{INSTALLER_MISSING}."));
+    }
+    let request = pyjson::dumps(&json!({ "enabled": enabled })) + "\n";
+    let done = run_script(
+        WIFI_POWER,
+        Some(request.as_bytes()),
+        Duration::from_secs(WIFI_POWER_TIMEOUT),
+    )
+    .map_err(|_| "systemd-run couldn't be run.".to_string())?;
+    if done.timed_out {
+        return Err(format!("Wi-Fi didn't answer within {WIFI_POWER_TIMEOUT} seconds."));
+    }
+    let answer = match parse(&done.stdout) {
+        Some(Value::Object(answer)) => answer,
+        _ => Object::new(),
+    };
+    if done.success() && answer.get("enabled") == Some(&json!(enabled)) {
+        return Ok(());
+    }
+    if let Some(error) = text(answer.get("error")) {
+        return Err(error);
+    }
+    if root::refused(&done.stderr) {
+        return Err(ROOT_REFUSED.into());
+    }
+    Err(if enabled {
+        "Wi-Fi couldn't be turned on.".into()
+    } else {
+        "Wi-Fi couldn't be turned off.".into()
+    })
+}
+
 /// QIDI Moonraker's answer to a config table request: `{"status": "success", "result": {section.key: value}}`, or
 /// `{"status": "error", "message"}`; None when there was no answer.
-fn qidi_config(action: &str, request: Value) -> Option<Object> {
+fn qidi_config(action: &str, request: Value, timeout: Duration) -> Option<Object> {
     let answer = live::moonraker()
-        .post_json(
-            &format!("/server/database/config/{action}"),
-            Some(&request),
-            Duration::from_secs(5),
-        )
+        .post_json(&format!("/server/database/config/{action}"), Some(&request), timeout)
         .ok()?;
     match answer.get("result") {
         Some(Value::Object(result)) => Some(result.clone()),
@@ -510,27 +726,42 @@ fn qidi_config(action: &str, request: Value) -> Option<Object> {
     }
 }
 
-/// Turn QIDI's touchscreen Wi-Fi switch on through QIDI Moonraker's config table, unless it's on already, as the app
-/// reconnects Wi-Fi on each write; whether it's on. QIDI's touchscreen app keeps the switch in its config table
-/// (general.wlan) and turns Wi-Fi off, at once and at every start, while it isn't "1"; the app takes a switch never set,
-/// with no row, as on.
-fn turn_qidi_wifi_switch_on() -> bool {
-    if let Some(selected) = qidi_config("select", json!({"section": "general", "key": "wlan"})) {
-        let status = selected.get("status").and_then(Value::as_str);
-        let value = record(selected.get("result")).get("general.wlan").cloned();
-        // str(value) == "1", as Python compared it.
-        let on = matches!(&value, Some(Value::String(text)) if text == "1")
-            || matches!(&value, Some(Value::Number(number)) if number.as_i64() == Some(1) && !number.is_f64());
-        if status == Some("success") && on {
-            return true;
+/// QIDI's touchscreen Wi-Fi switch, from QIDI Moonraker's config table; None when it didn't answer. QIDI's touchscreen
+/// app keeps the switch there (general.wlan) and turns Wi-Fi off, at once and at every start, while it isn't "1"; the
+/// app takes a switch never set, with no row, as on.
+fn qidi_switch(timeout: Duration) -> Option<bool> {
+    let selected = qidi_config("select", json!({"section": "general", "key": "wlan"}), timeout)?;
+    match selected.get("status").and_then(Value::as_str) {
+        Some("success") => {
+            let value = record(selected.get("result")).get("general.wlan").cloned()?;
+            // str(value) == "1", as Python compared it.
+            Some(
+                matches!(&value, Value::String(text) if text == "1")
+                    || matches!(&value, Value::Number(number) if number.as_i64() == Some(1) && !number.is_f64()),
+            )
         }
-        let message = text(selected.get("message")).unwrap_or_default().to_lowercase();
-        if status == Some("error") && message.contains("not found") {
-            return true;
-        }
+        Some("error") => text(selected.get("message"))
+            .unwrap_or_default()
+            .to_lowercase()
+            .contains("not found")
+            .then_some(true),
+        _ => None,
     }
-    qidi_config("update", json!({"section": "general", "key": "wlan", "value": "1"}))
-        .is_some_and(|written| written.get("status") == Some(&json!("success")))
+}
+
+/// Write QIDI's Wi-Fi switch, "1" on or "0" off, which QIDI's app, while it runs, follows at once; whether it was saved.
+fn set_qidi_switch(value: &str) -> bool {
+    qidi_config(
+        "update",
+        json!({"section": "general", "key": "wlan", "value": value}),
+        Duration::from_secs(5),
+    )
+    .is_some_and(|written| written.get("status") == Some(&json!("success")))
+}
+
+/// Turn QIDI's Wi-Fi switch on, unless it's on already, as the app reconnects Wi-Fi on each write; whether it's on.
+fn turn_qidi_wifi_switch_on() -> bool {
+    qidi_switch(Duration::from_secs(5)) == Some(true) || set_qidi_switch("1")
 }
 
 /// A scanned network as it's passed on, or None for one without a name it can use.
