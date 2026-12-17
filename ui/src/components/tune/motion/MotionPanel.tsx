@@ -302,10 +302,10 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
         {label ? t('motion.result.title', { tool: title, label }) : title}
         <span className="aside flex items-center gap-1">
           {time != null && <span className="mr-1">{fmtDateTime(time / 1000)}</span>}
-          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('tune.shared.download')} aria-label={t('tune.shaketune.download_named', { name: filename })}>
+          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('common.download')} aria-label={t('tune.shaketune.download_named', { name: filename })}>
             <Download size={16} />
           </a>
-          <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('tune.shaketune.delete_named', { name: filename })} onClick={remove}>
+          <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: filename })} onClick={remove}>
             <Trash2 size={16} />
           </button>
           <button type="button" className="iconbtn" title={t('common.close')} aria-label={t('common.close')} onClick={onClose}>

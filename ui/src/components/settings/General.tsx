@@ -58,7 +58,7 @@ export function GeneralSettings() {
       <SettingsCard title="Valve Oil UI" icon={<RotateCcw size={14} />}>
         <Row title={t('settings.general.reset')} sub={t('settings.general.reset_sub')}>
           <button className="btn btn-sm btn-danger" onClick={resetPreferences}>
-            <RotateCcw size={13} /> {t('settings.general.reset_button')}
+            <RotateCcw size={13} /> {t('common.reset')}
           </button>
         </Row>
       </SettingsCard>
@@ -240,7 +240,7 @@ function ColorRow() {
   }, [])
 
   return (
-    <Row title={t('settings.general.color')} sub={t('settings.general.color_sub')}>
+    <Row title={t('common.color')} sub={t('settings.general.color_sub')}>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('settings.general.palette')}>
         {PALETTE.map((p) => {
           const name = t(`settings.general.palette_colors.${p.id}` as MessageKey)
@@ -261,7 +261,7 @@ function ColorRow() {
       </div>
       <ColorInput
         ref={input}
-        aria-label={t('settings.general.color')}
+        aria-label={t('common.color')}
         // i18n-ignore: Valve Oil's amber, the default accent
         value={draft ?? color ?? '#f2b05a'}
         onChange={(e) => (setDraft(e.target.value), previewSoon(e.target.value))}
@@ -325,7 +325,7 @@ async function resetPreferences() {
   const ok = await confirm({
     title: t('settings.general.reset'),
     body: t('settings.general.reset_confirm'),
-    confirm: t('settings.general.reset_button'),
+    confirm: t('common.reset'),
     danger: true,
   })
   if (!ok) return

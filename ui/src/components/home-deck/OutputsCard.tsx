@@ -250,7 +250,7 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
       ) : (
         <>
           <div className="oc-row">
-            <span className="section-label">{t('home.outputs.color')}</span>
+            <span className="section-label">{t('common.color')}</span>
             <div className="flex flex-wrap items-center gap-1.5">
               {SWATCHES.map((s) => (
                 <button
@@ -280,10 +280,10 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
           </div>
           {on && def && def.period > 0 && (
             <div className="oc-row">
-              <span className="section-label">{t('home.outputs.speed')}</span>
+              <span className="section-label">{t('common.speed')}</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Segmented
-                  label={t('home.outputs.speed')}
+                  label={t('common.speed')}
                   value={light.speed}
                   onChange={(v) => set({ speed: v })}
                   options={SPEEDS.map((v) => ({ value: v, label: t(`home.outputs.speed_${v}` as MessageKey) }))}

@@ -98,7 +98,7 @@ function PopOutWindow() {
           </>
         )}
         {!phone && <WindowButton label={t('system.ssh.window.minimize')} icon={<Minimize2 size={14} />} onClick={() => setGeometry({ minimized: true })} />}
-        <WindowButton label={t('system.ssh.window.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
+        <WindowButton label={t('common.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
       </div>
       <ConsoleToolbar onFullScreen={() => box.current?.querySelector<HTMLElement>('.ssh-frame')?.requestFullscreen?.()} />
       <div ref={box} className="flex min-h-0 flex-1 flex-col">

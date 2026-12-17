@@ -100,7 +100,7 @@ export function JobsCard() {
           <Choices
             value={group}
             onChange={(v) => (setGroup(v), setPage(0))}
-            options={[{ value: 'all' as const, label: t('history.jobs.all') }, ...STATUS_GROUPS.map((g) => ({ value: g, label: groupLabel(g) }))].map((o) => ({
+            options={[{ value: 'all' as const, label: t('common.all') }, ...STATUS_GROUPS.map((g) => ({ value: g, label: groupLabel(g) }))].map((o) => ({
               value: o.value,
               label: (
                 <>

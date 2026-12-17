@@ -324,10 +324,10 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
             </>
           }
         >
-          {view.release || t('updates.card.unknown')}
+          {view.release || t('common.unknown')}
         </KV>
         <KV k={t('updates.card.qidi_firmware')} after={view.targetFirmware && <KVNote>{t('updates.card.target_firmware', { version: view.targetFirmware })}</KVNote>}>
-          {view.firmware || t('updates.card.unknown')}
+          {view.firmware || t('common.unknown')}
         </KV>
       </div>
 

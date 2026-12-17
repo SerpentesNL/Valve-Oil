@@ -70,7 +70,6 @@
     "remove_all_title": "Remove all jobs?",
     "remove_all_body": "Are you sure? This will clear all jobs. The printer stats stay.",
     "search": "Search history",
-    "all": "All",
     "empty": "No print history yet.",
     "no_match": "No jobs match.",
     "job_actions": "Job actions",
@@ -124,9 +123,7 @@
       "starting": "Starting",
       "paused": "Paused"
     },
-    "refresh": "Refresh",
     "start": "Start queue",
-    "pause": "Pause",
     "add_files": "Add files",
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected",
@@ -139,7 +136,6 @@
     "ready_hint": "Ready: the next job starts when the printer is free.",
     "drag_hint": "Drag jobs to change the order.",
     "empty": "The queue is empty. Add files to print them one after another.",
-    "select": "Select {{name}}",
     "file_not_found": "File not found",
     "added": "Added {{time}}",
     "in_queue": "in queue {{time}}",
@@ -195,7 +191,6 @@
     "frames_unit_other": "frames",
     "crf": "Constant rate factor",
     "crf_sub": "Lower is better quality and a bigger file",
-    "reset": "Reset",
     "thumbnail": "Generate thumbnail",
     "files_title": "Timelapses",
     "videos_one": "{{count}} video",
@@ -208,7 +203,6 @@
     "open": "Open {{name}}",
     "kind_frames": "frames",
     "kind_image": "image",
-    "actions": "Timelapse actions",
-    "download": "Download"
+    "actions": "Timelapse actions"
   }
 }

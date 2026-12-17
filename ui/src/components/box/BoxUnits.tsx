@@ -105,7 +105,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
         </span>
         {slot.present && (
           <>
-            <span className="w-full truncate px-0.5 text-[14px] leading-tight font-bold">{slot.type ?? t('box.units.unknown_type')}</span>
+            <span className="w-full truncate px-0.5 text-[14px] leading-tight font-bold">{slot.type ?? t('common.unknown')}</span>
             <span className="w-full truncate px-0.5 text-[11.5px] leading-tight text-ink-2">{slot.vendor ?? '—'}</span>
           </>
         )}

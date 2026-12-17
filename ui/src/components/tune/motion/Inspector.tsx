@@ -88,7 +88,7 @@ export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { 
         max={hold.max}
         step={0.5}
         value={hold.freq}
-        aria-label={t('motion.live.frequency')}
+        aria-label={t('common.frequency')}
         disabled={!hold.holding && !!hold.block}
         onChange={(e) => hold.setFreq(Number(e.target.value))}
       />
@@ -338,7 +338,7 @@ export function ToolInspector({
       )}
       {tool === 'axes_map' && (
         <div className="grid grid-cols-2 gap-2">
-          <NumField label={t('tune.shaketune.speed')} value={o.mapSpeed} onChange={set('mapSpeed')} unit="mm/s" min={20} max={300} />
+          <NumField label={t('common.speed')} value={o.mapSpeed} onChange={set('mapSpeed')} unit="mm/s" min={20} max={300} />
           <NumField label={t('tune.shaketune.accel')} value={o.mapAccel} onChange={set('mapAccel')} unit="mm/s²" min={100} max={10000} />
           <NumField label={t('tune.shaketune.z_height')} value={o.zHeight} onChange={set('zHeight')} unit="mm" min={1} max={200} />
         </div>

@@ -354,7 +354,7 @@ function StatusPill() {
   if (klippy !== 'ready') return <span className="pill tone-bad">{klippyPill(klippy)}</span>
   if (jobState === 'printing') return <span className="pill tone-accent">{t('app.status.printing', { pct })}</span>
   if (resuming) return <span className="pill tone-accent">{t('app.status.resuming')}</span>
-  if (jobState === 'paused') return <span className="pill tone-warn">{t('app.status.paused')}</span>
+  if (jobState === 'paused') return <span className="pill tone-warn">{t('common.paused')}</span>
   if (busy) return <span className="pill tone-warn">{t('app.status.box_busy')}</span>
   if (idle === 'Printing') return <span className="pill tone-accent">{t('app.status.busy')}</span>
   return null
@@ -421,7 +421,7 @@ function SaveConfigButton() {
               {sections.length > 0 && <div className="mt-2">{t('app.save_config.changed', { sections: sections.join(', ') })}</div>}
             </>
           ),
-          confirm: t('app.save_config.confirm'),
+          confirm: t('common.save_and_restart'),
         })
       }
     >

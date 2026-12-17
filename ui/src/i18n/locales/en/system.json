@@ -7,7 +7,6 @@
     "ssh": "SSH console",
     "diagnostics": "Diagnostics"
   },
-  "refresh": "Refresh",
   "not_while_printing": "Not while printing",
   "overview": {
     "warnings": {
@@ -50,7 +49,6 @@
       "restore_body": "Moonraker’s database, including Fluidd’s and Valve Oil UI’s settings, history, and file details, goes back to <b>{{name}}</b>. Moonraker restarts to load it.",
       "restored": "Backup restored",
       "delete_title": "Delete this backup?",
-      "delete_named": "Delete {{name}}",
       "deleted": "Backup deleted",
       "none": "No database backups yet.",
       "not_listed": "Moonraker didn’t list its database.",
@@ -75,7 +73,6 @@
     "details": "Details",
     "klipper_name": "Klipper name",
     "micro_controller": "Micro-controller",
-    "frequency": "Frequency",
     "version": "Version",
     "application": "Application",
     "non_critical": "Non-critical connection",
@@ -173,17 +170,14 @@
     "rollover_hint": "Start new klippy.log and moonraker.log files",
     "report_hint": "Reporting a problem? Use <b>Report a problem</b> on the Updates screen. It downloads a support bundle with these logs to attach to the report.",
     "none": "No logs.",
-    "name": "Name",
     "size": "Size",
     "modified": "Modified",
     "view": "View",
     "view_named": "View {{name}}",
-    "download": "Download",
     "download_named": "Download {{name}}",
     "showing_last": "Showing the last {{shown}} of {{total}}.",
     "all_shown": "{{total}}, all shown.",
     "show_more": "Show more",
-    "search": "Search",
     "search_log": "Search the log",
     "matching_one": "{{count}} matching line",
     "matching_other": "{{count}} matching lines",
@@ -196,8 +190,7 @@
     "rolled_over": "Logs rolled over",
     "rollover": "Rollover",
     "rollover_about": "Starts a new log file and keeps the old one beside it, dated.",
-    "rollover_about_printing": "Starts a new log file and keeps the old one beside it, dated. Klipper’s log can’t be rolled over during a print.",
-    "all": "All"
+    "rollover_about_printing": "Starts a new log file and keeps the old one beside it, dated. Klipper’s log can’t be rolled over during a print."
   },
   "diagnostics": {
     "add_chart": "Add chart",
@@ -222,16 +215,13 @@
       "height": "Height",
       "height_hint": "The whole card’s chart area; with both axes on, each gets half.",
       "separate_axes": "Valve Oil UI draws each y-axis as its own chart, one above the other. Fluidd draws them together.",
-      "enable": "Enable",
       "show_legend": "Show legend",
       "unit": "Unit",
       "min": "Min (optional)",
       "max": "Max (optional)",
       "metrics": "Metrics",
       "unnamed": "Unnamed",
-      "remove_named": "Remove {{name}}",
       "add_metric": "Add metric",
-      "name": "Name",
       "line_color": "Line color",
       "fill_color": "Fill color",
       "line_style": "Line style",
@@ -324,7 +314,6 @@
     "copied": "Copied",
     "copy_failed": "Couldn’t copy.",
     "status": {
-      "connected": "Connected",
       "locked": "Locked",
       "connecting": "Connecting…",
       "offline": "Not connected"
@@ -346,14 +335,12 @@
       "exited": "The shell exited.",
       "ended": "The session ended.",
       "sign_in": "Sign in",
-      "unavailable": "SSH console unavailable.",
-      "retry": "Retry"
+      "unavailable": "SSH console unavailable."
     },
     "window": {
       "dock_bottom": "Dock to the bottom",
       "dock_right": "Dock to the right",
-      "minimize": "Minimize",
-      "close": "Close"
+      "minimize": "Minimize"
     },
     "menu": {
       "copy": "Copy",
@@ -366,8 +353,7 @@
     "find": {
       "placeholder": "Find",
       "next": "Next",
-      "previous": "Previous",
-      "close": "Close"
+      "previous": "Previous"
     },
     "ac": {
       "accept": "accept",

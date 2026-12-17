@@ -121,15 +121,15 @@ function DryDialog({ onClose }: { onClose: () => void }) {
         <div className="grid gap-4">
           <div className="grid gap-3.5">
             <div className="grid gap-1">
-              <SectionLabel>{t('home.dry.filament')}</SectionLabel>
+              <SectionLabel>{t('common.filament')}</SectionLabel>
               <div className="text-[15px] font-semibold">{name}</div>
             </div>
             {database.length > 0 && <FilamentPicker database={database} value={filament} onChange={pick} />}
           </div>
           <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
             <div className="hd-field">
-              <span className="k">{t('home.dry.temperature')}</span>
-              <Stepper value={values.temp} onChange={(temp) => setValues((v) => ({ ...v, temp: clampDryTemp(temp) }))} step={5} min={BED_DRY_TEMP.min} max={BED_DRY_TEMP.max} unit="°C" label={t('home.dry.temperature')} />
+              <span className="k">{t('common.temperature')}</span>
+              <Stepper value={values.temp} onChange={(temp) => setValues((v) => ({ ...v, temp: clampDryTemp(temp) }))} step={5} min={BED_DRY_TEMP.min} max={BED_DRY_TEMP.max} unit="°C" label={t('common.temperature')} />
             </div>
             <div className="hd-field">
               <span className="k">{t('home.dry.time')}</span>
@@ -140,7 +140,7 @@ function DryDialog({ onClose }: { onClose: () => void }) {
                 min={BED_DRY_HOURS.min}
                 max={BED_DRY_HOURS.max}
                 digits={Number.isInteger(values.hours) ? 0 : 1}
-                unit={t('home.dry.hours_unit')}
+                unit={t('common.hours_unit')}
                 label={t('home.dry.time')}
               />
             </div>
@@ -168,7 +168,7 @@ export function DryRunning() {
     <div className="mt-1 grid gap-2.5">
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <div className="lbl">{t('home.dry.temperature')}</div>
+          <div className="lbl">{t('common.temperature')}</div>
           <div className="num text-[15px] font-semibold">{dry.temperature != null ? `${Math.round(dry.temperature)} °C` : '—'}</div>
         </div>
         <div>
@@ -177,7 +177,7 @@ export function DryRunning() {
         </div>
       </div>
       <button className="btn" onClick={() => void attempt(() => runGcode(BED_DRY_STOP))}>
-        <Square size={13} /> {t('home.dry.stop')}
+        <Square size={13} /> {t('common.stop')}
       </button>
     </div>
   )

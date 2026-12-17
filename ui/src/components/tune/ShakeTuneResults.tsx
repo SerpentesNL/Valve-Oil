@@ -128,7 +128,7 @@ export function InputShaperDetails({ data }: { data: InputShaperData }) {
           <thead>
             <tr>
               <th>{t('tune.shaper.col_shaper')}</th>
-              <th className="text-right">{t('tune.shaper.col_frequency')}</th>
+              <th className="text-right">{t('common.frequency')}</th>
               <th className="text-right">{t('tune.shaper.col_vibrations')}</th>
               <th className="text-right">{t('tune.shaper.col_smoothing')}</th>
               <th className="text-right">{t('tune.shaper.col_max_accel')}</th>
@@ -437,7 +437,7 @@ function StaticView({ data }: { data: StaticData }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {data.freq != null && <Stat label={t('tune.shaketune.frequency')} value={data.freq.toFixed(1)} unit="Hz" hot />}
+        {data.freq != null && <Stat label={t('common.frequency')} value={data.freq.toFixed(1)} unit="Hz" hot />}
         {data.duration != null && <Stat label={t('tune.shaketune.duration')} value={String(Math.round(data.duration))} unit="s" />}
         {data.accelPerHz != null && <Stat label={t('tune.shaketune.accel_per_hz')} value={String(data.accelPerHz)} unit="mm/s²/Hz" />}
       </div>

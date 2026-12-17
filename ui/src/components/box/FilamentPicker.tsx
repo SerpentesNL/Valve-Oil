@@ -63,7 +63,7 @@ export function FilamentPicker({ database, value, onChange, disabled }: { databa
       </div>
       {current && <PillRow label={t('box.picker.brand')} options={brands} value={current.vendor} onChange={pickBrand} disabled={disabled} />}
       {products.length > 1 && (
-        <PillRow label={t('box.picker.filament')} options={products.map((f) => f.id)} value={current?.id ?? null} onChange={onChange} disabled={disabled} render={(id) => productLabel(database.find((f) => f.id === id)!)} />
+        <PillRow label={t('common.filament')} options={products.map((f) => f.id)} value={current?.id ?? null} onChange={onChange} disabled={disabled} render={(id) => productLabel(database.find((f) => f.id === id)!)} />
       )}
     </div>
   )
@@ -104,10 +104,10 @@ export function ColorSwatches({ value, onChange, inUse, cols, disabled, size = 3
       )}
       <div className="grid gap-2">
         <div className="flex min-w-0 items-baseline gap-2">
-          <SectionLabel>{t('box.picker.color')}</SectionLabel>
+          <SectionLabel>{t('common.color')}</SectionLabel>
           {picked && <span className="truncate text-[12.5px] text-ink-3">{colorLabel(picked)}</span>}
         </div>
-        <div className={`flex flex-wrap gap-2 ${cols ? 'md:grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, ${size}px)` } : undefined} role="radiogroup" aria-label={t('box.picker.color')}>
+        <div className={`flex flex-wrap gap-2 ${cols ? 'md:grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, ${size}px)` } : undefined} role="radiogroup" aria-label={t('common.color')}>
           {PALETTE_HEXES.map((c) => (
             <Swatch key={c} hex={c} on={sameColor(picked, c)} size={size} title={colorLabel(c)} disabled={disabled} onPick={() => onChange(c.toUpperCase())} />
           ))}

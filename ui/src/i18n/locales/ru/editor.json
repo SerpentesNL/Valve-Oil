@@ -8,13 +8,11 @@
   "read_only": "Только чтение",
   "search": "Поиск и замена",
   "search_shortcut": "Поиск и замена (Ctrl+F)",
-  "download": "Скачать",
   "reference": "Справочник по конфигурации",
   "save_shortcut": "Сохранить (Ctrl+S)",
   "not_while_printing": "Недоступно во время печати",
   "save_then_firmware_restart": "Сохранить, затем FIRMWARE_RESTART",
   "save_then_restart": "Сохранить, затем перезапустить {{service}}",
-  "save_and_restart": "Сохранить и перезапустить",
   "restart": "Перезапустить",
   "locked": "fluidd.cfg на принтере доступен только для чтения. Valve Oil оставляет его таким, каким его поставляет QIDI.",
   "phrases": {

@@ -164,7 +164,7 @@ export function ChipList<T extends string | number>({ kind, value, onChange, par
           <span key={v} className={`chip ${kind} pr-1!`}>
             {v}
             {unit && <span className="text-ink-3">{unit}</span>}
-            <button type="button" className={`iconbtn ${kind === 'num' ? 'h-5! w-5!' : 'h-6! w-6!'}`} disabled={value.length <= min} onClick={() => onChange(value.filter((x) => x !== v))} aria-label={t('settings.common.remove_named', { name: v })}>
+            <button type="button" className={`iconbtn ${kind === 'num' ? 'h-5! w-5!' : 'h-6! w-6!'}`} disabled={value.length <= min} onClick={() => onChange(value.filter((x) => x !== v))} aria-label={t('common.remove_named', { name: v })}>
               <X size={12} />
             </button>
           </span>

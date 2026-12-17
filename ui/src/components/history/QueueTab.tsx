@@ -75,7 +75,7 @@ export function QueueTab() {
       aside={
         <span className="inline-flex items-center gap-1.5">
           {state && <span className={`pill tone-${STATE_TONE[state]} px-2.5 pill-sm text-[12px]`}>{t(`history.queue.state.${state}` as MessageKey)}</span>}
-          <button className="iconbtn" onClick={() => attempt(loadQueue)} title={t('history.queue.refresh')} aria-label={t('history.queue.refresh')}>
+          <button className="iconbtn" onClick={() => attempt(loadQueue)} title={t('common.refresh')} aria-label={t('common.refresh')}>
             <RefreshCw size={15} />
           </button>
         </span>
@@ -88,7 +88,7 @@ export function QueueTab() {
           </button>
         ) : (
           <button className="btn" onClick={() => attempt(queueActions.pause)} disabled={!loaded || !state}>
-            <Pause size={15} /> {t('history.queue.pause')}
+            <Pause size={15} /> {t('common.pause')}
           </button>
         )}
         <button className="btn" onClick={() => setAdding(true)}>
@@ -145,7 +145,7 @@ export function QueueTab() {
                   type="checkbox"
                   className="h-6 w-6 flex-none accent-[var(--accent)]"
                   checked={on}
-                  aria-label={t('history.queue.select', { name: displayName(j.filename) })}
+                  aria-label={t('common.select_named', { name: displayName(j.filename) })}
                   onChange={() => setSelected((s) => (s.has(j.job_id) ? new Set([...s].filter((x) => x !== j.job_id)) : new Set([...s, j.job_id])))}
                 />
                 <span className="num w-5 flex-none text-center text-[12px] font-bold text-ink-3">{i + 1}</span>

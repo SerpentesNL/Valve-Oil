@@ -350,7 +350,7 @@ function TuneBody() {
   const reset = (changed: boolean, cmd: string) =>
     changed && (
       <button type="button" className="th-reset" onClick={() => send(cmd)}>
-        {t('control.speed_flow.reset')}
+        {t('common.reset')}
       </button>
     )
   return (
@@ -393,8 +393,8 @@ function TuneBody() {
         </div>
       </div>
 
-      <span className="k">{t('home.tune.speed')} {reset(v.speed !== 100, 'M220 S100')}</span>
-      <Slider label={t('home.tune.speed')} value={v.speed} min={10} max={300} step={5} onCommit={(v) => send(gcode`M220 S${Math.round(v)}`)} format={(v) => `${v}%`} />
+      <span className="k">{t('common.speed')} {reset(v.speed !== 100, 'M220 S100')}</span>
+      <Slider label={t('common.speed')} value={v.speed} min={10} max={300} step={5} onCommit={(v) => send(gcode`M220 S${Math.round(v)}`)} format={(v) => `${v}%`} />
 
       <span className="k">{t('home.tune.flow')} {reset(v.flow !== 100, 'M221 S100')}</span>
       <Slider label={t('home.tune.flow')} value={v.flow} min={50} max={150} step={1} onCommit={(v) => send(gcode`M221 S${Math.round(v)}`)} format={(v) => `${v}%`} />

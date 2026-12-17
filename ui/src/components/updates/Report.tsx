@@ -51,7 +51,7 @@ export function ReportRow({ s }: { s: ValveOilState }) {
           <>
             <button className="btn" disabled={s.supportPending} onClick={() => void downloadSupportBundle()}>
               <Download size={14} />
-              {s.supportError ? t('updates.report.retry') : t('updates.report.again')}
+              {s.supportError ? t('common.try_again') : t('updates.report.again')}
             </button>
             <button
               className="btn btn-primary"

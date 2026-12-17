@@ -8,13 +8,11 @@
   "read_only": "Read only",
   "search": "Search and replace",
   "search_shortcut": "Search and replace (Ctrl+F)",
-  "download": "Download",
   "reference": "Configuration reference",
   "save_shortcut": "Save (Ctrl+S)",
   "not_while_printing": "Not while printing",
   "save_then_firmware_restart": "Save, then FIRMWARE_RESTART",
   "save_then_restart": "Save, then restart {{service}}",
-  "save_and_restart": "Save and restart",
   "restart": "Restart",
   "locked": "fluidd.cfg is read-only on the printer. Valve Oil leaves it as QIDI ships it.",
   "phrases": {

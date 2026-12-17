@@ -242,7 +242,7 @@ function RenderSettingsDialog({ renderable, onClose }: { renderable: boolean; on
             {t('history.timelapse.crf')}
             {s.constant_rate_factor !== TIMELAPSE_DEFAULTS.constant_rate_factor && !b('constant_rate_factor') && (
               <button className="btn btn-sm btn-ghost !px-1.5 !py-0 text-[12px]" onClick={() => post({ constant_rate_factor: TIMELAPSE_DEFAULTS.constant_rate_factor })}>
-                {t('history.timelapse.reset')}
+                {t('common.reset')}
               </button>
             )}
           </span>
@@ -338,7 +338,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
           button={<Ellipsis size={16} />}
           label={t('history.timelapse.actions')}
           items={[
-            { label: t('history.timelapse.download'), icon: <Download size={15} />, onSelect: () => download(item.file.path) },
+            { label: t('common.download'), icon: <Download size={15} />, onSelect: () => download(item.file.path) },
             { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => remove(item) },
           ]}
         />
@@ -363,7 +363,7 @@ function PlayerDialog({ item, onClose }: { item: TimelapseItem; onClose: () => v
             <Trash2 size={15} /> {t('common.delete')}
           </button>
           <a className="btn" href={fileUrl(item.file.path)} download={item.file.path.split('/').pop()}>
-            <Download size={15} /> {t('history.timelapse.download')}
+            <Download size={15} /> {t('common.download')}
           </a>
         </>
       }
