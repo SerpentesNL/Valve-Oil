@@ -147,7 +147,9 @@ function HistoryChart({ series, picked, power, win }: { series: ChartSeries[]; p
   // The lines are built again only when the history, the lines shown, or the chart's size change, not for each
   // render of the card behind or each move of the pointer.
   const seriesKey = JSON.stringify(series)
-  const g = useMemo(() => layout(series, temps, picked, power, win, size), [seriesKey, temps, picked, power, win, size]) // series is read through its key, as the card builds it anew each render
+  // series is read through its key, as the card builds it anew each render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const g = useMemo(() => layout(series, temps, picked, power, win, size), [seriesKey, temps, picked, power, win, size])
   const { data, lane, W, H, pad, PH, ih, iw, laneTop, xAge, yAt, ticks, gridLines, paths } = g
 
   // Pointer moves are taken once a frame.

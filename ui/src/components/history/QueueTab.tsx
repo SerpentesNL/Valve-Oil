@@ -49,7 +49,11 @@ export function QueueTab() {
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null)
 
   // A changed queue clears the selection, as in Fluidd.
-  useEffect(() => setSelected(new Set()), [jobs])
+  const [selectedIn, setSelectedIn] = useState(jobs)
+  if (jobs !== selectedIn) {
+    setSelectedIn(jobs)
+    setSelected(new Set())
+  }
 
   const totals = queueTotals(jobs, (f) => meta[f])
   const busy = isActive(job.state)

@@ -145,8 +145,9 @@ To add a language, copy `src/i18n/locales/en/` to the language's code, translate
 
 ```sh
 npm run typecheck
+npm run lint      # React's hooks rules, from eslint.config.js
 npm test          # the logic ported from the Fluidd fork, with its tests, and the UI's own parsing, calculations, and printer commands
-npm run build     # also runs scripts/check-i18n.mjs
+npm run build     # also runs the lint and scripts/check-i18n.mjs
 ```
 
 `npm run typecheck` checks `src` with the browser's types only (`tsconfig.app.json`), so app code can't use Node's `process` or `NodeJS` types. The tests (`tsconfig.test.json`) also get Node's, and `vite.config.ts` and `scripts/` (`tsconfig.node.json`) get Node's and no DOM.

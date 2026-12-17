@@ -119,6 +119,8 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     if (!fit || shapeRead || !showing) return
     const t = setInterval(() => readShape(img.current) && clearInterval(t), 250)
     return () => clearInterval(t)
+    // readShape is made anew each render, and what it reads changes only with the stream, which is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fit, shapeRead, showing, cam.stream_url])
   const srcUrl = new URL(cam.stream_url, client.httpBase + '/')
   if (retryKey) srcUrl.searchParams.set('vo_retry', String(retryKey))

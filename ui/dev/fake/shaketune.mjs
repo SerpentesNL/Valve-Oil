@@ -7,7 +7,7 @@
 // (src/components/tune/fixtures/shaketune/), whatever the command's parameters; the belts result gains an imbalance.
 // A result of each tool is there from the start. AXES_SHAPER_CALIBRATION then uses each axis's low vibrations shaper
 // and saves it, unless APPLY=0, and `shapers` names what each axis uses. VO_SHAKETUNE_APPLY is answered by tune.mjs,
-// which keeps the pending SAVE_CONFIG items and sets `shapers` through useShaper.
+// which keeps the pending SAVE_CONFIG items and sets `shapers` through setShaper.
 import { readFileSync } from 'node:fs'
 
 const FOLDER = 'vo_shaketune'
@@ -39,11 +39,11 @@ export function install(fake) {
     status = { ...status, ...changes }
     set('vo_shaketune', status)
   }
-  const useShaper = (axis, type, freq, damping) => {
+  const setShaper = (axis, type, freq, damping) => {
     status.shapers = { ...status.shapers, [axis]: { type, freq: Math.round(freq * 10) / 10, damping: damping ?? status.shapers[axis]?.damping ?? 0.1 } }
     publish({ shapers: status.shapers })
   }
-  fake.shaketune = { publish, status: () => status, useShaper }
+  fake.shaketune = { publish, status: () => status, setShaper }
 
   const save = (result, label, ageDays = 0, at = null) => {
     const when = at ?? new Date(Date.now() - ageDays * 86400e3)
@@ -135,7 +135,7 @@ export function install(fake) {
           for (const r of results) {
             const pick = r.data.recommended.find((x) => x.role === 'low_vibrations') ?? r.data.recommended.find((x) => x.role === 'best')
             if (!pick) continue
-            useShaper(r.data.axis, pick.type, pick.freq, r.data.zeta)
+            setShaper(r.data.axis, pick.type, pick.freq, r.data.zeta)
             pushConsole(`// Input shaper ${r.data.axis.toUpperCase()}: ${pick.type.toUpperCase()} at ${pick.freq.toFixed(1)} Hz, damping ${r.data.zeta.toFixed(3)}.`)
           }
           pushConsole('// Saved to printer.cfg.')

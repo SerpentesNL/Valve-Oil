@@ -291,7 +291,6 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
  */
 function LedStrip({ count, light, effect, progress, visible, animate, mini }: { count: number; light: LightState; effect: string; progress: number | null; visible: boolean; animate: boolean; mini?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const rgb = effectDef(effect)?.color === false && effect !== 'rainbow' ? [255, 255, 255] : [light.red, light.green, light.blue]
   const brightness = effect === 'status' ? 100 : light.brightness
   const period = effectPeriod(effect, light.speed) || 3000
   const { direction } = light
@@ -303,12 +302,12 @@ function LedStrip({ count, light, effect, progress, visible, animate, mini }: { 
     const cells = Array.from(el.children) as HTMLElement[]
     // Each cell's color as last written, so a frame only touches the cells that changed.
     const shown: string[] = []
+    const rgb = effectDef(effect)?.color === false && effect !== 'rainbow' ? [255, 255, 255] : [light.red, light.green, light.blue]
     const draw = (time: number) => drawLedPreview(cells, shown, visible, effect, time, rgb, brightness, period, direction, shownProgress)
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return void draw(period * 0.4)
     draw(performance.now())
     if (!animate || isStill(effect, shownProgress)) return
     return addFrame(draw)
-    // rgb is rebuilt each render; its parts are the dependencies.
   }, [effect, light.red, light.green, light.blue, brightness, period, direction, shownProgress, count, visible, animate])
   return (
     <div ref={ref} className={`led-strip ${mini ? 'mini' : ''}`} aria-hidden>

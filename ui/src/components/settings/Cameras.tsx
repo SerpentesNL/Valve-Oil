@@ -280,7 +280,13 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
   const [failed, setFailed] = useState(false)
   const adaptive = cam.service === 'mjpegstreamer-adaptive'
   const url = camUrl(adaptive ? cam.snapshot_url : cam.stream_url)
-  useEffect(() => setFailed(false), [url, cam.service])
+  // Another address or service tries again.
+  const source = JSON.stringify([url, cam.service])
+  const [tried, setTried] = useState(source)
+  if (source !== tried) {
+    setTried(source)
+    setFailed(false)
+  }
   // An MJPEG stream runs only while it can be seen, as Home's does, and ends when the form closes.
   const box = useRef<HTMLDivElement>(null)
   const pageVisible = usePageVisible()

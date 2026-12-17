@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { LoaderCircle, Plus, X } from 'lucide-react'
 import { Card, Spinner, Toggle } from '../ui'
 import { useUiSetting, type UI_DEFAULTS, type UiSettingPath } from './fluidd'
@@ -108,7 +108,12 @@ export function ProgramChoice({ name, chosen, off, busy, running, chosenLabel, r
 /** A text field that saves when it loses focus or Enter is pressed. Escape puts it back. */
 export function TextField({ value, onSave, placeholder, required, label, mono }: { value: string; onSave: (v: string) => void; placeholder?: string; required?: boolean; label?: string; mono?: boolean }) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  // A new saved value replaces what's typed.
+  const [saved, setSaved] = useState(value)
+  if (value !== saved) {
+    setSaved(value)
+    setDraft(value)
+  }
   const commit = () => {
     const v = draft.trim()
     if (v === value || (required && !v)) return setDraft(value)

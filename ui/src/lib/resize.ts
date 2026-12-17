@@ -15,6 +15,8 @@ export function useResize<T extends Element>(onSize: (el: T, box: DOMRectReadOnl
     ro.observe(el)
     if (now) latest.current(el, null)
     return () => ro.disconnect()
-  }, deps) // eslint-disable-line react-hooks/exhaustive-deps
+    // The caller's deps say when to observe again. onSize is read through latest, and now applies to each observing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
   return ref
 }
