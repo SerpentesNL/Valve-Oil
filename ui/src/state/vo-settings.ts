@@ -75,7 +75,7 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_bed_mesh_min', group: 'print', kind: 'grid', option: 'mesh_min', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
   { name: 'vo_bed_mesh_max', group: 'print', kind: 'grid', option: 'mesh_max', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
   { name: 'vo_bed_mesh_probe_count', group: 'print', kind: 'grid', option: 'probe_count', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
-  { name: 'vo_polar_cooler_attached', group: 'print', kind: 'switch', default: false, when: has('output_pin polar_cooler'), doc: 'print-start.md#polar-cooler' },
+  { name: 'vo_polar_cooler_attached', group: 'print', kind: 'switch', default: true, when: has('output_pin polar_cooler'), doc: 'print-start.md#polar-cooler' },
   { name: 'vo_keep_loaded_between_prints', group: 'print', kind: 'switch', default: true, when: (c) => c.box, doc: 'print-start.md#end-of-print-filament' },
 
   { name: 'vo_motors_off_minutes', group: 'motion', kind: 'choice', numeric: true, default: '5', options: MOTORS_OFF_MINUTES, when: has('vo_motors_off'), doc: 'print-start.md#motors-off-between-prints' },

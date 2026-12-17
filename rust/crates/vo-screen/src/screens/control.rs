@@ -1988,9 +1988,10 @@ mod tests {
         s.printer
             .set_objects(&json!({"objects": ["fan_generic cooling_fan", "output_pin polar_cooler", "save_variables"]}));
         s.printer.merge(&json!({"output_pin polar_cooler": {"value": 1.0}}));
+        s.printer.merge(&json!({"save_variables": {"variables": {"vo_polar_cooler_attached": 0}}}));
         let mut v = ControlView { sub: Sub::Fans, ..ControlView::default() };
         let now = Instant::now();
-        assert!(act(&mut v, &s, Act::PolarCooler, now).is_empty(), "not offered until marked attached");
+        assert!(act(&mut v, &s, Act::PolarCooler, now).is_empty(), "not offered when marked not attached");
         assert_eq!(fans_tab_rows(&s.printer), 1);
         s.printer.merge(&json!({"save_variables": {"variables": {"vo_polar_cooler_attached": 1}}}));
         assert_eq!(fans_tab_rows(&s.printer), 2);

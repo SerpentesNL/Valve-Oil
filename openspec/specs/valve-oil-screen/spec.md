@@ -154,6 +154,13 @@ Before starting a file, the VO screen SHALL offer the same one-print choices as 
 - **WHEN** the printer has no polar cooler pin, or Polar cooler attached is off
 - **THEN** neither Tune nor Control → Fans shows a polar cooler switch
 
+### Requirement: Polar cooler attached on the touchscreen
+Settings → Printer on the VO screen SHALL offer Polar cooler attached on the printers where VO UI's Settings → Printer offers it, saved with VO UI's command while Klipper is ready.
+
+#### Scenario: Polar cooler attached set on the touchscreen
+- **WHEN** an operator turns Polar cooler attached off or on in the VO screen's Settings → Printer
+- **THEN** VO UI's Settings → Printer shows the same, and the polar cooler's switches and print choice hide or show on both
+
 ### Requirement: Leaving out objects from the touchscreen
 When a print's file defines objects, the VO screen SHALL offer Objects on the print card, by the print's title, and in Tune, as VO UI offers it on its print card. Objects SHALL show the plate with each object and leave one out only after the operator confirms, with VO UI's command.
 

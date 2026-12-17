@@ -11,7 +11,7 @@ Set with `SAVE_VARIABLE VARIABLE=<name> VALUE=<value>`. They survive restarts an
 | Setting | Default | What it does |
 |---|---|---|
 | [`vo_keep_loaded_between_prints`](print-start.md#end-of-print-filament) | `1` | `1` keeps Box filament loaded after a print; `0` cuts and unloads it. |
-| [`vo_polar_cooler_attached`](print-start.md#polar-cooler) | `0` | `1` says a polar cooler is plugged in, so Valve Oil UI's print dialog offers it. Klipper can't tell on its own. |
+| [`vo_polar_cooler_attached`](print-start.md#polar-cooler) | `1` | `0` says no polar cooler is plugged in, so the print dialog and the fan controls don't offer it. Klipper can't tell on its own. Max 4 and Plus 5 only. |
 | [`vo_start_bed_mesh_profile`](print-start.md#reuse-a-saved-bed-mesh) | `""` | A profile name loads that saved bed mesh at print start; empty measures a fresh mesh. Quote it: `VALUE='"default"'`. |
 | [`vo_staggered_start_heating`](print-start.md#staggered-heating) | `0` | `1` heats the bed, chamber, then nozzle in turn. Needs current start G-code. |
 | [`vo_staggered_start_heating_dwell_seconds`](print-start.md#staggered-heating) | `10` | Pause between staggered heating stages, in seconds. |
