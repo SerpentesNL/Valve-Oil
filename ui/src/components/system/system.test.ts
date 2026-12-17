@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBuffer, klipperChartValues, mcuChartValues, pushSample } from './chart-data'
 import { collectorObjects, collectorPath, referencedObjects } from './collectors'
 import { MAX_LINES, hasMore, readEarlier, readNew, readTail, shownBytes, tailFrom } from './log-tail'
-import { faultReportName, parseFaultCheck } from './fault-check'
+import { FAULT_CHECK_POLL_MS, faultCheckPollDelay, faultReportName, parseFaultCheck } from './fault-check'
 import { answering, statusResponse, stubPage } from '../../state/test-page'
 
 type LiveCase = 'idle' | 'running' | 'network failure' | 'HTTP failure' | 'timeout' | 'malformed payload' | 'stale cache'
@@ -267,6 +267,13 @@ describe('log-tail.ts', () => {
 })
 
 describe('fault-check.ts', () => {
+  it('asks about a running check only while the page shows, and at once when it shows again', () => {
+    expect(faultCheckPollDelay(true, false)).toBe(FAULT_CHECK_POLL_MS)
+    expect(faultCheckPollDelay(false, false)).toBeNull()
+    expect(faultCheckPollDelay(false, true)).toBeNull()
+    expect(faultCheckPollDelay(true, true)).toBe(0)
+  })
+
   // A finished check as the status service (`vo-services status`) sends it.
   const finding = (over: Record<string, unknown> = {}) => ({
     id: 'box_step_clock_offset',

@@ -118,3 +118,33 @@ it('counts a status poll that never answers as failed, and polls again', async (
   expect(fetch.mock.calls.length).toBeGreaterThan(1)
   stop()
 })
+
+it('keeps an auto-update change when a status read sent before it answers after it', async () => {
+  const status = async (enabled: boolean) => {
+    const body = await statusResponse(false).json()
+    body.auto_update.enabled = enabled
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  const reads: ((r: Response) => void)[] = []
+  const fetch = vi.fn((_url: string, init: RequestInit) => {
+    if (init.method === 'POST') return status(false)
+    return new Promise<Response>((resolve, reject) => {
+      reads.push(resolve)
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+    })
+  })
+  stubPage(fetch)
+  const { watchValveOil, valveOil, setAutoUpdate } = await import('./valve-oil')
+  const stop = watchValveOil()
+  await vi.advanceTimersByTimeAsync(0)
+  reads[0](await status(true))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(reads).toHaveLength(2)
+  await setAutoUpdate(false)
+  expect(valveOil.get().status?.auto_update.enabled).toBe(false)
+  // The read sent before the change answers with the old setting.
+  reads[1](await status(true))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(valveOil.get().status?.auto_update.enabled).toBe(false)
+  stop()
+})

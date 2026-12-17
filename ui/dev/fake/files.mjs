@@ -500,10 +500,17 @@ export function install(fake) {
   }
 
   fake.handle({
-    'server.files.get_directory': (p) => (fs[String(p.path ?? 'gcodes').split('/')[0]] ? listDir(p) : core['server.files.get_directory']?.(p)),
+    // The history and system plugins answer their own roots first. Any other root fails as it does on Moonraker.
+    'server.files.get_directory': (p) => {
+      const path = String(p.path ?? 'gcodes')
+      // Moonraker takes the root from os.path.normpath(path), which makes an empty path '.'.
+      const root = path ? path.replace(/^\/+|\/+$/g, '').split('/')[0] : '.'
+      if (!fs[root]) throw fake.rpcError(`Invalid root path (${root})`)
+      return listDir(p)
+    },
     'server.files.list': (p) => {
       const root = p.root ?? 'gcodes'
-      if (!fs[root]) return core['server.files.list'](p)
+      if (!fs[root]) throw fake.rpcError(`Failed to build file list, invalid path: ${root}: None`)
       return [...fs[root].entries()].filter(([, n]) => n.kind === 'file').map(([path, n]) => ({ path, modified: n.modified, size: n.size, permissions: n.permissions }))
     },
     'server.files.metadata': (p) => metadata(p.filename),

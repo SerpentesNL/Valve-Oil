@@ -124,8 +124,9 @@ export function install(fake) {
     libcamera_devices: [],
   }
 
-  // The other roots go on to whatever answered get_directory before (the Files and history plugins, loaded earlier).
+  // The other roots go on to whatever answered get_directory and list before (the Files and history plugins, loaded earlier).
   fake.wrap('server.files.get_directory', (p, ws, next) => (String(p.path ?? 'gcodes').replace(/\/+$/, '') === 'logs' ? logListing() : next(p, ws)))
+  fake.wrap('server.files.list', (p, ws, next) => (p.root === 'logs' ? [...logs].map(([path, l]) => ({ path, modified: l.modified, size: l.content.length, permissions: 'r' })) : next(p, ws)))
 
   fake.handle({
     'machine.system_info': () => ({ system_info: systemInfo() }),

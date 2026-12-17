@@ -10,7 +10,7 @@ vi.mock('../ui', () => ({}))
 vi.mock('../toast', () => ({}))
 vi.mock('./HelpTip', () => ({}))
 
-const { pruneRuns, runsToRead } = await import('./BedSoakCard')
+const { pruneRuns, retryLiveRun, runsToRead } = await import('./BedSoakCard')
 type Kept = Parameters<typeof pruneRuns>[0]
 
 const run = null
@@ -43,5 +43,31 @@ describe('bed soak run cache', () => {
     ])
     pruneRuns(kept, [file('a.jsonl', 10)], 'vo_bed_soak/live.jsonl')
     expect([...kept.keys()]).toEqual(['vo_bed_soak/a.jsonl', 'vo_bed_soak/live.jsonl'])
+  })
+})
+
+describe('bed soak live run reads', () => {
+  it('schedules no more reads once stopped, even from a read in flight', async () => {
+    vi.useFakeTimers()
+    let finish = () => {}
+    const load = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    const stop = retryLiveRun(load, () => true)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(load).toHaveBeenCalledTimes(1)
+    // The live run's effect is cleaned up while its read is still out.
+    stop()
+    finish()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(load).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('reads again every 2 s while the run is short, up to five more times', async () => {
+    vi.useFakeTimers()
+    const load = vi.fn(async () => {})
+    retryLiveRun(load, () => true)
+    await vi.advanceTimersByTimeAsync(300 + 5 * 2000 + 10_000)
+    expect(load).toHaveBeenCalledTimes(6)
+    vi.useRealTimers()
   })
 })

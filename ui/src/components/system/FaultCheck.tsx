@@ -1,7 +1,7 @@
 // The Diagnostics tab's fault check: Valve Oil's status service reads the printer's logs for its known fault signatures
 // (GET and POST api/diagnostics) and this card shows what it found. The service's text is English and is shown as it
 // arrives; only this card's own words are translated.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, ExternalLink, LoaderCircle, Package, Stethoscope } from 'lucide-react'
 import { Card, Loading, Segmented, Spinner } from '../ui'
 import { clearSupportError, downloadSupportBundle, statusRequest, useValveOil } from '../../state/valve-oil'
@@ -9,7 +9,8 @@ import { errorText, saveBlob } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
 import { useStatusRead } from '../settings/status-read'
 import { WaitingCard } from '../settings/common'
-import { FAULT_CHECK_POLL_MS, FAULT_CHECK_SINCE, faultReportName, parseFaultCheck, type FaultCheckSince, type FaultFinding, type FaultResult, type FaultSeverity } from './fault-check'
+import { usePageVisible } from '../visibility'
+import { FAULT_CHECK_SINCE, faultCheckPollDelay, faultReportName, parseFaultCheck, type FaultCheckSince, type FaultFinding, type FaultResult, type FaultSeverity } from './fault-check'
 import { locale, t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
 
@@ -28,17 +29,23 @@ export function FaultCheckCard() {
   const { value: check, setValue: setCheck, loaded, absent, setAbsent, error, setError, failures, load } = useStatusRead('/diagnostics', parseFaultCheck, { unreadable: 'system.diagnostics.check.unreadable' })
   const [starting, setStarting] = useState(false)
 
-  // While a check runs, ask again every 2 seconds until it finishes.
+  // While a check runs, ask again every 2 seconds until it finishes, while the page shows, and at once when it shows
+  // again.
   const running = check?.state === 'running'
+  const shown = usePageVisible()
+  const wasHidden = useRef(false)
   useEffect(() => {
-    if (!running) return
+    if (!running) return void (wasHidden.current = false)
+    const delay = faultCheckPollDelay(shown, wasHidden.current)
+    wasHidden.current = !shown
+    if (delay == null) return
     const controller = new AbortController()
-    const timer = setTimeout(() => load(controller.signal), FAULT_CHECK_POLL_MS)
+    const timer = setTimeout(() => load(controller.signal), delay)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [running, check, failures, load])
+  }, [running, check, failures, load, shown])
 
   const start = async () => {
     setStarting(true)
