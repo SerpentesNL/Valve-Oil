@@ -42,7 +42,7 @@ import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
-import { Cell, fmtDate, fmtSize } from './cells'
+import { Cell, SortHeader, fmtDate, fmtSize } from './cells'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,
@@ -531,7 +531,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
               <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('files.browser.select_all')} checked={entries.length > 0 && picked.length === entries.length} onChange={(e) => setSelected(new Set(e.target.checked ? entries.map((x) => x.path) : []))} />
             </th>
             {[{ value: 'name', label: t('files.browser.name') }, ...shownColumns].map((c: Pick<Column, 'value' | 'label' | 'numeric'>) => (
-              <SortHead key={c.value} value={c.value} label={c.label} numeric={c.numeric} sortBy={sortBy} desc={sortDesc} onSort={(by, desc) => (setSortBy(by), setSortDesc(desc))} />
+              <SortHeader key={c.value} label={c.label} on={sortBy === c.value} desc={sortDesc} onSort={() => (setSortBy(c.value), setSortDesc(sortBy === c.value ? !sortDesc : !!c.numeric))} />
             ))}
             <th className="sticky right-0 w-10 bg-surface" />
           </tr>
@@ -675,18 +675,6 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
 
 // Archives, images, and video aren't text; the editor would show noise.
 const isBinary = (name: string) => /\.(3mf|zip|gz|tgz|tar|ufp|png|jpe?g|gif|bmp|webp|mp4|webm|mkv|mov|bin|elf)$/i.test(name)
-
-function SortHead({ value, label, numeric, sortBy, desc, onSort }: { value: string; label: string; numeric?: boolean; sortBy: string; desc: boolean; onSort: (by: string, desc: boolean) => void }) {
-  const on = sortBy === value
-  return (
-    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
-      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={() => onSort(value, on ? !desc : !!numeric)}>
-        {label}
-        {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
-      </button>
-    </th>
-  )
-}
 
 /** G-code metadata for a row, from the folder listing or, for search results, fetched once the row is on screen. */
 function useEntryMeta(root: string, e: FsEntry, visible: boolean) {

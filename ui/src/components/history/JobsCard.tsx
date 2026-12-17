@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Search, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Search, Trash2 } from 'lucide-react'
 import { Card, Choices, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirm } from '../ui'
 import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
@@ -8,7 +8,8 @@ import { displayName } from '../../lib/format'
 import { saveBlob, useMedia } from '../../lib/browser'
 import { csvHeader, exportValue, filterJobs, fmtDateTime, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
-import { Cell, StatusPill, Thumb, confirmDelete } from './bits'
+import { Cell, Thumb, confirmDelete } from './bits'
+import { SortHeader, StatusPill } from '../files/cells'
 import { JobDialog } from './JobDialog'
 import { t } from '../../i18n'
 
@@ -148,9 +149,9 @@ export function JobsCard() {
                 <thead>
                   <tr>
                     <th className="w-[56px] !pl-4" />
-                    <SortHeader label={t('history.columns.name')} k="filename" sort={sort} onSort={sortBy} />
+                    <SortHeader label={t('history.columns.name')} on={sort.key === 'filename'} desc={sort.desc} onSort={() => sortBy('filename')} />
                     {columns.map((c) => (
-                      <SortHeader key={c.key} label={c.label} k={c.key} sort={sort} onSort={c.kind === 'colors' ? undefined : sortBy} />
+                      c.kind === 'colors' ? <th key={c.key}>{c.label}</th> : <SortHeader key={c.key} label={c.label} on={sort.key === c.key} desc={sort.desc} onSort={() => sortBy(c.key)} />
                     ))}
                     <th className="w-[44px]" />
                   </tr>
@@ -213,19 +214,6 @@ export function JobsCard() {
       {openJob && <JobDialog job={openJob} onClose={() => setOpen(null)} />}
       <ColumnsDialog open={picker} onClose={() => setPicker(false)} columns={allColumns} onToggle={(key, v) => attempt(() => saveConfigured(toggleColumn(configured, key, v)))} />
     </Card>
-  )
-}
-
-function SortHeader({ label, k, sort, onSort }: { label: string; k: string; sort: { key: string; desc: boolean }; onSort?: (k: string) => void }) {
-  const on = sort.key === k
-  if (!onSort) return <th>{label}</th>
-  return (
-    <th aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink-2'}`} onClick={() => onSort(k)}>
-        {label}
-        {on && (sort.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
-      </button>
-    </th>
   )
 }
 

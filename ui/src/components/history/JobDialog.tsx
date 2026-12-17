@@ -9,7 +9,8 @@ import { displayName } from '../../lib/format'
 import { useFileMeta, useGcodesFile } from '../../state/files'
 import { t } from '../../i18n'
 import { cellText, columnColors, fmtDateTime, fmtLength, fmtSpan, historyColumns, type Column, type Job } from './logic'
-import { Cell, StatusPill, Thumb, confirmDelete } from './bits'
+import { Cell, Thumb, confirmDelete } from './bits'
+import { StatusPill } from '../files/cells'
 
 // Shown in the summary at the top, so left out of the file details below.
 const SUMMARY = new Set(['status', 'start_time', 'end_time', 'print_duration', 'total_duration', 'filament_used'])

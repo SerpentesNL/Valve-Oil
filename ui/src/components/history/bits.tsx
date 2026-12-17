@@ -6,7 +6,8 @@ import { attempt } from '../toast'
 import { deleteJob } from '../../state/history'
 import { displayName } from '../../lib/format'
 import { t } from '../../i18n'
-import { cellText, columnColors, fmtDateTime, statusLabel, statusTone, type Column, type Job } from './logic'
+import { StatusPill, Swatches } from '../files/cells'
+import { cellText, columnColors, fmtDateTime, type Column, type Job } from './logic'
 
 /** A G-code file's slicer thumbnail, or a file icon (crossed out when the file is gone). */
 export function Thumb({ filename, meta, size = 40, exists = true, className = '' }: { filename: string; meta: FileMeta | Record<string, never> | null | undefined; size?: number; exists?: boolean; className?: string }) {
@@ -15,20 +16,6 @@ export function Thumb({ filename, meta, size = 40, exists = true, className = ''
   return (
     <span className={`grid flex-none place-items-center overflow-hidden rounded-lg bg-inset text-ink-3 ${className}`} style={{ width: size, height: size, boxShadow: 'inset 0 0 0 1px var(--line)' }}>
       {url ? <img src={url} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setFailed(true)} /> : exists ? <FileText size={size * 0.45} /> : <FileX size={size * 0.45} />}
-    </span>
-  )
-}
-
-export function StatusPill({ status }: { status: string }) {
-  return <span className={`pill tone-${statusTone(status)} px-2.5 py-0.5 text-[12px]`}>{statusLabel(status)}</span>
-}
-
-export function Swatches({ colors }: { colors: string[] }) {
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {colors.map((c, i) => (
-        <i key={i} className="swatch" style={{ background: c }} title={c} />
-      ))}
     </span>
   )
 }

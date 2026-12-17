@@ -6,7 +6,7 @@ import { client } from '../../state/printer'
 import { makeDir, thumbnailUrl, useDirectory, useFileMeta, type HistoryJob } from '../../state/files'
 import { alwaysHidden, asList, columnLabel, isVideo, joinPath, validName, type FsEntry } from './fs'
 import { fmtDuration } from '../../lib/format'
-import { fmtDate, fmtSize, outcomeText } from './cells'
+import { Swatches, fmtDate, fmtSize, outcomeText } from './cells'
 import { t } from '../../i18n'
 
 /** Asks for a file or folder name; nothing when it's cancelled or left as `same`, or (with a toast) when it's invalid. */
@@ -142,10 +142,8 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
             </KV>
           )}
           {colors.length > 0 && (
-            <KV k={t('files.info.colors')} vClassName="flex justify-end gap-1">
-              {colors.map((c, i) => (
-                <i key={i} className="swatch" style={{ background: c }} title={c} />
-              ))}
+            <KV k={t('files.info.colors')} vClassName="flex justify-end">
+              <Swatches colors={colors} />
             </KV>
           )}
           {known.map((k) => (
