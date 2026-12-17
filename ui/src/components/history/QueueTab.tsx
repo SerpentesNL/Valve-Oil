@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
-import { ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Field, Loading, MenuButton, confirm } from '../ui'
+import { ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { CancelButton, Card, Dialog, Empty, Field, Loading, MenuButton, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { fetchMeta, useFileMeta, useFiles, useGcodesFile, type FileMeta } from '../../state/files'
 import { loadQueue, queueActions, useQueue } from '../../state/history'
@@ -262,10 +262,7 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <label className="relative mb-3 block">
-        <Search size={15} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-        <input className="field pl-8" placeholder={t('history.queue.search_files')} aria-label={t('history.queue.search_files')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
-      </label>
+      <SearchField className="mb-3 block" placeholder={t('history.queue.search_files')} aria-label={t('history.queue.search_files')} value={query} onChange={setQuery} autoFocus />
       {!files ? (
         <Loading className="py-8" />
       ) : list.length === 0 ? (

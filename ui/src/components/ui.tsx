@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
 import { useStepBurst } from './control/step-burst'
@@ -433,6 +433,21 @@ export function ChartTip({ className = '', style, children }: { className?: stri
     <div className={`pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug ${className}`} style={{ boxShadow: 'var(--shadow-overlay)', ...style }}>
       {children}
     </div>
+  )
+}
+
+/** A field with a search icon. With `clearLabel`, a button empties it while it has text. */
+export function SearchField({ value, onChange, clearLabel, className = '', inputClassName = '', ...input }: { value: string; onChange: (v: string) => void; clearLabel?: string; className?: string; inputClassName?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>) {
+  return (
+    <label className={`relative ${className}`}>
+      <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+      <input {...input} className={`field pl-8 ${clearLabel ? 'pr-8' : ''} ${inputClassName}`} value={value} onChange={(e) => onChange(e.target.value)} />
+      {clearLabel && value && (
+        <button className="iconbtn absolute top-1/2 right-1 h-6 w-6 -translate-y-1/2" onClick={() => onChange('')} aria-label={clearLabel}>
+          <X size={14} />
+        </button>
+      )}
+    </label>
   )
 }
 

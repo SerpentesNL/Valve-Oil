@@ -4,8 +4,8 @@
 // their own and retired ones unless a slot uses them. A file in QIDI's format, such as one exported from another
 // printer, can be imported.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Download, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from 'lucide-react'
-import { Card, confirm, Empty, Loading, Notice, confirmDelete } from '../../ui'
+import { Copy, Download, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { Card, confirm, Empty, Loading, Notice, confirmDelete, SearchField } from '../../ui'
 import { toast } from '../../toast'
 import { errorText, saveBlob, useMedia } from '../../../lib/browser'
 import { qidiBoxSlotLabel } from '../../../qidi/qidi-box'
@@ -219,10 +219,7 @@ export function useFilamentsRegions() {
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full sm:w-[240px]">
-          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t('box.filaments.search')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('box.filaments.search_label')} />
-        </div>
+        <SearchField className="w-full sm:w-[240px]" placeholder={t('box.filaments.search')} spellCheck={false} value={search} onChange={setSearch} aria-label={t('box.filaments.search_label')} />
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           <button className={`choice ${vendor == null && !mine ? 'on' : ''}`} onClick={() => (setVendor(null), setMine(false))}>
             {t('box.filaments.all')}

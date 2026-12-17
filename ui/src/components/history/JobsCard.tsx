@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Search, Trash2 } from 'lucide-react'
-import { Card, Choices, Dialog, Empty, Loading, MenuButton, SortHeader, Spinner, Toggle, confirm } from '../ui'
+import { ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Trash2 } from 'lucide-react'
+import { Card, Choices, Dialog, Empty, Loading, MenuButton, SortHeader, Spinner, Toggle, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { deleteAllJobs, history, loadHistory, useHistoryState } from '../../state/history'
@@ -95,10 +95,7 @@ export function JobsCard() {
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[200px] flex-1 sm:max-w-[320px]">
-          <Search size={15} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t('history.jobs.search')} value={query} onChange={(e) => (setQuery(e.target.value), setPage(0))} spellCheck={false} />
-        </label>
+        <SearchField className="min-w-[200px] flex-1 sm:max-w-[320px]" placeholder={t('history.jobs.search')} value={query} onChange={(v) => (setQuery(v), setPage(0))} spellCheck={false} />
         <div className="-mx-1 max-w-full overflow-x-auto px-1">
           <Choices
             value={group}

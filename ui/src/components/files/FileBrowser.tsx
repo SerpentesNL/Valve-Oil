@@ -30,13 +30,12 @@ import {
   Play,
   Plus,
   RefreshCw,
-  Search,
   SquarePen,
   Trash2,
   Upload,
   X,
 } from 'lucide-react'
-import { Card, Empty, Segmented, SortHeader, Spinner, confirm, confirmDelete } from '../ui'
+import { Card, Empty, Segmented, SortHeader, Spinner, confirm, confirmDelete, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -433,15 +432,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     </div>
   ) : (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="relative min-w-[180px] flex-1">
-        <Search size={15} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-        <input className="field pr-8 pl-8" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-        {query && (
-          <button className="iconbtn absolute top-1/2 right-1 h-6 w-6 -translate-y-1/2" onClick={() => setQuery('')} aria-label={t('files.browser.clear_search')}>
-            <X size={14} />
-          </button>
-        )}
-      </label>
+      <SearchField className="min-w-[180px] flex-1" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={setQuery} clearLabel={t('files.browser.clear_search')} />
       <div className="flex flex-wrap items-center gap-1.5">
         {sortPicker}
         <Segmented
