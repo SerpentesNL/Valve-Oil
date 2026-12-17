@@ -7,6 +7,8 @@ and through vo_resonance_sweep on QIDI's, and check what reaches the capture fil
 what is refused before any motion."""
 from __future__ import annotations
 
+import array
+import itertools
 import json
 import math
 import socket
@@ -16,11 +18,14 @@ import tracemalloc
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from installer.tests.helpers import REPO_ROOT, load_source, temp_path
 from installer.tests.klipper_fakes import CommandError, Reactor, load_extra, vo_klippy_without_library
 
 shaketune = load_extra("shaketune")
+bulk_sensor = load_source("vo_test_shaketune_bulk_sensor", REPO_ROOT / "klipper/klippy/extras/bulk_sensor.py",
+                          stand_ins={"chelper": types.ModuleType("chelper"), "vo_klippy": types.ModuleType("vo_klippy")})
 
 SAMPLE_RATE = 400.
 
@@ -172,13 +177,15 @@ class ToolHead:
 class Chip:
     """An accelerometer streaming SAMPLE_RATE samples a second of print time, in batches."""
 
-    def __init__(self, printer, bulk=True):
+    def __init__(self, printer, bulk=True, native=False):
         self.printer = printer
+        self.native = native
         self.name = "lis2dw"
         self.clients = []
         self.helpers = []
         self.next_time = None
         self.batches = []
+        self.stock = []
         if bulk:
             self.batch_bulk = types.SimpleNamespace(add_client=self._add_client)
 
@@ -207,7 +214,13 @@ class Chip:
             self.next_time += 1. / SAMPLE_RATE
         if not data:
             return
-        msg = {"data": data, "errors": 3, "overflows": 1}
+        if self.native:
+            # Valve Oil's Klipper with vo_klippy.so: 'data' is made when a client reads it.
+            msg = bulk_sensor.NativeBatch(samples=array.array("d", itertools.chain.from_iterable(data)), errors=3,
+                                          overflows=1)
+            self.stock.append({"data": data, "errors": 3, "overflows": 1})
+        else:
+            msg = {"data": data, "errors": 3, "overflows": 1}
         self.batches.append(msg)
         for callback in list(self.clients):
             if not callback(msg):
@@ -365,13 +378,13 @@ class PrintStats:
 
 
 class Printer:
-    def __init__(self, *, klipper="v0.14", kinematics="corexy", bulk=True, max_accel_cap=None, options=None,
-                 objects=None, recognized=True):
+    def __init__(self, *, klipper="v0.14", kinematics="corexy", bulk=True, native=False, max_accel_cap=None,
+                 options=None, objects=None, recognized=True):
         self.config_dir = temp_path("vo-shaketune-")
         self.comms = temp_path("vo-comms-")
         self.reactor = TestReactor(self)
         self.toolhead = ToolHead(self, max_accel_cap)
-        self.chip = Chip(self, bulk)
+        self.chip = Chip(self, bulk, native)
         self.input_shaper = InputShaper()
         self.configfile = ConfigFile(kinematics)
         self.scripts = []
@@ -850,6 +863,37 @@ class LiveStreamTest(unittest.TestCase):
                 expected = [datagram(i, NAN, 3, 1, "", msg["data"]) for i, msg in enumerate(printer.chip.batches)]
                 self.assertGreaterEqual(len(expected), 9)
                 self.assertEqual(receiver.read(), expected)
+
+    def test_a_native_batch_is_sent_from_its_samples(self) -> None:
+        """On Valve Oil's Klipper an LIS2DW's batch is packed from its array, by vo_klippy.so or, without it, in
+        Python, into the datagram stock's tuples give. Neither the live view nor a test's recording makes the
+        tuples."""
+        def pack_live(samples, buf, offset):
+            packed = b"".join(struct.pack("<dfff", *samples[i:i + 4]) for i in range(0, len(samples), 4))
+            buf[offset:offset + len(packed)] = packed
+            return True
+        library = vo_klippy_without_library("vo_test_shaketune_vo_klippy_packs")
+        library.pack_live = pack_live
+        for name, module in (("library", library), ("python", vo_klippy_without_library()), ("none", None)):
+            with self.subTest(vo_klippy=name), mock.patch.object(shaketune, "vo_klippy", module):
+                printer = self.printer("v0.14", True, native=True)
+                receiver = self.receiver(printer)
+                printer.call("vo_shaketune/live", lease=5)
+                idle(printer, 1.)
+                for when in range(102, 200, 2):
+                    printer.at(when, lambda: printer.call("vo_shaketune/live", lease=5))
+                printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
+                stock = printer.chip.stock
+                self.assertGreaterEqual(len(stock), 9)
+                # A batch the socket can't take is dropped, so each datagram is checked against its own batch.
+                received = receiver.read()
+                self.assertGreaterEqual(len(received), 9)
+                for raw in received:
+                    got = parse_datagram(raw)
+                    msg = stock[got["sequence"]]
+                    self.assertEqual(raw, datagram(got["sequence"], got["freq"], 3, 1, got["phase"], msg["data"]))
+                self.assertFalse(any(dict.__contains__(msg, "data") for msg in printer.chip.batches))
+                self.assertTrue(parse_capture(printer.captures[0])[2])
 
     def test_lease_runs_out_or_ends(self) -> None:
         for klipper, bulk in KLIPPERS:

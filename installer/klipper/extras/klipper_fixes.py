@@ -1081,13 +1081,43 @@ def _status_diff(self, now, last):
     return diff if diff else None
 
 
+def _pass_reader(printer, eventtime, query, last_query):
+    """An object's status for the pass, read once and kept in query."""
+    lookup_object = printer.lookup_object
+
+    def read(obj_name):
+        res = query.get(obj_name, None)
+        if res is None:
+            po = lookup_object(obj_name, None)
+            if po is None or not hasattr(po, 'get_status'):
+                res = query[obj_name] = {}
+            else:
+                res = po.get_status(eventtime)
+                if obj_name == "box_extras":
+                    res = _hold_box_temps(res, last_query.get(obj_name))
+                query[obj_name] = res
+        return res
+    return read
+
+
 def _do_query(self, eventtime):
+    """While the pass runs, webhooks.status_pass is its eventtime and its
+    status reader, as in Valve Oil's Klipper, so a module whose own status
+    reads another object's reads it once with the pass."""
     last_query = self.last_query
     query = self.last_query = {}
+    read = _pass_reader(self.printer, eventtime, query, last_query)
+    webhooks.status_pass = (eventtime, read)
+    try:
+        return _query_clients(self, eventtime, query, last_query, read)
+    finally:
+        webhooks.status_pass = None
+
+
+def _query_clients(self, eventtime, query, last_query, read):
     msglist = self.pending_queries
     self.pending_queries = []
     msglist.extend(self.clients.values())
-    lookup_object = self.printer.lookup_object
     deep_modules = webhooks.DEEP_COMPARISON_MODULES
     # Generate get_status() info for each client
     for cconn, subscription, send_func, template in msglist:
@@ -1098,16 +1128,7 @@ def _do_query(self, eventtime):
         # Query each requested printer object
         cquery = {}
         for obj_name, req_items in subscription.items():
-            res = query.get(obj_name, None)
-            if res is None:
-                po = lookup_object(obj_name, None)
-                if po is None or not hasattr(po, 'get_status'):
-                    res = query[obj_name] = {}
-                else:
-                    res = po.get_status(eventtime)
-                    if obj_name == "box_extras":
-                        res = _hold_box_temps(res, last_query.get(obj_name))
-                    query[obj_name] = res
+            res = read(obj_name)
             if req_items is None:
                 req_items = list(res.keys())
                 if req_items:

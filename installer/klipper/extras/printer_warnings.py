@@ -330,7 +330,13 @@ class PrinterWarnings:
                                       info["filament_id"].strip()))
         controller = self.printer.lookup_object("multi_color_controller", None)
         if controller is not None:
-            extra = controller.get_status(eventtime).get("extra")
+            # The controller's extra is its external spool adapter's status,
+            # a small part of the controller's.
+            adapter = getattr(controller, "extre", None)
+            if callable(getattr(adapter, "get_status", None)):
+                extra = adapter.get_status(eventtime)
+            else:
+                extra = controller.get_status(eventtime).get("extra")
             info = extra.get("filament_info") if isinstance(extra, dict) else None
             if unknown(info):
                 found.append(("the external spool", info["filament_id"].strip()))

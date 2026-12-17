@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import unittest
 
-from installer.tests.klipper_fakes import load_extra
+from installer.tests.helpers import REPO_ROOT, load_source
+from installer.tests.klipper_fakes import NEVER, Reactor, load_extra
 
 
 box_heater_refresh = load_extra("box_heater_refresh", "extras.vo_box_heater_refresh")
+# Valve Oil's Klipper's heaters: QIDI's heater and PID control on upstream Klipper 0.14.
+klippy_heaters = load_source("vo_test_klippy_heaters", REPO_ROOT / "klipper/klippy/extras/heaters.py")
 
 
 class Pwm:
@@ -124,6 +127,294 @@ class BoxHeaterCycleTimeTests(unittest.TestCase):
     def test_cycle_time_stays_within_the_sensor_report_time(self):
         times = mcu_cycle_times({"vo_box_heater_pwm_cycle_time": 0.05}, box_pwm_delay=0.02)
         self.assertEqual(times["heater_box1"], 0.1)
+
+
+# A Box heater as config/box.cfg's box_config builds it.
+BOX_HEATER = {"pid_Kp": 63.418, "pid_Ki": 1.342, "pid_Kd": 749.125, "min_temp": -100., "max_temp": 100.,
+              "target_max_temp": 90.}
+# How far the Box MCU's print time is ahead of the host's clock.
+PRINT_OFFSET = 1000.
+ROOM = 25.
+STEP = 0.05
+
+
+class BoxMcu:
+    def estimated_print_time(self, eventtime):
+        return eventtime + PRINT_OFFSET
+
+
+class BoxPin:
+    """The Box heater's MCU pin: each output Klipper sends, as (print time, value)."""
+
+    def __init__(self):
+        self.mcu = BoxMcu()
+        self.sent = []
+
+    def get_mcu(self):
+        return self.mcu
+
+    def setup_cycle_time(self, cycle_time, hardware_pwm=False):
+        pass
+
+    def setup_max_duration(self, max_duration):
+        self.max_duration = max_duration
+
+    def set_pwm(self, print_time, value):
+        self.sent.append((print_time, value))
+
+    def value_at(self, print_time):
+        value = 0.
+        for when, sent in self.sent:
+            if when <= print_time:
+                value = sent
+        return value
+
+
+class Aht20:
+    """QIDI's AHT20_F (aht20_f.so, compiled) as far as Valve Oil reaches it: a reactor timer, sample_timer, that
+    reads the Box air and hands the reading to the heater. The Box's serial history shows a read about every 0.75 s
+    (openspec/observations/qidi-box/link-failures.md). fail makes a read raise, as one does once a Box running the
+    shutdown-fix firmware refuses I2C reads."""
+
+    REPORT_TIME = .75
+
+    def __init__(self, box):
+        self.box = box
+        self.reads = []
+        self.fail = False
+        self.sample_timer = box.reactor.register_timer(self._sample, box.reactor.NOW)
+
+    def setup_minmax(self, min_temp, max_temp):
+        pass
+
+    def setup_callback(self, callback):
+        self.callback = callback
+
+    def get_report_time_delta(self):
+        return self.REPORT_TIME
+
+    def _sample(self, eventtime):
+        if self.fail:
+            raise RuntimeError("i2c read refused")
+        self.reads.append(eventtime)
+        self.callback(eventtime + PRINT_OFFSET, self.box.air)
+        return eventtime + self.REPORT_TIME
+
+
+class BoxHeaterConfig:
+    def __init__(self, printer):
+        self.printer = printer
+
+    def get_printer(self):
+        return self.printer
+
+    def get_name(self):
+        return "heater_generic heater_box1"
+
+    def get(self, key, default=None):
+        return "mcu_box1:PA3"
+
+    def getfloat(self, key, default=None, **limits):
+        return BOX_HEATER.get(key, default)
+
+    def getboolean(self, key, default=None):
+        return default
+
+    def getchoice(self, key, choices):
+        return choices["pid"]
+
+
+class BoxPrinter:
+    """Klipper with one Box: Valve Oil's Klipper's heater on the Box's AHT20, its MCU pin, and air that the heater
+    warms and the room cools. Full power holds the air 60 C above the room."""
+
+    def __init__(self, *, refresh=True):
+        self.reactor = Reactor()
+        self.shutdown = False
+        self.air = ROOM
+        self.pin = BoxPin()
+        self.handlers = {}
+        self.objects = {"pins": self, "gcode": self, "toolhead": self}
+        self.sensor = Aht20(self)
+        self.heater = klippy_heaters.Heater(BoxHeaterConfig(self), self.sensor)
+        # Klipper's MCU stats each second let heaters heat while its main loop runs.
+        self.heater.verify_mainthread_time = NEVER
+        self.objects["heaters"] = Heaters({"heater_box1": self.heater})
+        if refresh:
+            box_heater_refresh.load_config(Config(self))
+            for event in ("klippy:mcu_identify", "klippy:connect", "klippy:ready"):
+                for callback in self.handlers.get(event, []):
+                    callback()
+
+    # Klipper's printer, pins, G-code and toolhead, as far as the heater uses them.
+    def get_reactor(self):
+        return self.reactor
+
+    def get_start_args(self):
+        return {}
+
+    def is_shutdown(self):
+        return self.shutdown
+
+    def lookup_object(self, name, default=None):
+        return self.objects.get(name, default)
+
+    def load_object(self, config, name):
+        return None
+
+    def register_event_handler(self, event, callback):
+        self.handlers.setdefault(event, []).append(callback)
+
+    def setup_pin(self, kind, pin):
+        return self.pin
+
+    def register_mux_command(self, *args, **kwargs):
+        pass
+
+    def get_position(self):
+        return [0., 0., 0., 0.]
+
+    def run(self, seconds):
+        """Runs the timers that come due and warms or cools the air, in steps of at most STEP."""
+        reactor = self.reactor
+        end = reactor.now + seconds
+        while True:
+            for timer in sorted(reactor.timers, key=lambda timer: timer.waketime):
+                if timer.waketime <= reactor.now:
+                    timer.waketime = NEVER
+                    timer.waketime = timer.callback(reactor.now)
+            if reactor.now >= end:
+                return
+            due = min([timer.waketime for timer in reactor.timers] + [reactor.now + STEP, end])
+            power = self.pin.value_at(reactor.now + PRINT_OFFSET)
+            self.air += (60. * power - (self.air - ROOM)) / 600. * (due - reactor.now)
+            reactor.now = due
+
+    def reads_since(self, start):
+        return [read for read in self.sensor.reads if read >= start]
+
+    def temperature(self):
+        return self.heater.get_temp(self.reactor.now)[0]
+
+
+def gaps(times):
+    return [round(later - earlier, 2) for earlier, later in zip(times, times[1:])]
+
+
+class BoxSensorReadTests(unittest.TestCase):
+    """Each AHT20 read costs Klipper's main loop about 7 ms on the Max 4, so an off Box heater reads every 10 s."""
+
+    def test_an_off_box_heater_reads_its_sensor_every_ten_seconds(self):
+        printer = BoxPrinter()
+        printer.run(60.)
+        self.assertEqual(set(gaps(printer.sensor.reads)), {10.})
+        self.assertEqual(printer.pin.sent, [])
+
+    def test_a_target_reads_the_sensor_at_once_and_then_at_qidis_rate(self):
+        """Heating can't wait out a 10 s gap: the heater's control and its checks need QIDI's rate."""
+        printer = BoxPrinter()
+        printer.run(24.)
+        start = printer.reactor.now
+        printer.heater.set_temp(50.)
+        printer.run(5.)
+        reads = printer.reads_since(start)
+        self.assertLess(reads[0] - start, STEP + 1e-9)
+        self.assertEqual(set(gaps(reads)), {.75})
+        self.assertEqual(printer.pin.sent[0][1], 1.)
+
+    def test_the_heater_keeps_qidis_rate_until_its_output_is_off(self):
+        """After its target drops to 0, a heater still holds its output until the next read sends 0, and its MCU
+        shuts the Box down if a held output gets no update within its limit."""
+        for target, settle in ((50., 60.), (26., 1800.)):
+            with self.subTest(target=target):
+                # Near 26 C the output is low enough that Klipper holds it rather than send 0 until a resend is due.
+                printer = BoxPrinter()
+                printer.heater.set_temp(target)
+                printer.run(settle)
+                sent = len(printer.pin.sent)
+                while len(printer.pin.sent) == sent:
+                    printer.run(STEP)
+                self.assertGreater(printer.heater.last_pwm_value, 0.)
+                start = printer.reactor.now
+                printer.heater.set_temp(0.)
+                printer.run(40.)
+                off = printer.pin.sent[-1][0] - PRINT_OFFSET - printer.sensor.REPORT_TIME
+                self.assertEqual(printer.pin.sent[-1][1], 0.)
+                self.assertLess(off - start, 2.)
+                reads = printer.reads_since(start)
+                held = [read for read in reads if read <= off]
+                self.assertEqual(len(held), 2 if target == 26. else 1)
+                self.assertEqual(set(gaps(held)), {.75} if len(held) > 1 else set())
+                self.assertEqual(set(gaps([read for read in reads if read >= off])), {10.})
+                self.assert_held_outputs_are_refreshed(printer)
+
+    def test_the_box_temperature_holds_between_reads_while_off(self):
+        """Klipper reads a heater as 0 C 7 s after its last reading. QIDI's Box fans and vo_box_circulation read
+        it each second to run the fans while the Box air is warm."""
+        printer = BoxPrinter()
+        printer.air = 40.
+        printer.run(29.9)
+        self.assertGreater(printer.reactor.now - printer.sensor.reads[-1], 9.)
+        self.assertAlmostEqual(printer.temperature(), 40., delta=.5)
+        self.assertAlmostEqual(printer.heater.get_status(printer.reactor.now)["temperature"], 40., delta=.5)
+
+    def test_a_box_heater_that_stops_reading_still_reads_0(self):
+        """A lost sensor still reads 0 C, 10 s later than Klipper alone would."""
+        printer = BoxPrinter()
+        printer.air = 40.
+        printer.run(1.)
+        printer.reactor.timers.remove(printer.sensor.sample_timer)
+        printer.run(17.5)
+        self.assertEqual(printer.temperature(), 0.)
+
+    def test_heating_from_off_starts_as_at_qidis_rate(self):
+        """The first read after a 10 s gap hands the PID a 10 s time step. Its derivative is the slope over the gap,
+        and its integral takes 10 s of the new error. With the air a few degrees below the target the output is full
+        and Klipper keeps none of that integral. Closer, the integral starts up to 10 s of heating ahead, and here the
+        Box overshoots at most 0.2 C more than at QIDI's rate (0.18 C from 3 C below a 30 C target)."""
+        for room_offset, target in ((0., 50.), (23., 50.), (2., 30.), (5., 30.)):
+            with self.subTest(target=target, air=ROOM + room_offset):
+                traces = []
+                for refresh in (False, True):
+                    printer = BoxPrinter(refresh=refresh)
+                    printer.air = ROOM + room_offset
+                    # 9.9 s after the last of the slower reads.
+                    printer.run(39.9)
+                    start = len(printer.pin.sent)
+                    printer.heater.set_temp(target)
+                    peak = 0.
+                    for _ in range(3600):
+                        printer.run(1.)
+                        peak = max(peak, printer.air)
+                    traces.append((peak, printer.pin.sent[start][1], printer.air))
+                    self.assert_held_outputs_are_refreshed(printer)
+                (stock_peak, stock_first, stock_end), (peak, first, end) = traces
+                self.assertAlmostEqual(first, stock_first, delta=.2)
+                self.assertLess(peak - stock_peak, .2)
+                self.assertAlmostEqual(end, stock_end, delta=.1)
+
+    def test_shutdown_stops_reading_a_refusing_sensor(self):
+        printer = BoxPrinter()
+        printer.run(15.)
+        printer.shutdown = True
+        printer.sensor.fail = True
+        with self.assertLogs(level="INFO"):
+            printer.run(30.)
+        self.assertEqual(printer.sensor.sample_timer.waketime, NEVER)
+        printer.heater.set_temp(50.)
+        self.assertEqual(printer.sensor.sample_timer.waketime, NEVER)
+
+    def test_a_failed_read_before_shutdown_raises(self):
+        printer = BoxPrinter()
+        printer.run(1.)
+        printer.sensor.fail = True
+        with self.assertRaises(RuntimeError):
+            printer.run(30.)
+
+    def assert_held_outputs_are_refreshed(self, printer):
+        for (when, value), (later, _) in zip(printer.pin.sent, printer.pin.sent[1:]):
+            if value:
+                self.assertLess(later - when, box_heater_refresh.BOX_HEAT_TIME)
 
 
 if __name__ == "__main__":

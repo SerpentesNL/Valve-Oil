@@ -140,6 +140,14 @@ The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, an
 - **WHEN** the saved variable is false, X or Y is not homed, or the printer has no QIDI closed-loop X/Y drivers
 - **THEN** the monitor sends nothing to the drivers
 
+### Requirement: Position-error replies stay out of klippy.log
+On printers with QIDI's closed-loop X/Y drivers, `klippy.log` SHALL get no line for each position-error reply, and QIDI's other closed-loop lines SHALL stay.
+
+#### Scenario: Position-error replies stay out of klippy.log
+- **WHEN** a closed-loop X/Y driver answers a position-error query, the monitor's or another's
+- **THEN** `klippy.log` gets no `$0x39` line for it, and every reader of the reply still gets it
+- **AND** QIDI's lines for other replies, such as `$0x37`, `$0x40`, `$0x55`, and `$0x56`, and its status, version, upgrade, and error lines, are logged as before
+
 ### Requirement: X/Y homes keep the bed mesh
 Valve Oil's homing SHALL clear the active bed mesh only for a home that includes Z, on every printer, so a paused print whose X and Y are homed resumes on the mesh it started with.
 

@@ -295,6 +295,8 @@ defs_vo_klippy = """
     int32_t vo_bulk_decode(void *ring, const struct vo_bulk_decode_args *a
         , double *out, uint32_t out_samples
         , struct vo_bulk_decode_result *r);
+    int32_t vo_bulk_pack_live(const double *samples, uint64_t count
+        , uint8_t *out);
 
     typedef void (*vo_trapq_append_fn)(void *tq, double print_time
         , double accel_t, double cruise_t, double decel_t

@@ -4,7 +4,7 @@
 # Copyright (C) 2020-2023  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import logging, struct
+import logging
 from . import bus, adxl345, bulk_sensor
 
 # LIS2DW registers
@@ -227,15 +227,13 @@ class LIS2DW:
         self.set_reg(REG_LIS2DW_FIFO_CTRL, 0x00)
     def _process_batch(self, eventtime):
         # Valve Oil: vo_klippy.so decodes, maps and rounds the samples.
-        # 'samples' holds them as an array('d') of time, x, y, z, for clients
-        # that take them whole. 'data' stays for every other client.
         if self.ffreader.is_native():
             samples = self.ffreader.pull_samples_native(self.axes_map)
             if not samples:
                 return {}
-            return {'data': list(struct.iter_unpack('dddd', samples)),
-                    'samples': samples, 'errors': self.last_error_count,
-                    'overflows': self.ffreader.get_last_overflows()}
+            return bulk_sensor.NativeBatch(
+                samples=samples, errors=self.last_error_count,
+                overflows=self.ffreader.get_last_overflows())
         samples = self.ffreader.pull_samples()
         self._convert_samples(samples)
         if not samples:

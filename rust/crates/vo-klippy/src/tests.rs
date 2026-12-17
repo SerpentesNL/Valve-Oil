@@ -1051,3 +1051,44 @@ fn a_producer_and_a_consumer_thread_share_the_ring() {
     assert!(!received.is_empty());
     assert_eq!(received.len() as u64 + ring.dropped(), u64::from(total));
 }
+
+#[test]
+fn pack_live_writes_each_sample_as_python_struct_packs_it() {
+    let mut rng = Rng(7);
+    let rows: Vec<[f64; 4]> = (0..50)
+        .map(|i| {
+            [
+                1000.0 + f64::from(i) / 1600.0,
+                rng.within(2e5),
+                rng.within(2e5),
+                rng.within(1e-3),
+            ]
+        })
+        .collect();
+    let mut out = vec![0xaa_u8; rows.len() * LIVE_SAMPLE_BYTES + 3];
+    let status = unsafe { vo_bulk_pack_live(rows.as_ptr().cast(), rows.len() as u64, out.as_mut_ptr()) };
+    assert_eq!(status, 0);
+    for (row, record) in rows.iter().zip(out.chunks_exact(LIVE_SAMPLE_BYTES)) {
+        assert_eq!(f64::from_le_bytes(record[..8].try_into().unwrap()), row[0]);
+        for axis in 0..3 {
+            let bytes = &record[8 + 4 * axis..12 + 4 * axis];
+            assert_eq!(f32::from_le_bytes(bytes.try_into().unwrap()), row[axis + 1] as f32);
+        }
+    }
+    // Nothing past the last record.
+    assert_eq!(&out[rows.len() * LIVE_SAMPLE_BYTES..], &[0xaa; 3]);
+}
+
+#[test]
+fn pack_live_refuses_bad_arguments() {
+    let rows = [[0.0_f64; 4]; 2];
+    let mut out = [0_u8; 2 * LIVE_SAMPLE_BYTES];
+    unsafe {
+        assert_eq!(vo_bulk_pack_live(core::ptr::null(), 2, out.as_mut_ptr()), -1);
+        assert_eq!(vo_bulk_pack_live(rows.as_ptr().cast(), 2, core::ptr::null_mut()), -1);
+        let misaligned = rows.as_ptr().cast::<u8>().add(1).cast::<f64>();
+        assert_eq!(vo_bulk_pack_live(misaligned, 1, out.as_mut_ptr()), -1);
+        assert_eq!(vo_bulk_pack_live(rows.as_ptr().cast(), u64::MAX, out.as_mut_ptr()), -1);
+        assert_eq!(vo_bulk_pack_live(rows.as_ptr().cast(), 0, out.as_mut_ptr()), 0);
+    }
+}

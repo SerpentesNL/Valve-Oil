@@ -1063,10 +1063,18 @@ class ExternalAdapter:
       G1 E-4 F1000, M104 S140, TEMPERATURE_WAIT SENSOR=extruder MAXIMUM=<flow temperature - 30>, WIPE_NOZZLE_DROP,
       M400, M106 S0, M104 S0, M118 cleaning complete. It always returns False, so flow 6 ends paused at it after a
       complete wipe (runtime, Smart 5, 2026-11-16 and 2026-11-17: every load logged `Step EXT_WIPE failed. Pausing
-      flow.`), which Valve Oil's flow recovery turns into success on these builds."""
+      flow.`), which Valve Oil's flow recovery turns into success on these builds.
+
+    The controller keeps it as extre. Its status equals the controller's extra whatever the external spool's
+    filament, with the Box on or off (harness, 2026-12-16, the Max 4's 01.01.07.01 and 01.01.07.02, the Plus 5's
+    01.01.02.01 and 01.01.02.02, the Smart 5's, and the Q2's builds). The Max 4's 01.01.06.04 and 01.01.06.05
+    builds have no ExternalAdapter (static, from their symbols). The resolved filament in it isn't modelled."""
 
     def __init__(self, vendor):
         self.vendor = vendor
+
+    def get_status(self, eventtime=None):
+        return {}
 
     def heat(self):
         temperature = self.vendor.controller.task_queue_manager.current_flow_temp
@@ -1257,6 +1265,7 @@ class MultiColorController:
             vendor.gcode, vendor.controller_0702, SMART5_FLOW_MAP if vendor.controller_smart5 else FLOW_MAP)
         self.box_adapter = None
         self.save_vars = None
+        self.extre = ExternalAdapter(vendor)
         self._initialized = False
         self.rfid_reads = 0
         printer = vendor.printer
@@ -1289,7 +1298,7 @@ class MultiColorController:
                         "b_endstop_state": 1 if self.vendor.hub_slot is None else 0},
                 # QIDI keeps operation.active_slot on a paused flow's target slot (harness, 2026-10-31); nothing
                 # Valve Oil reads it, so it isn't modelled.
-                "extra": {}, "operation": {"active_slot": ""}, "box_warning_info": []}
+                "extra": self.extre.get_status(eventtime), "operation": {"active_slot": ""}, "box_warning_info": []}
 
     def normal_complete_script(self, task):
         """The completion script of a Load, Unload, or Eject (harness, 2026-10-28): MOVE_TO_TRASH, M104 S0, and the

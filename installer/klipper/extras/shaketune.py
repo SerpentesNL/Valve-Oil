@@ -303,18 +303,28 @@ def _u32(value):
     return min(max(value, 0), U32)
 
 
-def live_datagram(sequence, freq, errors, overflows, phase, data):
+def live_datagram(sequence, freq, errors, overflows, phase, data,
+                  samples=None):
     """One batch as vo-status reads it, little-endian: magic, sequence, the
     excitation frequency (NaN when none), read errors, overflows, the phase
-    name, then each sample's print time and x, y and z."""
+    name, then each sample's print time and x, y and z. The samples are
+    data's tuples, or samples, an array('d') of time, x, y, z."""
+    count = len(samples) // 4 if samples else len(data)
     name = phase.encode("utf-8")[:0xffff]
     offset = LIVE_HEADER.size + len(name)
-    buf = bytearray(offset + LIVE_COUNT.size + LIVE_SAMPLE.size * len(data))
+    buf = bytearray(offset + LIVE_COUNT.size + LIVE_SAMPLE.size * count)
     LIVE_HEADER.pack_into(buf, 0, LIVE_MAGIC, sequence & U32, freq,
                           _u32(errors), _u32(overflows), len(name))
     buf[LIVE_HEADER.size:offset] = name
-    LIVE_COUNT.pack_into(buf, offset, len(data))
+    LIVE_COUNT.pack_into(buf, offset, count)
     offset += LIVE_COUNT.size
+    if samples:
+        # Valve Oil's Klipper packs them in vo_klippy.so.
+        if vo_klippy is not None and vo_klippy.pack_live(samples, buf,
+                                                         offset):
+            return buf
+        data = zip(samples[0::4], samples[1::4], samples[2::4],
+                   samples[3::4])
     pack, size = LIVE_SAMPLE.pack_into, LIVE_SAMPLE.size
     for sample in data:
         pack(buf, offset, sample[0], sample[1], sample[2], sample[3])
@@ -378,16 +388,22 @@ class LiveStream:
             return self.reactor.NEVER
         return eventtime + LIVE_POLL
     def _send(self, msg):
-        data = msg.get('data') if isinstance(msg, dict) else None
-        if not data:
+        if not isinstance(msg, dict):
+            return
+        # An LIS2DW's batch on Valve Oil's Klipper is also one array('d'),
+        # and its 'data' is made only for a client that reads it.
+        samples = msg.get('samples')
+        data = None if samples else msg.get('data')
+        if not samples and not data:
             return
         sequence = self.sequence
         self.sequence = (sequence + 1) & U32
         try:
-            phase, freq = self.module._tag(data[-1][0])
+            last = samples[-4] if samples else data[-1][0]
+            phase, freq = self.module._tag(last)
             self.sock.sendto(live_datagram(
                 sequence, freq, msg.get('errors', 0), msg.get('overflows', 0),
-                phase, data), self.path)
+                phase, data, samples), self.path)
         except Exception:
             # A full or missing socket, or anything else: drop the batch.
             self.dropped += 1

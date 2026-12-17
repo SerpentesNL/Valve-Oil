@@ -198,7 +198,7 @@ The correction SHALL shift no step of a homing or probing move, SHALL be zero at
 - **THEN** the correction stays off until the operator switches it on
 
 ### Requirement: Phase correction measurement and analysis don't burden Klipper
-While calibrating or verifying, Klipper's process SHALL hold no accelerometer sample beyond the batch it is writing and SHALL load no numeric library for the analysis. The analysis SHALL run in a separate low-priority process, and Klipper SHALL keep serving other requests while it waits.
+While calibrating or verifying, Klipper's process SHALL hold no accelerometer sample beyond the batches waiting for the disk, at most 2 seconds of them, SHALL write them outside its main loop, and SHALL load no numeric library for the analysis. The analysis SHALL run in a separate low-priority process, and Klipper SHALL keep serving other requests while it waits.
 
 #### Scenario: Long calibration
 - **WHEN** a calibration records for many minutes
@@ -310,11 +310,15 @@ Valve Oil SHALL provide Shake&Tune's five tools on both Klippers under their ups
 - **AND** a failed test saves no partial result
 
 ### Requirement: Shake&Tune measurement and analysis don't burden Klipper
-While a tool records, Klipper's process SHALL hold no accelerometer sample beyond the batch it is writing. The analysis SHALL run in a separate low-priority process that loads nothing into Klipper. Klipper SHALL keep serving other requests while it waits, up to the configured timeout.
+While a tool records, Klipper's process SHALL hold no accelerometer sample beyond the batches waiting for the disk, at most 2 seconds of them, and SHALL write them outside its main loop. The analysis SHALL run in a separate low-priority process that loads nothing into Klipper. Klipper SHALL keep serving other requests while it waits, up to the configured timeout.
 
 #### Scenario: A long recording
 - **WHEN** a test records for minutes, as a vibrations profile or a belt comparison does
 - **THEN** Klipper's memory doesn't grow with the samples recorded
+
+#### Scenario: The disk fails mid-recording
+- **WHEN** writing the recording fails, such as on a full disk
+- **THEN** the test fails when it ends with the write's error, and the recording is deleted
 
 #### Scenario: The analysis fails or times out
 - **WHEN** the analysis exits with an error or exceeds the timeout

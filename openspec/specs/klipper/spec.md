@@ -292,6 +292,7 @@ While the toolhead moves, Valve Oil's Klipper SHALL send the boards motor steps 
 #### Scenario: Accelerometer samples on Valve Oil's Klipper
 - **WHEN** an accelerometer that sends three 16-bit axes per sample, such as an LIS2DW, streams samples on Valve Oil's Klipper
 - **THEN** its samples wait outside Klipper's main loop until a batch is read and are decoded together, and every reader gets the values Klipper's own decoding gives
+- **AND** Klipper makes each sample a Python value only for a reader that asks for them so, and a client of the `lis2dw/dump_lis2dw` API gets each batch as stock Klipper sends it
 - **AND** where `vo_klippy.so` is missing or doesn't load, Klipper decodes them as before and says so in its log
 
 #### Scenario: Resonance test moves on Valve Oil's Klipper

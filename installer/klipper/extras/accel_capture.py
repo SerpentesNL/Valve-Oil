@@ -2,8 +2,9 @@
 # vo_shaketune and vo_phase_correction. Installed as vo_accel_capture.py.
 #
 # Klipper never holds a measurement's samples. Each batch the accelerometer
-# delivers is written to the capture file as it arrives, and the analysis
-# runs in its own process (vo-services) on the finished file.
+# delivers goes to the capture file as it arrives, written by a thread of its
+# own, and the analysis runs in its own process (vo-services) on the finished
+# file.
 #
 # The capture format is Shake&Tune's record format
 # (rust/vo-services/src/shaketune/README.md): JSON records, each sample record
@@ -17,12 +18,17 @@ import itertools
 import json
 import logging
 import os
+import queue
 import shutil
 import sys
+import threading
 
 # How long to wait after the last move for the accelerometer's batch that
 # covers it; batches come every 0.5 s.
 TAIL_SECONDS = 2.
+# Records waiting for the disk, 2 s of an LIS2DW's batches. A disk slower
+# than that holds Klipper's main loop until it catches up.
+QUEUED_RECORDS = 4
 
 
 def remove(path):
@@ -41,7 +47,7 @@ def _sample_bytes(values):
     if sys.byteorder != "little":
         values = array.array("d", values)
         values.byteswap()
-    return values.tobytes()
+    return values
 
 
 def _header(fmt, version, tool, params):
@@ -51,36 +57,104 @@ def _header(fmt, version, tool, params):
             "created": created, "params": params}
 
 
+# Every capture's records go to one thread, started with the first, so the
+# disk never holds Klipper's main loop.
+_records = queue.Queue(QUEUED_RECORDS)
+_thread = None
+
+
+def _write_records():
+    while True:
+        writer, record = _records.get()
+        writer._write(record)
+
+
+class _Writer:
+    """A file written by the capture thread. A record is bytes, a sample
+    record's header and samples, or None, which ends the file."""
+    def __init__(self, path):
+        global _thread
+        self.file = open(path, "wb")
+        self.error = None
+        self.closed = False
+        # Held until the writer reaches the file's end.
+        self.flushed = threading.Lock()
+        self.flushed.acquire()
+        # The JSON before each sample record's samples, by measurement.
+        self.sample_headers = {}
+        if _thread is None or not _thread.is_alive():
+            _thread = threading.Thread(target=_write_records,
+                                       name="vo-accel-capture", daemon=True)
+            _thread.start()
+    def write(self, record):
+        if self.error is None and not self.closed:
+            _records.put((self, record))
+    def samples(self, name, values):
+        count = len(values) // 4
+        if not count:
+            return
+        if len(values) != 4 * count:
+            values = values[:4 * count]
+        head = self.sample_headers.get(name)
+        if head is None:
+            head = self.sample_headers[name] = (
+                '{"m":%s,"n":' % (json.dumps(name),)).encode()
+        self.write((b"%s%d}\n" % (head, count), _sample_bytes(values)))
+    def _write(self, record):
+        if record is None:
+            self.flushed.release()
+            return
+        if self.error is not None:
+            return
+        try:
+            if isinstance(record, tuple):
+                self.file.write(record[0])
+                self.file.write(record[1])
+            else:
+                self.file.write(record)
+        except Exception as e:
+            self.error = e
+    def close(self):
+        """Waits for the file's records and closes it, and raises the first
+        error writing them."""
+        if self.closed:
+            return
+        _records.put((self, None))
+        self.closed = True
+        self.flushed.acquire()
+        self.file.close()
+        if self.error is not None:
+            raise self.error
+    def abandon(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
 class Capture:
     """A capture file whose first record, with the parameters, is written
     when it is opened."""
     def __init__(self, path, tool, params, fmt, version):
         self.path = path
-        self.file = open(path, "wb")
+        self.writer = _Writer(path)
         self.finished = False
-        self.file.write(_encode(_header(fmt, version, tool, params)))
+        self.writer.write(_encode(_header(fmt, version, tool, params)))
     def samples(self, name, values):
-        count = len(values) // 4
-        if not count:
-            return
-        self.file.write(_encode({"m": name, "n": count},
-                                _sample_bytes(values)))
+        self.writer.samples(name, values)
     def cruise(self, name, start, end):
         """A vibrations stroke's constant-speed window, in print time."""
-        self.file.write(_encode({"m": name, "cruise": [start, end]}))
+        self.writer.write(_encode({"m": name, "cruise": [start, end]}))
     def rest(self, name, windows):
         """An axes map move's rest windows before and after it."""
-        self.file.write(_encode({"m": name,
-                                 "rest": [list(w) for w in windows]}))
+        self.writer.write(_encode({"m": name,
+                                   "rest": [list(w) for w in windows]}))
     def finish(self):
-        self.file.write(_encode({"end": True}))
-        self.file.close()
+        self.writer.write(_encode({"end": True}))
+        self.writer.close()
         self.finished = True
     def discard(self):
-        try:
-            self.file.close()
-        except Exception:
-            pass
+        self.writer.abandon()
         remove(self.path)
 
 
@@ -93,17 +167,13 @@ class SpooledCapture:
         self.tool, self.fmt, self.version = tool, fmt, version
         folder, name = os.path.split(path)
         self.spool_path = os.path.join(folder, "." + name + ".spool")
-        self.file = open(self.spool_path, "wb")
+        self.writer = _Writer(self.spool_path)
         self.finished = False
     def samples(self, name, values):
-        count = len(values) // 4
-        if not count:
-            return
-        self.file.write(_encode({"m": name, "n": count},
-                                _sample_bytes(values)))
+        self.writer.samples(name, values)
     def finish(self, params):
-        self.file.close()
         try:
+            self.writer.close()
             with open(self.path, "wb") as out:
                 out.write(_encode(_header(self.fmt, self.version, self.tool,
                                           params)))
@@ -114,10 +184,7 @@ class SpooledCapture:
             remove(self.spool_path)
         self.finished = True
     def discard(self):
-        try:
-            self.file.close()
-        except Exception:
-            pass
+        self.writer.abandon()
         remove(self.spool_path)
         remove(self.path)
 
@@ -174,10 +241,11 @@ class Stream:
     def _take(self, msg):
         if not isinstance(msg, dict):
             return
-        data = msg.get('data')
         # Valve Oil's Klipper also gives an LIS2DW's batch as one array('d')
-        # of time, x, y, z.
+        # of time, x, y, z, and makes its 'data' only for a client that
+        # reads it.
         samples = msg.get('samples')
+        data = None if samples else msg.get('data')
         if not data and not samples:
             return
         windows = self.windows
@@ -192,11 +260,11 @@ class Stream:
                 if len(values) != 4 * len(data):
                     values = None
         if values is not None:
-            # The whole batch inside the current window.
+            # The whole batch inside the current window. A batch's samples
+            # come in time order.
             window = windows[self.index]
-            times = values[0::4]
-            if min(times) >= window[1] \
-                    and (window[2] is None or max(times) <= window[2]):
+            if values[0] >= window[1] \
+                    and (window[2] is None or values[-4] <= window[2]):
                 self.last_time = values[-4]
                 self._write(window[0], values)
                 self._check_done()

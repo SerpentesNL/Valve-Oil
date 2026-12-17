@@ -498,6 +498,54 @@ pub unsafe extern "C" fn vo_bulk_decode(
     0
 }
 
+/// Bytes of one sample in the live view's datagram: its time as a double, then x, y and z as floats.
+pub const LIVE_SAMPLE_BYTES: usize = 20;
+
+/// Packs `count` samples of time, x, y and z, as `vo_bulk_decode` writes them, into the live view's datagram format
+/// (`shaketune.LIVE_SAMPLE`, `<dfff`), `LIVE_SAMPLE_BYTES` each at `out`. Each axis is rounded to the nearest float,
+/// as Python's `struct` rounds it. Returns 0, or -1 for a null or misaligned `samples`, a null `out`, or a `count`
+/// whose bytes don't fit in memory.
+///
+/// # Safety
+/// `samples` is null or holds `count * 4` doubles. `out` is null or holds `count * LIVE_SAMPLE_BYTES` bytes, apart from
+/// `samples`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vo_bulk_pack_live(samples: *const f64, count: u64, out: *mut u8) -> i32 {
+    let rows = samples.cast::<[f64; 4]>();
+    if rows.is_null() || !rows.is_aligned() || out.is_null() {
+        return -1;
+    }
+    let Ok(count) = usize::try_from(count) else {
+        return -1;
+    };
+    let fits = count
+        .checked_mul(size_of::<[f64; 4]>())
+        .is_some_and(|bytes| bytes <= isize::MAX as usize);
+    if !fits {
+        return -1;
+    }
+    // SAFETY: the caller gives `count * 4` doubles at `samples`, aligned as checked, and `count * LIVE_SAMPLE_BYTES`
+    // bytes at `out`, which is smaller.
+    let (rows, out) = unsafe {
+        (
+            core::slice::from_raw_parts(rows, count),
+            core::slice::from_raw_parts_mut(out, count * LIVE_SAMPLE_BYTES),
+        )
+    };
+    pack_live(rows, out);
+    0
+}
+
+fn pack_live(rows: &[[f64; 4]], out: &mut [u8]) {
+    for (row, record) in rows.iter().zip(out.chunks_exact_mut(LIVE_SAMPLE_BYTES)) {
+        let (time, axes) = record.split_at_mut(8);
+        time.copy_from_slice(&row[0].to_le_bytes());
+        for (value, bytes) in row[1..].iter().zip(axes.chunks_exact_mut(4)) {
+            bytes.copy_from_slice(&(*value as f32).to_le_bytes());
+        }
+    }
+}
+
 #[cfg(all(not(test), panic = "abort"))]
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {

@@ -163,6 +163,43 @@ class BoxStatusCopyTest(unittest.TestCase):
         self.assertEqual(status["box"]["nested"]["drying"]["end_time"], 0.0)
         self.assertIs(module.copy.copy, copy.copy)
 
+    def test_copy_matches_deepcopy_and_enters_only_containers(self) -> None:
+        rng = random.Random(7)
+
+        def tree(depth):
+            kind = rng.randrange(8 if depth < 4 else 4)
+            if kind < 4:
+                return ["text", 3, 2.5, None, True][rng.randrange(5)]
+            if kind < 6:
+                return {"k%d" % n: tree(depth + 1) for n in range(rng.randrange(6))}
+            if kind < 7:
+                return [tree(depth + 1) for _n in range(rng.randrange(6))]
+            return tuple(tree(depth + 1) for _n in range(rng.randrange(4)))
+
+        def containers(value):
+            if isinstance(value, dict):
+                return 1 + sum(containers(item) for item in value.values())
+            if isinstance(value, (list, tuple)):
+                return 1 + sum(containers(item) for item in value)
+            return 0
+
+        plain_copy = klipper_health._plain_copy
+        for _n in range(200):
+            status = {"box": tree(0), "slots": [tree(1), {"color": ["#FF0000"]}]}
+            calls = []
+
+            def counted(value):
+                calls.append(value)
+                return plain_copy(value)
+            with mock.patch.object(klipper_health, "_plain_copy", counted):
+                copied = klipper_health._deepcopy(status)
+
+            self.assertEqual(copied, copy.deepcopy(status))
+            self.assertEqual(json.dumps(copied), json.dumps(status))
+            self.assertIsNot(copied["slots"][1]["color"], status["slots"][1]["color"])
+            # Plain values are taken as they are, without a call each.
+            self.assertEqual(len(calls), containers(status))
+
     def test_other_values_keep_deepcopy(self) -> None:
         _module, controller = self.controller()
         klipper_health.lighten_status_copy(controller)
