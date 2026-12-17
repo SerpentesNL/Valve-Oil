@@ -108,10 +108,38 @@ class BatchWebhooksClient:
     def handle_batch(self, msg):
         if self.cconn.is_closed():
             return False
+        if isinstance(msg, NativeBatch):
+            # Valve Oil: JSON can't carry the array, so API clients get the
+            # batch as stock Klipper sends it.
+            msg = msg.stock()
         tmp = dict(self.template)
         tmp['params'] = msg
         self.cconn.send(tmp)
         return True
+
+# Valve Oil: a batch decoded by vo_klippy.so. 'samples' holds its samples as
+# an array('d') of time, x, y, z, for clients that take them whole. 'data',
+# the list of (time, x, y, z) tuples every other client reads, is made the
+# first time one reads it.
+class NativeBatch(dict):
+    __slots__ = ()
+    def __missing__(self, key):
+        if key != 'data':
+            raise KeyError(key)
+        data = self['data'] = list(struct.iter_unpack('dddd',
+                                                      self['samples']))
+        return data
+    def __contains__(self, key):
+        return key == 'data' or dict.__contains__(self, key)
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
+    def stock(self):
+        msg = {key: value for key, value in self.items() if key != 'samples'}
+        msg['data'] = self['data']
+        return msg
 
 SENSOR_BULK_FMT = "sensor_bulk_data oid=%c sequence=%hu data=%*s"
 

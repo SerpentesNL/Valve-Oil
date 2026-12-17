@@ -43,12 +43,12 @@ TREE_ROOT = "/home/qidi/vo-klipper"
 CHELPER_PAYLOAD_SUBDIR = "system/klipper_tree"
 CHELPER_PAYLOAD = Path(__file__).resolve().parents[1] / CHELPER_PAYLOAD_SUBDIR / "c_helper.so"
 # klipper/klippy/chelper's sources and the library scripts/build_klipper_chelper.py builds from them.
-CHELPER_SOURCES_SHA256 = "0ca83a1d74bb32df5ebadbb22aceb43db7181fd57a57baf56c95412f2e0359e6"
+CHELPER_SOURCES_SHA256 = "5837ce57101d01aabf95e3be72019d284b4fa5fd4aa41d19365bde6ceb324d1e"
 CHELPER_SHA256 = "390baeebd44e7276b62aceeebcbfedf8482c75176a54506fa4aa59fe2e93e2dd"
 CHELPER_SIZE = 432328
 # Valve Oil's Rust library for Klipper, which scripts/build_vo_services.py builds from rust/crates/vo-klippy.
 VO_KLIPPY_PAYLOAD = Path(__file__).resolve().parents[1] / CHELPER_PAYLOAD_SUBDIR / "vo_klippy.so"
-VO_KLIPPY_SHA256 = "1643f9ca47caec0014b36c6659b1a522d65666118c6e9bd9269d172bc16b97ca"
+VO_KLIPPY_SHA256 = "19eb6ada8b11a7c3381efc068fbd0da9e6bacaa91a8921da136c8e69f2251e01"
 # The upstream release the tree is built on (klipper/README.md); klippy/.version adds the package version.
 KLIPPER_VERSION = "v0.14.0"
 

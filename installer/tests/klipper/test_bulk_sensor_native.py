@@ -426,6 +426,45 @@ class NativeReaderTests(unittest.TestCase):
         self.assertEqual(flat(msg["data"]), msg["samples"].tobytes())
         self.assertTrue(all(len(sample) == 4 for sample in msg["data"]))
 
+    def test_lis2dw_data_is_made_only_when_read(self):
+        """A batch's 'data' tuples are made for the first client that reads them, once, and not for one that takes
+        'samples' whole."""
+        rig = Rig(Board(), FakeNative())
+        rig.reader.note_start()
+        for block in rig.board.emit(20):
+            rig.receive(block)
+        msg = rig.chip._process_batch(0.)
+        self.assertFalse(dict.__contains__(msg, "data"))
+        self.assertIn("data", msg)
+        self.assertEqual(msg.get("samples").typecode, "d")
+        self.assertFalse(dict.__contains__(msg, "data"))
+        data = msg.get("data")
+        self.assertIs(msg["data"], data)
+        self.assertEqual(flat(data), msg["samples"].tobytes())
+        self.assertIsNone(msg.get("absent"))
+        with self.assertRaises(KeyError):
+            msg["absent"]
+
+    def test_an_api_client_gets_the_batch_as_stock_sends_it(self):
+        """lis2dw/dump_lis2dw's clients get JSON: the batch's 'data', errors and overflows, and no array, which JSON
+        can't carry and whose encoding error would shut Klipper down."""
+        rig = Rig(Board(), FakeNative())
+        rig.reader.note_start()
+        for block in rig.board.emit(6):
+            rig.receive(block)
+        msg = rig.chip._process_batch(0.)
+        sent = []
+        connection = types.SimpleNamespace(is_closed=lambda: False, send=sent.append)
+        request = types.SimpleNamespace(get_client_connection=lambda: connection,
+                                        get_dict=lambda name, default: {"method": "lis2dw/dump_lis2dw"})
+        client = bulk_sensor.BatchWebhooksClient(request)
+        self.assertTrue(client.handle_batch(msg))
+        params = json.loads(json.dumps(sent[0]))["params"]
+        self.assertEqual(set(params), {"data", "errors", "overflows"})
+        self.assertEqual(flat(tuple(sample) for sample in params["data"]), msg["samples"].tobytes())
+        self.assertEqual((params["errors"], params["overflows"]), (msg["errors"], msg["overflows"]))
+        self.assertEqual(sent[0]["method"], "lis2dw/dump_lis2dw")
+
     def test_start_end_and_pull_use_the_ring(self):
         """Starting and ending a measurement empty the ring, as they empty the Python queue, and a batch decodes once."""
         native = FakeNative()
@@ -557,6 +596,25 @@ class HostLibraryTests(unittest.TestCase):
         for mode in ("lis2dw", "raw"):
             compare_with_stock(self, RealNative(loaded), mode, batches=16)
 
+    def test_the_library_packs_the_live_view_as_struct_does(self):
+        """Shake&Tune's live view gets each sample as Python's struct packs it, '<dfff', at the offset asked for."""
+        loaded = HOST_LOADER.get_lib()
+        rng = random.Random(5)
+        samples = array.array("d")
+        for i in range(400):
+            samples.extend((1000. + i / 1600., rng.uniform(-2e5, 2e5), rng.uniform(-2e5, 2e5), rng.uniform(-1, 1)))
+        expected = b"".join(struct.pack("<dfff", *samples[i:i + 4]) for i in range(0, len(samples), 4))
+        buf = bytearray(b"\xaa" * (7 + len(expected) + 3))
+        self.assertTrue(HOST_LOADER.pack_live(samples, buf, 7))
+        self.assertEqual(bytes(buf[7:-3]), expected)
+        self.assertEqual(bytes(buf[:7] + buf[-3:]), b"\xaa" * 10)
+        # A buffer without room for them, or samples that aren't doubles, are refused and left alone.
+        short = bytearray(len(expected) - 1)
+        self.assertFalse(HOST_LOADER.pack_live(samples, short, 0))
+        self.assertEqual(short, bytearray(len(expected) - 1))
+        self.assertFalse(HOST_LOADER.pack_live(array.array("f", samples), bytearray(len(expected)), 0))
+        self.assertIsNotNone(loaded)
+
     def test_clear_empties_the_ring(self):
         """Starting a measurement drops what the last one left in the ring, as stock drops its Python queue."""
         loaded = HOST_LOADER.get_lib()
@@ -594,11 +652,16 @@ class CaptureTests(unittest.TestCase):
             for _ in range(160):
                 data.append((t, rng.uniform(-1e4, 1e4), rng.uniform(-1e4, 1e4), rng.uniform(-1e4, 1e4)))
                 t += 1. / 1600
-            msg = {"errors": 0, "overflows": 0}
+            samples = array.array("d", itertools.chain.from_iterable(data))
+            if "native" in keys:
+                msg = bulk_sensor.NativeBatch(samples=samples, errors=0, overflows=0)
+                self.batches.append(msg)
+            else:
+                msg = {"errors": 0, "overflows": 0}
             if "data" in keys:
                 msg["data"] = data
             if "samples" in keys:
-                msg["samples"] = array.array("d", itertools.chain.from_iterable(data))
+                msg["samples"] = samples
             for client in clients:
                 client(msg)
         return written, stream.counts
@@ -606,9 +669,100 @@ class CaptureTests(unittest.TestCase):
     def test_samples_write_the_same_capture_as_data(self):
         expected = self.record({"data"})
         self.assertEqual({name for name, _ in expected[0]}, {"a", "b"})
-        for keys in ({"data", "samples"}, {"samples"}):
+        for keys in ({"data", "samples"}, {"samples"}, {"native"}):
             with self.subTest(keys=sorted(keys)):
+                self.batches = []
                 self.assertEqual(self.record(keys), expected)
+                # The capture never has an LIS2DW's batch made into tuples.
+                self.assertFalse(any(dict.__contains__(msg, "data") for msg in self.batches))
+
+
+def _record(header, payload=b""):
+    return json.dumps(header, separators=(",", ":")).encode() + b"\n" + payload
+
+
+class CaptureFileTests(unittest.TestCase):
+    """Capture files are written off Klipper's main loop, record for record as Shake&Tune's format has them."""
+
+    def batches(self):
+        rng = random.Random(3)
+        for name in ("x", 'é "quoted"', "x"):
+            yield name, array.array("d", (rng.uniform(-1e4, 1e4) for _ in range(4 * rng.randint(1, 900))))
+
+    def test_a_capture_holds_its_records_in_order(self):
+        path = temp_path("vo-capture-") / "a.vost"
+        capture = accel_capture.Capture(str(path), "tool", {"axis": "x"}, "fmt", 1)
+        expected = b""
+        for name, values in self.batches():
+            capture.samples(name, values)
+            expected += _record({"m": name, "n": len(values) // 4}, values.tobytes())
+        capture.samples("x", array.array("d"))
+        capture.cruise("x", 1.5, 2.5)
+        capture.rest("x", [(0., 1.), (3., 4.)])
+        capture.finish()
+        expected += _record({"m": "x", "cruise": [1.5, 2.5]}) + _record({"m": "x", "rest": [[0., 1.], [3., 4.]]})
+        expected += _record({"end": True})
+        written = path.read_bytes()
+        first, rest = written.split(b"\n", 1)
+        self.assertEqual(json.loads(first)["params"], {"axis": "x"})
+        self.assertEqual(rest, expected)
+        self.assertTrue(capture.finished)
+
+    def test_a_spooled_capture_puts_its_parameters_first(self):
+        path = temp_path("vo-capture-") / "run.vopc"
+        capture = accel_capture.SpooledCapture(str(path), "tool", "fmt", 1)
+        expected = b""
+        for name, values in self.batches():
+            capture.samples(name, values)
+            expected += _record({"m": name, "n": len(values) // 4}, values.tobytes())
+        capture.finish({"run": 1})
+        first, rest = path.read_bytes().split(b"\n", 1)
+        self.assertEqual(json.loads(first)["params"], {"run": 1})
+        self.assertEqual(rest, expected + _record({"end": True}))
+        self.assertEqual(os.listdir(path.parent), ["run.vopc"])
+
+    def test_a_write_error_fails_the_capture_when_it_finishes(self):
+        """The disk filling mid-measurement fails the test at its end, and the capture is removed."""
+        for spooled in (False, True):
+            with self.subTest(spooled=spooled):
+                path = temp_path("vo-capture-") / "a.vost"
+                if spooled:
+                    capture = accel_capture.SpooledCapture(str(path), "tool", "fmt", 1)
+                else:
+                    capture = accel_capture.Capture(str(path), "tool", {}, "fmt", 1)
+                real = capture.writer.file
+                writes = []
+
+                class Full:
+                    def write(self, data):
+                        writes.append(data)
+                        raise OSError(28, "No space left on device")
+
+                    def close(self):
+                        real.close()
+
+                capture.writer.file = Full()
+                for name, values in self.batches():
+                    capture.samples(name, values)
+                with self.assertRaisesRegex(OSError, "No space"):
+                    capture.finish({}) if spooled else capture.finish()
+                self.assertEqual(len(writes), 1)
+                capture.discard()
+                self.assertEqual(os.listdir(path.parent), [])
+
+    def test_discarding_closes_and_removes_the_capture(self):
+        for spooled in (False, True):
+            with self.subTest(spooled=spooled):
+                path = temp_path("vo-capture-") / "a.vost"
+                if spooled:
+                    capture = accel_capture.SpooledCapture(str(path), "tool", "fmt", 1)
+                else:
+                    capture = accel_capture.Capture(str(path), "tool", {}, "fmt", 1)
+                for name, values in self.batches():
+                    capture.samples(name, values)
+                capture.discard()
+                self.assertTrue(capture.writer.file.closed)
+                self.assertEqual(os.listdir(path.parent), [])
 
 
 if __name__ == "__main__":

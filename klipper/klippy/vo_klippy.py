@@ -13,7 +13,7 @@ LIB_ENV = "VO_KLIPPY_LIB"
 
 SYMBOLS = ("vo_bulk_ring_bytes", "vo_bulk_ring_init", "vo_bulk_ring_sink",
            "vo_bulk_ring_clear", "vo_bulk_ring_pending",
-           "vo_bulk_ring_dropped", "vo_bulk_decode",
+           "vo_bulk_ring_dropped", "vo_bulk_decode", "vo_bulk_pack_live",
            "vo_sweep_bytes", "vo_sweep_init", "vo_sweep_append",
            "vo_sweep_stop", "vo_sweep_generate")
 
@@ -56,6 +56,29 @@ def get_lib():
         _tried = True
         _loaded = _load()
     return _loaded
+
+# Bytes of one sample in Shake&Tune's live view datagram, '<dfff'
+LIVE_SAMPLE_BYTES = 20
+
+# Packs an array('d') of time, x, y, z, as an LIS2DW's batch gives it, into
+# the live view's sample records at offset in buf, a bytearray with room for
+# them. False without the library, or when it refuses.
+def pack_live(samples, buf, offset):
+    loaded = get_lib()
+    count = len(samples) // 4
+    if loaded is None or samples.typecode != 'd' \
+            or len(buf) - offset < count * LIVE_SAMPLE_BYTES:
+        return False
+    ffi, lib = loaded
+    if not count:
+        return True
+    try:
+        out = ffi.from_buffer("uint8_t[]", buf)
+        return lib.vo_bulk_pack_live(ffi.from_buffer("double[]", samples),
+                                     count, out + offset) == 0
+    except Exception:
+        logging.exception("vo_klippy: packing the live view's samples failed")
+        return False
 
 # A resonance test's (time, accel, freq) entries, kept as one array of
 # doubles. It reads as the list of tuples the test generators return, at
