@@ -17,11 +17,7 @@ function useToolButtons(box: BoxState) {
 }
 
 /** The tool buttons, or nothing when no Box tool can be loaded (no Box, or the Box is off). */
-export function BoxTools({ box: given }: { box?: BoxState }) {
-  return given ? <BoxToolButtons box={given} /> : <OwnBoxTools />
-}
-
-function OwnBoxTools() {
+export function BoxTools() {
   return <BoxToolButtons box={useBox()} />
 }
 
@@ -58,7 +54,7 @@ export function BoxToolsCard() {
   if (useToolButtons(box).length === 0) return null
   return (
     <Card title={t('box.tools.title')} aside={box.printState === 'printing' ? t('box.tools.unavailable_printing') : undefined}>
-      <BoxTools box={box} />
+      <BoxToolButtons box={box} />
     </Card>
   )
 }
