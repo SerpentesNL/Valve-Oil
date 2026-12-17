@@ -12,7 +12,7 @@ import { statusRequest } from '../../state/valve-oil'
 import { errorText } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
 import { joinable, parseWifi, WIFI_BLOCKERS, WIFI_POLL_MS, wifiBand, wifiBars, wifiPasswordProblem, type NetworkLink, type WifiBlocker, type WifiJoin, type WifiNetwork, type WifiStatus } from './wifi'
-import { CardFooter, Row, SettingsCard } from './common'
+import { CardFooter, Row, SettingsCard, WaitingCard } from './common'
 import { useStatusRead } from './status-read'
 import { t, type MessageKey } from '../../i18n'
 
@@ -98,9 +98,9 @@ export function NetworkSettings() {
 
   if (absent)
     return (
-      <Card title={t('settings.network.title')} icon={<Wifi size={14} />}>
-        <p className="m-0 text-ink-2">{t('settings.network.needs_newer')}</p>
-      </Card>
+      <WaitingCard title={t('settings.network.title')} icon={<Wifi size={14} />} waiting={false}>
+        {t('settings.network.needs_newer')}
+      </WaitingCard>
     )
   if (!loaded)
     return (

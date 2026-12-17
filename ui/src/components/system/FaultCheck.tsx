@@ -8,6 +8,7 @@ import { clearSupportError, downloadSupportBundle, statusRequest, useValveOil } 
 import { errorText, saveBlob } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
 import { useStatusRead } from '../settings/status-read'
+import { WaitingCard } from '../settings/common'
 import { FAULT_CHECK_POLL_MS, FAULT_CHECK_SINCE, faultReportName, parseFaultCheck, type FaultCheckSince, type FaultFinding, type FaultResult, type FaultSeverity } from './fault-check'
 import { locale, t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -64,13 +65,12 @@ export function FaultCheckCard() {
 
   const title = t('system.diagnostics.check.title')
   const icon = <Stethoscope size={15} />
-  if (absent) {
+  if (absent)
     return (
-      <Card title={title} icon={icon}>
-        <p className="m-0 text-ink-2">{t('system.diagnostics.check.needs_newer')}</p>
-      </Card>
+      <WaitingCard title={title} icon={icon} waiting={false}>
+        {t('system.diagnostics.check.needs_newer')}
+      </WaitingCard>
     )
-  }
 
   const busy = running || starting
   const result = check?.state === 'done' ? check.result : null

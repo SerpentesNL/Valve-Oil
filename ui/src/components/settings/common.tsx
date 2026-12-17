@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { LoaderCircle, Plus, X } from 'lucide-react'
 import { Card, Spinner, Toggle } from '../ui'
 import { useUiSetting, type UI_DEFAULTS, type UiSettingPath } from './fluidd'
@@ -180,6 +180,11 @@ export function ChipList<T extends string | number>({ kind, value, onChange, par
       )}
     </div>
   )
+}
+
+/** A swatch that opens the browser's color picker. */
+export function ColorInput(props: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
+  return <input type="color" className="h-[34px] w-14 cursor-pointer rounded-lg border-0 bg-transparent p-0" {...props} />
 }
 
 /** A label and a value on one line, inside a panel. */

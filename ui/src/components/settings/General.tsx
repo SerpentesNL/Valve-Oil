@@ -4,7 +4,7 @@ import { confirm, Segmented } from '../ui'
 import { attempt, toast } from '../toast'
 import { setTheme, useThemePreference } from '../../lib/theme'
 import { deleteItem, getItem, VALVE_OIL_UI } from '../../state/database'
-import { Row, SettingsCard, TextField, UiToggleRow } from './common'
+import { ColorInput, Row, SettingsCard, TextField, UiToggleRow } from './common'
 import { useUiSetting } from './fluidd'
 import { browserLanguage, LANGUAGES, languageStore, locale, setLanguage, t, type LangChoice } from '../../i18n'
 import { useStore } from '../../lib/store'
@@ -259,10 +259,8 @@ function ColorRow() {
           )
         })}
       </div>
-      <input
+      <ColorInput
         ref={input}
-        type="color"
-        className="h-8 w-12 cursor-pointer rounded-md border-0 bg-transparent p-0"
         aria-label={t('settings.general.color')}
         // i18n-ignore: Valve Oil's amber, the default accent
         value={draft ?? color ?? '#f2b05a'}

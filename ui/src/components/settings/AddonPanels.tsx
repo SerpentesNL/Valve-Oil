@@ -60,20 +60,17 @@ function Ext({ href, children }: { href: string; children: ReactNode }) {
   )
 }
 
-function Addresses({ list }: { list: string[] }) {
+/** A link to the web page at a host's address. */
+function HostLink({ host }: { host: string }) {
   return (
-    <span className="grid justify-items-end">
-      {list.map((a) =>
-        isIpv4(a) ? (
-          <a key={a} href={`http://${a}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
-            {a}
-          </a>
-        ) : (
-          <span key={a}>{a}</span>
-        ),
-      )}
-    </span>
+    <a href={`http://${host}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
+      {host}
+    </a>
   )
+}
+
+function Addresses({ list }: { list: string[] }) {
+  return <span className="grid justify-items-end">{list.map((a) => (isIpv4(a) ? <HostLink key={a} host={a} /> : <span key={a}>{a}</span>))}</span>
 }
 
 /** Whether the add-on is linked to its account, and with a link there when it is. */
@@ -342,9 +339,7 @@ export function TailscalePanel({ addon }: { addon: VoAddon }) {
               {status.tailnet && <KV k={t('settings.addons.panel.tailscale.tailnet')}>{status.tailnet}</KV>}
               {status.name && (
                 <KV k={t('settings.addons.panel.tailscale.name')}>
-                  <a href={`http://${status.name}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
-                    {status.name}
-                  </a>
+                  <HostLink host={status.name} />
                 </KV>
               )}
               {status.addresses.length > 0 && (

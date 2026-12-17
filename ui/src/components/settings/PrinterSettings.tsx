@@ -80,11 +80,20 @@ function SettingTitle({ name, doc }: { name: string; doc: string }) {
   )
 }
 
-function ResetButton({ value, disabled, onClick }: { value: string; disabled: boolean; onClick: () => void }) {
+/** A button that reads as a link in a setting's text. */
+function TextButton({ disabled, onClick, children }: { disabled: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" className="inline-flex items-center gap-1 border-0 bg-transparent p-0 align-baseline font-medium text-accent-ink hover:underline" disabled={disabled} onClick={onClick}>
-      <RotateCcw size={11} /> {t('settings.printer.reset', { value })}
+      {children}
     </button>
+  )
+}
+
+function ResetButton({ value, disabled, onClick }: { value: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <TextButton disabled={disabled} onClick={onClick}>
+      <RotateCcw size={11} /> {t('settings.printer.reset', { value })}
+    </TextButton>
   )
 }
 
@@ -101,9 +110,9 @@ function SettingRow({ setting, value, inUse, disabled, inactive }: { setting: Vo
       {inUse !== undefined && (
         <>
           {t('settings.printer.in_config')}{' '}
-          <button type="button" className="inline-flex items-center gap-1 border-0 bg-transparent p-0 align-baseline font-medium text-accent-ink hover:underline" disabled={disabled} onClick={() => save(inUse)}>
+          <TextButton disabled={disabled} onClick={() => save(inUse)}>
             <Save size={11} /> {t('settings.printer.keep', { value: shownValue(setting, inUse) })}
-          </button>
+          </TextButton>
         </>
       )}
       {changed && <ResetButton value={shownValue(setting, setting.default)} disabled={disabled} onClick={() => save(setting.default)} />}
