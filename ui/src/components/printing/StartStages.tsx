@@ -1,33 +1,11 @@
 import { Check, Circle, Loader2 } from 'lucide-react'
-import { t } from '../../i18n'
+import { t, type MessageKey } from '../../i18n'
 import { qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import type { StartStage } from '../../state/start-stages'
 
-function stageName(name: string): string {
-  switch (name) {
-    case 'heat_bed':
-      return t('home.job.stage.heat_bed')
-    case 'heat_chamber':
-      return t('home.job.stage.heat_chamber')
-    case 'homing':
-      return t('home.job.stage.homing')
-    case 'load':
-      return t('home.job.stage.load')
-    case 'clean_nozzle':
-      return t('home.job.stage.clean_nozzle')
-    case 'level':
-      return t('home.job.stage.level')
-    case 'home_z':
-      return t('home.job.stage.home_z')
-    case 'mesh':
-      return t('home.job.stage.mesh')
-    case 'prime':
-      return t('home.job.stage.prime')
-    default:
-      // A stage a newer Valve Oil reports, by its name.
-      return name.replace(/_/g, ' ')
-  }
-}
+const STAGES = ['heat_bed', 'heat_chamber', 'homing', 'load', 'clean_nozzle', 'level', 'home_z', 'mesh', 'prime']
+// A stage a newer Valve Oil reports shows by its name.
+const stageName = (name: string) => (STAGES.includes(name) ? t(`home.job.stage.${name}` as MessageKey) : name.replace(/_/g, ' '))
 
 function stageDetail({ detail, state }: StartStage): string | null {
   if (!detail) return null

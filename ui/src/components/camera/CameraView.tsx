@@ -135,29 +135,21 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const ratio = cameraRatio(cam, measured)
   return (
     <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, flex: `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } : undefined} onDoubleClick={fs.toggle}>
-      {adaptive ? (
-        still ? (
-          <img
-            ref={img}
-            alt={cam.name}
-            className="absolute inset-0 h-full w-full object-contain"
-            style={{ transform }}
-            onLoad={(e) => fit && !shapeRead && readShape(e.currentTarget)}
-          />
-        ) : null
-      ) : failed ? null : live ? (
+      {(adaptive ? !!still : live && !failed) && (
         <img
           ref={img}
           alt={cam.name}
           className="absolute inset-0 h-full w-full object-contain"
           style={{ transform }}
           onLoad={(e) => {
-            clearRetry()
-            failures.current = 0
-            setExhausted(false)
+            if (!adaptive) {
+              clearRetry()
+              failures.current = 0
+              setExhausted(false)
+            }
             if (fit && !shapeRead) readShape(e.currentTarget)
           }}
-          onError={() => {
+          onError={adaptive ? undefined : () => {
             clearRetry()
             const attempt = ++failures.current
             setFailed(true)
@@ -173,7 +165,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
             }
           }}
         />
-      ) : null}
+      )}
       {unavailable && (
         <div className="grid h-full place-content-center justify-items-center gap-2 text-[#9aa1ad]">
           <span className="flex items-center gap-2">
