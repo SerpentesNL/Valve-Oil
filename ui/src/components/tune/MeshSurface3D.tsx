@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
 import { Tip } from './chart'
-import { orbitProject, type Projected } from './orbit'
+import { fitCanvas, orbitProject, seg, shape, useWheelZoom, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
 
@@ -28,8 +28,6 @@ const DEFAULT_VIEW = { az: -32, el: 32, zoom: 1 }
 // The Z axis box is this tall relative to the bed's longer side, like ECharts' default 3D grid.
 const BOX_HEIGHT = 0.55
 
-type Point = { sx: number; sy: number }
-
 type Hover = { x: number; y: number; z: number; sx: number; sy: number; label?: string }
 
 /** The theme's colours the surface is drawn in. */
@@ -48,30 +46,8 @@ function readColors(el: Element): Colors {
   }
 }
 
-/** Sizes a canvas's backing store for the device pixel ratio, only when it changes: a reassignment clears and reallocates it. */
-function fitCanvas(c: HTMLCanvasElement, width: number, height: number, dpr: number) {
-  const W = Math.round(width * dpr)
-  const H = Math.round(height * dpr)
-  if (c.width !== W) c.width = W
-  if (c.height !== H) c.height = H
-}
 
 const sameHover = (a: Hover | null, b: Hover | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.z === b.z && a.sx === b.sx && a.sy === b.sy && a.label === b.label)
-
-/** A line from a to b in the current stroke style. */
-function seg(ctx: CanvasRenderingContext2D, a: Point, b: Point) {
-  ctx.beginPath()
-  ctx.moveTo(a.sx, a.sy)
-  ctx.lineTo(b.sx, b.sy)
-  ctx.stroke()
-}
-
-/** A closed path through the points, to fill or stroke. */
-function shape(ctx: CanvasRenderingContext2D, pts: Point[]) {
-  ctx.beginPath()
-  pts.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)))
-  ctx.closePath()
-}
 
 /**
  * A bed mesh as a shaded surface on canvas: drag to rotate, scroll or pinch to zoom, hover for a point's height.
@@ -340,17 +316,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
     resetView: () => setView(DEFAULT_VIEW),
   }))
 
-  // Zoom with the wheel; React's onWheel is passive, so it can't stop the page scrolling.
-  useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      setView((v) => ({ ...v, zoom: Math.min(3, Math.max(0.5, v.zoom * Math.exp(-e.deltaY * 0.0015))) }))
-    }
-    c.addEventListener('wheel', onWheel, { passive: false })
-    return () => c.removeEventListener('wheel', onWheel)
-  }, [])
+  useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number) => {
     let best: (Hover & { d: number }) | null = null

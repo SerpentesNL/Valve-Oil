@@ -7,7 +7,7 @@ import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
 import { Tip } from './chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { orbitProject, type OrbitView, type Projected } from './orbit'
+import { fitCanvas, orbitProject, seg, shape, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
@@ -89,11 +89,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const c = canvas.current
     if (!c) return
     const dpr = window.devicePixelRatio || 1
-    // Setting a canvas's size clears and reallocates it, so only a new size sets it.
-    const W = Math.round(width * dpr)
-    const H = Math.round(height * dpr)
-    if (c.width !== W) c.width = W
-    if (c.height !== H) c.height = H
+    fitCanvas(c, width, height, dpr)
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -114,24 +110,15 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const f1 = freqs[freqs.length - 1]
     const s0 = speeds[0]
     const s1 = speeds[speeds.length - 1]
-    const seg = (a: Projected, b: Projected) => {
-      ctx.beginPath()
-      ctx.moveTo(a.sx, a.sy)
-      ctx.lineTo(b.sx, b.sy)
-      ctx.stroke()
-    }
     // The floor with its frequency and speed lines.
     ctx.lineWidth = 1
     ctx.strokeStyle = line
     ctx.globalAlpha = 0.55
     const fTicks = logTicks(f0, f1, width < 560 ? 120 : 260)
-    for (const f of fTicks) seg(project(f, s0, lo), project(f, s1, lo))
-    for (const s of speeds) seg(project(f0, s, lo), project(f1, s, lo))
+    for (const f of fTicks) seg(ctx, project(f, s0, lo), project(f, s1, lo))
+    for (const s of speeds) seg(ctx, project(f0, s, lo), project(f1, s, lo))
     ctx.globalAlpha = 1
-    const corners = [project(f0, s0, lo), project(f1, s0, lo), project(f1, s1, lo), project(f0, s1, lo)]
-    ctx.beginPath()
-    corners.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)))
-    ctx.closePath()
+    shape(ctx, [project(f0, s0, lo), project(f1, s0, lo), project(f1, s1, lo), project(f0, s1, lo)])
     ctx.stroke()
     // The height axis on the corner farthest back.
     const cornerFS: [number, number][] = [
@@ -141,7 +128,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       [f0, s1],
     ]
     const back = cornerFS.reduce((best, k) => (project(k[0], k[1], lo).depth < project(best[0], best[1], lo).depth ? k : best))
-    seg(project(back[0], back[1], lo), project(back[0], back[1], hi))
+    seg(ctx, project(back[0], back[1], lo), project(back[0], back[1], hi))
     ctx.fillStyle = ink
     ctx.font = font
     ctx.textAlign = 'right'
@@ -183,9 +170,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     quads.sort((a, b) => a.depth - b.depth)
     ctx.lineJoin = 'round'
     for (const q of quads) {
-      ctx.beginPath()
-      q.pts.forEach((p, k) => (k ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)))
-      ctx.closePath()
+      shape(ctx, q.pts)
       ctx.fillStyle = q.fill
       ctx.fill()
       ctx.strokeStyle = q.fill
@@ -225,12 +210,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
         ctx.lineWidth = 1
         ctx.strokeStyle = ghostInk
         line(ghost)
-        ghost.forEach((g, n) => {
-          ctx.beginPath()
-          ctx.moveTo(g.sx, g.sy)
-          ctx.lineTo(path[n].sx, path[n].sy)
-          ctx.stroke()
-        })
+        ghost.forEach((g, n) => seg(ctx, g, path[n]))
         ctx.globalAlpha = 1
       }
       ctx.setLineDash([4, 3])
@@ -263,16 +243,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     return () => mo.disconnect()
   }, [])
-  useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      setView((v) => ({ ...v, zoom: Math.min(3, Math.max(0.5, v.zoom * Math.exp(-e.deltaY * 0.0015))) }))
-    }
-    c.addEventListener('wheel', onWheel, { passive: false })
-    return () => c.removeEventListener('wheel', onWheel)
-  }, [])
+  useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number): Hover | null => {
     let best: (Hover & { d: number }) | null = null
