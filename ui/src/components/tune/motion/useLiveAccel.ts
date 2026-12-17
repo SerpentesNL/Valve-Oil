@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { client } from '../../../state/printer'
 import { LiveConnection, type ConnectionState, type LiveEnv } from './live-connection'
 import { LiveData } from './live-data'
-import { liveSocketUrl } from './live-url'
+import { socketUrl } from '../../../lib/socket-url'
 import { holdMessage, samePeaks, stopHoldMessage, tapMessage, type LivePeak, type TapState } from './live-protocol'
 import { t } from '../../../i18n'
 
@@ -13,7 +13,7 @@ export function browserLiveEnv(): LiveEnv {
   return {
     // A one-shot token proves this session when Moonraker requires logins, as the Printer screen card does.
     token: async () => (await client.call<string>('access.oneshot_token')) ?? '',
-    url: (token) => liveSocketUrl(client.httpBase, token),
+    url: (token) => socketUrl('/vo-status/live', client.httpBase, token),
     socket: (url) => new WebSocket(url) as unknown as ReturnType<LiveEnv['socket']>,
     doc: document,
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),

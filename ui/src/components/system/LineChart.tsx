@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useMemo, useState, type PointerEvent as RPointerEvent } from 'react'
+import { ChartTip } from '../ui'
+import { AxisText, beside, pointerX } from '../chart'
+import { useResize } from '../../lib/resize'
 import { locale } from '../../i18n'
 
 // A plain SVG time chart: thin lines, a recessive grid, gaps where a value is missing (NaN), and a crosshair with the
@@ -39,16 +42,9 @@ export function LineChart({
   digits?: number
   axis?: boolean
 }) {
-  const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  const box = useResize<HTMLDivElement>((_, r) => r && setWidth(Math.floor(r.width)))
   const [hover, setHover] = useState<number | null>(null)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
 
   const left = axis ? 38 : 2
   const right = 4
@@ -129,8 +125,7 @@ export function LineChart({
   }, [spanMs, plotW, tStart, tEnd])
 
   const onMove = (e: RPointerEvent) => {
-    const rect = (e.currentTarget as SVGElement).getBoundingClientRect()
-    const t = tStart + ((e.clientX - rect.left - left) / plotW) * spanMs
+    const t = tStart + ((pointerX(e) - left) / plotW) * spanMs
     if (!times.length || t < times[0] - 2000) return setHover(null)
     setHover(nearest(times, t))
   }
@@ -147,16 +142,16 @@ export function LineChart({
             ticks.map((v) => (
               <g key={v}>
                 <line x1={left} x2={left + plotW} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={1} />
-                <text x={left - 6} y={y(v) + 3.5} textAnchor="end" fontSize={10.5} fill="var(--ink-3)" className="num">
+                <AxisText x={left - 6} y={y(v) + 3.5} textAnchor="end">
                   {fmtTick(v)}
-                </text>
+                </AxisText>
               </g>
             ))}
           {axis &&
             xTicks.map((t) => (
-              <text key={t} x={x(t)} y={height - 4} textAnchor="middle" fontSize={10.5} fill="var(--ink-3)" className="num">
+              <AxisText key={t} x={x(t)} y={height - 4} textAnchor="middle">
                 {hourMinute().format(t)}
-              </text>
+              </AxisText>
             ))}
           {paths.map(({ s, area }) => area && <path key={`a${s.key}`} d={area} fill={s.color} fillOpacity={s.fill} stroke="none" />)}
           {paths.map(({ s, d }) => (
@@ -173,10 +168,7 @@ export function LineChart({
         </svg>
       )}
       {hv != null && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px]"
-          style={{ boxShadow: 'var(--shadow-overlay)', top: 0, ...(tipLeft > width / 2 ? { right: width - tipLeft + 10 } : { left: tipLeft + 10 }) }}
-        >
+        <ChartTip style={{ top: 0, ...beside(tipLeft, width) }}>
           <div className="num mb-0.5 text-ink-3">{new Date(times[hv]).toLocaleTimeString(locale())}</div>
           {series
             .filter((s) => !s.hidden)
@@ -187,7 +179,7 @@ export function LineChart({
                 <b className="num ml-auto pl-3 text-ink">{fmt(s.values[hv])}</b>
               </div>
             ))}
-        </div>
+        </ChartTip>
       )}
     </div>
   )

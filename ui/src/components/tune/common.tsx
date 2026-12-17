@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Info, TriangleAlert } from 'lucide-react'
 import { usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { useHomedAxes } from '../control/common'
+import { useResize } from '../../lib/resize'
 
 /** What the Tune tools need to know before they move the printer, as Fluidd decides it. */
 export function usePrinterFlags() {
@@ -19,16 +20,8 @@ export function usePrinterFlags() {
 
 /** An element's width, following resizes; 600 until measured. `now` measures it at once rather than at the first resize report. */
 export function useWidth<T extends HTMLElement>(now = true) {
-  const ref = useRef<T>(null)
   const [width, setWidth] = useState(600)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 600))
-    ro.observe(el)
-    if (now) setWidth(el.clientWidth || 600)
-    return () => ro.disconnect()
-  }, [now])
+  const ref = useResize<T>((el) => setWidth(el.clientWidth || 600), [now], now)
   return [ref, width] as const
 }
 
