@@ -5,6 +5,7 @@ import type { LivePeak } from './live-protocol'
 import { WATERFALL_ROWS, type LiveData, type Plane } from './live-data'
 import { columnBins, decadeTicks, fmtPow, freqTicks, LevelWindow, linear, median, peakText, placePeakLabels, PowerRange } from './scales'
 import { levelLog } from './live-protocol'
+import { sizeCanvas } from '../orbit'
 
 export const FONT = '"Montserrat Variable", Montserrat, system-ui, sans-serif'
 
@@ -50,12 +51,7 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
   const dpr = window.devicePixelRatio || 1
   const w = canvas.clientWidth
   const h = canvas.clientHeight
-  const W = Math.max(1, Math.round(w * dpr))
-  const H = Math.max(1, Math.round(h * dpr))
-  if (canvas.width !== W || canvas.height !== H) {
-    canvas.width = W
-    canvas.height = H
-  }
+  sizeCanvas(canvas, w, h, dpr)
   const ctx = canvas.getContext('2d')!
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   return { ctx, w, h, dpr }
