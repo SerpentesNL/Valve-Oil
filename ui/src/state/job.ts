@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTicking } from '../lib/browser'
-import { usePrinter } from './printer'
+import { printerNow, usePrinter } from './printer'
 import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
 import type { FileMeta, HistoryJob } from './files'
 import { startStages } from './start-stages'
@@ -126,5 +126,5 @@ export function useBedDryHome() {
 export function useBedDryLeft(): number | null {
   const dry = useBedDry()
   useTicking(dry != null, 15_000)
-  return dry ? bedDryLeft(dry, Date.now() / 1000) : null
+  return dry ? bedDryLeft(dry, printerNow()) : null
 }

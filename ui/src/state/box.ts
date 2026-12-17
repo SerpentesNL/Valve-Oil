@@ -2,7 +2,7 @@
 // commands are in box-model.ts, which has no import-time side effects; this file adds the stores and hooks.
 import { useEffect } from 'react'
 import { deepEqual, useStore } from '../lib/store'
-import { usePrinter, type PrinterState } from './printer'
+import { printerNow, usePrinter, type PrinterState } from './printer'
 import { useTicking } from '../lib/browser'
 import { ensureFilamentLists, filamentLists } from './filament-library'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxSlot } from '../qidi/qidi-box'
@@ -55,7 +55,7 @@ export function useBoxBusy() {
 /** heatLeft for a Box, from the clock at each render, which runs again every 15 seconds while the Box heats on a timer. */
 export function useHeatLeft(c: BoxClimate | undefined): number | null {
   useTicking(!!c?.target && c.endsAt != null, 15_000)
-  return heatLeft(c, Date.now() / 1000)
+  return heatLeft(c, printerNow())
 }
 
 /** The spool tag format last written, from VO UI or the VO screen, and its setter; a write starts on it. */

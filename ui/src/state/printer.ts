@@ -524,6 +524,8 @@ type ProcStat = Record<string, any>
 // time; its live host statistics carry that time as they're sent, which measures the difference.
 let hostClockOffsetSeconds = 0
 export const hostClockOffset = () => hostClockOffsetSeconds
+/** The printer's clock now, in epoch seconds, as Klipper's and Valve Oil's end times count. */
+export const printerNow = () => Date.now() / 1000 + hostClockOffsetSeconds
 
 function hostStats(p: ProcStat, prev: HostStats | null, initial: boolean): HostStats {
   const mr = initial ? p.moonraker_stats?.[p.moonraker_stats.length - 1] : p.moonraker_stats

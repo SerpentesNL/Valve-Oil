@@ -24,7 +24,7 @@ export function bedDry(status: PrinterState['status']): BedDry | null {
 }
 
 /**
- * Seconds left in a dry, counted down from the end the printer reports by this browser's clock, up to the whole minute
+ * Seconds left in a dry, counted down from the end the printer reports by the printer's clock, up to the whole minute
  * as a Box's timed heat counts (heatLeft), so a 12-hour dry shows 12 hours the moment it starts.
  */
 export function bedDryLeft(dry: BedDry, now: number): number {

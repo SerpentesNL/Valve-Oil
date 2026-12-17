@@ -485,7 +485,7 @@ export function listAnd(items: string[]): string {
 
 /**
  * Seconds left in a Box's timed heat, or null while it holds until turned off. It counts down from the end the printer
- * reports, by this browser's clock, up to the whole minute like a kitchen timer, so a heat for 8 hours shows 8 hours
+ * reports, by the printer's clock, up to the whole minute like a kitchen timer, so a heat for 8 hours shows 8 hours
  * the moment it starts.
  */
 export function heatLeft(c: BoxClimate | undefined, now: number): number | null {
