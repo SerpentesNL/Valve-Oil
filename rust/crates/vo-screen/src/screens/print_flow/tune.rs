@@ -38,6 +38,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let mut rows: Vec<(Knob, String, Option<String>, Option<Color>)> = Vec::new();
     for o in HEATERS.iter().filter(|o| p.has(o)) {
         let now = p.num(o, "temperature").map(|t| match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("most {t:.0}°"),
             crate::data::i18n::Language::English => format!("now {t:.0}°"),
             crate::data::i18n::Language::Russian => format!("сейчас {t:.0}°"),
         });
@@ -48,6 +49,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     rows.push((Knob::Flow, ui.tr("Flow").into(), None, None));
     let z_step = Z_STEPS[view.z_step.min(Z_STEPS.len() - 1)];
     let step = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("lépés {z_step}"),
         crate::data::i18n::Language::English => format!("step {z_step}"),
         crate::data::i18n::Language::Russian => format!("шаг {z_step}"),
     };
@@ -79,7 +81,9 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let mut buttons: Vec<(&str, String, PrintAction)> = Vec::new();
     if count > 0 {
         let sub = match (s.language(), left_out) {
+            (crate::data::i18n::Language::Hungarian, n) if n > 0 => format!("Még {} / {count}", count - left_out),
             (crate::data::i18n::Language::English, n) if n > 0 => format!("{} of {count} left", count - left_out),
+            (crate::data::i18n::Language::Hungarian, _) => format!("{count} a lapon"),
             (crate::data::i18n::Language::English, _) => format!("{count} on the plate"),
             (crate::data::i18n::Language::Russian, n) if n > 0 => format!("Осталось {} из {count}", count - left_out),
             (crate::data::i18n::Language::Russian, _) => format!("На столе: {count}"),
@@ -224,6 +228,7 @@ pub fn keypad_state(s: &State, heater: &str, entry: &str) -> (String, String, bo
     let range = heater_range(p, heater, target);
     let name = heater_label(heater, s.language());
     let title = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("{name} célértéke"),
         crate::data::i18n::Language::English => format!("{name} target"),
         crate::data::i18n::Language::Russian => format!("Цель: {name}"),
     };
@@ -231,6 +236,9 @@ pub fn keypad_state(s: &State, heater: &str, entry: &str) -> (String, String, bo
         crate::data::i18n::text(s.language(), "Off only").to_string()
     } else {
         match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("{:.0}–{:.0} °C", range.min.max(0.0).ceil(), range.max.floor())
+            }
             crate::data::i18n::Language::English => {
                 format!("{:.0} to {:.0} °C", range.min.max(0.0).ceil(), range.max.floor())
             }

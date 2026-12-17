@@ -414,6 +414,7 @@ pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call>
                 return gcode(g);
             }
             view.say = Some(match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("A(z) {axis} tengely elérte a mozgáshatárt."),
                 crate::data::i18n::Language::English => format!("{axis} is at the end of its travel."),
                 crate::data::i18n::Language::Russian => format!("Ось {axis} достигла границы хода."),
             });
@@ -986,6 +987,7 @@ fn draw_move(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
     }
     if let Some(k) = view.keypad.as_ref().filter(|k| k.object == SPEED_KEYPAD) {
         let range = match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{}–{} mm/s", SPEED_RANGE.0, SPEED_RANGE.1),
             crate::data::i18n::Language::English => format!("{} to {} mm/s", SPEED_RANGE.0, SPEED_RANGE.1),
             crate::data::i18n::Language::Russian => format!("{}–{} мм/с", SPEED_RANGE.0, SPEED_RANGE.1),
         };
@@ -1081,6 +1083,9 @@ fn draw_extruder(ui: &mut Ui<Action>, s: &State, view: &ControlView, r: Rect) {
         widgets::text(ui, field.x - 6.0 - at_w, text_y, lh(14.0), ui.tr("at"), small, ink_3);
     } else {
         let text = match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Fűtés {} °C-ra", heaters::js_round(control::min_extrude_temp(p)))
+            }
             crate::data::i18n::Language::English => {
                 format!("Heat to {} °C", heaters::js_round(control::min_extrude_temp(p)))
             }
@@ -1226,10 +1231,12 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
         let range = range_of(p, &k.object, klipper_target(p, &k.object));
         let (lo, hi) = keypad_range(range);
         let title = match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{name} célértéke"),
             crate::data::i18n::Language::English => format!("{name} target"),
             crate::data::i18n::Language::Russian => format!("Цель: {name}"),
         };
         let range_text = match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{lo}–{hi} °C"),
             crate::data::i18n::Language::English => format!("{lo} to {hi} °C"),
             crate::data::i18n::Language::Russian => format!("{lo}–{hi} °C"),
         };
@@ -1988,9 +1995,10 @@ mod tests {
         s.printer
             .set_objects(&json!({"objects": ["fan_generic cooling_fan", "output_pin polar_cooler", "save_variables"]}));
         s.printer.merge(&json!({"output_pin polar_cooler": {"value": 1.0}}));
+        s.printer.merge(&json!({"save_variables": {"variables": {"vo_polar_cooler_attached": 0}}}));
         let mut v = ControlView { sub: Sub::Fans, ..ControlView::default() };
         let now = Instant::now();
-        assert!(act(&mut v, &s, Act::PolarCooler, now).is_empty(), "not offered until marked attached");
+        assert!(act(&mut v, &s, Act::PolarCooler, now).is_empty(), "not offered when marked not attached");
         assert_eq!(fans_tab_rows(&s.printer), 1);
         s.printer.merge(&json!({"save_variables": {"variables": {"vo_polar_cooler_attached": 1}}}));
         assert_eq!(fans_tab_rows(&s.printer), 2);

@@ -49,6 +49,7 @@ pub fn armed(p: &Printer, language: crate::data::i18n::Language) -> Option<Strin
     } else if on("pause_at_layer") {
         let layer = vars.get("pause_at_layer").and_then(|v| v.get("layer")).and_then(Value::as_u64).unwrap_or(0);
         match language {
+            crate::data::i18n::Language::Hungarian => format!("{layer}. réteg"),
             crate::data::i18n::Language::English => format!("Layer {layer}"),
             crate::data::i18n::Language::Russian => format!("Слой {layer}"),
         }
@@ -114,6 +115,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, screen: Rect, d: &PauseDraft) {
     let p = &s.printer;
     let Some((next, at, current, total)) = available(p) else { return };
     let error = layer_error(p, d).map(|_| match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("Adj meg {current} utáni réteget, legfeljebb {total} lehet."),
         crate::data::i18n::Language::English => format!("Enter a layer after {current}, up to {total}."),
         crate::data::i18n::Language::Russian => format!("Введите слой после {current}, не выше {total}."),
     });
@@ -148,6 +150,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, screen: Rect, d: &PauseDraft) {
         inner.w,
     );
     let now = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("Aktuális réteg · {current} / {total}."),
         crate::data::i18n::Language::English => format!("Now on layer {current} of {total}."),
         crate::data::i18n::Language::Russian => format!("Сейчас слой {current} из {total}."),
     };

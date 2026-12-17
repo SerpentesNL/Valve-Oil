@@ -12,9 +12,13 @@ export type PrintChoice = {
 const TRUE_WORDS = ['1', 'true', 'yes', 'on']
 const truthy = (v: unknown) => (typeof v === 'string' ? TRUE_WORDS.includes(v.trim().toLowerCase()) : Number(v) > 0)
 
-/** Whether the dialog offers the polar cooler: the printer has its pin and the operator says one is attached. */
+/**
+ * Whether the polar cooler is offered, in the print dialog and as a switch on Fans and lights: the printer has its pin
+ * and Polar cooler attached is on, as it is until the operator turns it off.
+ */
 export function polarCoolerOffered(objects: string[], variables: Record<string, unknown>) {
-  return objects.includes('output_pin polar_cooler') && truthy(variables.vo_polar_cooler_attached)
+  const attached = variables.vo_polar_cooler_attached
+  return objects.includes('output_pin polar_cooler') && (attached == null || truthy(attached))
 }
 
 /**

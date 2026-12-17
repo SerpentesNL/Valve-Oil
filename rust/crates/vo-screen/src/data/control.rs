@@ -356,7 +356,9 @@ mod tests {
     fn polar_cooler_switch_as_vo_ui() {
         let mut p = Printer::default();
         p.set_objects(&json!({"objects": ["output_pin polar_cooler", "save_variables"]}));
-        assert_eq!(polar_cooler(&p), None, "not offered until marked attached");
+        assert_eq!(polar_cooler(&p), Some(false), "offered until marked not attached");
+        p.merge(&json!({"save_variables": {"variables": {"vo_polar_cooler_attached": 0}}}));
+        assert_eq!(polar_cooler(&p), None, "marked not attached");
         p.merge(&json!({"save_variables": {"variables": {"vo_polar_cooler_attached": 1}}}));
         assert_eq!(polar_cooler(&p), Some(false));
         p.merge(&json!({"output_pin polar_cooler": {"value": 1.0}}));

@@ -314,6 +314,7 @@ pub fn type_label(db: &[Filament], kind: &str, language: Language) -> String {
         let supports = types(db, family).iter().filter(|t| is_support(t)).count();
         return match (supports > 1 && prefix != family, language) {
             (false, _) => i18n::text(language, "Support").to_string(),
+            (true, Language::Hungarian) => format!("{prefix} támasz"),
             (true, Language::English) => format!("{prefix} Support"),
             (true, Language::Russian) => format!("Поддержка {prefix}"),
         };

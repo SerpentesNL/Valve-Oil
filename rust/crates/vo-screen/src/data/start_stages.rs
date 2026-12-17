@@ -42,6 +42,7 @@ impl Stage {
         match self.detail.as_ref()? {
             Detail::Temp(t) if self.state == StageState::Done => Some(format!("{t}°")),
             Detail::Temp(t) => Some(match language {
+                crate::data::i18n::Language::Hungarian => format!("{t}°-ra"),
                 crate::data::i18n::Language::English => format!("To {t}°"),
                 crate::data::i18n::Language::Russian => format!("До {t}°"),
             }),

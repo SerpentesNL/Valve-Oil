@@ -155,8 +155,10 @@ impl SpoolPage {
 /// The top bar's title.
 pub fn title(slot: usize, language: Language) -> String {
     match (slot == EXTERNAL_SLOT, language) {
+        (true, Language::Hungarian) => "Külső tekercs · Spoolman".into(),
         (true, Language::English) => "External spool · Spoolman".into(),
         (true, Language::Russian) => "Внешняя катушка · Spoolman".into(),
+        (false, Language::Hungarian) => format!("Box {} · {} tekercs", slot / 4 + 1, slot_label(slot)),
         (false, Language::English) => format!("Box {} · {} spool", slot / 4 + 1, slot_label(slot)),
         (false, Language::Russian) => format!("Box {} · катушка {}", slot / 4 + 1, slot_label(slot)),
     }
@@ -429,6 +431,7 @@ fn sort_label(key: &str) -> &'static str {
 fn amounts(sp: &Spool, language: Language) -> (String, Option<String>) {
     let left = sp.remaining_weight.map_or_else(|| "—".to_string(), |w| format::weight(w.max(0.0), language));
     let of = sp.initial_weight.map(|w| match language {
+        Language::Hungarian => format!("/ {}", format::weight(w, language)),
         Language::English => format!("of {}", format::weight(w, language)),
         Language::Russian => format!("из {}", format::weight(w, language)),
     });
@@ -558,6 +561,7 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
         let value = match (grams, s.language()) {
             (0, _) => ui.tr("Catalog").to_string(),
             (_, Language::Russian) => format!("{grams} г"),
+            (_, Language::Hungarian) => format!("{grams} g"),
             (_, Language::English) => format!("{grams} g"),
         };
         let r = settings::row(ui, weight, "Starting weight", None, false);
@@ -766,6 +770,7 @@ fn row(ui: &mut Ui<Action>, s: &State, r: Rect, sp: &Spool, here: bool, slot: Op
         super::parts::pill(ui, tx + nw + 8.0, top + (lh(16.0) - lh(12.0) - 8.0) / 2.0, l, 12.0, fill, ink);
     }
     let used = match (sp.last_used, language) {
+        (Some(at), Language::Hungarian) => format!("Utoljára használva {}", format::ago(at, s.now, language)),
         (Some(at), Language::English) => format!("Last used {}", format::ago(at, s.now, language)),
         (Some(at), Language::Russian) => format!("Использована {}", format::ago(at, s.now, language)),
         (None, _) => ui.tr("Never used").to_string(),
@@ -866,6 +871,9 @@ pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         let (title, range) = match (*kind, s.language()) {
             (Weight::Starting, _) => {
                 (ui.tr("Starting weight").to_string(), ui.tr("0 (catalog) to 100000 g").to_string())
+            }
+            (Weight::Remaining(id), Language::Hungarian) => {
+                (format!("Maradék a tekercsen (#{id})"), format!("0–{max} g"))
             }
             (Weight::Remaining(id), Language::English) => {
                 (format!("Filament left on spool #{id}"), format!("0 to {max} g"))

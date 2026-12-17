@@ -30,7 +30,7 @@ Switching isn't possible while a print is running, paused, or starting, while Va
 
 Drag **Settings → Screen** up to reach the printer name and accent color.
 
-Set the VO screen's brightness, from 50% to 100%, **Sleep when idle**, **Sleep during prints**, and **Turn off case light on sleep** in Valve Oil UI's **Settings → Touchscreen**. On the VO screen, **Settings → Screen** also selects **Language** (English or Russian); its other controls match Valve Oil UI, while the case-light setting is on **Control → Lights**. They don't change QIDI's app.
+Set the VO screen's brightness, from 50% to 100%, **Sleep when idle**, **Sleep during prints**, and **Turn off case light on sleep** in Valve Oil UI's **Settings → Touchscreen**. On the VO screen, **Settings → Screen** also selects **Language** (English, Magyar, or Русский); its other controls match Valve Oil UI, while the case-light setting is on **Control → Lights**. They don't change QIDI's app.
 
 After the time chosen in **Sleep when idle** without a touch (10 minutes unless you change it), the VO screen shows its screensaver. It only sleeps between prints unless **Sleep during prints** is on, and a paused print wakes it either way. A touch wakes it and does nothing else, so the touch that wakes it can't press a button. **Never** keeps it awake.
 
@@ -78,7 +78,7 @@ The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **
 
 ## Printer settings
 
-The VO screen's **Settings → Printer** has **Motors off when idle**, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, the [bed mesh area and probe points](print-start.md#bed-mesh-area-and-probe-points), [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, the [finished print light](print-start.md#finished-print-light), and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in three tabs: **Capture**, **Parking**, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
+The VO screen's **Settings → Printer** has **Motors off when idle**, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, the [bed mesh area and probe points](print-start.md#bed-mesh-area-and-probe-points), [**Polar cooler attached**](print-start.md#polar-cooler) on the Max 4 and Plus 5, [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, the [finished print light](print-start.md#finished-print-light), and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in three tabs: **Capture**, **Parking**, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
 
 ## A Box slot's filament
 

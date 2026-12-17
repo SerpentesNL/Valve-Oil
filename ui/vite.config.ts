@@ -88,8 +88,13 @@ export default defineConfig({
           }
           const cyrillic = files.find((name) => /\/montserrat-cyrillic-wght-normal-[^/]*\.woff2$/.test(name))
           if (cyrillic) locales['ru-font'] = `./${cyrillic}`
+          // Hungarian's ő and ű are in Latin Extended-A.
+          const extended = files.find((name) => /\/montserrat-latin-ext-wght-normal-[^/]*\.woff2$/.test(name))
+          if (extended) locales['hu-font'] = `./${extended}`
           const latin = files.find((name) => /\/montserrat-latin-wght-normal-[^/]*\.woff2$/.test(name))
-          if (!latin || !locales.es || !locales.ru || !cyrillic) throw new Error('A preloaded file is missing from the build')
+          if (!latin || !locales.es || !locales.hu || !locales.ru || !cyrillic || !extended) {
+            throw new Error('A preloaded file is missing from the build')
+          }
           const script = `(function () {
   var files = ${JSON.stringify(locales)}, lang = document.documentElement.lang
   function link(rel, href, font) {

@@ -11,16 +11,19 @@ pub fn duration(seconds: f64, language: Language) -> String {
     let (h, m) = (s / 3600, (s % 3600) / 60);
     if h > 0 {
         match language {
+            Language::Hungarian => format!("{h} ó {m:02} p"),
             Language::English => format!("{h} h {m:02} m"),
             Language::Russian => format!("{h} ч {m:02} мин"),
         }
     } else if m > 0 {
         match language {
+            Language::Hungarian => format!("{m} perc"),
             Language::English => format!("{m} min"),
             Language::Russian => format!("{m} мин"),
         }
     } else {
         match language {
+            Language::Hungarian => format!("{s} mp"),
             Language::English => format!("{s} s"),
             Language::Russian => format!("{s} с"),
         }
@@ -35,25 +38,30 @@ pub fn ago(epoch: f64, now: f64, language: Language) -> String {
     } else if d < 3600.0 {
         let n = (d / 60.0).round() as u64;
         match language {
+            Language::Hungarian => format!("{n} perce"),
             Language::English => format!("{n} min ago"),
             Language::Russian => format!("{n} {} назад", plural(n, "минуту", "минуты", "минут")),
         }
     } else if d < 86400.0 {
         let n = (d / 3600.0).round() as u64;
         match language {
+            Language::Hungarian => format!("{n} órája"),
             Language::English => format!("{n} h ago"),
             Language::Russian => format!("{n} {} назад", plural(n, "час", "часа", "часов")),
         }
     } else if d < 86400.0 * 14.0 {
         let n = (d / 86400.0).round() as u64;
         match language {
+            Language::Hungarian if n == 1 => "1 napja".into(),
             Language::English if n == 1 => "1 day ago".into(),
+            Language::Hungarian => format!("{n} napja"),
             Language::English => format!("{n} days ago"),
             Language::Russian => format!("{n} {} назад", plural(n, "день", "дня", "дней")),
         }
     } else {
         let (y, mo, day, _, _) = local_time(epoch);
         match language {
+            Language::Hungarian => format!("{y}. {mo:02}. {day:02}."),
             Language::English => format!("{mo}/{day}/{y}"),
             Language::Russian => format!("{day:02}.{mo:02}.{y}"),
         }
@@ -75,6 +83,7 @@ pub fn display_name(path: &str) -> String {
 /// A weight in grams as VO UI's Spoolman card shows it: "412 g", "1 kg", "1.2 kg".
 pub fn weight(grams: f64, language: Language) -> String {
     let (g_unit, kg_unit) = match language {
+        Language::Hungarian => ("g", "kg"),
         Language::English => ("g", "kg"),
         Language::Russian => ("г", "кг"),
     };
@@ -130,10 +139,16 @@ pub fn hour_minute(h: u32, m: u32, twelve: bool, language: Language) -> String {
     let half = match (language, h < 12) {
         (Language::Russian, true) => "ДП",
         (Language::Russian, false) => "ПП",
+        (Language::Hungarian, true) => "de.",
+        (Language::Hungarian, false) => "du.",
         (_, true) => "AM",
         (_, false) => "PM",
     };
     let h = if h.is_multiple_of(12) { 12 } else { h % 12 };
+    // Hungarian writes the half of the day first.
+    if language == Language::Hungarian {
+        return format!("{half} {h}:{m:02}");
+    }
     format!("{h}:{m:02} {half}")
 }
 
@@ -157,6 +172,8 @@ mod tests {
         assert_eq!(hour_minute(12, 0, true, Language::English), "12:00 PM");
         assert_eq!(hour_minute(23, 59, true, Language::English), "11:59 PM");
         assert_eq!(hour_minute(14, 32, true, Language::Russian), "2:32 ПП");
+        assert_eq!(hour_minute(14, 32, true, Language::Hungarian), "du. 2:32");
+        assert_eq!(hour_minute(9, 5, true, Language::Hungarian), "de. 9:05");
     }
 
     #[test]
@@ -166,6 +183,7 @@ mod tests {
         assert_eq!(duration(30.0, Language::English), "30 s");
         assert_eq!(duration(-1.0, Language::English), "—");
         assert_eq!(duration(12.0 * 60.0, Language::Russian), "12 мин");
+        assert_eq!(duration(4.0 * 3600.0 + 5.0 * 60.0, Language::Hungarian), "4 ó 05 p");
     }
 
     #[test]
@@ -176,6 +194,7 @@ mod tests {
         assert_eq!(ago(0.0, 86400.0, Language::English), "1 day ago");
         assert_eq!(ago(0.0, 2.2 * 86400.0, Language::English), "2 days ago");
         assert_eq!(ago(0.0, 2.2 * 86400.0, Language::Russian), "2 дня назад");
+        assert_eq!(ago(0.0, 2.2 * 86400.0, Language::Hungarian), "2 napja");
     }
 
     #[test]

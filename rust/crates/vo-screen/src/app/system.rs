@@ -910,6 +910,11 @@ impl App {
                     self.send(commands::vo_switch("vo_finish_light", on));
                 }
             }
+            Act::PolarCoolerAttached(on) => {
+                if self.state.printer.klippy == Klippy::Ready {
+                    self.send(commands::vo_switch("vo_polar_cooler_attached", on));
+                }
+            }
             Act::BoxRunout(mode) => {
                 if self.state.printer.klippy == Klippy::Ready {
                     self.send(commands::box_runout(mode));
@@ -1250,6 +1255,9 @@ impl App {
                 } else {
                     let (e, _) = refusal(&r.result);
                     u.error = match language {
+                        crate::data::i18n::Language::Hungarian => {
+                            format!("Az automatikus frissítés nem módosítható. {e}")
+                        }
                         crate::data::i18n::Language::English => format!("Automatic updates couldn't be changed: {e}"),
                         crate::data::i18n::Language::Russian => format!("Не удалось изменить автообновления: {e}"),
                     };
@@ -1274,6 +1282,9 @@ impl App {
                         let (e, b) = refusal(&r.result);
                         u.error = if b.is_empty() {
                             match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az eltávolítás nem indult el. {e}")
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("The uninstall couldn't be started: {e}")
                                 }
@@ -1286,6 +1297,9 @@ impl App {
                         if !u.blocked_by.is_empty() {
                             let reason = vo_status::uninstall_blocked_text(&u.blocked_by, language);
                             u.error = match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az eltávolítás nem indult el. {reason}")
+                                }
                                 crate::data::i18n::Language::English => format!("Uninstall couldn't start. {reason}"),
                                 crate::data::i18n::Language::Russian => format!("Не удалось начать удаление. {reason}"),
                             };
@@ -1311,6 +1325,9 @@ impl App {
                         let (e, b) = refusal(&r.result);
                         u.error = if b.is_empty() {
                             match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az USB-telepítő nem indult el. {e}")
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("The USB installer couldn't start: {e}")
                                 }
@@ -1321,6 +1338,9 @@ impl App {
                         } else {
                             let reasons: Vec<String> = b.iter().map(|b| vo_status::sentence(&b.message)).collect();
                             match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az USB-telepítő nem indult el. {}", reasons.join(" "))
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("The USB installer couldn't start. {}", reasons.join(" "))
                                 }
@@ -1864,14 +1884,16 @@ mod tests {
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(false));
         app.settings_act(Act::FinishLight(false));
+        app.settings_act(Act::PolarCoolerAttached(false));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Type));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5);
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6);
         app.state.printer.klippy = Klippy::Shutdown;
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(true));
         app.settings_act(Act::FinishLight(true));
+        app.settings_act(Act::PolarCoolerAttached(true));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Pause));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5, "nothing while Klipper isn't ready");
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6, "nothing while Klipper isn't ready");
     }
 
     #[test]

@@ -69,11 +69,13 @@ fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: O
     });
     let sub = match (kind, from) {
         (Some(k), Some(f)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{k} · {f}"),
             crate::data::i18n::Language::English => format!("{k} from {f}"),
             crate::data::i18n::Language::Russian => format!("{k}, источник: {f}"),
         },
         (Some(k), None) => k,
         (None, Some(f)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Forrás · {f}"),
             crate::data::i18n::Language::English => format!("From {f}"),
             crate::data::i18n::Language::Russian => format!("Источник: {f}"),
         },
@@ -98,6 +100,7 @@ fn objects_width(ui: &Ui<Action>, s: &State) -> Option<(f32, String)> {
     }
     let n = match (s.language(), left_out) {
         (_, 0) => count.to_string(),
+        (crate::data::i18n::Language::Hungarian, n) => format!("{} / {count}", count - n),
         (crate::data::i18n::Language::English, n) => format!("{} of {count}", count - n),
         (crate::data::i18n::Language::Russian, n) => format!("{} из {count}", count - n),
     };
@@ -160,6 +163,7 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     match (job.current_layer, job.total_layers) {
         (Some(c), Some(total)) if total > 0 => {
             let now = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{c}. réteg"),
                 crate::data::i18n::Language::English => format!("Layer {c}"),
                 crate::data::i18n::Language::Russian => format!("Слой {c}"),
             };
@@ -224,7 +228,12 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
                 Action::Tune,
                 ready,
             ),
-            (ButtonKind::Danger, Label::new(ui.tr("Cancel"), 16.0).icon(Icon::X, 20.0), Action::Cancel, ready),
+            (
+                ButtonKind::Danger,
+                Label::new(crate::data::i18n::cancel_print(s.language()), 16.0).icon(Icon::X, 20.0),
+                Action::Cancel,
+                ready,
+            ),
         ],
     );
 }
@@ -294,7 +303,12 @@ pub fn tune_cancel(ui: &mut Ui<Action>, r: Rect, s: &State) {
                 Action::Tune,
                 ready,
             ),
-            (ButtonKind::Danger, Label::new(ui.tr("Cancel"), 16.0).icon(Icon::X, 20.0), Action::Cancel, ready),
+            (
+                ButtonKind::Danger,
+                Label::new(crate::data::i18n::cancel_print(s.language()), 16.0).icon(Icon::X, 20.0),
+                Action::Cancel,
+                ready,
+            ),
         ],
     );
 }
@@ -347,6 +361,7 @@ pub fn pause_reason(s: &State) -> Option<PauseReason> {
             let step = box_model::failed_step_text(&s.printer, step, s.language());
             let error = box_model::last_error_text(&s.console);
             let body = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{step}. Javítsd a Box kártyán, majd folytasd."),
                 crate::data::i18n::Language::English => format!("{step}. Fix it on the Box card, then resume."),
                 crate::data::i18n::Language::Russian => {
                     format!("{step}. Устраните проблему на карточке Box и продолжите печать.")
@@ -413,6 +428,7 @@ fn live_tiles(s: &State, job: &Job, meta: Option<&FileMeta>) -> [(String, String
     let flow = p.num("motion_report", "live_extruder_velocity").unwrap_or(0.0).max(0.0) * area;
     let used = format!("{:.1}", job.filament_used / 1000.0);
     let of = meta.and_then(|m| m.filament_total).map_or(String::new(), |total| match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("/ {:.0} m", total / 1000.0),
         crate::data::i18n::Language::English => format!("of {:.0} m", total / 1000.0),
         crate::data::i18n::Language::Russian => format!("из {:.0} м", total / 1000.0),
     });

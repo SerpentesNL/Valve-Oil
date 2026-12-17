@@ -3,10 +3,12 @@
 //! when idle, and the auxiliary fan's speed while the chamber heats, are rows of choices, drawn as Screen's Sleep when
 //! idle, as is what a Box slot runout does, with a Box. The load alert's tune opens a list, as VO UI's `<select>`, with
 //! Play beside it, and its light is a switch, as is the light when a print finishes. The bed mesh's area and probe
-//! points (`vo_bed_mesh_grid`) are a card of their own, each X and Y a value that opens the number keypad.
+//! points (`vo_bed_mesh_grid`) are a card of their own, each X and Y a value that opens the number keypad. Polar cooler
+//! attached is a switch on printers with the cooler's pin.
 
 use super::{open_button, row, Act, Choose, MeshKeypad};
 use crate::data::box_model::{runout_mode, RunoutMode};
+use crate::data::files;
 use crate::data::gcode;
 use crate::data::i18n::Language;
 use crate::data::mesh_grid::{self, Field, Grid};
@@ -101,6 +103,13 @@ fn finish_light_row(p: &Printer) -> bool {
 
 const FINISH_LIGHT_TITLE: &str = "Breathe the RGB light when a print finishes";
 
+/// Polar cooler attached shows on printers with the cooler's pin (VO UI's `when`).
+fn polar_cooler_row(p: &Printer) -> bool {
+    p.has(crate::data::control::POLAR_COOLER)
+}
+
+const POLAR_COOLER_TITLE: &str = "Polar cooler attached";
+
 /// The runout row shows with `vo_box_runout_continue` and a Box (VO UI's `when`).
 fn runout_row(p: &Printer) -> bool {
     p.has("vo_box_runout_continue") && qbox::box_count(p) > 0
@@ -144,6 +153,7 @@ fn mesh_reset_label(language: Language, f: Field, [x, y]: [f64; 2]) -> String {
         _ => format!("{}, {} mm", gcode::number(x), gcode::number(y)),
     };
     match language {
+        Language::Hungarian => format!("Vissza: {value}"),
         Language::English => format!("Reset to {value}"),
         Language::Russian => format!("Сбросить: {value}"),
     }
@@ -225,6 +235,7 @@ pub fn mesh_keypad(ui: &mut Ui<Action>, s: &State, k: Option<&MeshKeypad>) {
     let (low, high) = grid.range(k.field, k.axis);
     let unit = if k.field == Field::Count { "" } else { " mm" };
     let range = match s.language() {
+        Language::Hungarian => format!("{low}–{high}{unit}"),
         Language::English => format!("{low} to {high}{unit}"),
         Language::Russian => format!("{low}–{high}{unit}"),
     };
@@ -303,6 +314,7 @@ fn motors_off_choices(ui: &Ui<Action>, s: &State) -> Vec<(u32, String)> {
         .map(|m| {
             let label = match (s.language(), *m) {
                 (_, 0) => ui.tr("Never").to_string(),
+                (crate::data::i18n::Language::Hungarian, _) => format!("{m} p"),
                 (crate::data::i18n::Language::English, _) => format!("{m} m"),
                 (crate::data::i18n::Language::Russian, _) => format!("{m} мин"),
             };
@@ -354,6 +366,9 @@ fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
     }
     if let Some(grid) = mesh_grid::read(&s.printer) {
         cards.push(mesh_card_height(ui, &grid));
+    }
+    if polar_cooler_row(&s.printer) {
+        cards.push(ROW);
     }
     if runout_row(&s.printer) {
         cards.push(choice_row_height(ui, RUNOUT_TITLE, &runout_choices(ui)));
@@ -407,6 +422,16 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
 
     if let Some(grid) = mesh_grid::read(&s.printer) {
         y = mesh_card(ui, &grid, y, ready) + GAP;
+    }
+
+    if polar_cooler_row(&s.printer) {
+        let card = Rect::new(c.x, y, c.w, ROW);
+        widgets::card(ui, card);
+        let r = row(ui, card, POLAR_COOLER_TITLE, None, true);
+        let on = files::polar_cooler_attached(&s.printer);
+        let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
+        toggle::toggle(ui, tx, ty, on, card, Action::Settings(Act::PolarCoolerAttached(!on)), ready);
+        y = card.bottom() + GAP;
     }
 
     if runout_row(&s.printer) {
@@ -515,7 +540,7 @@ mod tests {
     #[test]
     fn printer_scroll_keeps_every_control_reachable_and_clipped() {
         use crate::data::i18n::Language;
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let (top, bottom) = (frame(language, 0.0), frame(language, f32::MAX));
             let mut expected: Vec<Action> =
                 MOTORS_OFF_CHOICES.iter().map(|m| Action::Settings(Act::MotorsOff(*m))).collect();
@@ -524,6 +549,7 @@ mod tests {
                 expected.extend([0, 1].map(|axis| Action::Settings(Act::MeshOpen(f, axis))));
             }
             expected.push(Action::Settings(Act::MeshReset(Field::Count)));
+            expected.push(Action::Settings(Act::PolarCoolerAttached(false)));
             expected.extend(RunoutMode::ALL.map(|m| Action::Settings(Act::BoxRunout(m))));
             expected.extend([
                 Action::Settings(Act::PlayTune),

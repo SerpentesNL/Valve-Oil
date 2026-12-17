@@ -249,6 +249,8 @@ pub enum Act {
     AlertLight(bool),
     /// The RGB light breathing when a print finishes.
     FinishLight(bool),
+    /// Polar cooler attached.
+    PolarCoolerAttached(bool),
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
     /// Open the keypad for the X (0) or Y (1) of a bed mesh value.
@@ -541,6 +543,9 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
             let release = u.status.as_ref().and_then(|st| st.usb_drive.as_ref()).map(|d| d.release.clone());
             let release = release.unwrap_or_default();
             let body = match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!("Valve Oil {release} a meghajtóról. A Telepítés megérintéséig semmi nem változik.")
+                }
                 crate::data::i18n::Language::English => {
                     format!("Valve Oil {release} from the drive. Nothing changes until you tap Install.")
                 }
