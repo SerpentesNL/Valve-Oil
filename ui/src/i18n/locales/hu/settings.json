@@ -597,12 +597,16 @@
     "connected_at": "Csatlakozva itt: {{address}}",
     "connected_to": "Csatlakozva ehhez: {{ssid}}",
     "connected_to_at": "Hálózat: {{ssid}}, cím: {{address}}",
+    "off": "Ki",
+    "connecting": "Kapcsolódás…",
     "networks": "Wi-Fi-hálózatok",
     "scan": "Keresés",
     "scanning": "Hálózatok keresése…",
     "not_scanned": "Indíts keresést az elérhető hálózatokhoz.",
     "none_found": "A gép nem talált Wi-Fi-hálózatot.",
+    "wifi_off": "A Wi-Fi ki van kapcsolva.",
     "scan_failed": "A keresés félbeszakadt: {{error}}",
+    "moved": "A Wi-Fi ki van kapcsolva. A Valve Oil UI Etherneten a(z) {{address}} címen érhető el.",
     "current": "Csatlakozva",
     "band": "{{band}} GHz",
     "security": {
@@ -638,10 +642,11 @@
     "blocked": {
       "scan_running": "Keresés folyamatban.",
       "join_running": "Kapcsolódás folyamatban.",
+      "switch_running": "A Wi-Fi be- vagy kikapcsolása folyamatban.",
       "no_wifi_adapter": "Nincs Wi-Fi-adapter a gépben.",
-      "printing": "Nyomtatás folyik vagy szünetel. Wi-Fi-keresés és csatlakozás utána lehetséges.",
-      "printer_state_unknown": "A kereséshez és csatlakozáshoz várd meg a Klipper nyomtatási állapotjelzését.",
-      "other": "Keresés és csatlakozás most nem lehetséges: {{message}}."
+      "printing": "Nyomtatás folyik vagy szünetel. A Wi-Fi a nyomtatás végéig nem módosítható.",
+      "printer_state_unknown": "A Wi-Fi módosításához várd meg a Klipper nyomtatási állapotjelzését.",
+      "other": "A Wi-Fi most nem módosítható: {{message}}."
     }
   },
   "password": {

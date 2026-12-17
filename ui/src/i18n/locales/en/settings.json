@@ -597,12 +597,16 @@
     "connected_at": "Connected, at {{address}}",
     "connected_to": "Connected to {{ssid}}",
     "connected_to_at": "Connected to {{ssid}}, at {{address}}",
+    "off": "Off",
+    "connecting": "Connecting…",
     "networks": "Wi-Fi networks",
     "scan": "Scan",
     "scanning": "Looking for networks…",
     "not_scanned": "Scan to see the networks the printer can reach.",
     "none_found": "The printer didn't find any Wi-Fi networks.",
+    "wifi_off": "Wi-Fi is off.",
     "scan_failed": "The scan didn't finish: {{error}}",
+    "moved": "Wi-Fi is off. Valve Oil UI is at {{address}} on Ethernet.",
     "current": "Connected",
     "band": "{{band}} GHz",
     "security": {
@@ -638,10 +642,11 @@
     "blocked": {
       "scan_running": "A scan is running.",
       "join_running": "A network is being joined.",
+      "switch_running": "Wi-Fi is being turned on or off.",
       "no_wifi_adapter": "This printer has no Wi-Fi adapter.",
-      "printing": "A print is running or paused. Wi-Fi isn't scanned or joined until it finishes.",
-      "printer_state_unknown": "Klipper hasn't said whether a print is running. Scanning and joining are available once it does.",
-      "other": "Scanning and joining aren't available now: {{message}}."
+      "printing": "A print is running or paused. Wi-Fi can't be changed until it finishes.",
+      "printer_state_unknown": "Klipper hasn't said whether a print is running. Wi-Fi can be changed once it does.",
+      "other": "Wi-Fi can't be changed now: {{message}}."
     }
   },
   "password": {

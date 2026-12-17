@@ -597,12 +597,16 @@
     "connected_at": "Conectada, en {{address}}",
     "connected_to": "Conectada a {{ssid}}",
     "connected_to_at": "Conectada a {{ssid}}, en {{address}}",
+    "off": "Apagado",
+    "connecting": "Conectando…",
     "networks": "Redes Wi-Fi",
     "scan": "Buscar",
     "scanning": "Buscando redes…",
     "not_scanned": "Busca para ver las redes que alcanza la impresora.",
     "none_found": "La impresora no encontró ninguna red Wi-Fi.",
+    "wifi_off": "El Wi-Fi está apagado.",
     "scan_failed": "La búsqueda no terminó: {{error}}",
+    "moved": "El Wi-Fi está apagado. Valve Oil UI está en {{address}} por Ethernet.",
     "current": "Conectada",
     "band": "{{band}} GHz",
     "security": {
@@ -638,10 +642,11 @@
     "blocked": {
       "scan_running": "Hay una búsqueda en curso.",
       "join_running": "Se está uniendo a una red.",
+      "switch_running": "Se está encendiendo o apagando el Wi-Fi.",
       "no_wifi_adapter": "Esta impresora no tiene adaptador Wi-Fi.",
-      "printing": "Hay una impresión en curso o en pausa. No se busca ni se une a Wi-Fi hasta que termine.",
-      "printer_state_unknown": "Klipper no ha indicado si hay una impresión en curso. Podrás buscar y unirte cuando lo indique.",
-      "other": "No se puede buscar ni unirse ahora: {{message}}."
+      "printing": "Hay una impresión en curso o en pausa. No se puede cambiar el Wi-Fi hasta que termine.",
+      "printer_state_unknown": "Klipper no ha indicado si hay una impresión en curso. Podrás cambiar el Wi-Fi cuando lo indique.",
+      "other": "No se puede cambiar el Wi-Fi ahora: {{message}}."
     }
   },
   "password": {
