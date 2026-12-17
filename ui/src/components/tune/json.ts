@@ -1,10 +1,7 @@
 // Reading the JSON files Tune's tools write, where a missing or misshapen field reads as absent.
 
 export type Json = unknown
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Obj = Record<string, any>
-
-export const isObj = (v: Json): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+export type Obj = Record<string, unknown>
 
 /** A session stamp (20261208-011209) as local time in ms. */
 export function sessionTime(session: string): number | null {

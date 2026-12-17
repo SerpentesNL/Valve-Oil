@@ -1,6 +1,6 @@
 import { MoonrakerClient, resolveMoonrakerOrigin, type ConnectionState } from '../moonraker/client'
 import { createStore, useStore } from '../lib/store'
-import { isRecord } from '../lib/json'
+import { isRecord, record, strings } from '../lib/json'
 import { readLocal, saveLocal } from '../lib/browser'
 import { misreadGcodeNumber } from '../components/control/gcode'
 import { t } from '../i18n'
@@ -8,9 +8,8 @@ import { START_SPOOL_CHOICE_OBJECT } from './start-spool-choice'
 import { hasCommand } from './klipper-commands'
 
 export type KlippyState = 'startup' | 'ready' | 'error' | 'shutdown' | 'disconnected' | 'unknown'
-// Klipper object status: object name -> field -> value. Values are whatever Klipper reports.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Status = Record<string, Record<string, any>>
+// Klipper object status: object name -> field -> value. Values are whatever Klipper reports, narrowed where read.
+export type Status = Record<string, Record<string, unknown>>
 
 export type ConsoleLine = { id: number; time: number; text: string; kind: 'command' | 'response' | 'error'; origin: 'live' | 'history' }
 
@@ -44,8 +43,7 @@ export type PrinterState = {
   /** configfile.settings for heaters, for target limits. */
   heaterSettings: Record<string, { min_temp?: number; max_temp?: number; target_max_temp?: number; target_min_temp?: number }>
   /** All of configfile.settings (lower-case section names), queried once per Klipper start. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  settings: Record<string, Record<string, any>>
+  settings: Record<string, Record<string, unknown>>
   /** Moonraker's server.info: loaded components and registered file roots. */
   server: { components: string[]; registered_directories: string[]; warnings: string[] } | null
   /** Moonraker's host statistics (machine.proc_stats / notify_proc_stat_update). */
@@ -74,9 +72,11 @@ const SNAPSHOT_KEY = `vo-printer-snapshot:${client.httpBase}`
 
 function loadSnapshot(): Snapshot | null {
   try {
-    const v = JSON.parse(readLocal(SNAPSHOT_KEY) ?? 'null')
-    if (!v || !Array.isArray(v.objects) || !Array.isArray(v.commands) || typeof v.status !== 'object' || !v.status) return null
-    return { objects: v.objects, status: v.status, commands: v.commands }
+    const v: unknown = JSON.parse(readLocal(SNAPSHOT_KEY) ?? 'null')
+    if (!isRecord(v) || !Array.isArray(v.objects) || !Array.isArray(v.commands) || !isRecord(v.status)) return null
+    const status: Status = {}
+    for (const [name, fields] of Object.entries(v.status)) if (isRecord(fields)) status[name] = fields
+    return { objects: strings(v.objects), status, commands: strings(v.commands) }
   } catch {
     return null
   }
@@ -493,11 +493,15 @@ async function initKlippy() {
 const querySettings = () => client.call<{ status: Status }>('printer.objects.query', { objects: { gcode: ['commands'], configfile: ['settings'] } })
 
 function settingsFrom(q: { status: Status }): Pick<PrinterState, 'commands' | 'commandHelp' | 'heaterSettings' | 'settings'> {
-  const settings = q.status.configfile?.settings ?? {}
-  const known = (q.status.gcode?.commands ?? {}) as Record<string, { help?: string }>
+  const settings: PrinterState['settings'] = {}
+  for (const [k, v] of Object.entries(record(q.status.configfile?.settings))) if (isRecord(v)) settings[k] = v
+  const known = record(q.status.gcode?.commands)
   const commands = Object.keys(known).map((c) => c.toUpperCase())
   const commandHelp: Record<string, string> = {}
-  for (const [c, v] of Object.entries(known)) if (typeof v?.help === 'string') commandHelp[c.toUpperCase()] = v.help
+  for (const [c, v] of Object.entries(known)) {
+    const help = record(v).help
+    if (typeof help === 'string') commandHelp[c.toUpperCase()] = help
+  }
   const heaterSettings: PrinterState['heaterSettings'] = {}
   for (const [k, v] of Object.entries(settings)) if (k === 'extruder' || k === 'heater_bed' || k.startsWith('heater_generic ')) heaterSettings[k] = v as PrinterState['heaterSettings'][string]
   return { commands, commandHelp, heaterSettings, settings }
@@ -518,8 +522,7 @@ function retrySettings(stale: () => boolean) {
   }, 2000)
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ProcStat = Record<string, any>
+type ProcStat = Record<string, unknown>
 // The printer's clock minus this browser's, in seconds. Moonraker stamps its stored console lines with the printer's
 // time; its live host statistics carry that time as they're sent, which measures the difference.
 let hostClockOffsetSeconds = 0
@@ -528,20 +531,28 @@ export const hostClockOffset = () => hostClockOffsetSeconds
 export const printerNow = () => Date.now() / 1000 + hostClockOffsetSeconds
 
 function hostStats(p: ProcStat, prev: HostStats | null, initial: boolean): HostStats {
-  const mr = initial ? p.moonraker_stats?.[p.moonraker_stats.length - 1] : p.moonraker_stats
+  const stats = p.moonraker_stats
+  const mr = record(initial ? (Array.isArray(stats) ? stats[stats.length - 1] : undefined) : stats)
+  const cpu = record(p.system_cpu_usage).cpu
   return {
     cpuTemp: typeof p.cpu_temp === 'number' ? p.cpu_temp : (prev?.cpuTemp ?? null),
-    cpu: typeof p.system_cpu_usage?.cpu === 'number' ? p.system_cpu_usage.cpu : (prev?.cpu ?? null),
-    memory: p.system_memory ?? prev?.memory ?? null,
+    cpu: typeof cpu === 'number' ? cpu : (prev?.cpu ?? null),
+    memory: hostMemory(p.system_memory) ?? prev?.memory ?? null,
     uptime: typeof p.system_uptime === 'number' ? p.system_uptime : prev?.uptime != null ? prev.uptime + 1 : null,
-    moonrakerCpu: typeof mr?.cpu_usage === 'number' ? mr.cpu_usage : (prev?.moonrakerCpu ?? null),
+    moonrakerCpu: typeof mr.cpu_usage === 'number' ? mr.cpu_usage : (prev?.moonrakerCpu ?? null),
   }
+}
+
+/** Moonraker's system_memory, in KiB, when it has all three figures. */
+function hostMemory(value: unknown): HostStats['memory'] {
+  const m = record(value)
+  return typeof m.total === 'number' && typeof m.available === 'number' && typeof m.used === 'number' ? { total: m.total, available: m.available, used: m.used } : null
 }
 
 /** Moonraker's live host statistics, sent once a second, applied with the next status batch. */
 function liveHost(p: ProcStat) {
   // A stored sample can be a second old; only a live one is sent when it's taken.
-  const time = p.moonraker_stats?.time
+  const time = record(p.moonraker_stats).time
   if (typeof time === 'number') hostClockOffsetSeconds = time - Date.now() / 1000
   // A sample still waiting is replaced: missing fields fall back to the last applied ones, as they always did.
   hostQueued = p

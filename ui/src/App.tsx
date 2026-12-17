@@ -376,8 +376,7 @@ function MiniTemps() {
         ['chamber', s.status['heater_generic chamber']],
       ] as const
     )
-      .filter(([, o]) => o && typeof o.temperature === 'number')
-      .map(([label, o]) => `${label}:${Math.round(o!.temperature)}:${o!.target > 0 ? 1 : 0}`)
+      .flatMap(([label, o]) => (typeof o?.temperature === 'number' ? [`${label}:${Math.round(o.temperature)}:${typeof o.target === 'number' && o.target > 0 ? 1 : 0}`] : []))
       .join('|'),
   )
   if (!temps) return null

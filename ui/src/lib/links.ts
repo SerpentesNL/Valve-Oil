@@ -7,3 +7,14 @@ export function fluiddUrl(path = ''): string {
 export function rootUrl(): string {
   return `${location.origin}/`
 }
+
+/** The value when it's an http: or https: address, else null, so a link from the printer can't run script or open data. */
+export function webAddress(value: unknown): string | null {
+  if (typeof value !== 'string' || value === '') return null
+  try {
+    const protocol = new URL(value).protocol
+    return protocol === 'https:' || protocol === 'http:' ? value : null
+  } catch {
+    return null
+  }
+}

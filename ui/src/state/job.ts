@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useTicking } from '../lib/browser'
+import { at, num, record, text } from '../lib/json'
 import { printerNow, usePrinter, type PrinterState } from './printer'
 import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
 import type { FileMeta, HistoryJob } from './files'
@@ -45,19 +46,19 @@ export function useJob() {
     const ds = s.status.display_status ?? {}
     return {
       state: (ps.state ?? 'standby') as JobState,
-      filename: (ps.filename ?? '') as string,
-      printDuration: (ps.print_duration ?? 0) as number,
-      totalDuration: (ps.total_duration ?? 0) as number,
-      filamentUsed: (ps.filament_used ?? 0) as number,
-      message: (ps.message ?? '') as string,
-      currentLayer: (ps.info?.current_layer ?? null) as number | null,
-      totalLayers: (ps.info?.total_layer ?? null) as number | null,
-      fileProgress: (vsd.progress ?? 0) as number,
-      displayProgress: (ds.progress ?? 0) as number,
-      displayMessage: (ds.message ?? null) as string | null,
-      speedFactor: (s.status.gcode_move?.speed_factor ?? 1) as number,
-      extrudeFactor: (s.status.gcode_move?.extrude_factor ?? 1) as number,
-      zOffset: (s.status.gcode_move?.homing_origin?.[2] ?? 0) as number,
+      filename: text(ps.filename),
+      printDuration: num(ps.print_duration) ?? 0,
+      totalDuration: num(ps.total_duration) ?? 0,
+      filamentUsed: num(ps.filament_used) ?? 0,
+      message: text(ps.message),
+      currentLayer: num(record(ps.info).current_layer),
+      totalLayers: num(record(ps.info).total_layer),
+      fileProgress: num(vsd.progress) ?? 0,
+      displayProgress: num(ds.progress) ?? 0,
+      displayMessage: typeof ds.message === 'string' ? ds.message : null,
+      speedFactor: num(s.status.gcode_move?.speed_factor) ?? 1,
+      extrudeFactor: num(s.status.gcode_move?.extrude_factor) ?? 1,
+      zOffset: num(at(s.status.gcode_move?.homing_origin, 2)) ?? 0,
     }
   })
 }
@@ -84,7 +85,7 @@ export function remainingSeconds(job: Job, meta: FileMeta | null | undefined): n
   return slicer * (1 - w) + file * w
 }
 
-export function isActive(state: JobState) {
+export function isActive(state: unknown) {
   return state === 'printing' || state === 'paused'
 }
 
@@ -96,8 +97,8 @@ export function isActive(state: JobState) {
 export function useResuming() {
   return usePrinter((s) => {
     if (s.status.print_stats?.state !== 'paused' || s.status.vo_pause_timeout?.resuming !== true) return null
-    const target = (s.status.extruder?.target ?? 0) as number
-    const temp = (s.status.extruder?.temperature ?? 0) as number
+    const target = num(s.status.extruder?.target) ?? 0
+    const temp = num(s.status.extruder?.temperature) ?? 0
     return { heating: target > 0 && temp < target - 2, target: Math.round(target) }
   })
 }
@@ -113,8 +114,9 @@ export function usePrinting() {
  */
 export function printIdentity(s: PrinterState): { filename: string; start: number } | null {
   const ps = s.status.print_stats
-  if (!isActive(ps?.state) || !ps?.filename) return null
-  return { filename: ps.filename as string, start: Date.now() / 1000 - ((ps.total_duration as number | undefined) ?? 0) }
+  const filename = text(ps?.filename)
+  if (!isActive(ps?.state) || !filename) return null
+  return { filename, start: Date.now() / 1000 - (num(ps?.total_duration) ?? 0) }
 }
 
 /** Whether two printIdentity readings are the same print, allowing for status updates a few seconds apart. */

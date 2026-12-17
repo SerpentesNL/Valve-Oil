@@ -14,6 +14,7 @@ import { BoxScene } from './box/BoxScene'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
 import { errorText } from '../lib/browser'
+import { record } from '../lib/json'
 
 export type TagJob = {
   run: number
@@ -52,7 +53,7 @@ const BOLD = { b: (x: ReactNode) => <b>{x}</b> }
 export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
   // Tags offer only what this printer's nozzle can print.
   const database = useNozzleFilaments()
-  const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
+  const variables = usePrinter((s) => record(s.status.save_variables?.variables))
   const job = usePrinter((s) => s.status.vo_box_rfid?.job as TagJob | undefined)
 
   // Start from the slot's own filament and colors.

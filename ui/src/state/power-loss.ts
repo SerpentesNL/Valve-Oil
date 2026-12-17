@@ -31,7 +31,7 @@ export function recordedLayer(response: unknown): number | null {
  * Whether the resume may be sent: Klipper is ready and no print is running or paused. Klipper refuses it with "SD busy"
  * while printing but not while paused, so a paused print has to be ruled out here.
  */
-export function canResume(printState: string | undefined, klippy: KlippyState) {
+export function canResume(printState: unknown, klippy: KlippyState) {
   return klippy === 'ready' && (printState === 'standby' || printState === 'complete' || printState === 'cancelled' || printState === 'error')
 }
 

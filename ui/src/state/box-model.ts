@@ -9,7 +9,7 @@ import { BOX_RUNOUT_MODES, type BoxRunoutMode } from './vo-settings'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot } from '../qidi/qidi-box'
 import type { LibraryFilament } from './filament-library-model'
 import { tangledSlots } from './runout'
-import { num } from '../lib/json'
+import { at, num, record } from '../lib/json'
 import { qidiBoxExternalAtToolhead, qidiBoxHubSensor, qidiBoxHubSlot, qidiBoxLastError, qidiBoxLoadedSlot, qidiBoxStrandedRecovery, qidiBoxTask, qidiBoxTaskText, qidiBoxWarnings, QIDI_BOX_STEP_UNKNOWN, type QidiBoxStepText, type QidiBoxTask } from '../qidi/qidi-box-task'
 
 /** Valve Oil's filament library as the pickers read it (filament-library.ts's filamentLists store). */
@@ -114,7 +114,7 @@ function consoleLastError(console: readonly ConsoleLine[]) {
 
 export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const st = s.status
-  const variables = st.save_variables?.variables ?? {}
+  const variables = record(st.save_variables?.variables)
   const boxCount = Math.max(0, Math.min(4, Number(variables.box_count ?? 0) || 0))
   const hasController = st.multi_color_controller != null
   const slots = qidiBoxSlots(st, null)
@@ -122,7 +122,8 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const task = qidiBoxTask(st)
   const ready = s.klippy === 'ready'
   const busy = !ready || printState === 'printing' || !!st.box_extras?.box_button_state || task != null
-  const toolheadFilament = st['filament_switch_sensor filament_switch_sensor']?.filament_detected ?? null
+  const detected = st['filament_switch_sensor filament_switch_sensor']?.filament_detected
+  const toolheadFilament = typeof detected === 'boolean' ? detected : null
   // With no Box, whatever is at the toolhead came from the external spool.
   const loadedSlot = boxCount === 0 ? (toolheadFilament === true ? QIDI_BOX_EXTERNAL_SLOT : null) : qidiBoxLoadedSlot(st, slots)
   const hubSensor = qidiBoxHubSensor(st)
@@ -142,10 +143,11 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     const aht = st[`aht20_f heater_box${b}`]
     const heaterName = `heater_generic heater_box${b}`
     const heater = st[heaterName]
-    const end = st.vo_box_heat?.end_times?.[b - 1]
+    const end = at(st.vo_box_heat?.end_times, b - 1)
+    const humidity = num(aht?.humidity)
     climates.push({
       box: b,
-      humidity: num(aht?.humidity) != null ? Math.round(aht.humidity) : null,
+      humidity: humidity != null ? Math.round(humidity) : null,
       temperature: num(aht?.temperature) ?? num(heater?.temperature),
       target: num(heater?.target),
       heater: heater ? heaterName : null,
@@ -177,7 +179,7 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
       : []
   const moving = slotList(spare?.moving) ?? []
   // box_extras' own is_tool_change, or multi_color_controller's copy when only part of box_extras is subscribed.
-  const toolChange = !!(st.box_extras?.is_tool_change ?? st.multi_color_controller?.box?.is_tool_change)
+  const toolChange = !!(st.box_extras?.is_tool_change ?? record(st.multi_color_controller?.box).is_tool_change)
   const spareEject = task == null && !toolChange ? spareSlots.filter((i) => !moving.includes(i)) : []
   const fromTag: Record<number, boolean> = {}
   for (const slot of slots) {

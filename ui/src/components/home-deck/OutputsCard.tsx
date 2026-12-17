@@ -6,7 +6,7 @@ import { Fan, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lu
 import { Card, Segmented } from '../ui'
 import { Note, Slider, send } from '../control/common'
 import { prettyName } from '../../lib/format'
-import { FAN_TYPES, FanRow, LED_TYPES, LedRow, LedSwatches, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, percentOrOff, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
+import { FAN_TYPES, FanRow, LED_TYPES, LedRow, LedSwatches, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, ledColor, nameOf, percentOrOff, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
 import { TemperatureFanRow } from '../control/Thermals'
 import { useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -182,7 +182,7 @@ function SwitchPill({ obj }: { obj: string }) {
 }
 
 function LedPowerPill({ obj }: { obj: string }) {
-  const data = usePrinter((s) => (s.status[obj]?.color_data?.[0] as number[] | undefined) ?? [0, 0, 0, 0])
+  const data = usePrinter((s) => ledColor(s.status[obj]?.color_data))
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()])
   const channels = ledChannels(typeOf(obj), cfg).toLowerCase()
   const on = data.some((v) => v > 0)
