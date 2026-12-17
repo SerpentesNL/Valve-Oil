@@ -81,11 +81,11 @@ function PopOutWindow() {
       {!phone && g.dock === 'float' && <div className="ssh-window-resize se" {...handlers('se')} />}
       {!phone && g.dock === 'bottom' && <div className="ssh-window-resize n" {...handlers('n')} />}
       {!phone && g.dock === 'right' && <div className="ssh-window-resize w" {...handlers('w')} />}
-      <div className="ssh-window-head" {...handlers('move')}>
+      <div className="window-head" {...handlers('move')}>
         <SquareTerminal size={15} className="flex-none text-accent-ink" />
         <b className="text-[13px]">{t('system.ssh.title')}</b>
         {signedIn && (
-          <span className="pill tone-good px-2 py-0.5 text-[11.5px]">
+          <span className="pill tone-good pill-xs">
             {/* i18n-ignore: the user the shell runs as */}
             <ShieldCheck size={13} /> qidi
           </span>
@@ -98,7 +98,7 @@ function PopOutWindow() {
           </>
         )}
         {!phone && <WindowButton label={t('system.ssh.window.minimize')} icon={<Minimize2 size={14} />} onClick={() => setGeometry({ minimized: true })} />}
-        <WindowButton label={t('system.ssh.window.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
+        <WindowButton label={t('common.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
       </div>
       <ConsoleToolbar onFullScreen={() => box.current?.querySelector<HTMLElement>('.ssh-frame')?.requestFullscreen?.()} />
       <div ref={box} className="flex min-h-0 flex-1 flex-col">

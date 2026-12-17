@@ -35,7 +35,6 @@
     "klipper_unknown": "Klipper: состояние неизвестно",
     "klipper_state": "Klipper: {{state}}",
     "printing": "Печать · {{pct}}%",
-    "paused": "Пауза",
     "resuming": "Продолжение",
     "box_busy": "Box занят",
     "busy": "Занят"
@@ -54,7 +53,6 @@
     "confirm_title": "Сохранить конфигурацию и перезапустить Klipper?",
     "confirm_body": "SAVE_CONFIG записывает ожидающие изменения Klipper в printer.cfg и перезапускает Klipper.",
     "changed": "Изменено: {{sections}}",
-    "confirm": "Сохранить и перезапустить",
     "button": "Сохранить конфигурацию"
   },
   "topbar": {
@@ -137,9 +135,7 @@
     "printed": "Напечатан",
     "printed_times": "Напечатан {{n}}×",
     "cancelled": "Отменён",
-    "printing": "Печатается",
     "failed": "Ошибка",
-    "select": "Выбрать {{name}}",
     "more_for": "Ещё для {{name}}"
   },
   "print": {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Search, Trash2 } from 'lucide-react'
-import { Card, Choices, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirm } from '../ui'
+import { ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Trash2 } from 'lucide-react'
+import { Card, Choices, Dialog, Empty, Loading, MenuButton, SortHeader, Spinner, Toggle, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { deleteAllJobs, history, loadHistory, useHistoryState } from '../../state/history'
@@ -8,8 +8,8 @@ import { displayName } from '../../lib/format'
 import { saveBlob, useMedia } from '../../lib/browser'
 import { csvHeader, exportValue, filterJobs, fmtDateTime, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
-import { Cell, Thumb, confirmDelete } from './bits'
-import { SortHeader, StatusPill } from '../files/cells'
+import { Cell, Thumb, askDeleteJob } from './bits'
+import { StatusPill } from '../files/cells'
 import { JobDialog } from './JobDialog'
 import { t } from '../../i18n'
 
@@ -95,15 +95,12 @@ export function JobsCard() {
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[200px] flex-1 sm:max-w-[320px]">
-          <Search size={15} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t('history.jobs.search')} value={query} onChange={(e) => (setQuery(e.target.value), setPage(0))} spellCheck={false} />
-        </label>
+        <SearchField className="min-w-[200px] flex-1 sm:max-w-[320px]" placeholder={t('history.jobs.search')} value={query} onChange={(v) => (setQuery(v), setPage(0))} spellCheck={false} />
         <div className="-mx-1 max-w-full overflow-x-auto px-1">
           <Choices
             value={group}
             onChange={(v) => (setGroup(v), setPage(0))}
-            options={[{ value: 'all' as const, label: t('history.jobs.all') }, ...STATUS_GROUPS.map((g) => ({ value: g, label: groupLabel(g) }))].map((o) => ({
+            options={[{ value: 'all' as const, label: t('common.all') }, ...STATUS_GROUPS.map((g) => ({ value: g, label: groupLabel(g) }))].map((o) => ({
               value: o.value,
               label: (
                 <>
@@ -126,7 +123,7 @@ export function JobsCard() {
           {!wide && (
             <div className="grid gap-1.5">
               {rows.map((j) => (
-                <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 bg-inset p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }} onClick={() => setOpen(j.job_id)}>
+                <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 well p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} onClick={() => setOpen(j.job_id)}>
                   <Thumb filename={j.filename} meta={j.metadata} exists={j.exists} size={46} />
                   <span className="grid min-w-0 flex-1 gap-1">
                     <span className="truncate font-semibold">{displayName(j.filename)}</span>
@@ -179,7 +176,7 @@ export function JobsCard() {
                           label={t('history.jobs.job_actions')}
                           items={[
                             { label: t('history.jobs.details'), onSelect: () => setOpen(j.job_id) },
-                            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => confirmDelete(j) },
+                            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => askDeleteJob(j) },
                           ]}
                         />
                       </td>

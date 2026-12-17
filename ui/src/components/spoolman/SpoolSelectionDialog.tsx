@@ -4,8 +4,8 @@
 // color when it could be edited now. The spool it opened on has a pencil for the filament left on it, when Spoolman
 // knows its initial weight.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, Search, X } from 'lucide-react'
-import { CancelButton, Choices, Dialog, Empty, Toggle, confirm } from '../ui'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, X } from 'lucide-react'
+import { CancelButton, Choices, Dialog, Empty, Toggle, confirm, SearchField } from '../ui'
 import { attempt } from '../toast'
 import { fmtAgo } from '../../lib/format'
 import { printer, runGcode, usePrinter } from '../../state/printer'
@@ -232,10 +232,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
       {target && <p className="mt-0 mb-3 text-ink-2">{target}</p>}
       {available.length > 0 && !failed && ready && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[180px] flex-1">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <input className="field pl-8!" type="search" placeholder={t('spoolman.select.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} onFocus={(e) => e.target.select()} />
-          </label>
+          <SearchField className="min-w-[180px] flex-1" type="search" placeholder={t('common.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={setSearch} onFocus={(e) => e.target.select()} />
           {sorting && (
             <div className="flex items-center gap-1">
               <select className="field w-auto!" aria-label={t('spoolman.select.sort_by')} value={sortKey} onChange={(e) => attempt(() => setOrder({ key: e.target.value, desc: order.desc ?? false }))}>
@@ -315,7 +312,7 @@ function SpoolRow({ spool, unit, current, slot, disabled, onClick }: { spool: Sp
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-semibold">{spool.filament_name}</span>
-          {slot != null && <span className={`pill px-2! py-0.5! text-[11px]! ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
+          {slot != null && <span className={`pill pill-xs ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
         </span>
         <span className="block truncate text-[12px] text-ink-3">
           {details.join(' · ')}

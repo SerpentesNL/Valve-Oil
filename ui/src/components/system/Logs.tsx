@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Download, FileText, LifeBuoy, RefreshCw, ScrollText, Search } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Loading, Spinner, Toggle } from '../ui'
+import { Download, FileText, LifeBuoy, RefreshCw, ScrollText } from 'lucide-react'
+import { CancelButton, Card, Dialog, Empty, Loading, Spinner, Toggle, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -55,7 +55,7 @@ export function Logs() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t('system.logs.name')}</th>
+                  <th>{t('common.name')}</th>
                   <th className="hidden text-right sm:table-cell">{t('system.logs.size')}</th>
                   <th className="hidden sm:table-cell">{t('system.logs.modified')}</th>
                   <th />
@@ -210,17 +210,14 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
             </button>
           )}
           <a className="btn btn-sm" href={url} download={file.filename}>
-            <Download size={14} /> {t('system.logs.download')}
+            <Download size={14} /> {t('common.download')}
           </a>
         </>
       }
     >
       <div className="flex h-full min-h-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <label className="relative min-w-0 flex-1 basis-56">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <input className="field pl-8" placeholder={t('system.logs.search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('system.logs.search_log')} />
-          </label>
+          <SearchField className="min-w-0 flex-1 basis-56" placeholder={t('common.search')} value={query} onChange={setQuery} aria-label={t('system.logs.search_log')} />
           {q && <span className="num text-[12.5px] text-ink-3">{t('system.logs.matching', { count: matches })}</span>}
           {q && (
             <label className="flex items-center gap-2 text-[13px] text-ink-2">
@@ -231,13 +228,13 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
             <Toggle checked={follow} onChange={setFollow} label={t('system.logs.follow')} /> {t('system.logs.follow')}
           </label>
           <button className="btn btn-sm" onClick={refresh} disabled={loading}>
-            <RefreshCw size={14} className={loading ? 'spin' : ''} /> {t('system.refresh')}
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> {t('common.refresh')}
           </button>
         </div>
         <div
           ref={pre}
-          className="code min-h-0 flex-1 overflow-auto rounded-xl bg-inset p-3 text-[12px] leading-[1.55]"
-          style={{ boxShadow: 'inset 0 0 0 1px var(--line)', minHeight: 240 }}
+          className="code well min-h-0 flex-1 overflow-auto rounded-xl p-3 text-[12px] leading-[1.55]"
+          style={{ minHeight: 240 }}
           onScroll={(e) => {
             const el = e.currentTarget
             atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
@@ -327,7 +324,7 @@ function RolloverDialog({ open, onClose, onDone }: { open: boolean; onClose: () 
     >
       <p className="mt-0 text-ink-2">{busyPrinting ? t('system.logs.rollover_about_printing') : t('system.logs.rollover_about')}</p>
       <div className="grid gap-0.5">
-        {opt('', t('system.logs.all'), busyPrinting)}
+        {opt('', t('common.all'), busyPrinting)}
         {opt(
           'klipper',
           <>

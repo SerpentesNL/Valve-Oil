@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { CircleCheck, Download, TriangleAlert } from 'lucide-react'
-import { Spinner } from '../ui'
+import { Spinner, Notice } from '../ui'
 import { client, usePrinter, type PrinterState } from '../../state/printer'
 import {
   BED_SOAK_ROOT,
@@ -18,7 +18,6 @@ import {
 import { BedSoakRunCharts } from './BedSoakRunCharts'
 import { BedSoakHeatmap } from './BedSoakHeatmap'
 import { bedSoakClock, bedSoakDuration, bedSoakPointName, bedSoakStateLabel, bedSoakTargets, fmtDateTime } from './bed-soak-format'
-import { Banner } from './common'
 import { t, type MessageKey } from '../../i18n'
 
 // What the live run is doing, by its step; nozzle and mesh steps name the temperature and the mesh.
@@ -89,7 +88,7 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
       isLive && heating ? { value: t('tune.soak.heating'), detail: value != null ? `${value} °C` : undefined, state: 'active' } : { value: '—', state: 'none' }
     const from = (v: number | null | undefined) => (v != null ? t('tune.soak.from_temp', { temp: v.toFixed(1) }) : undefined)
     const out: Stat[] = [{ id: 'bed', label: t('tune.soak.bed_at', { temp: settings.bed }), ...(milestones.bed != null ? { value: bedSoakDuration(milestones.bed), detail: from(start?.[1]), state: 'done' as const } : pending(bedNow)) }]
-    if (!settings.chamber) out.push({ id: 'chamber', label: t('tune.soak.chamber'), value: t('common.off'), state: 'none' })
+    if (!settings.chamber) out.push({ id: 'chamber', label: t('common.chamber'), value: t('common.off'), state: 'none' })
     else if (milestones.chamber != null) out.push({ id: 'chamber', label: t('tune.soak.chamber_at', { temp: settings.chamber }), value: bedSoakDuration(milestones.chamber), detail: from(start?.[2]), state: 'done' })
     else if (milestones.chamber_max != null) out.push({ id: 'chamber', label: t('tune.soak.chamber_at', { temp: settings.chamber }), value: t('tune.soak.chamber_stalled', { temp: milestones.chamber_max.toFixed(1) }), state: 'none' })
     else out.push({ id: 'chamber', label: t('tune.soak.chamber_at', { temp: settings.chamber }), ...pending(chamberNow) })
@@ -148,7 +147,7 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
         ))}
         <span className="flex-1" />
         {downloadHref && (
-          <a className="iconbtn" href={downloadHref} download={file!.split('/').pop()} title={t('tune.shared.download')} aria-label={t('tune.shared.download')}>
+          <a className="iconbtn" href={downloadHref} download={file!.split('/').pop()} title={t('common.download')} aria-label={t('common.download')}>
             <Download size={15} />
           </a>
         )}
@@ -177,8 +176,8 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
       {!isLive && run && (
         <>
           {summary && <div className="mt-2.5 text-[12.5px] text-ink-2">{summary}</div>}
-          {warning && <Banner>{warning}</Banner>}
-          {endNote && <Banner tone="info">{endNote}</Banner>}
+          {warning && <Notice tone="warn" className="mt-3">{warning}</Notice>}
+          {endNote && <Notice tone="tip" className="mt-3">{endNote}</Notice>}
         </>
       )}
       {run && run.meshes.length > 0 ? (

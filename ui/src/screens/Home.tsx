@@ -46,7 +46,7 @@ export function HomeScreen() {
   const hook = useHomeEditor({
     session: homeSession, size, width,
     safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
-      attention: printState === 'paused' ? t('home.job.paused') : offer ? t('home.power_loss.title') : undefined },
+      attention: printState === 'paused' ? t('common.paused') : offer ? t('home.power_loss.title') : undefined },
     onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
   })
   useLayoutEffect(() => {
@@ -104,7 +104,7 @@ export function JobCard() {
   const statusText = {
     printing: stages ? t('home.job.starting') : t('home.job.now_printing'),
     // In the status line, not a row of its own, so the card doesn't grow when Resume is pressed.
-    paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('home.job.paused'),
+    paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('common.paused'),
     complete: t('home.job.finished'),
     cancelled: t('home.job.cancelled'),
     error: t('home.job.error'),
@@ -118,7 +118,7 @@ export function JobCard() {
   return (
     <section className="card grid content-start gap-3.5 @container">
       <div className="flex gap-3.5">
-        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well">
           {thumb ? (
             <>
               <img src={thumb} alt="" className="max-h-[90%] max-w-[90%] object-contain opacity-35 grayscale" />
@@ -194,7 +194,7 @@ export function JobCard() {
               </button>
             ) : (
               <button className="btn btn-lg px-2!" onClick={() => attempt(() => client.print('pause'))}>
-                <Pause size={14} /> {t('home.job.pause')}
+                <Pause size={14} /> {t('common.pause')}
               </button>
             )}
             <button className="btn btn-lg px-2!" onClick={() => setTune(true)}>
@@ -223,7 +223,7 @@ export function JobCard() {
         <>
           <div className="grid grid-cols-3 gap-2">
             <Stat label={t('home.job.printing')} value={fmtDuration(job.printDuration)} />
-            <Stat label={t('home.job.filament')} value={job.filamentUsed > 0 ? fmtLength(job.filamentUsed) : meta?.filament_total ? fmtLength(meta.filament_total) : '—'} />
+            <Stat label={t('common.filament')} value={job.filamentUsed > 0 ? fmtLength(job.filamentUsed) : meta?.filament_total ? fmtLength(meta.filament_total) : '—'} />
             <Stat label={t('home.job.slicer')} value={meta?.estimated_time ? fmtDuration(meta.estimated_time) : '—'} />
           </div>
           <div className="grid grid-cols-2 gap-2">

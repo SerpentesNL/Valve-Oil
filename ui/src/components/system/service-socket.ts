@@ -1,4 +1,5 @@
 import { client } from '../../state/printer'
+import { socketUrl } from '../../lib/socket-url'
 
 /**
  * The WebSocket address of one of Valve Oil's services behind Moonraker, with a one-shot token that proves this session
@@ -7,8 +8,5 @@ import { client } from '../../state/printer'
  */
 export async function serviceSocketUrl(path: string) {
   const token = await client.call<string>('access.oneshot_token').then((v) => v ?? '', () => '')
-  const url = new URL(path, client.httpBase)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  if (token) url.search = `?token=${encodeURIComponent(token)}`
-  return url.toString()
+  return socketUrl(path, client.httpBase, token)
 }

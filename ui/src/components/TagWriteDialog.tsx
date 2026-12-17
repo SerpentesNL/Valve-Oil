@@ -152,7 +152,7 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
                 {t('common.close')}
               </button>
               <button className="btn btn-primary" onClick={() => setPhase('form')}>
-                {t('box.tag.try_again')}
+                {t('common.try_again')}
               </button>
             </>
           )

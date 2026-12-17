@@ -1,7 +1,7 @@
 // Valve Oil's Box load and unload motion: reads vo_box_feed_motion and edits only through VO_BOX_MOTION, as the
 // fork's QidiBoxMotion does. Each printer publishes its own settings (the Plus 5 has no per-slot overrides).
 import { useState } from 'react'
-import { confirm, SectionLabel } from '../ui'
+import { confirm, SectionLabel, Notice } from '../ui'
 import { qidiBoxSlotLabel, qidiBoxSlotNumber } from '../../qidi/qidi-box'
 import { runGcode, usePrinter } from '../../state/printer'
 import { gcode } from '../control/gcode'
@@ -110,7 +110,7 @@ export function BoxMotion() {
   // The refused command's reason comes back with the request, so it's shown beside the fields.
   const run = async (scope: string, script: string, ask?: string) => {
     if (locked) return
-    if (ask && !(await confirm({ title: t('box.motion.title'), body: ask, confirm: t('box.motion.reset'), danger: true }))) return
+    if (ask && !(await confirm({ title: t('box.motion.title'), body: ask, confirm: t('common.reset'), danger: true }))) return
     setPending(true)
     setErrors(({ [scope]: _, ...rest }) => rest)
     try {
@@ -192,9 +192,9 @@ export function BoxMotion() {
       <div className="text-[12.5px] text-ink-3">{hint}</div>
       {fields(scope)}
       {errors[scope] && (
-        <div className="tone-bad rounded-lg px-3 py-2 text-ink" role="alert">
+        <Notice tone="bad" icon={false} role="alert">
           {errors[scope]}
-        </div>
+        </Notice>
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <button className="btn btn-sm btn-ghost" disabled={locked} onClick={() => run(scope, resetScript, ask)}>
@@ -220,7 +220,7 @@ export function BoxMotion() {
             </div>
           ))}
           {locked && !pending && <div className="text-[12.5px] text-ink-3">{t('box.motion.locked')}</div>}
-          {editor('global', t('box.motion.global_hint'), t('box.motion.reset'), 'VO_BOX_MOTION RESET=1', t('box.motion.reset_all_confirm'))}
+          {editor('global', t('box.motion.global_hint'), t('common.reset'), 'VO_BOX_MOTION RESET=1', t('box.motion.reset_all_confirm'))}
           {slotKeys.length > 0 && (
             <div className="grid">
               {slotKeys.map((key) => (

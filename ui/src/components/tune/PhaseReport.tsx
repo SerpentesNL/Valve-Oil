@@ -1,6 +1,6 @@
 // One phase correction report drawn: the hero row, then the calibration or verification detail, per motor.
 import { useMemo, useState } from 'react'
-import { Segmented } from '../ui'
+import { Segmented, Notice } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { AFTER, BEFORE, Caption, Panel, ChangeBars, ChartHead, DASH, DOT, HeatmapWipe, ScaleBar, XYChart, fmtPct, fmtSpeed, fmtUm, harmonicColor, seqStops, type XYSeries } from './PhaseCharts'
 import { HeadlineFigure, MotorRing, ToolheadTrace } from './PhaseHero'
@@ -23,13 +23,13 @@ export function PhaseReportView({ report, profile }: { report: PhaseReport; prof
       )}
       {report.kind === 'calibration' ? <CalibrationView key={m.name} report={report} m={m as CalMotor} /> : <VerifyView key={m.name} report={report} m={m as VerifyMotor} profile={profile} />}
       {report.warnings.length > 0 && (
-        <div className="tone-warn grid gap-1 rounded-lg px-3 py-2 text-[12.5px]">
+        <Notice tone="warn" icon={false} className="text-[12.5px]">
           {report.warnings.map((w, i) => (
-            <span key={i} className="text-ink">
+            <div key={i} className="mt-1 first:mt-0">
               {w}
-            </span>
+            </div>
           ))}
-        </div>
+        </Notice>
       )}
       {report.summary.length > 0 && <ConsoleSummary lines={report.summary} />}
     </div>
@@ -95,7 +95,7 @@ function CalibrationView({ report, m }: { report: CalibrationReport; m: CalMotor
   return (
     <>
       <Hero m={m} kind="calibration" harmonics={hs} tables={m.tables} />
-      {m.keptPrevious && <p className="tone-warn m-0 rounded-lg px-3 py-2 text-[12.5px]">{t('tune.phase.kept_previous')}</p>}
+      {m.keptPrevious && <Notice tone="warn" icon={false} className="text-[12.5px]">{t('tune.phase.kept_previous')}</Notice>}
       <div className="grid gap-3.5 xl:grid-cols-2">
         <Panel>
           <ChartHead title={t('tune.phase.heatmap_title')} aside={<ScaleBar stops={seqStops(theme)} lo={fmtUm(map.max / 300)} hi={fmtUm(map.max)} unit="µm" />} />

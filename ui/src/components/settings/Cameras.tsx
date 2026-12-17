@@ -92,7 +92,7 @@ export function CameraSettings() {
 
   const remove = async (cam: Webcam) => {
     if (!cam.uid) return
-    const ok = await confirm({ title: t('settings.common.remove_named', { name: cam.name }), body: t('settings.cameras.remove_confirm', { name: cam.name }), confirm: t('common.remove'), danger: true })
+    const ok = await confirm({ title: t('common.remove_named', { name: cam.name }), body: t('settings.cameras.remove_confirm', { name: cam.name }), confirm: t('common.remove'), danger: true })
     if (ok) await attempt(() => client.call('server.webcams.delete_item', { uid: cam.uid }))
   }
 
@@ -122,7 +122,7 @@ export function CameraSettings() {
             <div className="min-w-[160px] flex-1">
               <div className="flex flex-wrap items-center gap-2 font-medium">
                 {cam.name}
-                {!cam.enabled && <span className="pill tone-muted py-0.5!">{t('common.off')}</span>}
+                {!cam.enabled && <span className="pill tone-muted pill-sm">{t('common.off')}</span>}
               </div>
               <div className="text-[12.5px] text-ink-3">
                 {serviceLabel(cam.service)} · <span className="code text-[12px]">{cam.stream_url}</span>
@@ -131,10 +131,10 @@ export function CameraSettings() {
             </div>
             {cam.source !== 'config' && (
               <div className="ml-auto flex gap-1">
-                <button className="iconbtn" onClick={() => setEditing({ ...NEW_CAMERA, ...cam })} aria-label={t('settings.common.edit_named', { name: cam.name })} title={t('settings.cameras.edit')}>
+                <button className="iconbtn" onClick={() => setEditing({ ...NEW_CAMERA, ...cam })} aria-label={t('common.edit_named', { name: cam.name })} title={t('settings.cameras.edit')}>
                   <Pencil size={16} />
                 </button>
-                <button className="iconbtn" onClick={() => remove(cam)} aria-label={t('settings.common.remove_named', { name: cam.name })} title={t('settings.cameras.remove')}>
+                <button className="iconbtn" onClick={() => remove(cam)} aria-label={t('common.remove_named', { name: cam.name })} title={t('settings.cameras.remove')}>
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -209,9 +209,9 @@ function CameraDialog({ camera, names, onClose }: { camera: Webcam; names: strin
     >
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid content-start divide-y divide-line">
-          <ToggleRow title={t('settings.cameras.enable')} checked={c.enabled} onChange={(v) => set('enabled', v)} />
-          <Row title={t('settings.cameras.name')} wide>
-            <input className="field" value={c.name} onChange={(e) => set('name', e.target.value)} aria-label={t('settings.cameras.name')} autoFocus={!camera.uid} />
+          <ToggleRow title={t('common.enable')} checked={c.enabled} onChange={(v) => set('enabled', v)} />
+          <Row title={t('common.name')} wide>
+            <input className="field" value={c.name} onChange={(e) => set('name', e.target.value)} aria-label={t('common.name')} autoFocus={!camera.uid} />
           </Row>
           <Row title={t('settings.cameras.stream_type')} wide>
             <select className="field" value={c.service} onChange={(e) => set('service', e.target.value)} aria-label={t('settings.cameras.stream_type')}>

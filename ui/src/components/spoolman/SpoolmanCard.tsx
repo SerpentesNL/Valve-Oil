@@ -1,7 +1,7 @@
 // Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
-import { Card, SectionLabel, Swatches } from '../ui'
+import { Card, SectionLabel, Notice, Swatches } from '../ui'
 import { fmtAgo } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
@@ -71,7 +71,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
-        <Note tone="info">{t('spoolman.inactive')}</Note>
+        <Note tone="tip">{t('spoolman.inactive')}</Note>
       ) : (
         <Note tone="warn">
           {t('spoolman.unavailable')}
@@ -133,7 +133,7 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         <div className="grid gap-x-[18px] @sm:grid-cols-2">
         <Row k={t('spoolman.row.vendor')}>{f.vendor?.name || '—'}</Row>
         <Row k={t('spoolman.row.material')}>{f.material || '—'}</Row>
-        <Row k={t('spoolman.row.filament')}>{f.name || '—'}</Row>
+        <Row k={t('common.filament')}>{f.name || '—'}</Row>
         <Row k={t('spoolman.row.colors')}>
           {color ? <Swatches colors={color.map((c) => c.toUpperCase())} /> : '—'}
         </Row>
@@ -147,8 +147,8 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         </Row>
         {spool.location && <Row k={t('spoolman.row.location')}>{spool.location}</Row>}
         {spool.lot_nr && <Row k={t('spoolman.row.lot_nr')}>{spool.lot_nr}</Row>}
-        <Row k={t('spoolman.row.first_used')}>{spool.first_used ? fmtAgo(spool.first_used / 1000) : t('spoolman.row.never')}</Row>
-        <Row k={t('spoolman.row.last_used')}>{spool.last_used ? fmtAgo(spool.last_used / 1000) : t('spoolman.row.never')}</Row>
+        <Row k={t('spoolman.row.first_used')}>{spool.first_used ? fmtAgo(spool.first_used / 1000) : t('common.never')}</Row>
+        <Row k={t('spoolman.row.last_used')}>{spool.last_used ? fmtAgo(spool.last_used / 1000) : t('common.never')}</Row>
         </div>
       </div>
       {spool.comment && <p className="mt-2 mb-0 text-[12.5px] text-ink-2">{spool.comment}</p>}
@@ -198,12 +198,10 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
   )
 }
 
-function Note({ tone, children }: { tone: 'warn' | 'info'; children: ReactNode }) {
-  const Icon = tone === 'warn' ? CircleAlert : Info
+function Note({ tone, children }: { tone: 'warn' | 'tip'; children: ReactNode }) {
   return (
-    <div className={`mb-2.5 flex items-start gap-2 rounded-lg px-3 py-2 last:mb-0 ${tone === 'warn' ? 'tone-warn' : 'tone-info'}`}>
-      <Icon size={16} className="mt-px flex-none" />
-      <div className="min-w-0 text-[12.5px] leading-snug">{children}</div>
-    </div>
+    <Notice tone={tone} icon={tone === 'warn' ? <CircleAlert size={16} /> : <Info size={16} />} className="mb-2.5 text-[12.5px] leading-snug last:mb-0">
+      {children}
+    </Notice>
   )
 }

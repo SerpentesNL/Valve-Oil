@@ -100,8 +100,8 @@ export function ProgramChoice({ name, sub, chosen, off, busy, running, chosenLab
       <span className="flex flex-wrap items-center gap-1.5">
         <span className={`font-semibold ${chosen ? 'text-accent-ink' : ''}`}>{name}</span>
         {busy && <Spinner size={12} />}
-        {chosen && <span className="pill tone-accent py-0.5!">{chosenLabel}</span>}
-        {running && <span className="pill tone-good py-0.5!">{runningLabel}</span>}
+        {chosen && <span className="pill tone-accent pill-sm">{chosenLabel}</span>}
+        {running && <span className="pill tone-good pill-sm">{runningLabel}</span>}
       </span>
       <span className="text-[12.5px] text-ink-3">{sub}</span>
       {children}
@@ -164,7 +164,7 @@ export function ChipList<T extends string | number>({ kind, value, onChange, par
           <span key={v} className={`chip ${kind} pr-1!`}>
             {v}
             {unit && <span className="text-ink-3">{unit}</span>}
-            <button type="button" className={`iconbtn ${kind === 'num' ? 'h-5! w-5!' : 'h-6! w-6!'}`} disabled={value.length <= min} onClick={() => onChange(value.filter((x) => x !== v))} aria-label={t('settings.common.remove_named', { name: v })}>
+            <button type="button" className={`iconbtn ${kind === 'num' ? 'h-5! w-5!' : 'h-6! w-6!'}`} disabled={value.length <= min} onClick={() => onChange(value.filter((x) => x !== v))} aria-label={t('common.remove_named', { name: v })}>
               <X size={12} />
             </button>
           </span>

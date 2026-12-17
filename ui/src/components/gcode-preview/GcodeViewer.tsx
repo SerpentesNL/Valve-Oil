@@ -234,7 +234,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
                   <span className={`min-w-0 flex-1 truncate ${o.excluded ? 'text-ink-3 line-through' : ''}`} title={o.name}>
                     {o.name}
                   </span>
-                  {o.current && !o.excluded && <span className="pill tone-info">{t('preview.printing')}</span>}
+                  {o.current && !o.excluded && <span className="pill tone-info">{t('common.printing')}</span>}
                   {o.excluded ? (
                     <span className="pill tone-bad">{t('preview.viewer.excluded')}</span>
                   ) : (

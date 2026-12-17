@@ -2,12 +2,13 @@
 // motor harmonics' ridges along their diagonals, and the change in dB as a flat heat map beside it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Segmented } from '../ui'
+import { ChartTip, Segmented } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
-import { AxisText, Tip, signed } from './chart'
+import { signed } from './chart'
+import { AxisText } from '../chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { dragTurn, fitCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
+import { dragTurn, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
@@ -89,7 +90,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const c = canvas.current
     if (!c) return
     const dpr = window.devicePixelRatio || 1
-    fitCanvas(c, width, height, dpr)
+    sizeCanvas(c, width, height, dpr)
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -306,13 +307,13 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           <span className="pointer-events-none absolute rounded-full" style={{ left: dot.sx - 5.5, top: dot.sy - 5.5, width: 11, height: 11, background: '#fff', border: '2px solid #0b0b0b' }} />
         )}
         {hover && hv && (
-          <Tip wrap style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56) }}>
+          <ChartTip style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56) }}>
             <div className="num text-ink-2">
               {Math.round(hv.f)} Hz · {fmtSpeed(hv.s)} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <div className="num font-bold">{`${fmtUm(10 ** (hv.d / 20))} µm`}</div>
-          </Tip>
+          </ChartTip>
         )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -410,13 +411,13 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
           })}
         </svg>
         {hover && (
-          <Tip style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50) }}>
+          <ChartTip className="whitespace-nowrap" style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50) }}>
             <div className="num text-ink-3">
               {Math.round(land.freqs[hover.j])} Hz · {fmtSpeed(land.speeds[hover.i])} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <b className="num">{cell != null && Number.isFinite(cell) ? `${signed(cell, 1)} dB` : t('tune.phase.too_small')}</b>
-          </Tip>
+          </ChartTip>
         )}
       </div>
       <div className="mt-1">

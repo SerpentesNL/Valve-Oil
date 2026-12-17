@@ -7,7 +7,8 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { client } from '../../state/printer'
 import { useWithoutDeleted } from '../../state/files'
-import { FolderCache, type FileChange } from './folder-cache'
+import type { FileChange } from '../../state/file-cache'
+import { FolderCache } from './folder-cache'
 
 export type { FolderFile } from './folder-cache'
 

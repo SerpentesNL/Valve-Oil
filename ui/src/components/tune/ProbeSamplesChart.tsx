@@ -1,6 +1,7 @@
 import { sampleScale } from './calibrate'
 import { useWidth } from './common'
-import { AxisText, signed } from './chart'
+import { signed } from './chart'
+import { AxisText } from '../chart'
 import { t } from '../../i18n'
 
 const HEIGHT = 260

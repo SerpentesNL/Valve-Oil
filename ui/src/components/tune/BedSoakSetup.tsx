@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
-import { Choices, MenuButton, Spinner, Stepper, Toggle } from '../ui'
+import { Choices, MenuButton, Spinner, Stepper, Toggle, Notice } from '../ui'
 import { usePrinter } from '../../state/printer'
 import { usePresets } from '../../state/presets'
 import { BED_SOAK_SETTLED_MESHES, bedSoakMilestones, bedSoakStartCommand, type BedSoakRun, type VoBedSoakState } from '../../qidi/vo-bed-soak'
 import { bedSoakDuration, fmtDate } from './bed-soak-format'
 import { chamberTemp } from './BedSoakRun'
-import { Banner, usePrinterFlags } from './common'
+import { usePrinterFlags } from './common'
 import { t } from '../../i18n'
 import { send } from '../control/common'
 
@@ -85,15 +85,15 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
     <div className="grid gap-3.5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <label className="grid gap-1.5">
-          <span className="section-label">{t('tune.soak.bed')}</span>
-          <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('tune.soak.bed')} />
+          <span className="section-label">{t('common.bed')}</span>
+          <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('common.bed')} />
         </label>
         {chamberAvailable && (
           <label className="grid gap-1.5">
             <span className="section-label">
-              {t('tune.soak.chamber')} {chamber === 0 && <span className="font-semibold tracking-normal normal-case">· {t('tune.soak.off')}</span>}
+              {t('common.chamber')} {chamber === 0 && <span className="font-semibold tracking-normal normal-case">· {t('tune.soak.off')}</span>}
             </span>
-            <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('tune.soak.chamber')} />
+            <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('common.chamber')} />
           </label>
         )}
         <div className="grid gap-1.5">
@@ -146,7 +146,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
       <p className="m-0 text-[12.5px] text-ink-3">
         {stopWhenSettled ? t('tune.soak.ends_settled', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES }) : t('tune.soak.runs_to_limit')}
       </p>
-      {warning && <Banner className="">{warning}</Banner>}
+      {warning && <Notice tone="warn">{warning}</Notice>}
       {lastRun && <div className="text-ink-2">{lastRun}</div>}
     </div>
   )

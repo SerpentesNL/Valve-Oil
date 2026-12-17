@@ -133,7 +133,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
       }
     >
       <div className="flex gap-4">
-        <div className="grid h-[120px] w-[150px] flex-none place-items-center overflow-hidden rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="grid h-[120px] w-[150px] flex-none place-items-center overflow-hidden rounded-xl well">
           {thumb ? <img src={thumb} alt="" className="max-h-full max-w-full object-contain" /> : <Layers size={28} className="text-ink-3" />}
         </div>
         <div className="grid min-w-0 content-start gap-1.5">
@@ -214,7 +214,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
 function PrintOptions({ chosen, profiles, offered, onMesh, onPolarCooler }: { chosen: PrintChoice; profiles: string[]; offered: boolean; onMesh: (mesh: string) => void; onPolarCooler: (on: boolean) => void }) {
   const names = chosen.mesh && !profiles.includes(chosen.mesh) ? [...profiles, chosen.mesh] : profiles
   return (
-    <div className="mt-4 grid gap-2.5 rounded-xl bg-inset px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="mt-4 grid gap-2.5 rounded-xl well px-3.5 py-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1 font-semibold">{t('app.print.mesh')}</div>
         <select className="field max-w-full" aria-label={t('app.print.mesh')} value={chosen.mesh} onChange={(e) => onMesh(e.target.value)}>

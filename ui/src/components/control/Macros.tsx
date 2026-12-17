@@ -127,7 +127,7 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
               <span className="code">{f.name}</span>
               {values[f.name] !== f.value && (
                 <ResetButton onClick={() => setValues((v) => ({ ...v, [f.name]: f.value }))}>
-                  {t('control.macros.reset')}
+                  {t('common.reset')}
                 </ResetButton>
               )}
             </span>
@@ -264,7 +264,7 @@ function MacroSettingsRow({ macro, categories, onChange }: { macro: Macro; categ
         ))}
       </select>
       <span className="inline-flex items-center gap-1">
-        <label className="relative h-7 w-7 cursor-pointer overflow-hidden rounded-md shadow-[inset_0_0_0_1px_var(--line-strong)]" style={{ background: macro.color || 'transparent' }} title={t('control.macros.color')}>
+        <label className="relative h-7 w-7 cursor-pointer overflow-hidden rounded-md shadow-[inset_0_0_0_1px_var(--line-strong)]" style={{ background: macro.color || 'transparent' }} title={t('common.color')}>
           <ColorInput value={macro.color || '#f2b05a'} onPick={(color) => onChange({ color })} label={t('control.macros.color_for', { name: macro.name })} />
         </label>
         {macro.color && (

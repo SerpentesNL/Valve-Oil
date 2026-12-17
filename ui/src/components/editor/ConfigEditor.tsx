@@ -209,7 +209,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
             <b className="truncate text-[14.5px]">{name}</b>
             {changed && <span className="h-2 w-2 flex-none rounded-full bg-accent" title={t('editor.unsaved')} aria-label={t('editor.unsaved')} />}
             {readOnly && (
-              <span className="pill tone-muted flex-none px-2! py-0.5! text-[11.5px]!">
+              <span className="pill tone-muted flex-none pill-xs">
                 <Lock size={11} /> {t('editor.read_only')}
               </span>
             )}
@@ -219,7 +219,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
         <button className="iconbtn" onClick={() => editor.current?.toggleSearch()} aria-label={t('editor.search')} title={t('editor.search_shortcut')} disabled={state !== 'ready'}>
           <Search size={17} />
         </button>
-        <button className="iconbtn hidden sm:grid" onClick={() => downloadFile(root, path)} aria-label={t('editor.download')} title={t('editor.download')}>
+        <button className="iconbtn hidden sm:grid" onClick={() => downloadFile(root, path)} aria-label={t('common.download')} title={t('common.download')}>
           <Download size={17} />
         </button>
         {service?.link && (
@@ -239,7 +239,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
                 disabled={state !== 'ready' || saving || printing}
                 title={printing ? t('editor.not_while_printing') : service.service === 'klipper' ? t('editor.save_then_firmware_restart') : t('editor.save_then_restart', { service: service.service })}
               >
-                <RotateCw size={14} /> <span className="hidden sm:inline">{t('editor.save_and_restart')}</span>
+                <RotateCw size={14} /> <span className="hidden sm:inline">{t('common.save_and_restart')}</span>
                 <span className="sm:hidden">{t('editor.restart')}</span>
               </button>
             )}

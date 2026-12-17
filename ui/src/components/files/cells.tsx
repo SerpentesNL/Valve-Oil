@@ -1,4 +1,3 @@
-import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { HistoryJob } from '../../state/files'
 import { fmtBytes, fmtDuration } from '../../lib/format'
 import { asList, columnValue, type FsEntry } from './fs'
@@ -34,7 +33,7 @@ export function outcomeText(job: HistoryJob): string {
     case 'cancelled':
       return t('files.outcome.cancelled')
     case 'in_progress':
-      return t('files.outcome.printing')
+      return t('common.printing')
     case 'klippy_shutdown':
     case 'klippy_disconnect':
     case 'interrupted':
@@ -97,17 +96,5 @@ export function Cell({ entry, column, job }: { entry: FsEntry; column: string; j
 
 /** A print's status as a colored pill. */
 export function StatusPill({ status, label = statusLabel(status) }: { status: string; label?: string }) {
-  return <span className={`pill tone-${statusTone(status)} px-2.5 py-0.5 text-[12px]`}>{label}</span>
-}
-
-/** A table header that sorts by its column, with an arrow on the sorted one. */
-export function SortHeader({ label, on, desc, onSort }: { label: string; on: boolean; desc: boolean; onSort: () => void }) {
-  return (
-    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
-      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={onSort}>
-        {label}
-        {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
-      </button>
-    </th>
-  )
+  return <span className={`pill tone-${statusTone(status)} px-2.5 pill-sm text-[12px]`}>{label}</span>
 }

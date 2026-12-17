@@ -43,7 +43,7 @@ export function LogButtons({ file, onView, className }: { file: LogFile; onView:
       <button className={className} onClick={onView} aria-label={t('system.logs.view_named', { name: file.filename })} title={t('system.logs.view')}>
         <Eye size={15} />
       </button>
-      <a className={className} href={client.fileUrl('logs', file.filename)} download={file.filename} aria-label={t('system.logs.download_named', { name: file.filename })} title={t('system.logs.download')}>
+      <a className={className} href={client.fileUrl('logs', file.filename)} download={file.filename} aria-label={t('system.logs.download_named', { name: file.filename })} title={t('common.download')}>
         <Download size={15} />
       </a>
     </>
@@ -53,7 +53,7 @@ export function LogButtons({ file, onView, className }: { file: LogFile; onView:
 /** An icon button that reads something again, its arrows turning while it does. */
 export function RefreshButton({ onClick, loading, className = 'h-7 w-7' }: { onClick: () => void; loading: boolean; className?: string }) {
   return (
-    <button className={`iconbtn ${className}`} onClick={onClick} disabled={loading} aria-label={t('system.refresh')} title={t('system.refresh')}>
+    <button className={`iconbtn ${className}`} onClick={onClick} disabled={loading} aria-label={t('common.refresh')} title={t('common.refresh')}>
       <RefreshCw size={14} className={loading ? 'spin' : ''} />
     </button>
   )

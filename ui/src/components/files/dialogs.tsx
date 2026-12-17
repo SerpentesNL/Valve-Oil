@@ -60,7 +60,7 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
           </span>
         ))}
       </nav>
-      <div className="grid max-h-[50dvh] min-h-[160px] content-start gap-0.5 overflow-auto rounded-xl bg-inset p-1.5 shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="grid max-h-[50dvh] min-h-[160px] content-start gap-0.5 overflow-auto rounded-xl well p-1.5">
         {loading && !dir ? (
           <Loading className="py-6" size={16} />
         ) : dirs.length === 0 ? (
@@ -125,7 +125,7 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
     <Dialog open onClose={onClose} title={entry.name} size="wide">
       <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
         {root === 'gcodes' && (
-          <div className="grid aspect-square place-items-center self-start rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+          <div className="grid aspect-square place-items-center self-start rounded-xl well">
             {thumb ? <img src={thumb} alt="" className="max-h-[88%] max-w-[88%] object-contain" /> : <Folder size={28} className="text-ink-3" />}
           </div>
         )}
@@ -156,12 +156,11 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
       {rest.length > 0 && (
         <details className="mt-4">
           <summary className="section-label cursor-pointer">{t('files.info.all_metadata')}</summary>
-          <div className="mt-2 rounded-xl bg-inset px-3 py-1 shadow-[inset_0_0_0_1px_var(--line)]">
+          <div className="mt-2 rounded-xl well px-3 py-1">
             {rest.map((k) => (
-              <div key={k} className="row-k">
-                <span className="k code">{k}</span>
-                <span className="v code max-w-[60vw] break-all text-[12px] font-normal">{metaText(k, meta?.[k])}</span>
-              </div>
+              <KV key={k} k={k} kClassName="code" vClassName="code max-w-[60vw] break-all text-[12px] font-normal">
+                {metaText(k, meta?.[k])}
+              </KV>
             ))}
           </div>
         </details>

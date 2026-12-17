@@ -2,14 +2,14 @@
 // Restore, the live progress of a running measurement, the reports in config/vo_phase_correction/, and How it works.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, Lightbulb, Play, RotateCcw, ScanLine, Square, Trash2, Waves } from 'lucide-react'
-import { Loading, Spinner, Toggle, confirm } from '../../ui'
+import { Loading, Spinner, Toggle, confirm, Notice, confirmDelete } from '../../ui'
 import { attempt } from '../../toast'
 import { client, useObject, usePrinter } from '../../../state/printer'
 import { useHomedAxes } from '../../control/common'
 import { useFolder } from '../tune-dirs'
 import { PathCache } from './results'
 import { send } from '../../control/common'
-import { Banner, usePrinterFlags } from '../common'
+import { usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
 import { ResultRow } from './ResultScreen'
 import { MovesBody } from './Inspector'
@@ -161,7 +161,7 @@ export default function PhaseTool() {
           <span className="flex-1" />
           {shown && <ReportActions entry={shown} onDeleted={() => setPicked(null)} />}
         </div>
-        {!status.active && status.lastError && <Banner>{status.lastError}</Banner>}
+        {!status.active && status.lastError && <Notice tone="warn" className="mt-3">{status.lastError}</Notice>}
         {status.active ? (
           <div className="pt-2">
             <Running status={status} progress={progress} harmonics={profile?.harmonics ?? NO_HARMONICS} />
@@ -180,7 +180,7 @@ export default function PhaseTool() {
         ) : !loaded ? (
           <Loading className="py-16" />
         ) : loaded.error || !loaded.report ? (
-          <Banner>{loaded.error}</Banner>
+          <Notice tone="warn" className="mt-3">{loaded.error}</Notice>
         ) : (
           <div className="pt-2">
             <PhaseReportView report={loaded.report} profile={profile} />
@@ -239,9 +239,9 @@ function useProgress(status: PhaseStatus): Progress | null {
 
 function Unavailable({ status }: { status: PhaseStatus }) {
   return (
-    <Banner tone="info">
+    <Notice tone="tip" className="mt-3">
       {status.present ? (status.reason ?? t('tune.phase.unavailable')) : t('tune.phase.not_loaded')}
-    </Banner>
+    </Notice>
   )
 }
 
@@ -297,9 +297,9 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
       </div>
       {status.motors.some((m) => waitsForHome(m, homedAxes)) && <div className="text-[12.5px] text-ink-3">{t('tune.phase.homes_first_note')}</div>}
       {status.motors.some((m) => m.why === 'setup changed') && (
-        <Banner small className="mt-0">
+        <Notice tone="warn" className="text-[12.5px]">
           {t('tune.phase.setup_changed_hint')}
-        </Banner>
+        </Notice>
       )}
       <label className="flex items-center gap-2.5 text-[13px] font-semibold">
         <Toggle checked={status.enabled} disabled={busy || !calibrated} label={t('tune.phase.switch')} onChange={(on) => send(on ? PHASE_COMMANDS.enable : PHASE_COMMANDS.disable)} />
@@ -349,7 +349,7 @@ function Running({ status, progress, harmonics }: { status: PhaseStatus; progres
           </span>
           <span className="flex-1" />
           <button className="btn btn-sm btn-danger" disabled={stopping} onClick={stop}>
-            {stopping ? <Spinner size={12} /> : <Square size={12} />} {stopping ? t('tune.phase.stopping') : t('tune.phase.stop')}
+            {stopping ? <Spinner size={12} /> : <Square size={12} />} {stopping ? t('tune.phase.stopping') : t('common.stop')}
           </button>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuemin={0} aria-valuemax={p?.total ?? 0} aria-valuenow={p?.done ?? 0}>
@@ -457,16 +457,16 @@ function ReportList({ entries, shown, onOpen }: { entries: ReportEntry[]; shown:
 
 function ReportActions({ entry, onDeleted }: { entry: ReportEntry; onDeleted: () => void }) {
   const remove = async () => {
-    if (await confirm({ title: t('tune.phase.delete_title'), body: t('tune.phase.delete_body', { name: entry.filename }), confirm: t('common.delete'), danger: true })) {
+    if (await confirmDelete(t('tune.phase.delete_title'), t('tune.phase.delete_body', { name: entry.filename }))) {
       if (await attempt(async () => (await deleteReport(entry.path), true))) onDeleted()
     }
   }
   return (
     <span className="flex items-center gap-1">
-      <a className="iconbtn" href={client.fileUrl(PHASE_ROOT, entry.path)} download={entry.filename} title={t('tune.shared.download')} aria-label={t('tune.phase.download_named', { name: entry.filename })}>
+      <a className="iconbtn" href={client.fileUrl(PHASE_ROOT, entry.path)} download={entry.filename} title={t('common.download')} aria-label={t('tune.phase.download_named', { name: entry.filename })}>
         <Download size={16} />
       </a>
-      <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('tune.phase.delete_named', { name: entry.filename })} onClick={remove}>
+      <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: entry.filename })} onClick={remove}>
         <Trash2 size={16} />
       </button>
     </span>

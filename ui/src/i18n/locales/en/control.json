@@ -53,7 +53,6 @@
     "extruding": "Extruding",
     "length": "Length",
     "extrude_length": "Extrude length",
-    "speed": "Speed",
     "extrude_speed": "Extrude speed",
     "retract": "Retract",
     "extrude": "Extrude",
@@ -75,16 +74,13 @@
     "save_label": "Save Z offset",
     "save_config_title": "Save config and restart Klipper?",
     "save_config_body": "SAVE_CONFIG writes the saved changes to printer.cfg and restarts Klipper.",
-    "save_config_confirm": "Save and restart",
     "save_config": "Save config",
     "note_probe": "The offset applies until Klipper restarts. Save moves it into the probe offset, which SAVE_CONFIG then keeps.",
     "note_endstop": "The offset applies until Klipper restarts. Save moves it into the endstop offset, which SAVE_CONFIG then keeps."
   },
   "speed_flow": {
     "title": "Speed and flow",
-    "speed": "Speed",
-    "flow": "Flow",
-    "reset": "Reset"
+    "flow": "Flow"
   },
   "limits": {
     "back_to_configured": "Back to the configured {{value}} {{unit}}",
@@ -175,7 +171,6 @@
     "with_parameters": "{{name}} with parameters",
     "parameters": "Parameters",
     "send": "Send",
-    "reset": "Reset",
     "organize_title": "Organize macros",
     "categories": "Categories",
     "add_category": "Add category",
@@ -194,7 +189,6 @@
     "alias": "Alias",
     "alias_for": "Alias for {{name}}",
     "category_for": "Category for {{name}}",
-    "color": "Color",
     "color_for": "Color for {{name}}",
     "clear_color": "Clear color",
     "disable_while_printing": "Disable {{name}} while printing",

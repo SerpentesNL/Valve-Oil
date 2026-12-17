@@ -210,6 +210,8 @@ describe('against the fake Moonraker (dev/fake/bed-dry.mjs)', () => {
       set: (obj: string, fields: Record<string, unknown>) => (state.status[obj] = { ...state.status[obj], ...fields }),
       rpcError: (message: string) => new Error(message),
       pushConsole: () => {},
+      sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
+      printing: () => ['printing', 'paused'].includes(String(state.status.print_stats.state)),
       status: (fn: (typeof statusHooks)[number]) => statusHooks.push(fn),
       commands: () => {},
       gcode: (fn: (typeof hooks)[number]) => hooks.push(fn),

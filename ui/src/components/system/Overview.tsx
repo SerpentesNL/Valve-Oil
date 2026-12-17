@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Cable, Cpu, Database, HardDrive, RotateCcw, Server, Trash2, TriangleAlert, Usb } from 'lucide-react'
-import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm } from '../ui'
+import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm, Notice, confirmDelete } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, printer, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -46,20 +46,20 @@ function WarningsCard() {
     <Card title={t('system.overview.warnings.title')} icon={<TriangleAlert size={15} />}>
       <div className="grid gap-2">
         {failed.length > 0 && (
-          <div className="tone-bad rounded-lg px-3 py-2">
+          <Notice tone="bad" icon={false}>
             {tr('system.overview.warnings.failed_plugins', { list: failed.join(', ') }, { b: (c) => <b>{c}</b> })}
-          </div>
+          </Notice>
         )}
-        {missing.length > 0 && <div className="tone-warn rounded-lg px-3 py-2">{t('system.overview.warnings.missing', { list: missing.join(', ') })}</div>}
+        {missing.length > 0 && <Notice tone="warn" icon={false}>{t('system.overview.warnings.missing', { list: missing.join(', ') })}</Notice>}
         {warnings.map((w, i) => (
-          <div key={`m${i}`} className="tone-warn rounded-lg px-3 py-2 break-words">
+          <Notice key={`m${i}`} tone="warn" icon={false}>
             <span className="font-semibold">Moonraker:</span> {w}
-          </div>
+          </Notice>
         ))}
         {klipper.map((w, i) => (
-          <div key={`k${i}`} className="tone-warn rounded-lg px-3 py-2 break-words">
+          <Notice key={`k${i}`} tone="warn" icon={false}>
             <span className="font-semibold">Klipper:</span> {w.message}
-          </div>
+          </Notice>
         ))}
       </div>
     </Card>
@@ -213,7 +213,7 @@ function DatabaseCard() {
     run(`r:${name}`, () => client.call('server.database.restore', { filename: name }), t('system.overview.database.restored'))
   }
   const remove = async (name: string) => {
-    if (!(await confirm({ title: t('system.overview.database.delete_title'), body: name, confirm: t('common.delete'), danger: true }))) return
+    if (!(await confirmDelete(t('system.overview.database.delete_title'), name))) return
     run(`d:${name}`, () => client.call('server.database.delete_backup', { filename: name }), t('system.overview.database.deleted'))
   }
   return (
@@ -247,7 +247,7 @@ function DatabaseCard() {
                     <button className="btn btn-ghost btn-sm" disabled={printing || busy != null} onClick={() => restore(b)} title={printing ? t('system.not_while_printing') : t('system.overview.database.restore')}>
                       {busy === `r:${b}` ? <Spinner size={13} /> : <RotateCcw size={14} />} {t('system.overview.database.restore')}
                     </button>
-                    <button className="iconbtn inline-grid h-7 w-7 align-middle" disabled={busy != null} onClick={() => remove(b)} aria-label={t('system.overview.database.delete_named', { name: b })} title={t('common.delete')}>
+                    <button className="iconbtn inline-grid h-7 w-7 align-middle" disabled={busy != null} onClick={() => remove(b)} aria-label={t('common.delete_named', { name: b })} title={t('common.delete')}>
                       {busy === `d:${b}` ? <Spinner size={13} /> : <Trash2 size={14} />}
                     </button>
                   </td>
@@ -302,7 +302,7 @@ function McuCard({ name }: { name: string }) {
         {name}
       </Row>
       <Row k={t('system.mcu.micro_controller')}>{c.MCU}</Row>
-      <Row k={t('system.mcu.frequency')}>{c.CLOCK_FREQ ? fmtFreq(+c.CLOCK_FREQ) : undefined}</Row>
+      <Row k={t('common.frequency')}>{c.CLOCK_FREQ ? fmtFreq(+c.CLOCK_FREQ) : undefined}</Row>
       <Row k={t('system.mcu.version')} mono>
         {mcu.mcu_version}
       </Row>
@@ -408,7 +408,7 @@ function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }
       ) : (
         <div className="grid gap-2.5">
           {list.map((d, i) => (
-            <div key={i} className="rounded-xl bg-inset p-3" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+            <div key={i} className="rounded-xl well p-3">
               <div className="mb-1 flex items-center gap-2 font-semibold">
                 <Cable size={14} className="text-accent-ink" />
                 {String(d.product ?? d.camera_name ?? d.device_name ?? d.device_path ?? t('system.overview.devices.device'))}

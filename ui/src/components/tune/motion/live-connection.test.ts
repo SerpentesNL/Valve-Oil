@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HIDE_GRACE_MS, LiveConnection, RETRY_DELAYS, type ConnectionState, type LiveEnv, type SocketLike } from './live-connection'
-import { liveSocketUrl } from './live-url'
+import { socketUrl } from '../../../lib/socket-url'
 
 class FakeSocket implements SocketLike {
   binaryType = 'blob'
@@ -45,7 +45,7 @@ function setup({ hidden = false, token = 'tok' } = {}) {
   let nextId = 1
   const env: LiveEnv = {
     token: async () => token,
-    url: (t) => liveSocketUrl('http://printer.local', t),
+    url: (t) => socketUrl('/vo-status/live', 'http://printer.local', t),
     socket: (url) => {
       const s = new FakeSocket(url)
       sockets.push(s)
@@ -87,7 +87,7 @@ describe('live connection', () => {
   })
 
   it('leaves the token out when Moonraker gives none', async () => {
-    expect(liveSocketUrl('https://printer.local', '')).toBe('wss://printer.local/vo-status/live')
+    expect(socketUrl('/vo-status/live', 'https://printer.local', '')).toBe('wss://printer.local/vo-status/live')
   })
 
   it('closes the socket when Motion is left, and doesn’t come back', async () => {

@@ -39,7 +39,7 @@ function Panel({ addon, unavailable, children }: { addon: VoAddon; unavailable?:
   const state = addon.service?.active ?? 'unknown'
   const service = Object.hasOwn(SERVICE, state) ? { label: t(`settings.addons.panel.service_state.${state}` as MessageKey), cls: SERVICE[state] } : { label: state, cls: 'text-warn' }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-0.5 rounded-[10px] bg-inset px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="grid min-w-0 grid-cols-1 gap-0.5 rounded-[10px] well px-3 py-2">
       <KV k={t('settings.addons.panel.service')}>
         <span className={`font-semibold ${service.cls}`}>{service.label}</span>
       </KV>
@@ -79,7 +79,7 @@ function Account({ linked, children }: { linked: boolean; children: ReactNode })
     <KV k={t('settings.addons.panel.account')}>
       {linked ? (
         <span className="inline-flex items-center gap-2">
-          <span className="pill tone-good py-0.5!">{t('settings.addons.panel.linked')}</span>
+          <span className="pill tone-good pill-sm">{t('settings.addons.panel.linked')}</span>
           {children}
         </span>
       ) : (
@@ -133,7 +133,7 @@ export function OctoEverywherePanel({ addon }: { addon: VoAddon }) {
       {status && (
         <>
           <KV k="OctoEverywhere">
-            <span className={`font-semibold ${connected ? 'text-good' : 'text-warn'}`}>{connected ? t('settings.addons.panel.octo.connected') : t('settings.addons.panel.octo.not_connected')}</span>
+            <span className={`font-semibold ${connected ? 'text-good' : 'text-warn'}`}>{connected ? t('common.connected') : t('settings.addons.panel.octo.not_connected')}</span>
           </KV>
           <Account linked={linked}>
             <Ext href="https://octoeverywhere.com/dashboard">{t('settings.addons.panel.octo.dashboard')}</Ext>
@@ -338,7 +338,7 @@ export function TailscalePanel({ addon }: { addon: VoAddon }) {
             <>
               {status.tailnet && <KV k={t('settings.addons.panel.tailscale.tailnet')}>{status.tailnet}</KV>}
               {status.name && (
-                <KV k={t('settings.addons.panel.tailscale.name')}>
+                <KV k={t('common.name')}>
                   <HostLink host={status.name} />
                 </KV>
               )}

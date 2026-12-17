@@ -55,7 +55,7 @@ export function AboutSettings() {
       <div className="grid">
         {rows.filter(([id, , value]) => id !== 'fluidd' || value).map(([id, k, value, note]) => (
           <KV key={id} k={k} vClassName="[overflow-wrap:anywhere]">
-            {value || <span className="font-normal text-ink-3">{id === 'valve_oil' && !s.unavailable && !s.status ? '…' : t('settings.about.unknown')}</span>}
+            {value || <span className="font-normal text-ink-3">{id === 'valve_oil' && !s.unavailable && !s.status ? '…' : t('common.unknown')}</span>}
             {note && <span className="block text-[12px] font-normal text-ink-3">{note}</span>}
           </KV>
         ))}

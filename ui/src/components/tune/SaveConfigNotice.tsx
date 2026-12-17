@@ -24,7 +24,7 @@ export function SaveConfigNotice() {
   const printing = useJobActive()
   const items = Object.keys((cf.save_config_pending_items as Record<string, unknown> | undefined) ?? {})
   if (!cf.save_config_pending) return null
-  const save = () => confirmAndSaveConfig({ title: t('tune.save_config.button'), body: t('tune.save_config.confirm_body'), confirm: t('tune.save_config.confirm_button') })
+  const save = () => confirmAndSaveConfig({ title: t('tune.save_config.button'), body: t('tune.save_config.confirm_body'), confirm: t('common.save_and_restart') })
   return (
     <div className="tone-warn flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3.5 py-2.5">
       <div className="flex w-full items-center gap-3 font-semibold text-ink">

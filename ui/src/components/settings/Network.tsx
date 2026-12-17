@@ -236,7 +236,7 @@ function NetworkRow({ network, canJoin, choosing, onChoose, onJoin }: NetworkRow
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate font-medium">{network.ssid}</span>
-            {network.current && <span className="pill tone-good py-0.5!">{t('settings.network.current')}</span>}
+            {network.current && <span className="pill tone-good pill-sm">{t('settings.network.current')}</span>}
           </div>
           {details && <div className="text-[12.5px] text-ink-3">{details}</div>}
         </div>

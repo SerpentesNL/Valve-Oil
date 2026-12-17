@@ -8,7 +8,6 @@
     "time_zone_sub_clock": "El reloj de la impresora, la pantalla táctil y la ventana de actualización la usan. Son las {{time}} en la impresora.",
     "time_zone_use": "Usar {{zone}}",
     "time_zone_error": "No se pudo cambiar la zona horaria: {{error}}",
-    "color": "Color",
     "color_sub": "El color de acento de las páginas y el icono de pestaña de esta impresora. Se guarda en la impresora.",
     "color_default": "Predeterminado",
     "palette": "Colores sugeridos",
@@ -51,7 +50,6 @@
     "warn_drivers_sub": "Solo drivers Trinamic.",
     "reset": "Restablecer las preferencias de Valve Oil UI",
     "reset_sub": "Devuelve a sus valores predeterminados las preferencias propias de esta aplicación: el tema y otras opciones guardadas en este navegador, y las guardadas en la impresora. El nombre, el color y el icono de pestaña de la impresora, y los ajustes, cámaras y preajustes de Fluidd no cambian.",
-    "reset_button": "Restablecer",
     "reset_confirm": "¿Devolver las preferencias de Valve Oil UI a sus valores predeterminados, en este navegador y en la impresora? Los ajustes de Fluidd no cambian."
   },
   "sections": {
@@ -128,8 +126,6 @@
   "common": {
     "shared_with_fluidd": "Compartido con Fluidd: un cambio aquí también se ve allí.",
     "managed_by_config": "Lo gestiona tu configuración de Moonraker",
-    "edit_named": "Editar {{name}}",
-    "remove_named": "Quitar {{name}}",
     "add_value": "Añade un valor",
     "add_to": "Añadir a {{label}}"
   },
@@ -198,8 +194,6 @@
     "footer": "Las cámaras se guardan en Moonraker, así que Fluidd y los laminadores muestran las mismas.",
     "empty": "Aún no hay cámaras.",
     "remove_confirm": "¿Seguro que quieres quitar la cámara {{name}}?",
-    "enable": "Activar",
-    "name": "Nombre",
     "stream_type": "Tipo de transmisión",
     "stream_url": "URL de transmisión de la cámara",
     "snapshot_url": "URL de captura de la cámara",
@@ -234,8 +228,6 @@
   },
   "presets": {
     "title": "Preajustes de temperatura",
-    "nozzle": "Boquilla",
-    "bed": "Cama",
     "aux_fan": "Ventilador auxiliar",
     "box_heater": "Calentador de Box {{n}}",
     "add": "Añadir preajuste",
@@ -317,7 +309,6 @@
     "dev_build_n": "Compilación de desarrollo {{n}}",
     "qidi_firmware": "Firmware de QIDI",
     "host_name": "Nombre del host",
-    "unknown": "Desconocido",
     "updates": "Actualizaciones de Valve Oil",
     "github": "Valve Oil en GitHub",
     "open_fluidd": "Abrir Fluidd"
@@ -387,7 +378,6 @@
       "address": "Dirección",
       "octo": {
         "no_code": "OctoEverywhere no devolvió un código de vinculación.",
-        "connected": "Conectado",
         "not_connected": "No conectado",
         "dashboard": "Panel",
         "link_account": "Vincular cuenta",
@@ -427,7 +417,6 @@
         "logout_body": "¿Cerrar la sesión de Tailscale de esta impresora? Saldrá de tu tailnet hasta que vuelvas a iniciar sesión.",
         "logout": "Cerrar sesión",
         "tailnet": "Tailnet",
-        "name": "Nombre",
         "key_expiry": "La sesión caduca",
         "reach": "Los dispositivos de tu tailnet pueden abrir Valve Oil UI con el nombre o la dirección de arriba, y llegar a los demás servicios de la impresora, como SSH.",
         "needs_approval": "Esta impresora espera que la apruebes en la consola de administración de tu tailnet, en login.tailscale.com.",
@@ -530,7 +519,6 @@
     "brightness_sub": "El brillo de la VO screen.",
     "sleep": "Reposo sin uso",
     "sleep_sub": "Muestra el salvapantallas tras este tiempo sin tocarla.",
-    "sleep_never": "Nunca",
     "sleep_minutes": "{{minutes}} min",
     "screensaver": "Salvapantallas",
     "screensaver_sub": "Lo que muestra la VO screen cuando entra en reposo. Apagado apaga su retroiluminación.",

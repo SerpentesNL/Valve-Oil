@@ -136,7 +136,7 @@ function StatePanel() {
       ? ['system.ssh.state.elsewhere', 'system.ssh.state.use_here']
       : phase === 'ended'
         ? [ended?.reason === 'exit' ? 'system.ssh.state.exited' : 'system.ssh.state.ended', 'system.ssh.state.sign_in']
-        : ['system.ssh.state.unavailable', 'system.ssh.state.retry']
+        : ['system.ssh.state.unavailable', 'common.retry']
   return (
     <Panel>
       <Unplug size={22} className="text-ink-3" />
@@ -268,7 +268,7 @@ function SuggestionRow({ s, typed, on, onPick }: { s: Suggestion; typed: string;
         </span>
         <span className="desc block">{s.entry ? t(`system.ssh.commands.${s.entry.id}` as MessageKey) : t('system.ssh.ac.history')}</span>
       </span>
-      {s.stopsPrint ? <span className="pill tone-warn px-2 py-0.5 text-[11.5px]">{t('system.ssh.ac.stops')}</span> : s.entry ? <span className="chip">{t(`system.ssh.groups.${s.entry.group}` as MessageKey)}</span> : <span className="chip">{t('system.ssh.ac.history')}</span>}
+      {s.stopsPrint ? <span className="pill tone-warn pill-xs">{t('system.ssh.ac.stops')}</span> : s.entry ? <span className="chip">{t(`system.ssh.groups.${s.entry.group}` as MessageKey)}</span> : <span className="chip">{t('system.ssh.ac.history')}</span>}
     </button>
   )
 }
@@ -300,7 +300,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
       <button className="btn btn-sm btn-ghost" title={t('system.ssh.find.next')} aria-label={t('system.ssh.find.next')} onClick={() => search(text)}>
         <ChevronDown size={14} />
       </button>
-      <button className="btn btn-sm btn-ghost" title={t('system.ssh.find.close')} aria-label={t('system.ssh.find.close')} onClick={onClose}>
+      <button className="btn btn-sm btn-ghost" title={t('common.close')} aria-label={t('common.close')} onClick={onClose}>
         <X size={14} />
       </button>
     </div>
@@ -360,7 +360,7 @@ function StatusStrip() {
   const phase = useSession((s) => s.console.phase)
   const host = new URL(client.httpBase).hostname
   const label: MessageKey =
-    phase === 'attached' ? 'system.ssh.status.connected' : phase === 'locked' ? 'system.ssh.status.locked' : phase === 'connecting' ? 'system.ssh.status.connecting' : 'system.ssh.status.offline'
+    phase === 'attached' ? 'common.connected' : phase === 'locked' ? 'system.ssh.status.locked' : phase === 'connecting' ? 'system.ssh.status.connecting' : 'system.ssh.status.offline'
   return (
     <div className="ssh-strip">
       <span className="text-ink-2">{t(label)}</span>

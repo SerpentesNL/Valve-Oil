@@ -1,6 +1,5 @@
 {
   "title": "Actualizaciones",
-  "refresh": "Actualizar",
   "unavailable": "El estado de actualización de Valve Oil no está disponible en esta impresora.",
   "loading": "Cargando el estado de Valve Oil…",
   "reconnecting": "Esperando a que la impresora responda. Reinicia sus servicios mientras se actualiza, así que es normal. Esta página se vuelve a conectar sola.",
@@ -19,7 +18,6 @@
     "waiting": "Pendiente de instalar",
     "up_to_date": "Al día",
     "release": "Versión de Valve Oil",
-    "unknown": "Desconocido",
     "dev_build": "Compilación de desarrollo",
     "dev_build_commit": "Compilación de desarrollo {{commit}}",
     "qidi_firmware": "Firmware de QIDI",
@@ -270,7 +268,6 @@
     "attach": "Arrastra el zip a <b>Logs and files</b> antes de enviar la incidencia.",
     "reminder": "Los informes sin él reciben un recordatorio automático hasta que se adjunta.",
     "again": "Descargar de nuevo",
-    "retry": "Reintentar",
     "open": "Abrir la incidencia en GitHub"
   }
 }

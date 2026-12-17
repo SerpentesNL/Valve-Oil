@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FileX, FileText } from 'lucide-react'
 import { thumbnailUrl, type FileMeta } from '../../state/files'
-import { Swatches, confirm } from '../ui'
+import { Swatches, confirmDelete } from '../ui'
 import { attempt } from '../toast'
 import { deleteJob } from '../../state/history'
 import { displayName } from '../../lib/format'
@@ -14,14 +14,14 @@ export function Thumb({ filename, meta, size = 40, exists = true, className = ''
   const [failed, setFailed] = useState(false)
   const url = exists && !failed ? thumbnailUrl(filename, meta as FileMeta | null, size) : null
   return (
-    <span className={`grid flex-none place-items-center overflow-hidden rounded-lg bg-inset text-ink-3 ${className}`} style={{ width: size, height: size, boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+    <span className={`grid flex-none place-items-center overflow-hidden rounded-lg well text-ink-3 ${className}`} style={{ width: size, height: size }}>
       {url ? <img src={url} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setFailed(true)} /> : exists ? <FileText size={size * 0.45} /> : <FileX size={size * 0.45} />}
     </span>
   )
 }
 
-export async function confirmDelete(j: Job) {
-  if (await confirm({ title: t('history.job.delete_title'), body: t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time) }), confirm: t('common.delete'), danger: true })) await attempt(() => deleteJob(j.job_id))
+export async function askDeleteJob(j: Job) {
+  if (await confirmDelete(t('history.job.delete_title'), t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time) }))) await attempt(() => deleteJob(j.job_id))
 }
 
 /** A history table cell: status as a pill, colors as swatches, the rest as text. */

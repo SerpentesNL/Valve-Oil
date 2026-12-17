@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ListPlus, Play, Trash2 } from 'lucide-react'
-import { Dialog, SectionLabel } from '../ui'
+import { Dialog, SectionLabel, KV } from '../ui'
 import { attempt, toast } from '../toast'
 import { PrintDialog } from '../PrintDialog'
 import { queueActions, useComponent } from '../../state/history'
@@ -9,7 +9,7 @@ import { displayName } from '../../lib/format'
 import { useFileMeta, useGcodesFile } from '../../state/files'
 import { t } from '../../i18n'
 import { cellText, columnColors, fmtDateTime, fmtLength, fmtSpan, historyColumns, type Column, type Job } from './logic'
-import { Cell, Thumb, confirmDelete } from './bits'
+import { Cell, Thumb, askDeleteJob } from './bits'
 import { StatusPill } from '../files/cells'
 
 // Shown in the summary at the top, so left out of the file details below.
@@ -51,7 +51,7 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
       }
       footer={
         <>
-          <button className="btn btn-danger mr-auto" onClick={() => confirmDelete(job).then(onClose)}>
+          <button className="btn btn-danger mr-auto" onClick={() => askDeleteJob(job).then(onClose)}>
             <Trash2 size={15} /> {t('common.delete')}
           </button>
           {hasQueue && printable && (
@@ -111,10 +111,9 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
                 const text = cellText(job, c)
                 const a = aux.find((x) => x.name === c.key.slice(15))
                 return (
-                  <div key={c.key} className="row-k" title={a?.provider}>
-                    <span className="k">{c.label}</span>
-                    <span className="v">{text == null ? '—' : Array.isArray(text) ? text.join(', ') : text}</span>
-                  </div>
+                  <KV key={c.key} k={c.label} title={a?.provider}>
+                    {text == null ? '—' : Array.isArray(text) ? text.join(', ') : text}
+                  </KV>
                 )
               })}
           </div>

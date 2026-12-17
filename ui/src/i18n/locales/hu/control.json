@@ -53,7 +53,6 @@
     "extruding": "Adagolás",
     "length": "Hossz",
     "extrude_length": "Adagolási hossz",
-    "speed": "Sebesség",
     "extrude_speed": "Adagolási sebesség",
     "retract": "Visszahúzás",
     "extrude": "Adagolás",
@@ -75,16 +74,13 @@
     "save_label": "Z-eltolás mentése",
     "save_config_title": "Mented a beállításokat és újraindítod a Klippert?",
     "save_config_body": "A SAVE_CONFIG a printer.cfg fájlba írja a mentett módosításokat és újraindítja a Klippert.",
-    "save_config_confirm": "Mentés és újraindítás",
     "save_config": "Beállítások mentése",
     "note_probe": "Az eltolás a Klipper újraindításáig él. A Mentés hozzáadja a szonda eltolásához, a SAVE_CONFIG véglegesíti.",
     "note_endstop": "Az eltolás a Klipper újraindításáig él. A Mentés hozzáadja a végállás eltolásához, a SAVE_CONFIG véglegesíti."
   },
   "speed_flow": {
     "title": "Sebesség és anyagáram",
-    "speed": "Sebesség",
-    "flow": "Anyagáram",
-    "reset": "Visszaállítás"
+    "flow": "Anyagáram"
   },
   "limits": {
     "back_to_configured": "Vissza a beállított értékhez: {{value}} {{unit}}",
@@ -175,7 +171,6 @@
     "with_parameters": "{{name}} paraméterekkel",
     "parameters": "Paraméterek",
     "send": "Küldés",
-    "reset": "Visszaállítás",
     "organize_title": "Makrók rendezése",
     "categories": "Kategóriák",
     "add_category": "Új kategória",
@@ -194,7 +189,6 @@
     "alias": "Másik név",
     "alias_for": "{{name}} másik neve",
     "category_for": "{{name}} kategóriája",
-    "color": "Szín",
     "color_for": "{{name}} színe",
     "clear_color": "Szín törlése",
     "disable_while_printing": "{{name}} tiltása nyomtatáskor",

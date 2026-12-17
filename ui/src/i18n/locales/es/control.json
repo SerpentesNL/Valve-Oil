@@ -53,7 +53,6 @@
     "extruding": "Extruyendo",
     "length": "Longitud",
     "extrude_length": "Longitud de extrusión",
-    "speed": "Velocidad",
     "extrude_speed": "Velocidad de extrusión",
     "retract": "Retraer",
     "extrude": "Extruir",
@@ -75,16 +74,13 @@
     "save_label": "Guardar offset Z",
     "save_config_title": "¿Guardar la configuración y reiniciar Klipper?",
     "save_config_body": "SAVE_CONFIG escribe los cambios guardados en printer.cfg y reinicia Klipper.",
-    "save_config_confirm": "Guardar y reiniciar",
     "save_config": "Guardar configuración",
     "note_probe": "El offset se aplica hasta que Klipper se reinicie. Guardar lo pasa al offset de la sonda, que SAVE_CONFIG conserva después.",
     "note_endstop": "El offset se aplica hasta que Klipper se reinicie. Guardar lo pasa al offset del final de carrera, que SAVE_CONFIG conserva después."
   },
   "speed_flow": {
     "title": "Velocidad y flujo",
-    "speed": "Velocidad",
-    "flow": "Flujo",
-    "reset": "Restablecer"
+    "flow": "Flujo"
   },
   "limits": {
     "back_to_configured": "Volver al valor configurado: {{value}} {{unit}}",
@@ -175,7 +171,6 @@
     "with_parameters": "{{name}} con parámetros",
     "parameters": "Parámetros",
     "send": "Enviar",
-    "reset": "Restablecer",
     "organize_title": "Organizar macros",
     "categories": "Categorías",
     "add_category": "Añadir categoría",
@@ -194,7 +189,6 @@
     "alias": "Alias",
     "alias_for": "Alias de {{name}}",
     "category_for": "Categoría de {{name}}",
-    "color": "Color",
     "color_for": "Color de {{name}}",
     "clear_color": "Quitar color",
     "disable_while_printing": "Desactivar {{name}} durante la impresión",

@@ -39,9 +39,9 @@ export function shape(ctx: CanvasRenderingContext2D, pts: Point[]) {
 }
 
 /** Sizes a canvas's backing store for the device pixel ratio, only when it changes: a reassignment clears and reallocates it. */
-export function fitCanvas(c: HTMLCanvasElement, width: number, height: number, dpr: number) {
-  const W = Math.round(width * dpr)
-  const H = Math.round(height * dpr)
+export function sizeCanvas(c: HTMLCanvasElement, width: number, height: number, dpr: number) {
+  const W = Math.max(1, Math.round(width * dpr))
+  const H = Math.max(1, Math.round(height * dpr))
   if (c.width !== W) c.width = W
   if (c.height !== H) c.height = H
 }

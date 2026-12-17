@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Cpu, Download, ExternalLink, Info, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Card, Dialog, KV, Notice } from '../components/ui'
-import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { DashboardPage, regionPage, type Placement } from '../dashboard'
 import { JobView, RunningBox } from '../components/settings/job-view'
 import { fmtDateTime, fmtTime, PendingToggleRow } from '../components/settings/common'
 import { InstallStepsCard, InstallerLogsCard, dismissedInstall, visibleInstall } from '../components/updates/Install'
@@ -161,13 +161,10 @@ export function UpdatesScreen() {
     y, width: wide ? id === 'status' || id === 'steps' ? columns : id === 'boards' || id === 'logs' ? columns - left : left : 1,
     sizing: 'intrinsic',
   }))
-  const grid = { mode: 'flow' as const, columns, gap: 14, placements }
-  const definition: PageDefinition<'updates'> = {
+  const definition = regionPage({
     route: 'updates', title: t('updates.title'),
-    allowedKinds: ['status', 'steps', 'release', 'boards', 'logs'],
-    blocks: ['status', 'steps', 'release', 'boards', 'logs'].map((id) => ({ id, kind: 'region', widget: id })),
-    registry: {
-      status: { kind: 'region', render: () => (
+    regions: {
+      status: () => (
         <Card>
           <div className="flex items-start gap-2.5 text-ink-2">
             {reconnecting(s) ? <LoaderCircle size={16} className="spin mt-0.5 flex-none" /> : <Info size={16} className="mt-0.5 flex-none text-ink-3" />}
@@ -175,14 +172,14 @@ export function UpdatesScreen() {
           </div>
           {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{t('updates.dont_power_off')}</div>}
         </Card>
-      ) },
-      steps: { kind: 'region', render: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} /> },
-      release: { kind: 'region', render: () => view && <ValveOilCard s={s} view={view} /> },
-      boards: { kind: 'region', render: () => view && <BoardsCard view={view} /> },
-      logs: { kind: 'region', render: () => <InstallerLogsCard progress={progress} /> },
+      ),
+      steps: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} />,
+      release: () => view && <ValveOilCard s={s} view={view} />,
+      boards: () => view && <BoardsCard view={view} />,
+      logs: () => <InstallerLogsCard progress={progress} />,
     },
-    template: { id: 'updates', sizes: { desktop: grid, tablet: grid, phone: grid } },
-  }
+    grid: { mode: 'flow', columns, gap: 14, placements },
+  })
   return <DashboardPage definition={definition} />
 }
 
@@ -316,7 +313,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         </div>
       </div>
 
-      <div className="mt-3 rounded-xl bg-inset px-3.5 py-1 shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="mt-3 rounded-xl well px-3.5 py-1">
         <KV
           k={t('updates.card.release')}
           after={
@@ -327,10 +324,10 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
             </>
           }
         >
-          {view.release || t('updates.card.unknown')}
+          {view.release || t('common.unknown')}
         </KV>
         <KV k={t('updates.card.qidi_firmware')} after={view.targetFirmware && <KVNote>{t('updates.card.target_firmware', { version: view.targetFirmware })}</KVNote>}>
-          {view.firmware || t('updates.card.unknown')}
+          {view.firmware || t('common.unknown')}
         </KV>
       </div>
 
@@ -533,7 +530,7 @@ function BoardsCard({ view }: { view: VoStatusView }) {
                   <div className="font-medium">{board.name}</div>
                   <div className="text-[12.5px] text-ink-3">{boardFirmwareText(board)}</div>
                 </div>
-                <span className={`pill ${BOARD_TONE[board.badge]} max-w-full flex-none py-0.5! whitespace-normal`}>{t(`updates.boards.badge.${board.badge}`)}</span>
+                <span className={`pill ${BOARD_TONE[board.badge]} max-w-full flex-none pill-sm whitespace-normal`}>{t(`updates.boards.badge.${board.badge}`)}</span>
               </div>
               {(explanation || board.shownDetail) && (
                 <div className="mt-1.5 text-ink-2">

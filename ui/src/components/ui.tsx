@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
 import { useStepBurst } from './control/step-burst'
@@ -227,13 +227,13 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
 
 /**
  * A tinted message with its tone's icon (none with `icon={false}`), an `action` such as a link after the text, and a
- * dismiss button when it can be closed.
+ * dismiss button when it can be closed. `tip` is the blue of a side note, `info` the accent.
  */
-export function Notice({ tone, icon, action, onClose, children, className = '' }: { tone: 'info' | 'warn' | 'bad' | 'good'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; children: ReactNode; className?: string }) {
-  const cls = { info: 'tone-accent', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
-  const Icon = { info: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
+export function Notice({ tone, icon, action, onClose, role, children, className = '' }: { tone: 'info' | 'tip' | 'warn' | 'bad' | 'good'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; role?: 'alert'; children: ReactNode; className?: string }) {
+  const cls = { info: 'tone-accent', tip: 'tone-info', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
+  const Icon = { info: Info, tip: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
   return (
-    <div className={`${cls} flex items-start gap-2.5 rounded-lg px-3 py-2 ${className}`}>
+    <div className={`${cls} flex items-start gap-2.5 rounded-lg px-3 py-2 ${className}`} role={role}>
       {icon !== false && <span className="mt-0.5 flex-none">{icon ?? <Icon size={15} />}</span>}
       <div className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">{children}</div>
       {action}
@@ -447,6 +447,21 @@ export function ChartTip({ className = '', style, children }: { className?: stri
   )
 }
 
+/** A field with a search icon. With `clearLabel`, a button empties it while it has text. */
+export function SearchField({ value, onChange, clearLabel, className = '', inputClassName = '', ...input }: { value: string; onChange: (v: string) => void; clearLabel?: string; className?: string; inputClassName?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>) {
+  return (
+    <label className={`relative ${className}`}>
+      <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+      <input {...input} className={`field pl-8 ${clearLabel ? 'pr-8' : ''} ${inputClassName}`} value={value} onChange={(e) => onChange(e.target.value)} />
+      {clearLabel && value && (
+        <button className="iconbtn absolute top-1/2 right-1 h-6 w-6 -translate-y-1/2" onClick={() => onChange('')} aria-label={clearLabel}>
+          <X size={14} />
+        </button>
+      )}
+    </label>
+  )
+}
+
 export function Spinner({ size = 16, className = '' }: { size?: number; className?: string }) {
   return (
     <span
@@ -587,6 +602,8 @@ function ask(a: Ask) {
 }
 /** Asks before doing something; resolves true when confirmed. */
 export const confirm = (a: Omit<Ask, 'input'>) => ask(a) as Promise<boolean>
+/** Asks before deleting something, with a red Delete. */
+export const confirmDelete = (title: ReactNode, body: ReactNode) => confirm({ title, body, confirm: t('common.delete'), danger: true })
 /** Asks for a line of text; resolves null when cancelled. */
 export const prompt = (a: Omit<Ask, 'input'> & { input: Ask['input'] }) => ask(a) as Promise<string | null>
 

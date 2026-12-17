@@ -89,7 +89,7 @@ export function ConsoleOutput({ entries, known, search, flip = false, showTime =
 
   return (
     <div className={`relative min-h-0 ${className}`}>
-      <div ref={box} onScroll={onScroll} className="console-out h-full overflow-auto rounded-lg bg-inset px-2 py-2 font-mono text-[12px] leading-[1.55] shadow-[inset_0_0_0_1px_var(--line)]" role="log" aria-live="off">
+      <div ref={box} onScroll={onScroll} className="console-out h-full overflow-auto rounded-lg well px-2 py-2 font-mono text-[12px] leading-[1.55]" role="log" aria-live="off">
         {ordered.length === 0 && <div className="px-1 text-ink-3">{empty ?? t('console.empty')}</div>}
         {ordered.map((e) => (
           <ConsoleLineView key={e.id} entry={e} known={known} search={search} showTime={showTime} />

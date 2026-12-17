@@ -2,7 +2,7 @@
 // under Advanced, its progress while it runs, its saved values and its past runs.
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, Hand, Play, Square, X } from 'lucide-react'
-import { Choices, confirm, Spinner } from '../../ui'
+import { Choices, confirm, Spinner, Notice } from '../../ui'
 import { send } from '../../control/common'
 import { usePrinter } from '../../../state/printer'
 import { axesMapCommand, beltsCommand, compactAxesMap, shaperCommand, sweepParams, vibrationsCommand, vibrationsSpeedCount, type ResultRun, type ShakeTuneStatus } from '../shaketune'
@@ -88,7 +88,7 @@ export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { 
         max={hold.max}
         step={0.5}
         value={hold.freq}
-        aria-label={t('motion.live.frequency')}
+        aria-label={t('common.frequency')}
         disabled={!hold.holding && !!hold.block}
         onChange={(e) => hold.setFreq(Number(e.target.value))}
       />
@@ -121,9 +121,9 @@ export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { 
             )}
           </div>
           {tapping && (
-            <div className="tone-accent flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold">
-              <Spinner size={14} /> {t(tap.state === 'armed' ? 'motion.live.tap_armed' : 'motion.live.tap_recording')}
-            </div>
+            <Notice tone="info" icon={<Spinner size={14} />} className="font-semibold">
+              {t(tap.state === 'armed' ? 'motion.live.tap_armed' : 'motion.live.tap_recording')}
+            </Notice>
           )}
           {tap.state === 'none' && <div className="text-[12.5px] text-ink-3">{t('motion.live.tap_none')}</div>}
           {tap.state === 'done' && <PeakList peaks={tap.peaks} />}
@@ -338,7 +338,7 @@ export function ToolInspector({
       )}
       {tool === 'axes_map' && (
         <div className="grid grid-cols-2 gap-2">
-          <NumField label={t('tune.shaketune.speed')} value={o.mapSpeed} onChange={set('mapSpeed')} unit="mm/s" min={20} max={300} />
+          <NumField label={t('common.speed')} value={o.mapSpeed} onChange={set('mapSpeed')} unit="mm/s" min={20} max={300} />
           <NumField label={t('tune.shaketune.accel')} value={o.mapAccel} onChange={set('mapAccel')} unit="mm/s²" min={100} max={10000} />
           <NumField label={t('tune.shaketune.z_height')} value={o.zHeight} onChange={set('zHeight')} unit="mm" min={1} max={200} />
         </div>
@@ -364,7 +364,7 @@ export function ToolInspector({
         </button>
       )}
       {!running && block && <div className="-mt-1 text-[12.5px] text-ink-3">{block}</div>}
-      {!running && status.lastError && status.tool === tool && <div className="tone-warn rounded-lg px-3 py-2 text-[12.5px] text-ink">{status.lastError}</div>}
+      {!running && status.lastError && status.tool === tool && <Notice tone="warn" icon={false} className="text-[12.5px]">{status.lastError}</Notice>}
       {!running && <Advanced>{advanced}</Advanced>}
       <Saved tool={tool} />
       <RunList tool={tool} runs={runs} shown={shown} onOpen={onOpen} />

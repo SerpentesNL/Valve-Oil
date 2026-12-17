@@ -55,7 +55,7 @@ function AddonCard({ addon }: { addon: VoAddon }) {
 
   const run = async (action: VoAddonAction | null, body?: Record<string, unknown>) => {
     if (!action || actionsDisabled(s) || (action === 'install' && blocked)) return
-    if (action === 'remove' && !(await confirm({ title: t('settings.common.remove_named', { name: addon.name }), body: t('settings.addons.remove_confirm', { name: addon.name }), confirm: t('common.remove'), danger: true }))) return
+    if (action === 'remove' && !(await confirm({ title: t('common.remove_named', { name: addon.name }), body: t('settings.addons.remove_confirm', { name: addon.name }), confirm: t('common.remove'), danger: true }))) return
     runAddonAction(addon, action, body)
   }
 
@@ -70,7 +70,7 @@ function AddonCard({ addon }: { addon: VoAddon }) {
                 <ExternalLink size={14} />
               </a>
             )}
-            <span className={`pill ${TONE[addon.state]} py-0.5!`}>{stateLabel(addon.state)}</span>
+            <span className={`pill ${TONE[addon.state]} pill-sm`}>{stateLabel(addon.state)}</span>
           </div>
           {addon.description && <div className="mt-1 text-ink-2">{addon.description}</div>}
           {version && <div className="mt-0.5 text-[12.5px] text-ink-3">{version}</div>}

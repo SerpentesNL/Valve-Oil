@@ -152,7 +152,7 @@ function BedScrews({ zTilt, byHand }: { zTilt: boolean; byHand: boolean }) {
         <p className="m-0 text-[13px] text-ink-2">{check.error}</p>
         {idle && (
           <button className="btn btn-primary mt-2" onClick={() => runCheck(full)}>
-            {t('tune.calibrate.try_again')}
+            {t('common.try_again')}
           </button>
         )}
       </div>

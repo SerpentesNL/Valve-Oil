@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
-import { ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Field, Loading, MenuButton, confirm } from '../ui'
+import { ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { CancelButton, Card, Dialog, Empty, Field, Loading, MenuButton, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { fetchMeta, useFileMeta, useFiles, useGcodesFile, type FileMeta } from '../../state/files'
 import { loadQueue, queueActions, useQueue } from '../../state/history'
@@ -74,8 +74,8 @@ export function QueueTab() {
       icon={<ListOrdered size={14} />}
       aside={
         <span className="inline-flex items-center gap-1.5">
-          {state && <span className={`pill tone-${STATE_TONE[state]} px-2.5 py-0.5 text-[12px]`}>{t(`history.queue.state.${state}` as MessageKey)}</span>}
-          <button className="iconbtn" onClick={() => attempt(loadQueue)} title={t('history.queue.refresh')} aria-label={t('history.queue.refresh')}>
+          {state && <span className={`pill tone-${STATE_TONE[state]} px-2.5 pill-sm text-[12px]`}>{t(`history.queue.state.${state}` as MessageKey)}</span>}
+          <button className="iconbtn" onClick={() => attempt(loadQueue)} title={t('common.refresh')} aria-label={t('common.refresh')}>
             <RefreshCw size={15} />
           </button>
         </span>
@@ -88,7 +88,7 @@ export function QueueTab() {
           </button>
         ) : (
           <button className="btn" onClick={() => attempt(queueActions.pause)} disabled={!loaded || !state}>
-            <Pause size={15} /> {t('history.queue.pause')}
+            <Pause size={15} /> {t('common.pause')}
           </button>
         )}
         <button className="btn" onClick={() => setAdding(true)}>
@@ -145,7 +145,7 @@ export function QueueTab() {
                   type="checkbox"
                   className="h-6 w-6 flex-none accent-[var(--accent)]"
                   checked={on}
-                  aria-label={t('history.queue.select', { name: displayName(j.filename) })}
+                  aria-label={t('common.select_named', { name: displayName(j.filename) })}
                   onChange={() => setSelected((s) => (s.has(j.job_id) ? new Set([...s].filter((x) => x !== j.job_id)) : new Set([...s, j.job_id])))}
                 />
                 <span className="num w-5 flex-none text-center text-[12px] font-bold text-ink-3">{i + 1}</span>
@@ -262,10 +262,7 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <label className="relative mb-3 block">
-        <Search size={15} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-        <input className="field pl-8" placeholder={t('history.queue.search_files')} aria-label={t('history.queue.search_files')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
-      </label>
+      <SearchField className="mb-3 block" placeholder={t('history.queue.search_files')} aria-label={t('history.queue.search_files')} value={query} onChange={setQuery} autoFocus />
       {!files ? (
         <Loading className="py-8" />
       ) : list.length === 0 ? (

@@ -113,8 +113,7 @@
 .ssh-window.docked-right { border-radius: 14px 0 0 14px; }
 /* Below the top bar, so its emergency stop stays in reach. */
 .ssh-window.sheet { left: 0; right: 0; bottom: 0; border-radius: 0; z-index: 55; }
-.ssh-window-head { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
-.ssh-window.sheet .ssh-window-head { cursor: default; padding-top: max(7px, env(safe-area-inset-top)); }
+.ssh-window.sheet .window-head { padding-top: max(6px, env(safe-area-inset-top)); }
 .ssh-window-resize { position: absolute; z-index: 9; touch-action: none; }
 .ssh-window-resize.se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
 .ssh-window-resize.n { left: 0; right: 0; top: 0; height: 6px; cursor: ns-resize; }

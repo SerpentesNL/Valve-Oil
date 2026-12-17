@@ -89,7 +89,7 @@ function DisplaySettings() {
           disabled={!sleepLoaded}
           options={SLEEP_CHOICES.map((minutes) => ({
             value: minutes,
-            label: minutes === 0 ? t('settings.touchscreen.sleep_never') : t('settings.touchscreen.sleep_minutes', { minutes }),
+            label: minutes === 0 ? t('common.never') : t('settings.touchscreen.sleep_minutes', { minutes }),
           }))}
           onChange={(v) => void saveDisplay(setSleep, v)}
         />
