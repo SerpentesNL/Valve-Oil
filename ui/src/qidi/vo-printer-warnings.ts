@@ -3,6 +3,7 @@
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the board issue-link check of the fork's Valve Oil updates
 // section. Valve Oil UI is now its source.
 import { voIssueUrlValid } from './vo-status'
+import { isRecord } from '../lib/json'
 
 export interface VoPrinterWarning {
   id: string;
@@ -12,12 +13,6 @@ export interface VoPrinterWarning {
   /** A board's prefilled Valve Oil support issue. */
   url?: string;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' &&
-  value != null &&
-  !Array.isArray(value)
-)
 
 const isVoPrinterWarning = (value: unknown): value is VoPrinterWarning => (
   isRecord(value) &&

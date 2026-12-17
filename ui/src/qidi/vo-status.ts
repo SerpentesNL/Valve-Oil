@@ -18,6 +18,7 @@
 // when they're used. The service's own text (messages, step labels) is English and is shown as it arrives.
 import { t } from '../i18n'
 import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
+import { isRecord, record, text } from '../lib/json'
 
 export type VoPendingKind = 'release' | 'firmware' | 'board'
 
@@ -569,17 +570,7 @@ const RUN_KINDS: readonly string[] = ['update_now', 'automatic', 'install']
 const JOB_STATES: readonly string[] = ['running', 'succeeded', 'failed']
 const boardNames = (): Record<string, string> => ({ thr: 'THR', mcu: t('updates.boards.mainboard'), closed_loop: t('updates.boards.closed_loop') })
 
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value)
-)
-
-const record = (value: unknown): Record<string, unknown> => isRecord(value) ? value : {}
-
 const records = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(isRecord) : []
-
-const text = (value: unknown): string => typeof value === 'string' ? value : ''
 
 const optionalText = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null
 

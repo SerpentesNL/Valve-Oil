@@ -8,6 +8,7 @@
 
 import { t } from '../i18n'
 import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
+import { isRecord, text } from '../lib/json'
 
 export type VoAddonState = 'not_installed' | 'installed' | 'update_available' | 'foreign'
 
@@ -113,14 +114,6 @@ export const VO_ADDONS_POLL_IDLE_MS = 30000
 const ADDON_STATES: readonly string[] = ['not_installed', 'installed', 'update_available', 'foreign']
 const ADDON_ACTIONS: readonly string[] = ['install', 'update', 'remove', 'relink']
 const JOB_STATES: readonly string[] = ['running', 'succeeded', 'failed']
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value)
-)
-
-const text = (value: unknown): string => typeof value === 'string' ? value : ''
 
 const optionalText = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null
 
