@@ -2,35 +2,30 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Clapperboard, Film, ParkingSquare } from 'lucide-react'
 import { Choices, Spinner, Stepper, Toggle } from '../ui'
 import { attempt } from '../toast'
-import { client, useConnected } from '../../state/printer'
+import { useConnected } from '../../state/printer'
+import { loadTimelapseSettings, postTimelapseSettings, timelapse, useTimelapse } from '../../state/history'
+import type { TimelapseSettings } from '../history/logic'
 import { Row, SettingsCard } from './common'
 import { useWebcams } from './Cameras'
 import { t, type MessageKey } from '../../i18n'
 
 // moonraker-timelapse's settings (machine.timelapse.*), as Fluidd's Timelapse settings and render settings show them,
 // with Fluidd's labels. Settings the printer's moonraker.conf sets are locked there and shown read-only.
-type TimelapseSettings = Record<string, unknown> & { blockedsettings?: string[] }
 
 const PARK_POSITIONS = ['front_left', 'front_right', 'center', 'back_left', 'back_right', 'x_only', 'y_only', 'custom']
 const parkPositions = () => PARK_POSITIONS.map((value) => ({ value, label: t(`settings.timelapse.park.${value}` as MessageKey) }))
 
 export function TimelapseSettingsSection() {
   const open = useConnected()
-  const [s, setS] = useState<TimelapseSettings | null>(null)
+  const s = useTimelapse((x) => x.settings) as (TimelapseSettings & Record<string, unknown>) | null
   const [failed, setFailed] = useState(false)
   const cams = useWebcams()
 
   useEffect(() => {
     if (!open) return
-    client
-      .call<TimelapseSettings>('machine.timelapse.get_settings')
-      .then((r) => (setS(r), setFailed(false)))
+    loadTimelapseSettings()
+      .then(() => setFailed(false))
       .catch(() => setFailed(true))
-    const off = client.on('notify_timelapse_event', (p) => {
-      const ev = p[0] as { action?: string } & TimelapseSettings
-      if (ev?.action === 'newsetting') setS((cur) => (cur ? { ...cur, ...ev, action: undefined } : cur))
-    })
-    return () => void off()
   }, [open])
 
   if (failed) return <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>{<div className="text-ink-2">{t('settings.timelapse.read_failed')}</div>}</SettingsCard>
@@ -46,9 +41,8 @@ export function TimelapseSettingsSection() {
   const blocked = (k: string) => s.blockedsettings?.includes(k) === true
   const save = (k: string, v: unknown) =>
     attempt(async () => {
-      setS((cur) => cur && { ...cur, [k]: v })
-      const r = await client.call<TimelapseSettings>('machine.timelapse.post_settings', { [k]: v })
-      if (r && typeof r === 'object') setS(r)
+      timelapse.set((cur) => (cur.settings ? { ...cur, settings: { ...cur.settings, [k]: v } } : cur))
+      await postTimelapseSettings({ [k]: v })
     })
   const bool = (k: string, title: string, sub?: string) => (
     <Row title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : sub}>

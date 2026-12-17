@@ -1,23 +1,23 @@
 // A running Box flow, or its failed step with Retry and Stop, at the top of the Box card or the external spool's card.
 import { useState } from 'react'
 import { Box as BoxIcon, CircleAlert, Flame, LoaderCircle, RefreshCw, Square } from 'lucide-react'
-import { attempt } from '../toast'
 import { boxCommands, type BoxState } from '../../state/box'
-import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 /** A running Box flow, or the failed step with Retry and Stop, as the fork's QIDI Box card shows them. */
 export function Operation({ box }: { box: BoxState }) {
   const [pending, setPending] = useState(false)
   const ready = useKlippyReady()
-  const send = async (g: string) => {
+  const run = async (g: string) => {
     setPending(true)
-    await attempt(() => runGcode(g))
+    await send(g)
     setPending(false)
   }
   const bad = box.flowPaused && !box.waitingForFilament
   const stop = (
-    <button className="btn btn-sm" disabled={!ready || pending} onClick={() => send(boxCommands.stop())}>
+    <button className="btn btn-sm" disabled={!ready || pending} onClick={() => run(boxCommands.stop())}>
       <Square size={12} /> {t('box.operation.stop')}
     </button>
   )
@@ -44,7 +44,7 @@ export function Operation({ box }: { box: BoxState }) {
             ))}
             <div className="mt-1 text-[12.5px] text-ink-3">{box.boxCount > 0 ? t('box.operation.retry_hint') : t('box.operation.retry_hint_no_box')}</div>
             <div className="mt-2.5 flex flex-wrap gap-2">
-              <button className="btn btn-sm btn-primary" disabled={!ready || pending} onClick={() => send(boxCommands.retry())}>
+              <button className="btn btn-sm btn-primary" disabled={!ready || pending} onClick={() => run(boxCommands.retry())}>
                 <RefreshCw size={13} /> {t('common.retry')}
               </button>
               {stop}

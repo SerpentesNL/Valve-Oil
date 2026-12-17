@@ -13,7 +13,7 @@ import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
 import { DryRunning } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
-import { client, runGcode, usePrinter } from '../state/printer'
+import { client, usePrinter } from '../state/printer'
 import { jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
@@ -27,6 +27,7 @@ import { useBox, useBoxBusy } from '../state/box'
 import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
+import { send } from '../components/control/common'
 
 const homeSession = new HomeSession()
 export function HomeScreen() {
@@ -227,7 +228,7 @@ export function JobCard() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <ReprintButton filename={job.filename} />
-            <button className="btn" onClick={() => attempt(() => runGcode('SDCARD_RESET_FILE'))}>
+            <button className="btn" onClick={() => send('SDCARD_RESET_FILE')}>
               {t('common.done')}
             </button>
           </div>

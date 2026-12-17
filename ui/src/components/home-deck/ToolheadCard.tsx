@@ -6,7 +6,7 @@ import { Card, MenuButton, Stepper, confirm } from '../ui'
 import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { useBedDryHome, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
-import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZUp, type ZEnd } from '../control/Move'
+import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZOffsetControls, useZUp, type ZEnd } from '../control/Move'
 import { BoxTools } from '../box/BoxTools'
 import { printer, useHasCommand, usePrinter } from '../../state/printer'
 import { useUiSetting } from '../settings/fluidd'
@@ -340,12 +340,9 @@ function TuneSummary() {
 
 function TuneBody() {
   const v = useTune()
-  const zHomed = useHomedAxes().includes('z')
   const printing = usePrinting()
-  const probe = useHasCommand('Z_OFFSET_APPLY_PROBE')
-  const endstop = useHasCommand('Z_OFFSET_APPLY_ENDSTOP')
+  const { probe, endstop, adjust, clear } = useZOffsetControls()
   const [step, setStep] = useState(Z_STEPS[1])
-  const adjust = (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`)
   const saves = [endstop && 'Z_OFFSET_APPLY_ENDSTOP', probe && 'Z_OFFSET_APPLY_PROBE'].filter(Boolean) as string[]
   const reset = (changed: boolean, cmd: string) =>
     changed && (
@@ -355,7 +352,7 @@ function TuneBody() {
     )
   return (
     <div className="th-tune">
-      <span className="k th-tune-z-label">{t('home.tune.z_offset')} {reset(v.z !== 0, `SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`)}</span>
+      <span className="k th-tune-z-label">{t('home.tune.z_offset')} {reset(v.z !== 0, clear)}</span>
       <div className="grid gap-1.5 th-tune-z-controls">
         <div className="th-zoff">
           <button className="btn" onClick={() => adjust(-step)} title={t('home.toolhead.closer_title', { step })}>

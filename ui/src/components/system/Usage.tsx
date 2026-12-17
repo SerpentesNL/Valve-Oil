@@ -4,7 +4,7 @@ import { usePrinter } from '../../state/printer'
 import { LineChart, type ChartSeries } from './LineChart'
 import { SYSTEM_RETENTION, useSystemBuffers } from './metrics'
 import type { SeriesBuffer } from './chart-data'
-import { mcuLabel } from './bits'
+import { mcuLabel } from '../../lib/format'
 import { t } from '../../i18n'
 
 type Line = { col: string; label: string }

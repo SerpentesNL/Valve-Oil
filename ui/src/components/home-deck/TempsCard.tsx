@@ -2,9 +2,9 @@
 // grouped by Box and printer. Chart, or a heater's little chart, opens the full chart.
 import { useMemo, useState } from 'react'
 import { ChartLine, Flame } from 'lucide-react'
-import { objectLabel, send } from '../control/common'
+import { send } from '../control/common'
 import { Card, draftField } from '../ui'
-import { boxHeaterNumber, heaterGcode, targetError, targetRange, type HeaterConfig } from '../control/heaters'
+import { boxHeaterNumber, heaterGcode, heaterLabel, targetError, targetRange, type HeaterConfig } from '../control/heaters'
 import { heaterObjects } from '../TempChart'
 import { bucketPoints, linePath } from '../temp-chart-points'
 import { toast } from '../toast'
@@ -12,7 +12,9 @@ import { usePrinter } from '../../state/printer'
 import { boxHeaterMax } from '../../state/box'
 import { useBoxSelect } from '../box/use-box-select'
 import { prettyName } from '../../lib/format'
-import { TempActions } from './Deck'
+import { TempsActions } from '../control/Thermals'
+import { DryButton } from './BedDry'
+import { useBedDryHome } from '../../state/job'
 import { TempHistoryDialog, type ChartGroup, type ChartSeries } from './TempHistory'
 import { heaterTrend, sensorPlace, type Trend } from './temp-trend'
 import { usePhoneFold } from './fold'
@@ -22,13 +24,6 @@ import './deck.css'
 const HEATER_COLORS = 8
 const SENSOR_COLORS = 8
 const SPARK_SECONDS = 600
-
-function heaterLabel(obj: string) {
-  if (obj === 'extruder') return t('app.heaters.nozzle')
-  if (obj === 'heater_bed') return t('app.heaters.bed')
-  const n = boxHeaterNumber(obj)
-  return n != null ? t('app.heaters.box', { n }) : prettyName(obj)
-}
 
 type Sensor = { obj: string; label: string; group: string; color: string }
 
@@ -46,10 +41,10 @@ function useSensorGroups() {
     const label = place.side
       ? t('home.temps.box_heater_side', { side: place.side })
       : place.box != null
-        ? objectLabel(`temperature_sensor ${place.rest}`)
+        ? prettyName(`temperature_sensor ${place.rest}`)
         : name === 'Chamber_Thermal_Protection_Sensor'
           ? t('home.temps.chamber_protection')
-          : objectLabel(obj)
+          : prettyName(obj)
     const group = place.box != null ? t('app.heaters.box', { n: place.box }) : t('home.temps.printer')
     const list = byBox.get(place.box) ?? []
     list.push({ obj, label, group, color: `var(--series-${HEATER_COLORS + 1 + (i % SENSOR_COLORS)})` })
@@ -72,6 +67,8 @@ export function TempsCard({ grouped = false }: { grouped?: boolean }) {
   const groups = useSensorGroups()
   const [chart, setChart] = useState<{ picked: string | null } | null>(null)
   const fold = usePhoneFold('temps')
+  // While filament dries on the bed, Preheat would heat over the dry.
+  const { preheat } = useBedDryHome()
   const series: ChartSeries[] = [
     ...heaters.map((obj, i) => ({ obj, label: heaterLabel(obj), color: `var(--series-${(i % HEATER_COLORS) + 1})`, heater: true })),
     ...groups.flatMap((g) => g.sensors.map((s) => ({ obj: s.obj, label: s.label, color: s.color, heater: false, group: s.group }))),
@@ -88,7 +85,9 @@ export function TempsCard({ grouped = false }: { grouped?: boolean }) {
         asideClassName="flex min-w-0 flex-wrap justify-end gap-1.5"
         aside={
           <>
-            <TempActions />
+            <TempsActions presets={preheat}>
+              <DryButton />
+            </TempsActions>
             <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" onClick={() => setChart({ picked: null })}>
               <ChartLine size={12} /> {t('home.temps.chart')}
             </button>

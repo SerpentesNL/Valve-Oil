@@ -5,10 +5,10 @@
 import { useId, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Modal, Spinner } from './ui'
-import { attempt } from './toast'
-import { runGcode, usePrinter } from '../state/printer'
+import { usePrinter } from '../state/printer'
 import { num } from '../lib/json'
 import { t } from '../i18n'
+import { send } from './control/common'
 
 export type ProbeOffsetNotice = { pending: boolean; from: number | null; to: number | null; adjust: number | null }
 
@@ -30,7 +30,7 @@ export function ProbeOffsetNoticeDialog() {
   if (!notice) return null
   const acknowledge = async () => {
     setBusy(true)
-    await attempt(() => runGcode('VO_PROBE_OFFSET_ACKNOWLEDGE'))
+    await send('VO_PROBE_OFFSET_ACKNOWLEDGE')
     setBusy(false)
   }
   const { from, to, adjust } = notice

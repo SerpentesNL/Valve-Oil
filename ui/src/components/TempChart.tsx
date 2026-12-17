@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { usePrinter } from '../state/printer'
-import { prettyName } from '../lib/format'
+import { heaterLabel } from './control/heaters'
 import { t } from '../i18n'
 import { ChartTip } from './ui'
 import { AxisText, pointerX } from './chart'
@@ -26,7 +26,7 @@ function useSeries(): Series[] {
   const names = usePrinter((s) => heaterObjects(s.objects).slice(0, SLOTS).join('\n'))
   return useMemo(
     () =>
-      (names ? names.split('\n') : []).map((obj, i) => ({ obj, slot: i + 1, label: obj === 'extruder' ? t('app.heaters.nozzle') : obj === 'heater_bed' ? t('app.heaters.bed') : isBoxHeater(obj) ? t('app.heaters.box', { n: obj.slice(-1) }) : prettyName(obj) })),
+      (names ? names.split('\n') : []).map((obj, i) => ({ obj, slot: i + 1, label: heaterLabel(obj) })),
     [names],
   )
 }

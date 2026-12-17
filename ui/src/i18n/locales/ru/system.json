@@ -69,7 +69,6 @@
     }
   },
   "mcu": {
-    "mainboard": "Материнская плата",
     "title": "MCU: {{name}}",
     "info_title": "Сведения о MCU: {{name}}",
     "details": "Подробнее",

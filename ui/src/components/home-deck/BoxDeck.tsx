@@ -11,12 +11,12 @@ import { ToolMapDialog } from '../box/ToolMapDialog'
 import { FilamentRail } from '../box/FilamentRail'
 import { Operation } from '../box/Operation'
 import { Card, Notice, Toggle } from '../ui'
-import { attempt } from '../toast'
 import { boxCommands, slotByIndex, useBox, boxSwitch, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
-import { runGcode, useKlippyReady } from '../../state/printer'
+import { useKlippyReady } from '../../state/printer'
 import { href } from '../../lib/router'
 import { t } from '../../i18n'
 import { usePhoneFold } from './fold'
+import { send } from '../control/common'
 
 export function BoxDeck() {
   const box = useBox()
@@ -100,7 +100,7 @@ function UseBoxSwitch({ box }: { box: BoxState }) {
   return (
     <label className="mr-1.5 flex items-center gap-2 text-[12.5px] font-semibold text-ink-2" title={locked && ready ? t('home.box.use_box_locked') : undefined}>
       {label}
-      <Toggle checked={box.enabled} label={label} disabled={locked} onChange={(v) => attempt(() => runGcode(boxCommands.setting('enable_box', v, box)))} />
+      <Toggle checked={box.enabled} label={label} disabled={locked} onChange={(v) => send(boxCommands.setting('enable_box', v, box))} />
     </label>
   )
 }

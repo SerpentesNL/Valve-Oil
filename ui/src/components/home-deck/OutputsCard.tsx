@@ -4,8 +4,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Fan, Info, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lucide-react'
 import { Card, Segmented } from '../ui'
-import { ColorInput, Note, Slider, objectLabel, send } from '../control/common'
-import { FAN_TYPES, FanRow, LED_TYPES, LedRow, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
+import { Note, Slider, send } from '../control/common'
+import { prettyName } from '../../lib/format'
+import { FAN_TYPES, FanRow, LED_TYPES, LedRow, LedSwatches, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, percentOrOff, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
 import { TemperatureFanRow } from '../control/Thermals'
 import { useHasCommand, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -16,8 +17,6 @@ import { t, type MessageKey } from '../../i18n'
 import { EFFECTS, LIGHT_MACRO, SPEEDS, effectDef, effectPeriod, hueOf, lightEffectGcode, lightState, rgbHex, type LightState } from './light-effects'
 import { drawLedPreview } from './led-preview'
 
-const SWATCHES = ['#ffffff', '#ffd9a0', '#f2b05a', '#ff3b30', '#34c759', '#2a78d6', '#af52de']
-const pctOrOff = (v: number) => (v > 0 ? `${v}%` : t('common.off'))
 
 type Tab = 'fans' | 'lights'
 
@@ -167,7 +166,7 @@ function AutoFan({ obj }: { obj: string }) {
 // ---- the switches and the lights' power, always shown ----
 const PIN_ICONS: Record<string, ReactNode> = { caselight: <LampCeiling size={13} />, polar_cooler: <Snowflake size={13} />, beeper: <Volume2 size={13} /> }
 const PIN_NAMES: Record<string, MessageKey> = { caselight: 'home.outputs.case_light' }
-const pinLabel = (obj: string) => (PIN_NAMES[nameOf(obj)] ? t(PIN_NAMES[nameOf(obj)]) : objectLabel(obj))
+const pinLabel = (obj: string) => (PIN_NAMES[nameOf(obj)] ? t(PIN_NAMES[nameOf(obj)]) : prettyName(obj))
 
 function Pill({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; label: string; onClick: () => void }) {
   return (
@@ -192,13 +191,13 @@ function LedPowerPill({ obj }: { obj: string }) {
   const on = data.some((v) => v > 0)
   // On is full white: a light without a white channel gets red, green, and blue at full.
   const full = channels.includes('w') ? { r: 0, g: 0, b: 0, w: 1 } : { r: 1, g: 1, b: 1, w: 0 }
-  return <Pill on={on} icon={<Lightbulb size={13} />} label={objectLabel(obj)} onClick={() => send(setLedGcode(nameOf(obj), channels, on ? { r: 0, g: 0, b: 0, w: 0 } : full))} />
+  return <Pill on={on} icon={<Lightbulb size={13} />} label={prettyName(obj)} onClick={() => send(setLedGcode(nameOf(obj), channels, on ? { r: 0, g: 0, b: 0, w: 0 } : full))} />
 }
 
 function EffectPowerPill({ obj }: { obj: string }) {
   const light = useLight()
   const on = light.effect !== 'off'
-  return <Pill on={on} icon={<Lightbulb size={13} />} label={objectLabel(obj)} onClick={() => send(lightEffectGcode({ effect: on ? 'off' : 'on' }))} />
+  return <Pill on={on} icon={<Lightbulb size={13} />} label={prettyName(obj)} onClick={() => send(lightEffectGcode({ effect: on ? 'off' : 'on' }))} />
 }
 
 // ---- the effect light ----
@@ -220,7 +219,7 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
   const animate = visible && !printJob
   const on = light.effect !== 'off'
   const def = effectDef(light.effect)
-  const label = objectLabel(obj)
+  const label = prettyName(obj)
   const rgb = [light.red, light.green, light.blue]
   const set = (change: Parameters<typeof lightEffectGcode>[0]) => send(lightEffectGcode(change))
   // A color is for effects that take one; picked while off, with the status light, or with rainbow, it shows solid.
@@ -251,23 +250,7 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
         <>
           <div className="oc-row">
             <span className="section-label">{t('common.color')}</span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {SWATCHES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`led-swatch ${on && def?.color && rgbHex(rgb) === rgbHex(hueOf(s)) ? 'on' : ''}`}
-                  style={{ background: s }}
-                  onClick={() => pickColor(s)}
-                  aria-label={t('control.outputs.set_color', { name: label, color: s })}
-                  title={s}
-                />
-              ))}
-              <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
-                {t('control.outputs.custom')}
-                <ColorInput value={rgbHex(rgb)} onPick={pickColor} label={t('control.outputs.pick_color')} />
-              </label>
-            </div>
+            <LedSwatches name={label} value={rgbHex(rgb)} picked={(s) => !!(on && def?.color && rgbHex(rgb) === rgbHex(hueOf(s)))} onPick={pickColor} />
           </div>
           <div className="oc-row">
             <span className="section-label">{t('control.outputs.brightness')}</span>
@@ -275,7 +258,7 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
               label={t('control.outputs.brightness_named', { name: label })}
               value={on ? light.brightness : 0}
               onCommit={(v) => set(v === 0 ? { effect: 'off' } : { effect: on ? light.effect : 'on', brightness: v })}
-              format={pctOrOff}
+              format={percentOrOff}
             />
           </div>
           {on && def && def.period > 0 && (

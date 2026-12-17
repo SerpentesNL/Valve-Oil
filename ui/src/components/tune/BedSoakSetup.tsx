@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
 import { Choices, MenuButton, Spinner, Stepper, Toggle, Notice } from '../ui'
-import { attempt } from '../toast'
-import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { usePresets } from '../../state/presets'
 import { BED_SOAK_SETTLED_MESHES, bedSoakMilestones, bedSoakStartCommand, type BedSoakRun, type VoBedSoakState } from '../../qidi/vo-bed-soak'
 import { bedSoakDuration, fmtDate } from './bed-soak-format'
 import { chamberTemp } from './BedSoakRun'
 import { usePrinterFlags } from './common'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 /** Above this, the bed or chamber is still warm and the cold mesh won't be cold */
 const WARM = 35
@@ -77,7 +77,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
   const start = async () => {
     if (!idle || starting) return
     setStarting(true)
-    await attempt(() => runGcode(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating })))
+    await send(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating }))
     setStarting(false)
   }
 

@@ -92,7 +92,7 @@ import {
   type FileMeta,
   type HistoryJob,
 } from '../../state/files'
-import { client, runGcode, usePrinter, useKlippyReady } from '../../state/printer'
+import { client, usePrinter, useKlippyReady } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
 import { displayName, fmtDuration } from '../../lib/format'
@@ -100,6 +100,7 @@ import { useSeen } from './seen'
 import { useWide } from '../../lib/browser'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
+import { send } from '../control/common'
 
 const ROOTS_NAMED = ['gcodes', 'config', 'config_examples', 'docs', 'logs', 'timelapse']
 
@@ -274,7 +275,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     const m = e.meta
     if (!m) return
     const lines = [Number(m.first_layer_extr_temp) > 0 && gcode`M104 S${m.first_layer_extr_temp}`, Number(m.first_layer_bed_temp) > 0 && gcode`M140 S${m.first_layer_bed_temp}`, Number(m.chamber_temp) > 0 && gcode`M141 S${m.chamber_temp}`].filter(Boolean)
-    if (lines.length) attempt(() => runGcode(lines.join('\n')))
+    if (lines.length) send(lines.join('\n'))
   }
   const copyToConfig = async (e: FsEntry) => {
     if (isLocked('config', e.name)) return toast(t('files.browser.copy_locked'), 'error')
