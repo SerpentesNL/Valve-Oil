@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, ChevronDown, Gauge, House, Move as MoveIcon, Pipette, Snowflake, Wrench } from 'lucide-react'
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
-import { NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
-import { usePrinting } from '../../state/job'
-import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
-import { registerObjects, useHasCommand, usePrinter } from '../../state/printer'
-import { createStore, useStore } from '../../lib/store'
+import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
+import { useJobActive, usePrinting } from '../../state/job'
+import { extrudeGcode, gcode, homesZ, moveGcode, zAdjustGcode, zEnds } from './gcode'
+import { registerObjects, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
+import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { confirmAndSaveConfig } from '../save-config'
@@ -30,12 +30,11 @@ export function useZUp(): 1 | -1 {
 // Kept for the session, so switching tabs doesn't reset them.
 const prefs = createStore({ step: 10, eLength: 10, eSpeed: 5, gcodeCoords: false })
 const usePrefs = () => useStore(prefs, (s) => s)
-const setPref = (p: Partial<ReturnType<typeof prefs.get>>) => prefs.set((s) => ({ ...s, ...p }))
+const setPref = patcher(prefs)
 
 export function useClientMacro() {
   return usePrinter((s) => (s.objects.includes('gcode_macro _CLIENT_LINEAR_MOVE') ? '_CLIENT_LINEAR_MOVE' : null))
 }
-
 
 /** Whether any stepper is powered. Printers without stepper_enable status count as on. */
 export function useSteppersOn() {
@@ -50,12 +49,16 @@ export function ToolheadCard() {
   const homed = useHomedAxes()
   const homing = useHoming()
   const printing = usePrinting()
+  // While a print is paused, homing Z or turning the motors off would lose the position RESUME goes back to.
+  const active = useJobActive()
+  // Until Klipper has answered on this connection, the card shows its last state and nothing moves.
+  const ready = useKlippyReady()
   const steppersOn = useSteppersOn()
   const clientMacro = useClientMacro()
   const { step } = usePrefs()
   const zUp = useZUp()
   const move = (axis: 'X' | 'Y' | 'Z', dir: 1 | -1, Icon: typeof ArrowUp, text: string, label = text, sub?: string) => (
-    <Jog label={label} text={text} sub={sub} icon={<Icon size={18} />} disabled={printing || !homed.includes(axis.toLowerCase())} onClick={() => jogAxis(axis, dir * (axis === 'Z' ? Math.min(step, Z_STEP_MAX) : step), axisSpeed(axis), clientMacro)} />
+    <Jog label={label} text={text} sub={sub} icon={<Icon size={18} />} disabled={printing || !ready || !homed.includes(axis.toLowerCase())} onClick={() => jogAxis(axis, dir * (axis === 'Z' ? Math.min(step, Z_STEP_MAX) : step), axisSpeed(axis), clientMacro)} />
   )
   // Z+ moves the bed down and Z− moves it up; the buttons say which, whichever way "Invert Z control" puts them.
   const zJog = (dir: 1 | -1, Icon: typeof ArrowUp) =>
@@ -70,7 +73,7 @@ export function ToolheadCard() {
         <span className="ax">Z {end.z}</span>
       </button>
     )
-  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={printing} onClick={() => sendHome(command)} />
+  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={!ready || (homesZ(command) ? active : printing)} onClick={() => sendHome(command)} />
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   return (
     <Card
@@ -111,14 +114,14 @@ export function ToolheadCard() {
             <div className="section-label mb-1.5">{t('control.toolhead.home')}</div>
             <div className="flex flex-wrap gap-1.5">
               {['X', 'Y', 'Z'].map((a) => (
-                <button key={a} className="btn btn-sm" disabled={printing} onClick={() => sendHome(`G28 ${a}`)}>
+                <button key={a} className="btn btn-sm" disabled={!ready || (homesZ(a) ? active : printing)} onClick={() => sendHome(`G28 ${a}`)}>
                   {a}
                 </button>
               ))}
-              <button className="btn btn-sm btn-primary" disabled={printing} onClick={() => sendHome('G28')}>
+              <button className="btn btn-sm btn-primary" disabled={active || !ready} onClick={() => sendHome('G28')}>
                 <House size={13} /> {t('control.toolhead.home_all')}
               </button>
-              <button className="btn btn-sm" disabled={printing || !steppersOn} onClick={() => send('M84')}>
+              <button className="btn btn-sm" disabled={active || !ready || !steppersOn} onClick={() => send('M84')}>
                 {t('control.toolhead.motors_off')}
               </button>
             </div>
@@ -138,6 +141,7 @@ export function ToolheadCard() {
 export function useZEnds() {
   const zHomed = useHomedAxes().includes('z')
   const printing = usePrinting()
+  const ready = useKlippyReady()
   const clientMacro = useClientMacro()
   const { top, bottom } = zEnds(usePrinter((s) => (s.status.toolhead?.axis_maximum as number[] | undefined)?.[2]))
   const end = (z: number | null, up: boolean) =>
@@ -145,7 +149,7 @@ export function useZEnds() {
       ? null
       : {
           z,
-          disabled: printing || !zHomed,
+          disabled: printing || !ready || !zHomed,
           title: t(up ? 'control.toolhead.z_top' : 'control.toolhead.z_bottom', { z }),
           go: () => send(moveGcode({ Z: z }, Z_SPEED, true, clientMacro)),
         }
@@ -174,6 +178,8 @@ function Position() {
   const absolute = usePrinter((s) => s.status.gcode_move?.absolute_coordinates !== false)
   const homed = useHomedAxes()
   const printing = usePrinting()
+  const ready = useKlippyReady()
+  const locked = printing || !ready
   const clientMacro = useClientMacro()
   const { gcodeCoords } = usePrefs()
   const shown = gcodeCoords ? gcodePos : toolhead
@@ -194,8 +200,8 @@ function Position() {
           label={t('control.toolhead.positioning')}
           value={absolute ? 'abs' : 'rel'}
           options={[
-            { value: 'abs', label: t('control.toolhead.absolute'), disabled: printing },
-            { value: 'rel', label: t('control.toolhead.relative'), disabled: printing },
+            { value: 'abs', label: t('control.toolhead.absolute'), disabled: locked },
+            { value: 'rel', label: t('control.toolhead.relative'), disabled: locked },
           ]}
           onChange={(v) => send(v === 'abs' ? 'G90' : 'G91')}
         />
@@ -214,7 +220,7 @@ function Position() {
               value={shown?.[i] ?? 0}
               digits={i === 2 ? 3 : 2}
               disabled={!homed.includes(a.toLowerCase())}
-              readOnly={printing}
+              readOnly={locked}
               onCommit={(v) => send(moveGcode({ [a]: v }, axisSpeed(a), true, clientMacro))}
             />
           </label>
@@ -269,7 +275,8 @@ export function useToolItems() {
   const tools = useTools()
   const homed = usePrinter((s) => s.status.toolhead?.homed_axes === 'xyz')
   const printing = usePrinting()
-  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: printing || tool.disabled } : null))
+  const ready = useKlippyReady()
+  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: printing || !ready || tool.disabled } : null))
 }
 
 /** The Tools menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them. */
@@ -301,6 +308,7 @@ export function ExtruderCard() {
   const factor = usePrinter((s) => (s.status.gcode_move?.extrude_factor as number | undefined) || 1)
   const direction = usePrinter((s) => Math.sign((s.status.motion_report?.live_extruder_velocity as number | undefined) ?? 0))
   const printing = usePrinting()
+  const klippyReady = useKlippyReady()
   const clientMacro = useClientMacro()
   const { eLength, eSpeed } = usePrefs()
   const [details, setDetails] = useState(false)
@@ -335,15 +343,15 @@ export function ExtruderCard() {
             <Labeled label={t('control.extruder.length')}>
               <Stepper label={t('control.extruder.extrude_length')} value={eLength} onChange={(v) => setPref({ eLength: v })} step={5} min={0.1} max={maxLength} digits={1} unit="mm" />
             </Labeled>
-            <Labeled label={t('control.extruder.speed')}>
+            <Labeled label={t('common.speed')}>
               <Stepper label={t('control.extruder.extrude_speed')} value={eSpeed} onChange={(v) => setPref({ eSpeed: v })} step={1} min={0.1} max={maxSpeed} digits={1} unit="mm/s" />
             </Labeled>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button className="btn" disabled={!ready || !valid} onClick={() => send(extrudeGcode(-eLength, eSpeed, clientMacro))}>
+            <button className="btn" disabled={!klippyReady || !ready || !valid} onClick={() => send(extrudeGcode(-eLength, eSpeed, clientMacro))}>
               <ArrowUp size={14} /> {t('control.extruder.retract')}
             </button>
-            <button className="btn btn-primary" disabled={!ready || !valid} onClick={() => send(extrudeGcode(eLength, eSpeed, clientMacro))}>
+            <button className="btn btn-primary" disabled={!klippyReady || !ready || !valid} onClick={() => send(extrudeGcode(eLength, eSpeed, clientMacro))}>
               <ArrowDown size={14} /> {t('control.extruder.extrude')}
             </button>
           </div>
@@ -373,10 +381,10 @@ export function ExtruderCard() {
       {hasPa && (
         <div className={`grid gap-3 sm:grid-cols-2 ${printing ? '' : 'mt-4 border-t border-line pt-3'}`}>
           <Labeled label={t('control.extruder.pressure_advance')}>
-            <Stepper label={t('control.extruder.pressure_advance')} value={ext.pressure_advance as number} step={0.001} min={0} max={2} digits={3} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
+            <Stepper label={t('control.extruder.pressure_advance')} value={ext.pressure_advance as number} step={0.001} min={0} max={2} digits={3} disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
           </Labeled>
           <Labeled label={t('control.extruder.smooth_time')}>
-            <Stepper label={t('control.extruder.smooth_time_label')} value={(ext.smooth_time as number | undefined) ?? 0} step={0.005} min={0} max={0.2} digits={3} unit="s" onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE SMOOTH_TIME=${v}`)} />
+            <Stepper label={t('control.extruder.smooth_time_label')} value={(ext.smooth_time as number | undefined) ?? 0} step={0.005} min={0} max={0.2} digits={3} unit="s" disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE SMOOTH_TIME=${v}`)} />
           </Labeled>
         </div>
       )}
@@ -398,16 +406,25 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
 // ---- Z offset ----
 export const Z_STEPS = [0.005, 0.01, 0.025, 0.05]
 
+/** Z offset changes, which move the nozzle too once Z is homed, and the save commands the printer has. */
+export function useZOffsetControls() {
+  const zHomed = useHomedAxes().includes('z')
+  return {
+    probe: useHasCommand('Z_OFFSET_APPLY_PROBE'),
+    endstop: useHasCommand('Z_OFFSET_APPLY_ENDSTOP'),
+    adjust: (d: number) => send(zAdjustGcode(d, zHomed)),
+    clear: `SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`,
+  }
+}
+
 export function ZOffsetCard() {
   const z = useZOffset()
-  const zHomed = useHomedAxes().includes('z')
   const pending = usePrinter((s) => s.status.configfile?.save_config_pending === true)
   const printing = usePrinting()
-  const probe = useHasCommand('Z_OFFSET_APPLY_PROBE')
-  const endstop = useHasCommand('Z_OFFSET_APPLY_ENDSTOP')
+  const ready = useKlippyReady()
+  const { probe, endstop, adjust, clear } = useZOffsetControls()
   const [step, setStep] = useState(Z_STEPS[1])
-  const adjust = (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`)
-  const saveDisabled = printing || z === 0
+  const saveDisabled = printing || !ready || z === 0
   return (
     <Card title={t('control.z_offset.title')} icon={<ArrowDown size={14} />} aside={<span className="num text-[15px] font-bold text-ink">{`${z >= 0 ? '+' : ''}${z.toFixed(3)} mm`}</span>}>
       <div className="grid gap-3">
@@ -416,15 +433,15 @@ export function ZOffsetCard() {
           <Choices value={step} options={Z_STEPS.map((v) => ({ value: v, label: `${v}` }))} onChange={setStep} />
         </div>
         <div className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
-          <button className="btn" onClick={() => adjust(-step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
+          <button className="btn" disabled={!ready} onClick={() => adjust(-step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
             {t('control.z_offset.closer')}
           </button>
-          <button className="btn" onClick={() => adjust(step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
+          <button className="btn" disabled={!ready} onClick={() => adjust(step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
             {t('control.z_offset.farther')}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button className="btn btn-sm" disabled={z === 0} onClick={() => send(`SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`)}>
+          <button className="btn btn-sm" disabled={!ready || z === 0} onClick={() => send(clear)}>
             {t('control.z_offset.clear')}
           </button>
           {probe && endstop ? (
@@ -446,9 +463,9 @@ export function ZOffsetCard() {
           {pending && (
             <button
               className="btn btn-sm btn-primary"
-              disabled={printing}
+              disabled={printing || !ready}
               onClick={() =>
-                confirmAndSaveConfig({ title: t('control.z_offset.save_config_title'), body: t('control.z_offset.save_config_body'), confirm: t('control.z_offset.save_config_confirm') })
+                confirmAndSaveConfig({ title: t('control.z_offset.save_config_title'), body: t('control.z_offset.save_config_body'), confirm: t('common.save_and_restart') })
               }
             >
               {t('control.z_offset.save_config')}
@@ -465,8 +482,9 @@ export function ZOffsetCard() {
 export function SpeedFlowCard() {
   const speed = usePercent('speed_factor')
   const flow = usePercent('extrude_factor')
+  const ready = useKlippyReady()
   const rows = [
-    { label: t('control.speed_flow.speed'), value: speed, command: 'M220', step: 5, max: 500 },
+    { label: t('common.speed'), value: speed, command: 'M220', step: 5, max: 500 },
     { label: t('control.speed_flow.flow'), value: flow, command: 'M221', step: 1, max: 200 },
   ]
   return (
@@ -477,12 +495,12 @@ export function SpeedFlowCard() {
             <span className="section-label flex justify-between">
               {label}
               {value !== 100 && (
-                <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" onClick={() => send(`${command} S100`)}>
-                  {t('control.speed_flow.reset')}
-                </button>
+                <ResetButton disabled={!ready} onClick={() => send(`${command} S100`)}>
+                  {t('common.reset')}
+                </ResetButton>
               )}
             </span>
-            <Stepper label={label} value={value} step={step} min={1} max={max} unit="%" onChange={(v) => send(gcode`${command} S${Math.round(v)}`)} />
+            <Stepper label={label} value={value} step={step} min={1} max={max} unit="%" disabled={!ready} onChange={(v) => send(gcode`${command} S${Math.round(v)}`)} />
           </div>
         ))}
       </div>

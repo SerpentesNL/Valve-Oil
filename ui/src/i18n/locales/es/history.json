@@ -70,7 +70,6 @@
     "remove_all_title": "¿Quitar todos los trabajos?",
     "remove_all_body": "¿Seguro? Se borrarán todos los trabajos. Las estadísticas de la impresora se mantienen.",
     "search": "Buscar en el historial",
-    "all": "Todos",
     "empty": "Aún no hay historial de impresión.",
     "no_match": "Ningún trabajo coincide.",
     "job_actions": "Acciones del trabajo",
@@ -124,9 +123,7 @@
       "starting": "Iniciando",
       "paused": "En pausa"
     },
-    "refresh": "Actualizar",
     "start": "Iniciar la cola",
-    "pause": "Pausar",
     "add_files": "Añadir archivos",
     "selected_one": "{{count}} seleccionado",
     "selected_other": "{{count}} seleccionados",
@@ -139,7 +136,6 @@
     "ready_hint": "Lista: el siguiente trabajo empieza cuando la impresora esté libre.",
     "drag_hint": "Arrastra los trabajos para cambiar el orden.",
     "empty": "La cola está vacía. Añade archivos para imprimirlos uno tras otro.",
-    "select": "Seleccionar {{name}}",
     "file_not_found": "Archivo no encontrado",
     "added": "Añadido {{time}}",
     "in_queue": "en cola {{time}}",
@@ -195,7 +191,6 @@
     "frames_unit_other": "fotogramas",
     "crf": "Factor de calidad constante (CRF)",
     "crf_sub": "Más bajo es mejor calidad y un archivo más grande",
-    "reset": "Restablecer",
     "thumbnail": "Generar miniatura",
     "files_title": "Timelapses",
     "videos_one": "{{count}} vídeo",
@@ -208,7 +203,6 @@
     "open": "Abrir {{name}}",
     "kind_frames": "fotogramas",
     "kind_image": "imagen",
-    "actions": "Acciones del timelapse",
-    "download": "Descargar"
+    "actions": "Acciones del timelapse"
   }
 }

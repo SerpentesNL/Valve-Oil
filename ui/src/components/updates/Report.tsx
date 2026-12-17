@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { CircleCheck, CircleX, Download, ExternalLink, LoaderCircle, Paperclip } from 'lucide-react'
-import { Dialog } from '../ui'
+import { Dialog, Notice } from '../ui'
+import { CardRow } from './CardRow'
 import { downloadSupportBundle, openSupportIssue, type ValveOilState } from '../../state/valve-oil'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -31,17 +32,16 @@ export function ReportRow({ s }: { s: ValveOilState }) {
 
   return (
     <>
-      <div className="sep my-2" />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-1">
-        <div className="min-w-[180px] flex-1">
-          <div className="font-medium">{t('updates.card.report')}</div>
-          <div className="text-[12.5px] text-ink-3">{t('updates.card.report_sub')}</div>
-        </div>
-        <button className="btn btn-sm ml-auto" onClick={start}>
-          <ExternalLink size={13} />
-          {t('updates.card.open_issue')}
-        </button>
-      </div>
+      <CardRow
+        title={t('updates.card.report')}
+        sub={t('updates.card.report_sub')}
+        action={
+          <button className="btn btn-sm" onClick={start}>
+            <ExternalLink size={13} />
+            {t('updates.card.open_issue')}
+          </button>
+        }
+      />
 
       <Dialog
         open={open}
@@ -51,7 +51,7 @@ export function ReportRow({ s }: { s: ValveOilState }) {
           <>
             <button className="btn" disabled={s.supportPending} onClick={() => void downloadSupportBundle()}>
               <Download size={14} />
-              {s.supportError ? t('updates.report.retry') : t('updates.report.again')}
+              {s.supportError ? t('common.try_again') : t('updates.report.again')}
             </button>
             <button
               className="btn btn-primary"
@@ -68,10 +68,9 @@ export function ReportRow({ s }: { s: ValveOilState }) {
         }
       >
         <div className="grid gap-4">
-          <div className="tone-warn flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-            <Paperclip size={16} className="mt-0.5 flex-none" />
-            <span className="font-medium text-ink">{t('updates.report.needed')}</span>
-          </div>
+          <Notice tone="warn" icon={<Paperclip size={16} />}>
+            <span className="font-medium">{t('updates.report.needed')}</span>
+          </Notice>
           <ol className="m-0 grid list-none gap-3.5 p-0">
             <Step
               n={1}

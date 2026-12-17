@@ -28,23 +28,12 @@ import {
 } from 'lucide-react'
 import { Frame, Segments, Spool } from './main'
 import { BED, CHAMBER, NOZZLE, PLANTER, STAND, Bar, Spark, Swatch, cool, hold, rise } from './parts'
+import { Back, chosen } from './system'
 import { WriteTagIcon } from '../../src/components/WriteTagIcon'
 import { FILAMENT_PALETTE } from '../../src/components/box/filament-palette'
 import BOX_EN from '../../src/i18n/locales/en/box.json'
 import DATABASE from '../../src/qidi/__tests__/fixtures/filament-0.4.json'
 
-export const chosen = 'bg-accent-tint! text-accent-ink! shadow-[inset_0_0_0_1.5px_var(--accent)]!'
-
-export function Back({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      <button className="btn h-[38px] w-[44px] p-0!">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
-      </button>
-      <div className="min-w-0 truncate text-[18px] font-bold">{children}</div>
-    </div>
-  )
-}
 
 // ---- Home ---------------------------------------------------------------------------------------------------------------
 

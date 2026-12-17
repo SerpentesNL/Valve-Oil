@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
 import { useStepBurst } from './control/step-burst'
@@ -9,33 +9,33 @@ const dialogStack: HTMLElement[] = []
 // Everything Tab can land on inside a dialog, for keeping Tab within it.
 const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]'
 
-/** A card with a title. With `fold` (a Home card's usePhoneFold), the title folds it on a phone. */
-export function Card({ title, icon, aside, help, children, className = '', fold }: { title?: ReactNode; icon?: ReactNode; aside?: ReactNode; help?: ReactNode; children: ReactNode; className?: string; fold?: PhoneFold }) {
-  const open = fold?.open ?? true
+/**
+ * A card with a title. With `fold` (a Home card's usePhoneFold), the title folds it on a phone. `grouped`, for a Home
+ * card shown as a tab of a group, leaves out the title, which the tab shows, and keeps the card open.
+ */
+export function Card({ title, icon, aside, asideClassName = '', help, children, className = '', fold, grouped }: { title?: ReactNode; icon?: ReactNode; aside?: ReactNode; asideClassName?: string; help?: ReactNode; children: ReactNode; className?: string; fold?: PhoneFold; grouped?: boolean }) {
+  const open = grouped || (fold?.open ?? true)
   const heading = (
     <>
       {icon}
       {title}
     </>
   )
+  const Heading = grouped ? 'div' : 'h3'
   return (
     <section className={`card ${open ? '' : 'folded'} ${className}`}>
-      {title && (
-        <h3 className="card-title">
-          {fold ? <PhoneFoldTitle fold={fold}>{heading}</PhoneFoldTitle> : heading}
+      {(title || grouped) && (
+        <Heading className="card-title">
+          {!grouped && (fold ? <PhoneFoldTitle fold={fold}>{heading}</PhoneFoldTitle> : heading)}
           {help}
-          {aside && open && <span className="aside">{aside}</span>}
-        </h3>
+          {aside && open && <span className={`aside ${asideClassName}`}>{aside}</span>}
+        </Heading>
       )}
       {open && children}
     </section>
   )
 }
 
-/**
- * A button that runs its action only after being held, for actions that are hard to undo.
- * Works with mouse, touch, and keyboard (hold Space or Enter).
- */
 /**
  * A finished hold often changes what's under the pointer, as Cancel turning into Print again, and letting go would
  * click that. Drops the click that comes with the pointer's release.
@@ -53,11 +53,13 @@ function swallowReleaseClick() {
   window.addEventListener('pointercancel', done, true)
 }
 
+const HOLD_MS = 1200
 /**
- * A button that acts when held for `holdMs`. With `onTap`, letting go before then (a tap or click, or Enter or Space)
- * calls it instead, for a confirm dialog, so a press that doesn't know about holding still does something.
+ * A button that acts when held for HOLD_MS, for actions that are hard to undo, with mouse, touch, or Space or Enter.
+ * With `onTap`, letting go before then (a tap or click, or Enter or Space) calls it instead, for a confirm dialog, so a
+ * press that doesn't know about holding still does something.
  */
-export function HoldButton({ onHold, onTap, children, holdMs = 1200, className = '', disabled }: { onHold: () => void; onTap?: () => void; children: ReactNode; holdMs?: number; className?: string; disabled?: boolean }) {
+export function HoldButton({ onHold, onTap, children, className = '', disabled }: { onHold: () => void; onTap?: () => void; children: ReactNode; className?: string; disabled?: boolean }) {
   const [holding, setHolding] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const start = (pointer: boolean) => {
@@ -68,7 +70,7 @@ export function HoldButton({ onHold, onTap, children, holdMs = 1200, className =
       setHolding(false)
       if (pointer) swallowReleaseClick()
       onHold()
-    }, holdMs)
+    }, HOLD_MS)
   }
   const stop = () => {
     if (timer.current) clearTimeout(timer.current)
@@ -87,7 +89,7 @@ export function HoldButton({ onHold, onTap, children, holdMs = 1200, className =
       type="button"
       disabled={disabled}
       className={`btn hold btn-danger ${holding ? 'holding' : ''} ${className}`}
-      style={{ ['--hold-ms' as string]: `${holdMs}ms` }}
+      style={{ ['--hold-ms' as string]: `${HOLD_MS}ms` }}
       onPointerDown={() => start(true)}
       onPointerUp={release}
       onPointerLeave={stop}
@@ -160,20 +162,21 @@ export function useModalFocus(open: boolean, surfaceRef: RefObject<HTMLElement |
   }, [open])
 }
 
-export function Dialog({ open, onClose, title, children, footer, size }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'full' }) {
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const titleId = useId()
-  useModalFocus(open, dialogRef, onClose)
-
-  if (!open) return null
+/**
+ * A modal surface over a dimmed page, kept modal for the keyboard by useModalFocus. Mount it only while it's open.
+ * `onClose` runs on Escape, and with `backdropClose` on a press outside it. Dialog is one.
+ */
+export function Modal({ onClose, backdropClose, className, backdropClassName = '', role = 'dialog', labelledBy, children }: { onClose: () => void; backdropClose?: boolean; className: string; backdropClassName?: string; role?: 'dialog' | 'alertdialog'; labelledBy?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useModalFocus(true, ref, onClose)
   return (
-    <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
+    <div className={`dialog-backdrop ${backdropClassName}`} onMouseDown={backdropClose ? (e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } } : undefined}>
       <div
-        ref={dialogRef}
-        className={`dialog ${size ?? ''}`}
-        role="dialog"
+        ref={ref}
+        className={className}
+        role={role}
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={labelledBy}
         tabIndex={-1}
         // A field that acts on Enter can close the dialog, and focus goes back to its opener before the browser
         // delivers the same Enter to it as a click, so a still-open menu's "Add directory" opened a fresh prompt.
@@ -182,16 +185,26 @@ export function Dialog({ open, onClose, title, children, footer, size }: { open:
           if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.target.form) e.preventDefault()
         }}
       >
-        <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-          <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
-          <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>
-            <X size={17} />
-          </button>
-        </div>
-        <div className={size === 'full' ? 'min-h-0 flex-1 overflow-auto px-5 py-4' : 'px-5 py-4'}>{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        {children}
       </div>
     </div>
+  )
+}
+
+export function Dialog({ open, onClose, title, children, footer, size }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'full' }) {
+  const titleId = useId()
+  if (!open) return null
+  return (
+    <Modal onClose={onClose} backdropClose className={`dialog ${size ?? ''}`} labelledBy={titleId}>
+      <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+        <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
+        <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>
+          <X size={17} />
+        </button>
+      </div>
+      <div className={size === 'full' ? 'min-h-0 flex-1 overflow-auto px-5 py-4' : 'px-5 py-4'}>{children}</div>
+      {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+    </Modal>
   )
 }
 
@@ -212,14 +225,18 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
   )
 }
 
-/** A tinted message with its tone's icon, and a dismiss button when it can be closed. */
-export function Notice({ tone, icon, onClose, children, className = '' }: { tone: 'info' | 'warn' | 'bad' | 'good'; icon?: ReactNode; onClose?: () => void; children: ReactNode; className?: string }) {
-  const cls = { info: 'tone-accent', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
-  const Icon = { info: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
+/**
+ * A tinted message with its tone's icon (none with `icon={false}`), an `action` such as a link after the text, and a
+ * dismiss button when it can be closed. `tip` is the blue of a side note, `info` the accent.
+ */
+export function Notice({ tone, icon, action, onClose, role, children, className = '' }: { tone: 'info' | 'tip' | 'warn' | 'bad' | 'good'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; role?: 'alert'; children: ReactNode; className?: string }) {
+  const cls = { info: 'tone-accent', tip: 'tone-info', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
+  const Icon = { info: Info, tip: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
   return (
-    <div className={`${cls} flex items-start gap-2.5 rounded-lg px-3 py-2 ${className}`}>
-      <span className="mt-0.5 flex-none">{icon ?? <Icon size={15} />}</span>
+    <div className={`${cls} flex items-start gap-2.5 rounded-lg px-3 py-2 ${className}`} role={role}>
+      {icon !== false && <span className="mt-0.5 flex-none">{icon ?? <Icon size={15} />}</span>}
       <div className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">{children}</div>
+      {action}
       {onClose && (
         <button className="iconbtn -my-1.5 -mr-2 h-7 w-7 flex-none" onClick={onClose} aria-label={t('common.dismiss')}>
           <X size={15} />
@@ -229,13 +246,26 @@ export function Notice({ tone, icon, onClose, children, className = '' }: { tone
   )
 }
 
-/** A key and its value on one line, as Fluidd's status labels. */
-export function KV({ k, children, className = '', vClassName = '' }: { k: ReactNode; children: ReactNode; className?: string; vClassName?: string }) {
+/** A key and its value on one line, as Fluidd's status labels, with any notes under them in `after`. */
+export function KV({ k, children, kClassName = '', vClassName = '', title, after }: { k: ReactNode; children: ReactNode; kClassName?: string; vClassName?: string; title?: string; after?: ReactNode }) {
   return (
-    <div className={`row-k ${className}`}>
-      <span className="k">{k}</span>
+    <div className="row-k" title={title}>
+      <span className={`k ${kClassName}`}>{k}</span>
       <span className={`v ${vClassName}`}>{children}</span>
+      {after}
     </div>
+  )
+}
+
+/** A table column's heading that sorts the table by it, with an arrow on the column it's sorted by. */
+export function SortHeader({ label, on, desc, onSort }: { label: ReactNode; on: boolean; desc: boolean; onSort: () => void }) {
+  return (
+    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
+      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={onSort}>
+        {label}
+        {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+      </button>
+    </th>
   )
 }
 
@@ -269,6 +299,17 @@ export function Loading({ className = 'py-10', size = 20 }: { className?: string
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-lg border border-dashed border-line-strong p-5 text-center text-ink-3">{children}</div>
+}
+
+/** A row of color swatches. */
+export function Swatches({ colors }: { colors: string[] }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {colors.map((c, i) => (
+        <i key={i} className="swatch" style={{ background: c }} title={c} />
+      ))}
+    </span>
+  )
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -347,9 +388,11 @@ export function Stepper({
   unit,
   disabled,
   label,
+  relative,
 }: {
   value: number
-  onChange: (v: number) => void
+  /** `from` is the value the clicks stepped from, given for clicks and not for a typed value. */
+  onChange: (v: number, from?: number) => void
   step?: number
   min?: number
   max?: number
@@ -357,11 +400,13 @@ export function Stepper({
   unit?: string
   disabled?: boolean
   label?: string
+  /** For a value the printer changes by a difference, such as the Z offset (see stepBurst). */
+  relative?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Number(v.toFixed(Math.max(digits, 4)))))
   // Quick clicks each count, and go to the printer as one change once they stop.
-  const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits))
+  const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits), relative)
   const commit = () => {
     if (draft == null) return
     const v = Number(draft)
@@ -394,6 +439,30 @@ export function Stepper({
         +
       </button>
     </div>
+  )
+}
+
+/** A chart's reading under the pointer, over the chart, placed by `className` and `style`. */
+export function ChartTip({ className = '', style, children }: { className?: string; style?: CSSProperties; children: ReactNode }) {
+  return (
+    <div className={`pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug ${className}`} style={{ boxShadow: 'var(--shadow-overlay)', ...style }}>
+      {children}
+    </div>
+  )
+}
+
+/** A field with a search icon. With `clearLabel`, a button empties it while it has text. */
+export function SearchField({ value, onChange, clearLabel, className = '', inputClassName = '', ...input }: { value: string; onChange: (v: string) => void; clearLabel?: string; className?: string; inputClassName?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>) {
+  return (
+    <label className={`relative ${className}`}>
+      <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+      <input {...input} className={`field pl-8 ${clearLabel ? 'pr-8' : ''} ${inputClassName}`} value={value} onChange={(e) => onChange(e.target.value)} />
+      {clearLabel && value && (
+        <button className="iconbtn absolute top-1/2 right-1 h-6 w-6 -translate-y-1/2" onClick={() => onChange('')} aria-label={clearLabel}>
+          <X size={14} />
+        </button>
+      )}
+    </label>
   )
 }
 
@@ -569,6 +638,8 @@ function ask(a: Ask) {
 }
 /** Asks before doing something; resolves true when confirmed. */
 export const confirm = (a: Omit<Ask, 'input'>) => ask(a) as Promise<boolean>
+/** Asks before deleting something, with a red Delete. */
+export const confirmDelete = (title: ReactNode, body: ReactNode) => confirm({ title, body, confirm: t('common.delete'), danger: true })
 /** Asks for a line of text; resolves null when cancelled. */
 export const prompt = (a: Omit<Ask, 'input'> & { input: Ask['input'] }) => ask(a) as Promise<string | null>
 

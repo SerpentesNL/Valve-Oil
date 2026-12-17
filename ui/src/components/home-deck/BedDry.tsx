@@ -2,22 +2,22 @@
 // the running dry on Home's print card. The dialog picks a filament from the library, which fills in its drying
 // temperature and time, asks for an empty bed, waits while VO_BED_DRY homes and moves the bed down, then says to put the
 // spools on the bed. The VO screen's Dry does the same, with the same wording.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Square, Wind } from 'lucide-react'
 import { CancelButton, Dialog, SectionLabel, Stepper } from '../ui'
 import { FilamentPicker } from '../box/FilamentPicker'
 import { libraryFilament } from '../box/filament-choices'
-import { attempt, toast } from '../toast'
-import { useStore } from '../../lib/store'
+import { toast } from '../toast'
 import { errorText } from '../../lib/browser'
 import { fmtDuration } from '../../lib/format'
-import { ensureFilamentLists, filamentLists, useBox } from '../../state/box'
-import { useNozzleLimit } from '../../state/filament-library'
-import { BED_DRY_HOURS, BED_DRY_TEMP, withinNozzle } from '../../state/filament-library-model'
+import { ensureFilamentLists, useBox } from '../../state/box'
+import { useNozzleFilaments } from '../../state/filament-library'
+import { BED_DRY_HOURS, BED_DRY_TEMP } from '../../state/filament-library-model'
 import { BED_DRY_FALLBACK, BED_DRY_STOP, bedDryCommand, bedDryValues, clampDryHours, clampDryTemp, defaultDryFilament, nextDryStep, toolheadFilamentId, type DryEvent, type DryStep } from '../../state/bed-dry'
 import { useBedDry, useBedDryHome, useBedDryLeft } from '../../state/job'
 import { runGcode } from '../../state/printer'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 /** Dry, between prints, on a printer with vo_bed_dry. */
 export function DryButton() {
@@ -37,9 +37,7 @@ export function DryButton() {
 }
 
 function DryDialog({ onClose }: { onClose: () => void }) {
-  const lists = useStore(filamentLists, (l) => l)
-  const maxTemp = useNozzleLimit()
-  const database = useMemo(() => withinNozzle(lists.database ?? [], maxTemp), [lists.database, maxTemp])
+  const database = useNozzleFilaments()
   const box = useBox()
   const toolhead = toolheadFilamentId(box)
   const running = useBedDry() != null
@@ -121,15 +119,15 @@ function DryDialog({ onClose }: { onClose: () => void }) {
         <div className="grid gap-4">
           <div className="grid gap-3.5">
             <div className="grid gap-1">
-              <SectionLabel>{t('home.dry.filament')}</SectionLabel>
+              <SectionLabel>{t('common.filament')}</SectionLabel>
               <div className="text-[15px] font-semibold">{name}</div>
             </div>
             {database.length > 0 && <FilamentPicker database={database} value={filament} onChange={pick} />}
           </div>
           <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
             <div className="hd-field">
-              <span className="k">{t('home.dry.temperature')}</span>
-              <Stepper value={values.temp} onChange={(temp) => setValues((v) => ({ ...v, temp: clampDryTemp(temp) }))} step={5} min={BED_DRY_TEMP.min} max={BED_DRY_TEMP.max} unit="°C" label={t('home.dry.temperature')} />
+              <span className="k">{t('common.temperature')}</span>
+              <Stepper value={values.temp} onChange={(temp) => setValues((v) => ({ ...v, temp: clampDryTemp(temp) }))} step={5} min={BED_DRY_TEMP.min} max={BED_DRY_TEMP.max} unit="°C" label={t('common.temperature')} />
             </div>
             <div className="hd-field">
               <span className="k">{t('home.dry.time')}</span>
@@ -140,7 +138,7 @@ function DryDialog({ onClose }: { onClose: () => void }) {
                 min={BED_DRY_HOURS.min}
                 max={BED_DRY_HOURS.max}
                 digits={Number.isInteger(values.hours) ? 0 : 1}
-                unit={t('home.dry.hours_unit')}
+                unit={t('common.hours_unit')}
                 label={t('home.dry.time')}
               />
             </div>
@@ -168,7 +166,7 @@ export function DryRunning() {
     <div className="mt-1 grid gap-2.5">
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <div className="lbl">{t('home.dry.temperature')}</div>
+          <div className="lbl">{t('common.temperature')}</div>
           <div className="num text-[15px] font-semibold">{dry.temperature != null ? `${Math.round(dry.temperature)} °C` : '—'}</div>
         </div>
         <div>
@@ -176,8 +174,8 @@ export function DryRunning() {
           <div className="num text-[15px] font-semibold">{fmtDuration(left)}</div>
         </div>
       </div>
-      <button className="btn" onClick={() => void attempt(() => runGcode(BED_DRY_STOP))}>
-        <Square size={13} /> {t('home.dry.stop')}
+      <button className="btn" onClick={() => void send(BED_DRY_STOP)}>
+        <Square size={13} /> {t('common.stop')}
       </button>
     </div>
   )

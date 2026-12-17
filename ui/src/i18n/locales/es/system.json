@@ -7,7 +7,6 @@
     "ssh": "Consola SSH",
     "diagnostics": "Diagnóstico"
   },
-  "refresh": "Actualizar",
   "not_while_printing": "No durante una impresión",
   "overview": {
     "warnings": {
@@ -50,7 +49,6 @@
       "restore_body": "La base de datos de Moonraker, con los ajustes, el historial y los datos de archivos de Fluidd y Valve Oil UI, vuelve a <b>{{name}}</b>. Moonraker se reinicia para cargarla.",
       "restored": "Copia de seguridad restaurada",
       "delete_title": "¿Eliminar esta copia de seguridad?",
-      "delete_named": "Eliminar {{name}}",
       "deleted": "Copia de seguridad eliminada",
       "none": "Aún no hay copias de seguridad de la base de datos.",
       "not_listed": "Moonraker no mostró su base de datos.",
@@ -69,13 +67,11 @@
     }
   },
   "mcu": {
-    "mainboard": "Placa base",
     "title": "MCU {{name}}",
     "info_title": "Información de la MCU {{name}}",
     "details": "Detalles",
     "klipper_name": "Nombre en Klipper",
     "micro_controller": "Microcontrolador",
-    "frequency": "Frecuencia",
     "version": "Versión",
     "application": "Aplicación",
     "non_critical": "Conexión no crítica",
@@ -173,17 +169,14 @@
     "rollover_hint": "Empieza archivos klippy.log y moonraker.log nuevos",
     "report_hint": "¿Vas a informar de un problema? Usa <b>Informar de un problema</b> en la pantalla Actualizaciones. Descarga un paquete de soporte con estos registros para adjuntarlo al informe.",
     "none": "No hay registros.",
-    "name": "Nombre",
     "size": "Tamaño",
     "modified": "Modificado",
     "view": "Ver",
     "view_named": "Ver {{name}}",
-    "download": "Descargar",
     "download_named": "Descargar {{name}}",
     "showing_last": "Se muestran los últimos {{shown}} de {{total}}.",
     "all_shown": "{{total}}, se muestra todo.",
     "show_more": "Mostrar más",
-    "search": "Buscar",
     "search_log": "Buscar en el registro",
     "matching_one": "{{count}} línea coincide",
     "matching_other": "{{count}} líneas coinciden",
@@ -196,8 +189,7 @@
     "rolled_over": "Registros rotados",
     "rollover": "Rotar",
     "rollover_about": "Empieza un archivo de registro nuevo y deja el anterior al lado, con fecha.",
-    "rollover_about_printing": "Empieza un archivo de registro nuevo y deja el anterior al lado, con fecha. El registro de Klipper no se puede rotar durante una impresión.",
-    "all": "Todos"
+    "rollover_about_printing": "Empieza un archivo de registro nuevo y deja el anterior al lado, con fecha. El registro de Klipper no se puede rotar durante una impresión."
   },
   "diagnostics": {
     "add_chart": "Añadir gráfico",
@@ -222,16 +214,13 @@
       "height": "Altura",
       "height_hint": "El área de gráficos de toda la tarjeta; con los dos ejes activados, cada uno ocupa la mitad.",
       "separate_axes": "Valve Oil UI dibuja cada eje Y como su propio gráfico, uno encima del otro. Fluidd los dibuja juntos.",
-      "enable": "Activar",
       "show_legend": "Mostrar leyenda",
       "unit": "Unidad",
       "min": "Mín. (opcional)",
       "max": "Máx. (opcional)",
       "metrics": "Métricas",
       "unnamed": "Sin nombre",
-      "remove_named": "Quitar {{name}}",
       "add_metric": "Añadir métrica",
-      "name": "Nombre",
       "line_color": "Color de línea",
       "fill_color": "Color de relleno",
       "line_style": "Estilo de línea",
@@ -324,14 +313,10 @@
     "copied": "Copiado",
     "copy_failed": "No se pudo copiar.",
     "status": {
-      "connected": "Conectado",
       "locked": "Bloqueada",
       "connecting": "Conectando…",
       "offline": "Sin conexión"
     },
-    "select_to_copy": "Selecciona para copiar",
-    "paste_keys": "<k>Ctrl</k> <k>Shift</k> <k>V</k> pegar",
-    "paste_keys_mac": "<k>⌘</k> <k>V</k> pegar",
     "sign_in": {
       "title": "Inicia sesión en la impresora",
       "locked_title": "Bloqueada",
@@ -349,14 +334,12 @@
       "exited": "El shell terminó.",
       "ended": "La sesión terminó.",
       "sign_in": "Iniciar sesión",
-      "unavailable": "La consola SSH no está disponible.",
-      "retry": "Reintentar"
+      "unavailable": "La consola SSH no está disponible."
     },
     "window": {
       "dock_bottom": "Acoplar abajo",
       "dock_right": "Acoplar a la derecha",
-      "minimize": "Minimizar",
-      "close": "Cerrar"
+      "minimize": "Minimizar"
     },
     "menu": {
       "copy": "Copiar",
@@ -369,8 +352,7 @@
     "find": {
       "placeholder": "Buscar",
       "next": "Siguiente",
-      "previous": "Anterior",
-      "close": "Cerrar"
+      "previous": "Anterior"
     },
     "ac": {
       "accept": "aceptar",

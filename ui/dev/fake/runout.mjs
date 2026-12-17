@@ -26,7 +26,7 @@ const EXTERNAL = 16
 const label = (i) => (i === EXTERNAL ? 'the external spool' : `${Math.floor(i / 4) + 1}${'ABCD'[i % 4]}`)
 
 export function install(fake) {
-  const { state, set, pushConsole, rpcError } = fake
+  const { state, set, pushConsole, rpcError, sleep } = fake
   let failNext = false
 
   fake.commands({ VO_RUNOUT_CONTINUE: 'Continue a print paused by a QIDI Box slot runout from SLOT=<n>', VO_BOX_TANGLE_CLEAR: "Clear a Box slot's Tangled mark" })
@@ -61,8 +61,6 @@ export function install(fake) {
     state.console.pop()
     state.console.push({ message: '!! Code:QDE_004_013', time: fake.now(), type: 'response' })
   })
-
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   for (const method of ['printer.print.resume', 'printer.print.cancel']) {
     fake.wrap(method, (p, ws, next) => {

@@ -4,6 +4,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { ArrowDown, ArrowUp, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
 import { Spool } from '../Spool'
+import { Notice } from '../ui'
 import { SLOT_SPOOL } from './BoxUnits'
 import { send } from '../control/common'
 import { WriteTagIcon } from '../WriteTagIcon'
@@ -107,7 +108,7 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         </div>
       )}
       {a.tangled && <TangledNotice slot={slot.index} ready={ready} />}
-      {a.hint && <div className="tone-warn mt-2.5 rounded-lg px-3 py-2 text-[12.5px] text-ink">{a.hint}</div>}
+      {a.hint && <Notice tone="warn" icon={false} className="mt-2.5 text-[12.5px]">{a.hint}</Notice>}
       {!isBox && externalSpoolLoads(box) && !box.busy && box.toolheadFilament == null && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.no_toolhead_sensor')}</div>}
       {box.printState === 'printing' && loads && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.printing_hint')}</div>}
       {!box.canEditFilament && box.filamentDatabaseInvalid && <div className="mt-2 text-[12.5px] text-bad">{t('box.slot.database_invalid')}</div>}

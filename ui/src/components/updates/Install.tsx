@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Circle, CircleCheck, CircleX, Eye, LoaderCircle, RefreshCw, ScrollText } from 'lucide-react'
 import { Card, Empty, Notice } from '../ui'
-import { fmtSize, LogButtons, useLogFiles, type LogFile } from '../system/bits'
-import { fmtDateTime } from '../settings/common'
+import { LogButtons, useLogFiles, type LogFile } from '../system/bits'
+import { fmtDateTime, fmtSize } from '../../lib/format'
 import { useConnected } from '../../state/printer'
 import { readLocal, saveLocal } from '../../lib/browser'
 import { VO_RUN_LOG_NAME, type VoProgressOrigin, type VoStatusProgress } from '../../qidi/vo-status'
@@ -182,7 +182,7 @@ export function InstallerLogsCard({ progress }: { progress: VoStatusProgress | n
       title={t('updates.logs.title')}
       icon={<ScrollText size={15} />}
       aside={
-        <button className="iconbtn h-7 w-7" onClick={load} disabled={loading || !open} aria-label={t('updates.refresh')} title={t('updates.refresh')}>
+        <button className="iconbtn h-7 w-7" onClick={load} disabled={loading || !open} aria-label={t('common.refresh')} title={t('common.refresh')}>
           <RefreshCw size={14} className={loading ? 'spin' : ''} />
         </button>
       }

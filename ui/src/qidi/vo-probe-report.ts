@@ -9,17 +9,6 @@ export interface VoProbeReportPoint {
   spread: number;
 }
 
-// Retried probe points of the most recent bed mesh, from Valve Oil's vo_probe_report
-export interface VoProbeReportState {
-  measured: number | null;
-  loaded: boolean;
-  profile: string | null;
-  mesh_min: [number, number] | null;
-  mesh_max: [number, number] | null;
-  probe_count: [number, number] | null;
-  points: VoProbeReportPoint[];
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> => (
   typeof value === 'object' &&
   value != null &&

@@ -4,7 +4,7 @@ import { usePrinter } from '../../state/printer'
 import { LineChart, type ChartSeries } from './LineChart'
 import { SYSTEM_RETENTION, useSystemBuffers } from './metrics'
 import type { SeriesBuffer } from './chart-data'
-import { mcuLabel } from './bits'
+import { mcuLabel } from '../../lib/format'
 import { t } from '../../i18n'
 
 type Line = { col: string; label: string }
@@ -17,7 +17,7 @@ function InlineChart({ title, buf, lines, unit = ' %', digits = 1, max, min, hin
     return NaN
   }
   return (
-    <div className="min-w-0 rounded-xl bg-inset p-3" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }} title={hint}>
+    <div className="min-w-0 rounded-xl well p-3" title={hint}>
       <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="text-[12.5px] font-semibold text-ink-2">{title}</span>
         <span className="ml-auto flex flex-wrap items-baseline gap-x-3">

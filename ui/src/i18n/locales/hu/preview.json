@@ -6,7 +6,6 @@
     "fan": "Ventilátor-fordulat"
   },
   "layer_of": "Réteg · {{layer}} / {{total}}",
-  "printing": "Nyomtatás",
   "no_moves": "Nincs megjeleníthető mozgás a fájlban.",
   "canvas_label": "G-kód rétegnézet",
   "viewer": {
@@ -59,7 +58,6 @@
     "failed": "A G-kód előnézete sikertelen. {{reason}}",
     "failed_detail": "Sikertelen G-kód előnézet",
     "cancelled": "Előnézet megszakítva.",
-    "try_again": "Újra",
     "load": "Előnézet betöltése",
     "gcode_size": "A fájlban lévő G-kód: {{size}}."
   },

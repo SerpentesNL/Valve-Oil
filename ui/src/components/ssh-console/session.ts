@@ -1,10 +1,12 @@
 // The SSH console's one shell for this page: the socket to Valve Oil's vo-ssh-console service, the xterm.js terminal,
-// and its element, kept here at the app's level so the System tab and the pop-out window show the same terminal and
-// the shell keeps running while the operator moves between screens. xterm.js can open only once, so its element moves
-// into whichever slot shows it. The protocol is in openspec/changes/archive/2026-12-08-add-ssh-console/design.md.
-import type { IMarker } from '@xterm/xterm'
-import { createStore, useStore } from '../../lib/store'
-import { client, printer } from '../../state/printer'
+// and its element, kept here at the app's level so the shell keeps running while the operator moves between screens
+// and the pop-out window closes. xterm.js can open only once, so its element moves into the window each time it
+// opens. The protocol is in openspec/changes/archive/2026-12-08-add-ssh-console/design.md.
+import type { IBuffer, IMarker } from '@xterm/xterm'
+import { createStore, patcher, useStore } from '../../lib/store'
+import { printer } from '../../state/printer'
+import { isActive } from '../../state/job'
+import { readLocal } from '../../lib/browser'
 import { stopsPrint } from './commands'
 import { copyText } from '../console/clipboard'
 import {
@@ -22,6 +24,7 @@ import {
   startedCommand,
   suggest,
   trimCopy,
+  type BufferRows,
   type ClientMessage,
   type ConsoleState,
   type Suggestion,
@@ -29,6 +32,7 @@ import {
 import type { Xterm } from './xterm'
 import { launcher } from './launcher'
 import { onPageShown, pageHidden } from '../visibility'
+import { serviceSocketUrl } from '../system/service-socket'
 
 const KEY = 'vo-ssh-console-session'
 const FONT_KEY = 'vo-ssh-console-font'
@@ -41,15 +45,12 @@ export const FONT_MAX = 22
 
 export type Dock = 'float' | 'bottom' | 'right'
 export type WindowGeometry = { dock: Dock; x: number; y: number; w: number; h: number; minimized: boolean }
-export type PasteAsk = { text: string; lines: string[]; flagged: number[]; bracketed: boolean }
-export type Slot = 'tab' | 'window'
+export type PasteAsk = { lines: string[]; flagged: number[]; bracketed: boolean }
 
 export type SessionStore = {
   console: ConsoleState
   /** xterm.js has loaded. */
   ready: boolean
-  cols: number
-  rows: number
   /** The shell waits at its prompt: between its `B` and `C` marks. */
   atPrompt: boolean
   /** The command line typed at the prompt, when the cursor is at its end. */
@@ -60,8 +61,8 @@ export type SessionStore = {
   /** The pop-out window is open. */
   popped: boolean
   geometry: WindowGeometry
-  /** Where the terminal shows now. */
-  slot: Slot | null
+  /** The window shows the terminal now. */
+  shown: boolean
   hasSelection: boolean
   pasteAsk: PasteAsk | null
   /** Ctrl or Alt latched from the phone keys, for the next key. */
@@ -70,13 +71,6 @@ export type SessionStore = {
   confirmStop: string | null
 }
 
-const read = (key: string) => {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
 const write = (key: string, value: string | null) => {
   try {
     if (value === null) localStorage.removeItem(key)
@@ -87,7 +81,7 @@ const write = (key: string, value: string | null) => {
 }
 
 const phone = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 767px)').matches
-const savedFont = Number(read(FONT_KEY))
+const savedFont = Number(readLocal(FONT_KEY))
 const defaultGeometry = (): WindowGeometry => {
   const w = typeof window === 'undefined' ? 1280 : window.innerWidth
   const h = typeof window === 'undefined' ? 800 : window.innerHeight
@@ -97,7 +91,7 @@ const defaultGeometry = (): WindowGeometry => {
 }
 function savedGeometry(): WindowGeometry {
   try {
-    const g = JSON.parse(read(WINDOW_KEY) ?? 'null')
+    const g = JSON.parse(readLocal(WINDOW_KEY) ?? 'null')
     if (g && typeof g === 'object' && ['float', 'bottom', 'right'].includes(g.dock)) return { ...defaultGeometry(), ...g, minimized: false }
   } catch {
     // A bad saved value starts from the default place.
@@ -106,10 +100,8 @@ function savedGeometry(): WindowGeometry {
 }
 
 export const session = createStore<SessionStore>({
-  console: initialState(read(KEY)),
+  console: initialState(readLocal(KEY)),
   ready: false,
-  cols: 80,
-  rows: 24,
   atPrompt: false,
   line: null,
   suggestions: [],
@@ -117,7 +109,7 @@ export const session = createStore<SessionStore>({
   fontSize: savedFont >= FONT_MIN && savedFont <= FONT_MAX ? savedFont : phone() ? 12 : 13,
   popped: false,
   geometry: savedGeometry(),
-  slot: null,
+  shown: false,
   hasSelection: false,
   pasteAsk: null,
   latch: { ctrl: false, alt: false },
@@ -126,7 +118,7 @@ export const session = createStore<SessionStore>({
 
 export const useSession = <S>(selector: (s: SessionStore) => S) => useStore(session, selector)
 
-const patch = (p: Partial<SessionStore>) => session.set((s) => ({ ...s, ...p }))
+const patch = patcher(session)
 const setConsole = (c: ConsoleState) => {
   if (c.key !== session.get().console.key) write(KEY, c.key)
   patch({ console: c })
@@ -136,7 +128,7 @@ const setConsole = (c: ConsoleState) => {
 
 let x: Xterm | null = null
 let loading: Promise<Xterm> | null = null
-/** The element xterm.js renders into, moved between slots. */
+/** The element xterm.js renders into, moved into the window's slot. */
 let host: HTMLDivElement | null = null
 let opened = false
 /** Where the prompt ended, from the shell's `B` mark. */
@@ -169,13 +161,21 @@ const encoder = new TextEncoder()
 function loadTerminal(): Promise<Xterm> {
   if (x) return Promise.resolve(x)
   if (!loading) {
-    loading = import('./xterm').then(({ createXterm }) => {
-      const made = createXterm(session.get().fontSize)
-      x = made
-      wireTerminal(made)
-      patch({ ready: true })
-      return made
-    })
+    loading = import('./xterm').then(
+      ({ createXterm }) => {
+        const made = createXterm(session.get().fontSize)
+        x = made
+        wireTerminal(made)
+        patch({ ready: true })
+        placeTerminal()
+        return made
+      },
+      (e) => {
+        // A chunk that didn't load, as when the connection dropped, is asked for again the next time.
+        loading = null
+        throw e
+      },
+    )
   }
   return loading
 }
@@ -201,8 +201,7 @@ function wireTerminal({ term }: Xterm) {
     const bytes = Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff)
     if (session.get().console.phase === 'attached') socket?.send(bytes)
   })
-  term.onResize(({ cols, rows }) => {
-    patch({ cols, rows })
+  term.onResize(() => {
     // A window being dragged to a new size resizes the terminal many times; the shell hears the size it ends at.
     if (!quietResize) sendSizeSoon()
   })
@@ -221,11 +220,7 @@ function wireTerminal({ term }: Xterm) {
     } else if (kind === 'C' || kind === 'A') {
       if (kind === 'C' && promptEnd && !promptEnd.marker.isDisposed) {
         const buffer = term.buffer.active
-        const command = startedCommand(
-          { length: buffer.length, line: (y) => { const l = buffer.getLine(y); return l ? { text: l.translateToString(false), wrapped: l.isWrapped } : undefined } },
-          { y: promptEnd.marker.line, x: promptEnd.x },
-          buffer.baseY + buffer.cursorY,
-        )
+        const command = startedCommand(bufferRows(buffer), { y: promptEnd.marker.line, x: promptEnd.x }, buffer.baseY + buffer.cursorY)
         if (command) addRan(command.split('\n').map((l) => l.trim()).filter(Boolean))
       }
       patch({ atPrompt: false, line: null, suggestions: [] })
@@ -234,6 +229,14 @@ function wireTerminal({ term }: Xterm) {
   })
   term.attachCustomKeyEventHandler((e) => keyHandler(e))
 }
+
+const bufferRows = (buffer: IBuffer): BufferRows => ({
+  length: buffer.length,
+  line: (y) => {
+    const l = buffer.getLine(y)
+    return l ? { text: l.translateToString(false), wrapped: l.isWrapped } : undefined
+  },
+})
 
 let lineFrame = 0
 /** The shell history the shown suggestions came from. */
@@ -254,17 +257,7 @@ function updateLine() {
     return
   }
   const buffer = x.term.buffer.active
-  const line = commandLine(
-    {
-      length: buffer.length,
-      line: (y) => {
-        const l = buffer.getLine(y)
-        return l ? { text: l.translateToString(false), wrapped: l.isWrapped } : undefined
-      },
-    },
-    { y: promptEnd.marker.line, x: promptEnd.x },
-    { y: buffer.baseY + buffer.cursorY, x: buffer.cursorX },
-  )
+  const line = commandLine(bufferRows(buffer), { y: promptEnd.marker.line, x: promptEnd.x }, { y: buffer.baseY + buffer.cursorY, x: buffer.cursorX })
   if (line !== dismissed) dismissed = null
   // The cursor moves and output parses far more often than the line changes.
   if (line === s.line && line !== null && suggestedFor === s.console.history && !(line === dismissed && s.suggestions.length)) return
@@ -276,7 +269,7 @@ function updateLine() {
   patch({ line, suggestions: list, selected })
 }
 
-const printing = () => ['printing', 'paused'].includes(String(printer.get().status.print_stats?.state ?? ''))
+const printing = () => isActive(printer.get().status.print_stats?.state)
 
 function input(data: string) {
   const s = session.get()
@@ -382,7 +375,7 @@ export const findRequests = createStore(0)
 export function requestPaste(text: string, run = false) {
   if (!x || !text) return
   const lines = pasteLines(text)
-  if (lines.length > 1) return patch({ pasteAsk: { text, lines, flagged: flaggedLines(lines), bracketed: x.term.modes.bracketedPasteMode } })
+  if (lines.length > 1) return patch({ pasteAsk: { lines, flagged: flaggedLines(lines), bracketed: x.term.modes.bracketedPasteMode } })
   x.term.paste(lines[0] ?? '')
   if (run) sendInput('\r')
   x.term.focus()
@@ -480,27 +473,26 @@ export function sendKey(seq: string) {
   x?.term.focus()
 }
 
-// ---- Slots ----
+// ---- The window's slot ----
 
-const slots = new Map<Slot, HTMLElement>()
+let slot: HTMLElement | null = null
 
-/** The tab or the window has a place to show the terminal; the window takes it while open. */
-export function attachSlot(slot: Slot, el: HTMLElement) {
-  slots.set(slot, el)
+/** The window has a place to show the terminal. */
+export function attachSlot(el: HTMLElement) {
+  slot = el
   placeTerminal()
 }
 
-export function detachSlot(slot: Slot, el: HTMLElement) {
-  if (slots.get(slot) === el) slots.delete(slot)
+export function detachSlot(el: HTMLElement) {
+  if (slot === el) slot = null
   placeTerminal()
 }
 
 function placeTerminal() {
-  const want: Slot | null = slots.has('window') ? 'window' : slots.has('tab') ? 'tab' : null
-  if (session.get().slot !== want) patch({ slot: want })
-  if (want) unpark()
+  const el = slot
+  if (session.get().shown !== !!el) patch({ shown: !!el })
+  if (el) unpark()
   if (!x || !host) return
-  const el = want ? slots.get(want)! : null
   if (el && host.parentElement !== el) el.appendChild(host)
   if (!el && host.parentElement) host.remove()
   if (el && !opened) {
@@ -587,7 +579,7 @@ let lastAnswer = 0
 let parked = false
 const retryNow = () => {
   const s = session.get()
-  return shouldRetry({ phase: s.console.phase, shown: !!s.slot, hidden: pageHidden(), key: s.console.key, sinceAnswer: Date.now() - lastAnswer })
+  return shouldRetry({ phase: s.console.phase, shown: s.shown, hidden: pageHidden(), key: s.console.key, sinceAnswer: Date.now() - lastAnswer })
 }
 
 /** Tries again after a dropped or refused connection, or waits for the console or the page to show. */
@@ -608,18 +600,10 @@ onPageShown(unpark)
 export function start() {
   if (started) return
   started = true
-  void loadTerminal().then(placeTerminal)
   void connect()
 }
 
-function socketUrl(token: string) {
-  const url = new URL('/vo-ssh-console/ws', client.httpBase)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  if (token) url.search = `?token=${encodeURIComponent(token)}`
-  return url.toString()
-}
-
-/** A resize the shell doesn't hear about, while the terminal moves between slots. */
+/** A resize the shell doesn't hear about, while the terminal moves into the window. */
 let quietResize = false
 let sentSize = ''
 let sizeTimer: ReturnType<typeof setTimeout> | undefined
@@ -644,16 +628,17 @@ async function connect() {
   clearTimeout(timer)
   parked = false
   if (socket) return
-  const { term } = await loadTerminal()
-  let token = ''
+  let term: Xterm['term']
   try {
-    // A one-shot token proves this session when Moonraker requires logins.
-    token = (await client.call<string>('access.oneshot_token')) ?? ''
+    ;({ term } = await loadTerminal())
   } catch {
-    token = ''
+    // xterm.js didn't load. The console says it's unavailable, and its Retry loads it again.
+    setConsole({ ...session.get().console, phase: 'unavailable' })
+    return
   }
+  const url = await serviceSocketUrl('/vo-ssh-console/ws')
   if (socket) return
-  const ws = new WebSocket(socketUrl(token))
+  const ws = new WebSocket(url)
   ws.binaryType = 'arraybuffer'
   socket = ws
   let answered = false
@@ -747,7 +732,7 @@ export function reconnect() {
 
 export type CursorGeometry = { left: number; top: number; cw: number; ch: number; lineLeft: number; width: number; height: number }
 
-/** The cursor's cell and the command line's start, in pixels within the slot that shows the terminal; null while scrolled back. */
+/** The cursor's cell and the command line's start, in pixels within the window's slot; null while scrolled back. */
 export function cursorGeometry(): CursorGeometry | null {
   if (!x || !host?.isConnected) return null
   const screen = host.querySelector<HTMLElement>('.xterm-screen')

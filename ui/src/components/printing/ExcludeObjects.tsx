@@ -61,7 +61,7 @@ export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
               <div key={o.name} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${hover === o.name ? 'bg-hover' : ''}`} onPointerEnter={() => setHover(o.name)} onPointerLeave={() => setHover(null)}>
                 <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: partColor(out, now) }} />
                 <span className={`min-w-0 flex-1 text-[12.5px] break-all ${out ? 'text-ink-3 line-through' : ''}`}>{partLabel(o.name)}</span>
-                {now && <span className="pill tone-accent px-2! py-0.5! text-[11px]!">{t('home.exclude.printing')}</span>}
+                {now && <span className="pill tone-accent pill-xs">{t('home.exclude.printing')}</span>}
                 {!out && (
                   <button className="btn btn-sm btn-danger px-2!" onClick={() => exclude(o.name)} aria-label={t('home.exclude.exclude_named', { name: partLabel(o.name) })} title={t('home.exclude.exclude')}>
                     <Ban size={13} />

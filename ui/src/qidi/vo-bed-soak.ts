@@ -13,7 +13,6 @@
 
 export const BED_SOAK_ROOT = 'config'
 export const BED_SOAK_FOLDER = 'vo_bed_soak'
-export const BED_SOAK_PATH = `${BED_SOAK_ROOT}/${BED_SOAK_FOLDER}`
 
 export type BedSoakRunFile = { filename: string; modified: number }
 

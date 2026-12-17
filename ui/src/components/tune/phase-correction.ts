@@ -6,6 +6,8 @@
 // calibration-<session>.json and verify-<session>.json. Everything here reads missing or misshapen fields as absent, so
 // a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
+import { isObj, sessionTime, type Json, type Obj } from './json'
+import { num, nums, pair, strings } from '../../lib/json'
 
 export const PHASE_ROOT = 'config'
 export const PHASE_FOLDER = 'vo_phase_correction'
@@ -14,22 +16,11 @@ export const PROGRESS_PATH = `${PHASE_FOLDER}/progress.json`
 
 // ---------------------------------------------------------------- reading helpers
 
-type Json = unknown
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Obj = Record<string, any>
-
-const isObj = (v: Json): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
-const num = (v: Json): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const str = (v: Json): string | null => (typeof v === 'string' && v ? v : null)
-const strings = (v: Json): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-/** Numbers, NaN where an entry isn't one (null in the report). */
-const nums = (v: Json): number[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'number' && Number.isFinite(x) ? x : NaN)) : [])
-const pair = (v: Json): [number, number] | null => (Array.isArray(v) && v.length === 2 && num(v[0]) != null && num(v[1]) != null ? [v[0], v[1]] : null)
 const dirOf = (v: Json): 1 | -1 | null => (v === 1 ? 1 : v === -1 ? -1 : null)
 
 // ---------------------------------------------------------------- status
 
-export type MotorWhy = 'not calibrated' | 'setup changed' | 'no angle' | 'steps lost' | 'off'
 export type MotorState = { name: string; corrected: boolean; why: string | null }
 
 export type PhaseStatus = {
@@ -500,15 +491,6 @@ export function parseReport(raw: Json): PhaseReport | null {
 // ---------------------------------------------------------------- report files
 
 export type ReportEntry = { kind: 'calibration' | 'verify'; filename: string; path: string; time: number; session: string }
-
-/** A session stamp (20261208-011209) as local time in ms. */
-export function sessionTime(session: string): number | null {
-  const m = /^(\d{4})(\d{2})(\d{2})[-_](\d{2})(\d{2})(\d{2})/.exec(session)
-  if (!m) return null
-  const [, y, mo, d, h, mi, s] = m
-  const time = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)).getTime()
-  return Number.isFinite(time) ? time : null
-}
 
 /** The folder's reports, newest first; the profile and progress files are left out. */
 export function reportEntries(files: { filename: string; modified: number }[]): ReportEntry[] {

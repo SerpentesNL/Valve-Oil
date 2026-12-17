@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { confirm } from '../ui'
-import { client } from '../../state/printer'
+import { serviceSocketUrl } from './service-socket'
 import { t } from '../../i18n'
 
 // Ported from the Fluidd fork's QidiScreenView: a live view of the printer's touchscreen from Valve Oil's
@@ -61,14 +61,6 @@ export function useScreenControl() {
 
 type State = 'connecting' | 'live' | 'error' | 'disconnected' | 'paused'
 type Point = { x: number; y: number }
-
-/** The service accepts only same-origin connections; Moonraker's origin is the page's own on the printer. */
-function socketUrl(token: string) {
-  const url = new URL('/vo-remote-screen/ws', client.httpBase)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  if (token) url.search = `?token=${encodeURIComponent(token)}`
-  return url.toString()
-}
 
 export function ScreenView({ control, onTouch, ref }: { control: boolean; onTouch: (v: boolean) => void; ref: React.Ref<HTMLDivElement> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -150,16 +142,10 @@ export function ScreenView({ control, onTouch, ref }: { control: boolean; onTouc
       if (closed || document.hidden || socket.current || connecting) return
       clearTimeout(timer)
       connecting = true
-      let token = ''
-      try {
-        // A one-shot token proves this session when Moonraker requires logins.
-        token = (await client.call<string>('access.oneshot_token')) ?? ''
-      } catch {
-        token = ''
-      }
+      const url = await serviceSocketUrl('/vo-remote-screen/ws')
       connecting = false
       if (closed || document.hidden || socket.current) return
-      const ws = new WebSocket(socketUrl(token))
+      const ws = new WebSocket(url)
       ws.binaryType = 'arraybuffer'
       ws.onmessage = (ev) => {
         if (ws !== socket.current) return

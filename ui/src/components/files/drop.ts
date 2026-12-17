@@ -5,8 +5,7 @@ import type { FileWithPath } from '../../state/files'
 
 /** True when a drag carries files from the desktop rather than rows dragged inside the page. */
 export function hasFiles(dt: DataTransfer | null): boolean {
-  if (!dt) return false
-  return dt.types.includes('Files')
+  return !!dt?.types.includes('Files')
 }
 
 const fileOf = (entry: FileSystemFileEntry) => new Promise<File>((resolve, reject) => entry.file(resolve, reject))

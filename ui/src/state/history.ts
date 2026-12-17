@@ -177,9 +177,15 @@ export async function loadTimelapse() {
   timelapse.set((s) => ({ ...s, settings, lastFrame }))
 }
 
+/** Only the settings, as the Settings screen reads them when it opens. */
+export async function loadTimelapseSettings() {
+  const settings = await client.call<TimelapseSettings>('machine.timelapse.get_settings')
+  timelapse.set((s) => ({ ...s, settings }))
+}
+
 export async function postTimelapseSettings(settings: Partial<TimelapseSettings>) {
   const r = await client.call<TimelapseSettings>('machine.timelapse.post_settings', settings)
-  timelapse.set((s) => ({ ...s, settings: r }))
+  if (r && typeof r === 'object') timelapse.set((s) => ({ ...s, settings: r }))
 }
 
 export const renderTimelapse = () => client.call('machine.timelapse.render')
@@ -192,6 +198,11 @@ type TimelapseEvent =
   | { action: string; status?: string }
 
 function onTimelapseEvent(e: TimelapseEvent) {
+  if (e.action === 'newsetting') {
+    const { action: _, ...changed } = e as Partial<TimelapseSettings> & { action: string }
+    timelapse.set((s) => (s.settings ? { ...s, settings: { ...s.settings, ...changed } } : s))
+    return
+  }
   if (e.action === 'newframe') {
     const f = e as Extract<TimelapseEvent, { action: 'newframe' }>
     if (f.status === 'error') toast(t('history.timelapse.frame_error'), 'error')

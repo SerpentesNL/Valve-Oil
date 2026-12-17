@@ -1,7 +1,9 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
-import { orbitProject, type Projected } from './orbit'
+import { signed } from './chart'
+import { ChartTip } from '../ui'
+import { dragTurn, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
 
@@ -27,8 +29,6 @@ const DEFAULT_VIEW = { az: -32, el: 32, zoom: 1 }
 // The Z axis box is this tall relative to the bed's longer side, like ECharts' default 3D grid.
 const BOX_HEIGHT = 0.55
 
-type Point = { sx: number; sy: number }
-
 type Hover = { x: number; y: number; z: number; sx: number; sy: number; label?: string }
 
 /** The theme's colours the surface is drawn in. */
@@ -47,30 +47,8 @@ function readColors(el: Element): Colors {
   }
 }
 
-/** Sizes a canvas's backing store for the device pixel ratio, only when it changes: a reassignment clears and reallocates it. */
-function fitCanvas(c: HTMLCanvasElement, width: number, height: number, dpr: number) {
-  const W = Math.round(width * dpr)
-  const H = Math.round(height * dpr)
-  if (c.width !== W) c.width = W
-  if (c.height !== H) c.height = H
-}
 
 const sameHover = (a: Hover | null, b: Hover | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.z === b.z && a.sx === b.sx && a.sy === b.sy && a.label === b.label)
-
-/** A line from a to b in the current stroke style. */
-function seg(ctx: CanvasRenderingContext2D, a: Point, b: Point) {
-  ctx.beginPath()
-  ctx.moveTo(a.sx, a.sy)
-  ctx.lineTo(b.sx, b.sy)
-  ctx.stroke()
-}
-
-/** A closed path through the points, to fill or stroke. */
-function shape(ctx: CanvasRenderingContext2D, pts: Point[]) {
-  ctx.beginPath()
-  pts.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)))
-  ctx.closePath()
-}
 
 /**
  * A bed mesh as a shaded surface on canvas: drag to rotate, scroll or pinch to zoom, hover for a point's height.
@@ -106,7 +84,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
     const c = canvas.current
     if (!c) return
     const dpr = window.devicePixelRatio || 1
-    fitCanvas(c, width, height, dpr)
+    sizeCanvas(c, width, height, dpr)
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -296,18 +274,14 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
 
   useEffect(draw, [draw])
   // Redraw when the theme changes the colours.
-  useEffect(() => {
-    const mo = new MutationObserver(() => setTheme((n) => n + 1))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  }, [])
+  useThemeChange(() => setTheme((n) => n + 1))
 
   // The hovered point's dot, on a canvas over the surface, so hovering doesn't paint the whole mesh again.
   useEffect(() => {
     const c = overlay.current
     if (!c) return
     const dpr = window.devicePixelRatio || 1
-    fitCanvas(c, width, height, dpr)
+    sizeCanvas(c, width, height, dpr)
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -339,17 +313,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
     resetView: () => setView(DEFAULT_VIEW),
   }))
 
-  // Zoom with the wheel; React's onWheel is passive, so it can't stop the page scrolling.
-  useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      setView((v) => ({ ...v, zoom: Math.min(3, Math.max(0.5, v.zoom * Math.exp(-e.deltaY * 0.0015))) }))
-    }
-    c.addEventListener('wheel', onWheel, { passive: false })
-    return () => c.removeEventListener('wheel', onWheel)
-  }, [])
+  useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number) => {
     let best: (Hover & { d: number }) | null = null
@@ -399,11 +363,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
               d.pinch = dist
               return
             }
-            const dx = e.clientX - d.x
-            const dy = e.clientY - d.y
-            d.x = e.clientX
-            d.y = e.clientY
-            setView((v) => ({ ...v, az: v.az + dx * 0.45, el: Math.min(89, Math.max(5, v.el + dy * 0.35)) }))
+            dragTurn(d, e, setView)
             return
           }
           if (e.pointerType !== 'mouse') return
@@ -422,16 +382,13 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
       />
       <canvas ref={overlay} aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: '100%', height, pointerEvents: 'none', display: 'block' }} />
       {hover && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug"
-          style={{ left: Math.min(hover.sx + 12, width - 190), top: Math.max(0, hover.sy - 60), boxShadow: 'var(--shadow-overlay)' }}
-        >
+        <ChartTip style={{ left: Math.min(hover.sx + 12, width - 190), top: Math.max(0, hover.sy - 60) }}>
           {hover.label && <div className="mb-0.5 font-semibold text-warn">{hover.label}</div>}
           <div className="num text-ink-2">
             X {hover.x.toFixed(1)} · Y {hover.y.toFixed(1)}
           </div>
           <div className="num font-bold">Z {fmtZ(hover.z, unit, true)}</div>
-        </div>
+        </ChartTip>
       )}
     </div>
   )
@@ -529,6 +486,6 @@ function drawPrinter(
 }
 
 function fmtZ(z: number, unit: 'mm' | 'µm', precise = false) {
-  if (unit === 'µm') return `${z < 0 ? '−' : z > 0 ? '+' : ''}${Math.abs(z * 1000).toFixed(precise ? 1 : 0)} µm`
+  if (unit === 'µm') return `${signed(z * 1000, precise ? 1 : 0)} µm`
   return `${z < 0 ? '−' : ''}${Math.abs(z).toFixed(precise ? 4 : 2)}`
 }

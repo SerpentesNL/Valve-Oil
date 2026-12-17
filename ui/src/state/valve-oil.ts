@@ -10,10 +10,10 @@
 // While an update runs, a service that doesn't answer is taken to be restarting for it. Klipper's vo_printer_warnings
 // reads the same run record as the service and says while a run is going, so once Klipper has been ready for a while
 // without saying so, the page stops waiting: the update stopped (its own warning says so) or ended unseen.
-import { createStore, useStore } from '../lib/store'
-import { getRenamedItem } from '../lib/storage'
-import { errorText, saveBlob, saveLocal } from '../lib/browser'
-import { client, printer, type PrinterState } from './printer'
+import { createStore, patcher, useStore } from '../lib/store'
+import { getRenamedItem, readIdList, withId } from '../lib/storage'
+import { errorText, saveBlob } from '../lib/browser'
+import { printer, serviceOrigin, type PrinterState } from './printer'
 import {
   parseVoCheckNowAnswer,
   parseVoKlipperAnswer,
@@ -95,15 +95,6 @@ const UPDATING_KEPT_MS = 6 * 60 * 60 * 1000
 export const KLIPPER_QUIET_MS = 60 * 1000
 const UPDATE_RUNNING_WARNING = 'valve_oil_update_running'
 
-function loadDismissed(): string[] {
-  try {
-    const value: unknown = JSON.parse(getRenamedItem(localStorage, DISMISSED_UPDATES_KEY, OLD_DISMISSED_UPDATES_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 function loadUpdating(): boolean {
   try {
     const since = Number(getRenamedItem(sessionStorage, UPDATING_KEY, OLD_UPDATING_KEY))
@@ -142,7 +133,7 @@ export const valveOil = createStore<ValveOilState>({
   checkNowPending: false,
   checkNowError: '',
   checkNowBlockedBy: [],
-  dismissed: loadDismissed(),
+  dismissed: readIdList(DISMISSED_UPDATES_KEY, OLD_DISMISSED_UPDATES_KEY),
   supportPending: false,
   supportBundleName: '',
   supportError: '',
@@ -154,11 +145,9 @@ export const valveOil = createStore<ValveOilState>({
   screenBlockedBy: [],
 })
 
-const patch = (changes: Partial<ValveOilState>) => valveOil.set((s) => ({ ...s, ...changes }))
+const patch = patcher(valveOil)
 
-// Valve Oil UI talks only to the Moonraker of the web server that served it. In development the dev server proxies
-// /vo-status to the printer or the fake (vite.config.ts), so the page's own origin is used there too.
-const apiBase = () => voStatusApiBase(import.meta.env.DEV ? location.origin : client.httpBase, location)
+const apiBase = () => voStatusApiBase(serviceOrigin(), location)
 
 async function request(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>) {
   const base = apiBase()
@@ -169,11 +158,16 @@ async function request(path: string, method: 'GET' | 'POST' = 'GET', signal?: Ab
 /** Calls the status service of the page's own printer, as the Updates screen does: for the System screen's Diagnostics check. */
 export const statusRequest = request
 
+/** Why the printer refused a request (409), when it said. */
+export const blockedBy = (e: unknown) => (e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [])
+
 // ---- polling ----
 /** How often Settings → Klipper and Touchscreen ask while nothing runs. */
 export const SWITCH_POLL_MS = 30_000
 /** An answer this recent serves a screen that reads the status once when it opens. */
 export const READ_ONCE_FRESH_MS = 10_000
+/** How long a status poll waits for its answer. */
+export const POLL_TIMEOUT_MS = 10_000
 
 /** Screens that keep the status polled: the Updates screen, and Settings' switch screens. */
 const watchers = { live: 0, switches: 0 }
@@ -286,16 +280,25 @@ export async function poll() {
   if (document.hidden) return
   const controller = new AbortController()
   abortController = controller
+  // A request over a kept-alive connection to a printer that went away may never settle, so it fails after a while.
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, POLL_TIMEOUT_MS)
   try {
     const body = await request('/status', 'GET', controller.signal)
-    if (controller.signal.aborted) return
-    const status = readBody(body)
+    if (abortController !== controller) return
+    const status = timedOut ? undefined : readBody(body)
     // A body this page doesn't understand, such as a newer schema, means the status isn't available.
     if (status) applyStatus(status)
+    else if (timedOut) onPollFailed()
     else patch({ status: null, unavailable: true, reconnectingSince: null })
   } catch {
-    if (controller.signal.aborted) return
+    if (abortController !== controller) return
     onPollFailed()
+  } finally {
+    clearTimeout(timeout)
   }
   if (abortController === controller) abortController = null
   schedule()
@@ -415,10 +418,7 @@ export async function updateNow() {
     const status = valveOil.get().status
     if (job && status) patch({ status: { ...status, busy: job.state === 'running' || status.busy, job } })
   } catch (e) {
-    patch({
-      updateNowError: errorText(e),
-      updateNowBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ updateNowError: errorText(e), updateNowBlockedBy: blockedBy(e) })
   } finally {
     patch({ updateNowPending: false })
   }
@@ -437,10 +437,7 @@ export async function checkNow() {
     const status = valveOil.get().status
     if (checkNow && status) patch({ status: { ...status, check: { ...status.check, running: checkNow.last?.state === 'running' }, check_now: checkNow } })
   } catch (e) {
-    patch({
-      checkNowError: errorText(e),
-      checkNowBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ checkNowError: errorText(e), checkNowBlockedBy: blockedBy(e) })
   } finally {
     patch({ checkNowPending: false })
   }
@@ -455,11 +452,8 @@ export const checkNowDisabled = (s: ValveOilState) => {
 }
 
 export function dismissUpdate(id: string) {
-  const s = valveOil.get()
-  if (s.dismissed.includes(id)) return
-  const dismissed = [...s.dismissed, id].slice(-DISMISSED_UPDATES_KEPT)
-  patch({ dismissed })
-  saveLocal(DISMISSED_UPDATES_KEY, JSON.stringify(dismissed))
+  const dismissed = withId(valveOil.get().dismissed, id, DISMISSED_UPDATES_KEPT, DISMISSED_UPDATES_KEY)
+  if (dismissed) patch({ dismissed })
 }
 
 async function saveSupportBundle(base: string) {
@@ -504,10 +498,7 @@ export async function switchKlipper(use: VoKlipperTree) {
     const status = valveOil.get().status
     if (klipper && status) patch({ status: { ...status, klipper } })
   } catch (e) {
-    patch({
-      klipperError: errorText(e),
-      klipperBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ klipperError: errorText(e), klipperBlockedBy: blockedBy(e) })
     poll()
   } finally {
     patch({ klipperRequest: null })
@@ -528,10 +519,7 @@ export async function switchScreen(use: VoScreenApp) {
     const status = valveOil.get().status
     if (job && status) patch({ status: { ...status, job } })
   } catch (e) {
-    patch({
-      screenError: errorText(e),
-      screenBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ screenError: errorText(e), screenBlockedBy: blockedBy(e) })
   } finally {
     patch({ screenRequest: null })
   }

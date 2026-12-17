@@ -17,7 +17,6 @@
     "stage_temp": "{{temp}}°",
     "stage_to": "A {{temp}}°",
     "stage_adaptive": "Adaptativa",
-    "paused": "En pausa",
     "finished": "Terminada",
     "cancelled": "Cancelada",
     "error": "Detenida por un error",
@@ -28,7 +27,6 @@
     "resuming_button": "Reanudando…",
     "resuming_heating": "Calentando la boquilla a {{target}}°",
     "resuming_purging": "Purgando y limpiando la boquilla",
-    "pause": "Pausar",
     "tune": "Afinar",
     "cancel_hold": "Cancelar <hint>mantén</hint>",
     "cancel_confirm_title": "¿Cancelar esta impresión?",
@@ -38,7 +36,6 @@
     "speed": "Velocidad {{pct}}%",
     "flow": "Flujo {{pct}}%",
     "printing": "Impresión",
-    "filament": "Filamento",
     "slicer": "Slicer",
     "print_again": "Imprimir de nuevo"
   },
@@ -123,7 +120,6 @@
     "none": "Aún no hay archivos."
   },
   "camera": {
-    "view": "Vista",
     "camera": "Cámara",
     "layers": "Capas",
     "unavailable": "Cámara no disponible",
@@ -166,7 +162,6 @@
   "tune": {
     "title": "Afinar",
     "z_step": "Paso de offset Z",
-    "speed": "Velocidad",
     "flow": "Flujo",
     "z_offset": "Offset Z",
     "part_fan": "Ventilador de pieza",
@@ -258,8 +253,6 @@
     "effect_spread": "Expansión",
     "effect_flash": "Destello",
     "status_note": "La luz de estado de QIDI. Respira en reposo y se llena con el progreso de la impresión. Otro efecto la sustituye hasta que vuelvas a elegir Estado de la impresora.",
-    "color": "Color",
-    "speed": "Velocidad",
     "speed_slow": "Lenta",
     "speed_normal": "Normal",
     "speed_fast": "Rápida",
@@ -371,16 +364,12 @@
   "dry": {
     "dry": "Secar",
     "title": "Secar filamento",
-    "filament": "Filamento",
-    "temperature": "Temperatura",
     "time": "Tiempo",
-    "hours_unit": "h",
     "start": "Iniciar",
     "empty_bed": "Asegúrate de que la cama esté vacía.",
     "getting_ready": "Preparando…",
     "spools": "Pon las bobinas en la cama.",
     "drying": "Secando filamento",
-    "time_left": "Tiempo restante",
-    "stop": "Detener"
+    "time_left": "Tiempo restante"
   }
 }

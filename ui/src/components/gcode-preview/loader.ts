@@ -130,6 +130,9 @@ export function usePreviewFile(path: string | null): PreviewFile | null {
  * A failed or cancelled load stays so until loaded again by hand. G-code above `askAbove` bytes waits for a tap, unless
  * a later caller allows that size.
  */
+/** Whether the operator asked to load `path`: the answer is kept with the path it was for, so another file asks again. */
+export const askedToLoad = (askedFor: string | null, path: string | null) => path != null && askedFor === path
+
 export function useAutoLoad(path: string | null, size: number | undefined, modified: number | undefined, enabled = true, askAbove?: number) {
   const file = usePreviewFile(path)
   useEffect(() => {

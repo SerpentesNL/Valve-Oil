@@ -2,13 +2,13 @@
 // Which sections start open depends on whether a print is running; a section the user opens or closes stays that way.
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, House, Move3d, Lock, LockOpen, Pipette, Power, SlidersHorizontal, Snowflake } from 'lucide-react'
-import { MenuButton, Stepper, confirm } from '../ui'
+import { Card, MenuButton, Stepper, confirm } from '../ui'
 import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
-import { useBedDryHome, usePrinting } from '../../state/job'
+import { useBedDryHome, useJobActive, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
-import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZUp, type ZEnd } from '../control/Move'
+import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZOffsetControls, useZUp, type ZEnd } from '../control/Move'
 import { BoxTools } from '../box/BoxTools'
-import { printer, useHasCommand, usePrinter } from '../../state/printer'
+import { printer, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
 import { useUiSetting } from '../settings/fluidd'
 import { useBoxSelect } from '../box/use-box-select'
 import { toast } from '../toast'
@@ -16,7 +16,7 @@ import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { JogWheel, MODES, useMode, type Mode } from './Deck'
-import { PhoneFoldTitle, usePhoneFold } from './fold'
+import { usePhoneFold } from './fold'
 import './deck.css'
 
 const UNHOMED_XY_SPEED = 50
@@ -24,41 +24,31 @@ const E_LENGTHS = [5, 10, 25, 50]
 
 const sign = (v: number, d: number) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 
-export function ToolheadCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
+export function ToolheadCard({ grouped = false }: { grouped?: boolean }) {
   const homed = useHomedAxes()
   const printing = usePrinting()
+  // Until Klipper has answered on this connection, the card shows its last state and sends nothing.
+  const ready = useKlippyReady()
   const ctx = printing ? 'printing' : 'idle'
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
-  const [free, setFree] = useMoveUnhomed(printing, missing.length === 0)
+  // A move without homing ends with M84, which on a paused print would lose the position RESUME goes back to.
+  const [free, setFree] = useMoveUnhomed(useJobActive(), missing.length === 0)
   const fold = usePhoneFold('toolhead')
-  const open = grouped || fold.open
   // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
   const { move } = useBedDryHome()
   return (
-    <section className={`card th ${open ? '' : 'folded'} ${className}`}>
-      <h3 className="card-title">
-        {!grouped && <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>}
-        {open && (
-          <span className="aside flex items-center gap-1">
-            {move && <MoreMenu />}
-          </span>
-        )}
-      </h3>
-      {open && (
-        <>
-          <Readout homed={homed} readOnly={printing || !move} />
-          {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
-            <MoveBody homed={homed} free={free} onFree={setFree} />
-          </Fold>}
-          <Fold id="extrude" ctx={ctx} title={t('control.extruder.extrude')} icon={<Pipette size={13} />} def={false} locked={printing && t('home.toolhead.locked')} summary={<ExtrudeSummary />}>
-            <ExtrudeBody />
-          </Fold>
-          <Fold id="tune" ctx={ctx} title={t('home.tune.title')} icon={<SlidersHorizontal size={13} />} def={false} summary={<TuneSummary />}>
-            <TuneBody />
-          </Fold>
-        </>
-      )}
-    </section>
+    <Card className="th" fold={fold} grouped={grouped} title={t('control.toolhead.title')} asideClassName="flex items-center gap-1" aside={<>{move && <MoreMenu />}</>}>
+      <Readout homed={homed} readOnly={printing || !ready || !move} />
+      {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
+        <MoveBody homed={homed} free={free} onFree={setFree} />
+      </Fold>}
+      <Fold id="extrude" ctx={ctx} title={t('control.extruder.extrude')} icon={<Pipette size={13} />} def={false} locked={printing && t('home.toolhead.locked')} summary={<ExtrudeSummary />}>
+        <ExtrudeBody />
+      </Fold>
+      <Fold id="tune" ctx={ctx} title={t('home.tune.title')} icon={<SlidersHorizontal size={13} />} def={false} summary={<TuneSummary />}>
+        <TuneBody />
+      </Fold>
+    </Card>
   )
 }
 
@@ -118,21 +108,20 @@ function Fold({ id, ctx, title, icon, def, locked, summary, children }: { id: st
 // ---- Move ----
 function MoveSummary() {
   const [mode] = useMode()
-  return (
-    <>
-      {t('home.toolhead.move_summary', { mode: t(MODES[mode].labelKey), small: MODES[mode].small, big: MODES[mode].big })}
-    </>
-  )
+  return <>{t('home.toolhead.move_summary', { mode: t(MODES[mode].labelKey), small: MODES[mode].small, big: MODES[mode].big })}</>
 }
 
 function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFree: (on: boolean) => void }) {
   const printing = usePrinting()
+  // While a print is paused, homing Z or turning the motors off would lose the position RESUME goes back to.
+  const active = useJobActive()
+  const ready = useKlippyReady()
   const clientMacro = useClientMacro()
   const [mode, setMode] = useMode()
   const { small, big } = MODES[mode]
   const canFree = useHasCommand('SET_KINEMATIC_POSITION')
   const steppersOn = useSteppersOn()
-  const can = (a: string) => !printing && (homed.includes(a) || free)
+  const can = (a: string) => !printing && ready && (homed.includes(a) || free)
   // A homed axis jogs as usual, inside its limits; an unhomed one moves only with "Move without homing" on.
   const move = (axis: 'X' | 'Y' | 'Z', d: number) => (homed.includes(axis.toLowerCase()) ? jogAxis(axis, d, axisSpeed(axis), clientMacro) : unhomedMove(axis, d))
   const zHot = free && !homed.includes('z') ? 'hot' : ''
@@ -178,7 +167,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             <span>{t('home.toolhead.unhomed')}</span>
             <span>{t('control.toolhead.motors_off')}</span>
           </span>
-          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={printing} onClick={() => sendHome('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
+          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={active || !ready} onClick={() => sendHome('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
             <House size={15} />
             <span>{t('tune.shared.home_all')}</span>
           </button>
@@ -187,7 +176,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
               type="button"
               className={`nohome ${free ? 'on' : ''}`}
               aria-pressed={free}
-              disabled={printing}
+              disabled={active || !ready}
               onClick={() => onFree(!free)}
               title={free ? t('home.toolhead.unhomed_on_title') : t('home.toolhead.unhomed_off_title')}
             >
@@ -196,19 +185,19 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             </button>
           )}
           {steppersOn && !free && (
-            <button type="button" className="motoroff" disabled={printing} onClick={() => send('M84')} title={t('home.toolhead.motors_off_title')}>
+            <button type="button" className="motoroff" disabled={active || !ready} onClick={() => send('M84')} title={t('home.toolhead.motors_off_title')}>
               <Power size={15} />
               <span>{t('control.toolhead.motors_off')}</span>
             </button>
           )}
         </div>
-        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing} onJog={move} onHome={() => sendHome('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
+        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing && ready} onJog={move} onHome={() => sendHome('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
         <div className="zrock" role="group" aria-label={t('control.toolhead.move_z')}>
           {zCap(zUp > 0)}
           {zEnd(zUp > 0 ? ends.down : ends.up, <ArrowUpToLine size={14} />)}
           {jogZ(zUp * big, <ChevronsUp size={15} />, zTitle(zUp * big))}
           {jogZ(zUp * small, <ArrowUp size={14} />, zTitle(zUp * small))}
-          <button className="home" disabled={printing} onClick={() => sendHome('G28 Z')} title={t('control.toolhead.home_z')}>
+          <button className="home" disabled={active || !ready} onClick={() => sendHome('G28 Z')} title={t('control.toolhead.home_z')}>
             <House size={14} /> Z
           </button>
           {jogZ(-zUp * small, <ArrowDown size={14} />, zTitle(-zUp * small))}
@@ -256,7 +245,7 @@ function unhomedMove(axis: 'X' | 'Y' | 'Z', d: number) {
 }
 
 /** On after a one-time confirm (none when that's turned off in Settings), and off again when a print starts or every axis is homed. */
-function useMoveUnhomed(printing: boolean, allHomed: boolean) {
+function useMoveUnhomed(active: boolean, allHomed: boolean) {
   const [on, setOn] = useState(false)
   const [warn] = useUiSetting('general.forceMoveToggleWarning')
   const set = async (next: boolean) => {
@@ -267,7 +256,7 @@ function useMoveUnhomed(printing: boolean, allHomed: boolean) {
     }
     setOn(next)
   }
-  return [on && !printing && !allHomed, set] as const
+  return [on && !active && !allHomed, set] as const
 }
 
 // ---- Extrude ----
@@ -301,7 +290,8 @@ function ExtrudeBody() {
   const [savedLen, saveLen] = useStored<string>('vo-th-elen', '10')
   const len = Number(savedLen) || 10
   const [speed, setSpeed] = useState(5)
-  const off = printing || !ready || speed <= 0
+  const klippyReady = useKlippyReady()
+  const off = printing || !klippyReady || !ready || speed <= 0
   return (
     <div className="th-extrude-fold grid min-w-0 grid-cols-1 gap-2.5">
       <BoxTools />
@@ -357,32 +347,30 @@ function TuneSummary() {
 
 function TuneBody() {
   const v = useTune()
-  const zHomed = useHomedAxes().includes('z')
   const printing = usePrinting()
-  const probe = useHasCommand('Z_OFFSET_APPLY_PROBE')
-  const endstop = useHasCommand('Z_OFFSET_APPLY_ENDSTOP')
+  const ready = useKlippyReady()
+  const { probe, endstop, adjust, clear } = useZOffsetControls()
   const [step, setStep] = useState(Z_STEPS[1])
-  const adjust = (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`)
   const saves = [endstop && 'Z_OFFSET_APPLY_ENDSTOP', probe && 'Z_OFFSET_APPLY_PROBE'].filter(Boolean) as string[]
   const reset = (changed: boolean, cmd: string) =>
     changed && (
-      <button type="button" className="th-reset" onClick={() => send(cmd)}>
-        {t('control.speed_flow.reset')}
+      <button type="button" className="th-reset" disabled={!ready} onClick={() => send(cmd)}>
+        {t('common.reset')}
       </button>
     )
   return (
     <div className="th-tune">
-      <span className="k th-tune-z-label">{t('home.tune.z_offset')} {reset(v.z !== 0, `SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`)}</span>
+      <span className="k th-tune-z-label">{t('home.tune.z_offset')} {reset(v.z !== 0, clear)}</span>
       <div className="grid gap-1.5 th-tune-z-controls">
         <div className="th-zoff">
-          <button className="btn" onClick={() => adjust(-step)} title={t('home.toolhead.closer_title', { step })}>
+          <button className="btn" disabled={!ready} onClick={() => adjust(-step)} title={t('home.toolhead.closer_title', { step })}>
             {t('home.toolhead.closer')}
           </button>
           <span className="num v">
             {sign(v.z, 3)}
             <small>mm</small>
           </span>
-          <button className="btn" onClick={() => adjust(step)} title={t('home.toolhead.farther_title', { step })}>
+          <button className="btn" disabled={!ready} onClick={() => adjust(step)} title={t('home.toolhead.farther_title', { step })}>
             {t('home.toolhead.farther')}
           </button>
         </div>
@@ -403,25 +391,25 @@ function TuneBody() {
               items={saves.map((c) => ({
                 label: <span className="code">{c}</span>,
                 onSelect: () => send(c),
-                disabled: printing || v.z === 0,
+                disabled: printing || !ready || v.z === 0,
               }))}
             />
           )}
         </div>
       </div>
 
-      <span className="k">{t('home.tune.speed')} {reset(v.speed !== 100, 'M220 S100')}</span>
-      <Slider label={t('home.tune.speed')} value={v.speed} min={10} max={300} step={5} onCommit={(v) => send(gcode`M220 S${Math.round(v)}`)} format={(v) => `${v}%`} />
+      <span className="k">{t('common.speed')} {reset(v.speed !== 100, 'M220 S100')}</span>
+      <Slider label={t('common.speed')} value={v.speed} min={10} max={300} step={5} disabled={!ready} onCommit={(v) => send(gcode`M220 S${Math.round(v)}`)} format={(v) => `${v}%`} />
 
       <span className="k">{t('home.tune.flow')} {reset(v.flow !== 100, 'M221 S100')}</span>
-      <Slider label={t('home.tune.flow')} value={v.flow} min={50} max={150} step={1} onCommit={(v) => send(gcode`M221 S${Math.round(v)}`)} format={(v) => `${v}%`} />
+      <Slider label={t('home.tune.flow')} value={v.flow} min={50} max={150} step={1} disabled={!ready} onCommit={(v) => send(gcode`M221 S${Math.round(v)}`)} format={(v) => `${v}%`} />
 
       {typeof v.pa === 'number' && (
         <>
           <span className="k">{t('control.extruder.pressure_advance')}</span>
-          <Stepper label={t('control.extruder.pressure_advance')} value={v.pa} step={0.001} min={0} max={2} digits={3} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
+          <Stepper label={t('control.extruder.pressure_advance')} value={v.pa} step={0.001} min={0} max={2} digits={3} disabled={!ready} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
           <span className="k">{t('control.extruder.smooth_time')}</span>
-          <Stepper label={t('control.extruder.smooth_time')} value={v.smooth} step={0.005} min={0} max={0.2} digits={3} unit="s" onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE SMOOTH_TIME=${v}`)} />
+          <Stepper label={t('control.extruder.smooth_time')} value={v.smooth} step={0.005} min={0} max={0.2} digits={3} unit="s" disabled={!ready} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE SMOOTH_TIME=${v}`)} />
         </>
       )}
     </div>

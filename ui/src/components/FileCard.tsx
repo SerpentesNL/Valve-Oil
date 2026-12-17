@@ -9,7 +9,7 @@ export function outcomeLabel(job: HistoryJob | undefined, count: number): { text
   if (!job) return { text: t('app.file.new'), tone: '' }
   if (job.status === 'completed') return { text: count > 1 ? t('app.file.printed_times', { n: count }) : t('app.file.printed'), tone: 'good' }
   if (job.status === 'cancelled') return { text: t('app.file.cancelled'), tone: '' }
-  if (job.status === 'in_progress') return { text: t('app.file.printing'), tone: 'good' }
+  if (job.status === 'in_progress') return { text: t('common.printing'), tone: 'good' }
   return { text: t('app.file.failed'), tone: 'bad' }
 }
 
@@ -65,7 +65,7 @@ export function FileCard({
       </button>
       {onSelect && (
         <label className={`absolute top-1.5 left-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-[0_0_0_1px_var(--line)] ${selected ? '' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'}`}>
-          <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={!!selected} onChange={(e) => onSelect(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} aria-label={t('app.file.select', { name: displayName(path) })} />
+          <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={!!selected} onChange={(e) => onSelect(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} aria-label={t('common.select_named', { name: displayName(path) })} />
         </label>
       )}
       {onMenu && (
@@ -85,7 +85,7 @@ export function FileRow({ path, last, count, onOpen }: { path: string; last?: Hi
   const outcome = outcomeLabel(last, count)
   return (
     <button ref={ref} onClick={onOpen} className="flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-1.5 py-1.5 text-left text-inherit hover:bg-hover">
-      <span className="grid h-10 w-10 flex-none place-items-center overflow-hidden rounded-md bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+      <span className="grid h-10 w-10 flex-none place-items-center overflow-hidden rounded-md well">
         {thumb ? <img src={thumb} alt="" loading="lazy" className="max-h-[90%] max-w-[90%] object-contain" /> : <Layers size={16} className="text-ink-3" />}
       </span>
       <span className="min-w-0 flex-1">

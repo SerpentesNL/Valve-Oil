@@ -13,8 +13,8 @@ type Target = { key: string; label: string; type: PresetValue['type'] }
 
 /** A heater's or fan's name as people know it: Nozzle, Bed, Chamber, Box 1 heater, Auxiliary fan. */
 function targetLabel(key: string) {
-  if (key === 'extruder') return t('settings.presets.nozzle')
-  if (key === 'heater_bed') return t('settings.presets.bed')
+  if (key === 'extruder') return t('common.nozzle')
+  if (key === 'heater_bed') return t('common.bed')
   if (key === AUX_FAN) return t('settings.presets.aux_fan')
   const box = /^heater_box(\d+)$/.exec(key)
   return box ? t('settings.presets.box_heater', { n: box[1] }) : prettyName(key)
@@ -72,7 +72,7 @@ export function PresetSettings() {
     store(next)
   }
   const remove = async (p: TemperaturePreset) => {
-    if (await confirm({ title: t('settings.common.remove_named', { name: p.name }), body: t('settings.presets.remove_confirm', { name: p.name }), confirm: t('common.remove'), danger: true })) store(presets.filter((x) => x.id !== p.id))
+    if (await confirm({ title: t('common.remove_named', { name: p.name }), body: t('settings.presets.remove_confirm', { name: p.name }), confirm: t('common.remove'), danger: true })) store(presets.filter((x) => x.id !== p.id))
   }
 
   return (
@@ -112,10 +112,10 @@ export function PresetSettings() {
                 <button className="iconbtn" disabled={i === presets.length - 1} onClick={() => move(i, 1)} aria-label={t('settings.presets.move_down_named', { name: p.name })} title={t('settings.presets.move_down')}>
                   <ArrowDown size={16} />
                 </button>
-                <button className="iconbtn" onClick={() => setEditing(p)} aria-label={t('settings.common.edit_named', { name: p.name })} title={t('settings.presets.edit')}>
+                <button className="iconbtn" onClick={() => setEditing(p)} aria-label={t('common.edit_named', { name: p.name })} title={t('settings.presets.edit')}>
                   <Pencil size={16} />
                 </button>
-                <button className="iconbtn" onClick={() => remove(p)} aria-label={t('settings.common.remove_named', { name: p.name })} title={t('settings.presets.remove')}>
+                <button className="iconbtn" onClick={() => remove(p)} aria-label={t('common.remove_named', { name: p.name })} title={t('settings.presets.remove')}>
                   <Trash2 size={16} />
                 </button>
               </div>

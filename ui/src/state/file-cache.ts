@@ -145,8 +145,6 @@ export class Read<T> {
   private failed = false
   private lastStart = -Infinity
   private timer: ReturnType<typeof setTimeout> | null = null
-  /** Requests sent, for tests. */
-  sent = 0
 
   constructor(
     private readonly load: () => Promise<T>,
@@ -237,7 +235,6 @@ export class Read<T> {
     this.staleAgain = false
     this.replay = []
     this.lastStart = Date.now()
-    this.sent++
     this.store.set((s) => ({ ...s, loading: true }))
     const at = epoch
     this.load().then(
@@ -247,8 +244,9 @@ export class Read<T> {
         this.store.set({ value: v, error: null, stale: this.staleAgain || lost, loading: false })
       },
       (error) => {
-        // No retry by itself. The next screen showing it, change, or connection reads again.
-        this.failed = true
+        // No retry by itself. The next screen showing it, change, or connection reads again. A read the lost
+        // connection failed is read again when it opens.
+        if (at === epoch && client.state === 'open') this.failed = true
         this.store.set((s) => ({ ...s, error, stale: true, loading: false }))
       },
     ).finally(() => {
@@ -267,11 +265,4 @@ export function useRead<T>(read: Read<T> | null, enabled = true): ReadState<T> {
   const state = useSyncExternalStore(read ? read.subscribe : nothing, read ? read.get : () => EMPTY as ReadState<T>)
   useEffect(() => (read && enabled ? read.retain() : undefined), [read, enabled])
   return state
-}
-
-/** Forgets every kept read, for tests. */
-export function resetReadsForTests() {
-  reads.clear()
-  epoch = 0
-  wired = false
 }

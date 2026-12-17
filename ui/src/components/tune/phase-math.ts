@@ -470,6 +470,16 @@ export type Landscape = {
 
 const db = (um: number) => 20 * Math.log10(um)
 
+/** The first and last bin any row has a line in. Bins at either end with none (below the lowest FFT line, above the accelerometer's band) are left out. */
+export function lineBins(sp: NonNullable<VerifyMotor['spectra']>): [number, number] {
+  const has = (j: number) => sp.off.some((r) => r[j] > 0) || sp.on.some((r) => r[j] > 0)
+  let j0 = 0
+  let j1 = sp.edges.length - 2
+  while (j0 < j1 && !has(j0)) j0++
+  while (j1 > j0 && !has(j1)) j1--
+  return [j0, j1]
+}
+
 /**
  * The vibration landscape: displacement over speed × frequency, off and on, in dB re 1 µm. Heights are clamped to 48 dB
  * below the top, so the broadband floor lies flat and the motor harmonics' ridges stand clear of it. A change cell is
@@ -478,12 +488,7 @@ const db = (um: number) => 20 * Math.log10(um)
 export function landscape(sp: NonNullable<VerifyMotor['spectra']>, range = 48): Landscape | null {
   const n = sp.speeds.length
   if (!n || sp.off.length !== n || sp.on.length !== n || sp.edges.length < 3) return null
-  // Bins no row has a line in, at either end (below the lowest FFT line, above the accelerometer's band), are left out.
-  const has = (j: number) => sp.off.some((r) => r[j] > 0) || sp.on.some((r) => r[j] > 0)
-  let j0 = 0
-  let j1 = sp.edges.length - 2
-  while (j0 < j1 && !has(j0)) j0++
-  while (j1 > j0 && !has(j1)) j1--
+  const [j0, j1] = lineBins(sp)
   if (j1 - j0 < 1) return null
   const freqs = binCenters(sp.edges).slice(j0, j1 + 1)
   const cut = (m: number[][]) => m.map((row) => row.slice(j0, j1 + 1))

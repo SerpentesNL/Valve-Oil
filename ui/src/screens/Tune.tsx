@@ -9,7 +9,7 @@ import { TuneCamera, useTuneCamera } from '../components/tune/TuneCamera'
 import { meshPreview, MESH_CARD_ID } from '../components/tune/mesh'
 import { supportsCalibration } from '../components/tune/full-calibration'
 import { tuneTab, tuneTabs, type TuneTab } from '../components/tune/tabs'
-import { DashboardPage, type GridDefinition, type PageDefinition } from '../dashboard'
+import { DashboardPage, regionPage, type GridDefinition } from '../dashboard'
 import { useMedia } from '../lib/browser'
 import { t } from '../i18n'
 
@@ -38,7 +38,7 @@ export function TuneScreen() {
   const tab = tuneTab(sub, has)
   const phaseSupported = useObject('vo_phase_correction').supported !== false
   const phase = useHasCommand('VO_PHASE_CORRECTION_CALIBRATE') && phaseSupported
-  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('tune.screen.tab_bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion') }
+  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('common.bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion') }
   const hasMesh = usePrinter((s) => 'bed_mesh' in s.status)
   const hasSoak = usePrinter((s) => 'vo_bed_soak' in s.status)
   const leveling = useLeveling().any
@@ -70,14 +70,14 @@ export function TuneScreen() {
       { id: 'endstops', node: pending(<EndstopsCard />), x: 0 },
     ] : [{ id: 'motion', node: pending(<MotionPanel phase={phase} />), span: 2 }]),
   ]
-  const definition: PageDefinition<'tune'> = {
+  const definition = regionPage({
     route: 'tune',
     title: t('tune.screen.title'),
     actions: <Segmented label={t('tune.screen.title')} value={tab} options={tuneTabs(has).map((value) => ({ value, label: labels[value], href: href('tune', value) }))} />,
-    allowedKinds: regions.map(({ id }) => id),
-    blocks: regions.map(({ id }) => ({ id, kind: 'region', widget: id })),
-    registry: Object.fromEntries(regions.map(({ id, node }) => [id, { kind: 'region', render: () => node }])) as PageDefinition<'tune'>['registry'],
-    template: { id: tab, sizes: { desktop: layout(regions, wide && camera ? 2 : 1), tablet: layout(regions, wide && camera ? 2 : 1), phone: layout(regions, 1) } },
-  }
+    regions: Object.fromEntries(regions.map(({ id, node }) => [id, () => node])),
+    grid: layout(regions, wide && camera ? 2 : 1),
+    phone: layout(regions, 1),
+    layout: tab,
+  })
   return <DashboardPage definition={definition} />
 }

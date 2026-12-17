@@ -1,17 +1,17 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Download, FolderOpen, Grid3x3, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, confirm } from '../ui'
+import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, confirm, Notice } from '../ui'
 import { useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { encodeGcodeParamValue } from '../control/gcode'
-import { useStore } from '../../lib/store'
+import { patcher, useStore } from '../../lib/store'
 import voProbeReportPoints, { type VoProbeReportPoint } from '../../qidi/vo-probe-report'
 import { MeshSurface3D, type MeshSurfaceHandle } from './MeshSurface3D'
 import { MeshHeatmap } from './MeshHeatmap'
-import { bedBounds, fmtMm, MESH_GRADIENT, meshGrid, meshPreview, meshProfiles, meshScale, meshStats, meshView, type BedMeshStatus, type MeshMarker, type MeshView } from './mesh'
+import { bedBounds, fmtMm, MESH_GRADIENT, meshGrid, meshPreview, meshProfiles, meshScale, meshStats, meshView, type BedMeshStatus, type MeshMarker } from './mesh'
 import { Stat, usePrinterFlags } from './common'
 import { bedSoakPointName } from './bed-soak-format'
-import { useMedia } from '../../lib/browser'
+import { useWide } from '../../lib/browser'
 import { locale, t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { HelpTip } from './HelpTip'
@@ -35,9 +35,9 @@ export function MeshCard() {
   const report = useObject('vo_probe_report')
   const preview = useStore(meshPreview, (p) => p)
   const view = useStore(meshView, (v) => v)
-  const setView = (v: Partial<MeshView>) => meshView.set((s) => ({ ...s, ...v }))
+  const setView = patcher(meshView)
   const problems = useProblemPoints()
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
   const surface = useRef<MeshSurfaceHandle>(null)
 
   const grid = useMemo(
@@ -78,7 +78,7 @@ export function MeshCard() {
         <>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <Segmented
-              label={t('tune.mesh.view')}
+              label={t('common.view')}
               value={view.mode}
               onChange={(mode) => setView({ mode })}
               options={[
@@ -191,13 +191,10 @@ function ProblemChip({ title, children }: { title?: string; children: ReactNode 
 function ProblemPoints({ points, measured }: { points: VoProbeReportPoint[]; measured?: number | null }) {
   const list = points.map((p) => t('tune.mesh.retry_item', { point: bedSoakPointName(p), count: p.tries, um: Math.round(p.spread * 1000) })).join(', ')
   return (
-    <div className="tone-warn mt-3 flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-      <TriangleAlert size={15} className="mt-0.5 flex-none" />
-      <div className="text-ink">
-        {t('tune.mesh.retries', { count: points.length, list })}
-        {measured ? <div className="mt-0.5 text-[12px] text-ink-2">{t('tune.mesh.measured', { time: new Date(measured * 1000).toLocaleString(locale()) })}</div> : null}
-      </div>
-    </div>
+    <Notice tone="warn" className="mt-3">
+      {t('tune.mesh.retries', { count: points.length, list })}
+      {measured ? <div className="mt-0.5 text-[12px] text-ink-2">{t('tune.mesh.measured', { time: new Date(measured * 1000).toLocaleString(locale()) })}</div> : null}
+    </Notice>
   )
 }
 
@@ -235,7 +232,7 @@ export function ProfilesCard() {
           <table className="table">
             <thead>
               <tr>
-                <th>{t('tune.mesh.name')}</th>
+                <th>{t('common.name')}</th>
                 <th className="text-right">{t('tune.shared.range')}</th>
                 <th />
               </tr>
@@ -246,7 +243,7 @@ export function ProfilesCard() {
                   <td>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-semibold">{p.name}</span>
-                      {p.active && <span className="pill tone-accent py-0.5!">{t('tune.mesh.active')}</span>}
+                      {p.active && <span className="pill tone-accent pill-sm">{t('tune.mesh.active')}</span>}
                       {p.adaptive && <span className="chip">{t('tune.mesh.not_saved')}</span>}
                       {p.active && problems.length > 0 && <ProblemChip title={problemTitle}>{problems.length}</ProblemChip>}
                     </div>
@@ -258,7 +255,7 @@ export function ProfilesCard() {
                         <FolderOpen size={16} />
                       </button>
                     )}
-                    <button className="iconbtn inline-grid" title={t('tune.mesh.remove_profile')} aria-label={t('tune.mesh.remove_named', { name: p.name })} disabled={p.adaptive || printing} onClick={() => remove(p.name)}>
+                    <button className="iconbtn inline-grid" title={t('tune.mesh.remove_profile')} aria-label={t('common.remove_named', { name: p.name })} disabled={p.adaptive || printing} onClick={() => remove(p.name)}>
                       <Trash2 size={15} />
                     </button>
                   </td>

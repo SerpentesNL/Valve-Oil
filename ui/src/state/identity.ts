@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { VALVE_OIL_UI, deleteItem, useDbItem } from './database'
 import { createStore, useStore } from '../lib/store'
+import { saveLocal } from '../lib/browser'
 import { languageStore } from '../i18n'
 import { usePrinter } from './printer'
 import { jobProgress } from './job'
@@ -92,13 +93,8 @@ export function useLogo(): string | null {
   return loaded ? (icon ? iconHref(icon) : null) : cachedLogo()
 }
 
-function remember(look: { title: string; css: string | null; icon: string; logo: string | null }) {
-  try {
-    localStorage.setItem(IDENTITY_CACHE, JSON.stringify(look))
-  } catch {
-    // Private browsing can refuse storage, or the icon may not fit; the page then starts from the defaults.
-  }
-}
+// Private browsing can refuse storage, or the icon may not fit; the page then starts from the defaults.
+const remember = (look: { title: string; css: string | null; icon: string; logo: string | null }) => saveLocal(IDENTITY_CACHE, JSON.stringify(look))
 
 /** A print running or paused and its whole percent, for the tab title, or null. */
 function usePrintForTitle(): TitlePrint | null {

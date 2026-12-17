@@ -305,7 +305,7 @@ export function install(fake) {
   fake.http(async (req, res, path) => {
     const setup = '/vo-addons/api/addons/spoolman'
     if (path !== setup && path !== `${setup}/configure`) return false
-    const printerBusy = ['printing', 'paused'].includes(st().print_stats?.state) || st().idle_timeout?.state === 'Printing'
+    const printerBusy = fake.printing() || st().idle_timeout?.state === 'Printing'
     const send = (code, body) => {
       res.writeHead(code, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(body))
@@ -361,7 +361,7 @@ export function install(fake) {
       if (!reachable) return proxyError(503, 'Spoolman server not reachable')
       const method = (p.request_method ?? 'GET').toUpperCase()
       const [path, query = ''] = String(p.path ?? '').split('?')
-      await new Promise((r) => setTimeout(r, 120))
+      await fake.sleep(120)
       if (method === 'PATCH') {
         // Setting the filament left, as Spool selection does: Spoolman takes remaining_weight only when it knows the
         // spool's or its filament's initial weight, and records it as the weight used.

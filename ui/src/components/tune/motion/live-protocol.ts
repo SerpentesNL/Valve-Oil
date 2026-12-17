@@ -14,6 +14,7 @@
 //
 // The planes are typed-array views on the message's own buffer, not copies, whenever the host is little-endian and
 // the plane is aligned (always, for a whole message).
+import { num } from '../../../lib/json'
 
 export const FRAME_SPECTRUM = 1
 export const FRAME_TRACES = 2
@@ -145,7 +146,6 @@ export const levelPower = (level: number) => (level ? 10 ** (level / 1000 - 10) 
 export const powerLevel = (power: number) => (power > 0 ? Math.max(0, Math.min(65535, Math.round(1000 * (Math.log10(power) + 10)))) : 0)
 
 const AXES: readonly string[] = ['x', 'y', 'z']
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 function peaksOf(v: unknown): LivePeak[] {
   if (!Array.isArray(v)) return []

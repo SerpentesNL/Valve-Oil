@@ -39,5 +39,3 @@ export const FILAMENT_PALETTE = [
   { hex: '#33373D', key: 'charcoal' },
   { hex: '#000000', key: 'black' },
 ] as const
-
-export type FilamentColorKey = (typeof FILAMENT_PALETTE)[number]['key']

@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, Upload as UploadIcon, X } from 'lucide-react'
 import { cancelUpload, clearUploads, isPending, uploadFiles, useUploads, type FileWithPath } from '../state/files'
 import { filesFromDrop, filesWithPath, hasFiles } from './files/drop'
 import { GCODE_EXTENSIONS } from './files/fs'
-import { fmtBytes } from '../lib/format'
+import { fmtSize } from '../lib/format'
 import { Spinner } from './ui'
 import { t } from '../i18n'
 import { homeEditing } from '../lib/home-interaction'
@@ -82,7 +82,7 @@ export function UploadsPanel() {
               <span className="min-w-0 flex-1 truncate" title={u.name}>
                 {u.name}
               </span>
-              <span className="num flex-none text-ink-3">{u.state === 'sending' ? `${Math.round((u.loaded / Math.max(1, u.size)) * 100)}%` : u.state === 'waiting' ? fmtBytes(u.size) : u.state === 'cancelled' ? t('app.upload.cancelled') : u.state === 'failed' ? t('app.upload.failed') : ''}</span>
+              <span className="num flex-none text-ink-3">{u.state === 'sending' ? `${Math.round((u.loaded / Math.max(1, u.size)) * 100)}%` : u.state === 'waiting' ? fmtSize(u.size) : u.state === 'cancelled' ? t('app.upload.cancelled') : u.state === 'failed' ? t('app.upload.failed') : ''}</span>
               {isPending(u) && (
                 <button className="iconbtn h-6 w-6" onClick={() => cancelUpload(u.id)} aria-label={t('app.upload.cancel_named', { name: u.name })}>
                   <X size={13} />

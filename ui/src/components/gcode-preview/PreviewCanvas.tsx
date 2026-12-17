@@ -37,7 +37,6 @@ export type PreviewCanvasProps = {
   interactive?: boolean
   /** Fit to the print rather than the bed (Fluidd's auto zoom). */
   fitPrint: boolean
-  className?: string
 }
 
 export type PreviewCanvasHandle = { zoom: (factor: number) => void }
@@ -509,7 +508,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
   }
 
   return (
-    <div ref={wrap} className={`overflow-hidden ${props.className || 'relative'}`}>
+    <div ref={wrap} className="overflow-hidden absolute inset-0">
       <canvas
         ref={canvas}
         className="absolute inset-0 h-full w-full"

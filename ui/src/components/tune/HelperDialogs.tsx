@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Dialog } from '../ui'
-import { useObject, usePrinter } from '../../state/printer'
+import { useObject, usePrinter, useKlippyReady } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { send } from '../control/common'
 import { FLUIDD, useDbItem } from '../../state/database'
@@ -38,7 +38,7 @@ export function ManualProbeDialog() {
   const active = !!mp.is_active
   const [open, setOpen] = useAutoOpen('manual', active)
   const printing = useJobActive()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [distances] = useDbItem<number[]>(FLUIDD, 'uiSettings.general.zAdjustDistances', [0.005, 0.01, 0.025, 0.05])
   const offsets = [...new Set([1, 0.1, ...distances])].sort((a, b) => b - a)
   const fmt = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : '—')
@@ -53,16 +53,7 @@ export function ManualProbeDialog() {
       open={open}
       onClose={() => setOpen(false)}
       title={t('tune.shared.manual_probe')}
-      footer={
-        <>
-          <button className="btn btn-danger" onClick={() => (send('ABORT'), setOpen(false))}>
-            {t('tune.shared.abort')}
-          </button>
-          <button className="btn btn-primary" onClick={() => send('ACCEPT')}>
-            {t('tune.shared.accept')}
-          </button>
-        </>
-      }
+      footer={<HelperFooter close={() => setOpen(false)} />}
     >
       <p className="mt-0 text-ink-2">{t('tune.helpers.manual_hint')}</p>
       <div className="grid grid-cols-3 gap-2">
@@ -125,17 +116,11 @@ export function BedScrewsDialog() {
       size="wide"
       title={t('tune.shared.bed_screws_adjust')}
       footer={
-        <>
-          <button className="btn btn-danger" onClick={() => (send('ABORT'), setOpen(false))}>
-            {t('tune.shared.abort')}
-          </button>
+        <HelperFooter close={() => setOpen(false)}>
           <button className="btn" onClick={() => send('ADJUSTED')}>
             {t('tune.helpers.adjusted')}
           </button>
-          <button className="btn btn-primary" onClick={() => send('ACCEPT')}>
-            {t('tune.shared.accept')}
-          </button>
-        </>
+        </HelperFooter>
       }
     >
       <div ref={ref} className={width >= 600 ? 'grid grid-cols-[minmax(0,1fr)_260px] items-start gap-4' : 'grid gap-3'}>
@@ -161,5 +146,20 @@ export function BedScrewsDialog() {
         </div>
       </div>
     </Dialog>
+  )
+}
+
+/** A Klipper helper's buttons: Abort, which also closes the dialog, then any of its own, then Accept. */
+function HelperFooter({ close, children }: { close: () => void; children?: ReactNode }) {
+  return (
+    <>
+      <button className="btn btn-danger" onClick={() => (send('ABORT'), close())}>
+        {t('tune.shared.abort')}
+      </button>
+      {children}
+      <button className="btn btn-primary" onClick={() => send('ACCEPT')}>
+        {t('tune.shared.accept')}
+      </button>
+    </>
   )
 }

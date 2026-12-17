@@ -18,7 +18,7 @@ import { BED, CHAMBER, ColSpark, NOZZLE, PrintTitle, STAND, Spark, Stat, Swatch,
 
 // ---- Print setup ---------------------------------------------------------------------------------------------------------
 
-function Back({ children }: { children: ReactNode }) {
+export function Back({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
       <button className="btn h-[38px] w-[44px] p-0!"><ArrowLeft size={20} /></button>

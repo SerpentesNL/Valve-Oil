@@ -8,13 +8,11 @@
   "read_only": "Solo lectura",
   "search": "Buscar y reemplazar",
   "search_shortcut": "Buscar y reemplazar (Ctrl+F)",
-  "download": "Descargar",
   "reference": "Referencia de configuración",
   "save_shortcut": "Guardar (Ctrl+S)",
   "not_while_printing": "No durante la impresión",
   "save_then_firmware_restart": "Guardar y luego FIRMWARE_RESTART",
   "save_then_restart": "Guardar y luego reiniciar {{service}}",
-  "save_and_restart": "Guardar y reiniciar",
   "restart": "Reiniciar",
   "locked": "fluidd.cfg es de solo lectura en la impresora. Valve Oil lo deja tal como lo entrega QIDI.",
   "phrases": {

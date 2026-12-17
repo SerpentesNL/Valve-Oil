@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
-import { HoldButton, confirm } from '../components/ui'
+import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { fmtLength } from '../components/Panels'
+import { fmtLength } from '../lib/format'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'
@@ -13,7 +13,7 @@ import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
 import { DryRunning } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
-import { client, runGcode, usePrinter } from '../state/printer'
+import { client, usePrinter } from '../state/printer'
 import { jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
@@ -21,14 +21,13 @@ import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
-import { useHomeEditor } from '../dashboard/home/editor'
+import { useHomeEditor } from '../dashboard/home/editor/useHomeEditor'
 import { setHomeInteraction } from '../lib/home-interaction'
 import { useBox, useBoxBusy } from '../state/box'
 import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
-
-export { RecentFiles } from '../components/home-deck/RecentFiles'
+import { send } from '../components/control/common'
 
 const homeSession = new HomeSession()
 export function HomeScreen() {
@@ -47,7 +46,7 @@ export function HomeScreen() {
   const hook = useHomeEditor({
     session: homeSession, size, width,
     safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
-      attention: printState === 'paused' ? t('home.job.paused') : offer ? t('home.power_loss.title') : undefined },
+      attention: printState === 'paused' ? t('common.paused') : offer ? t('home.power_loss.title') : undefined },
     onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
   })
   useLayoutEffect(() => {
@@ -105,7 +104,7 @@ export function JobCard() {
   const statusText = {
     printing: stages ? t('home.job.starting') : t('home.job.now_printing'),
     // In the status line, not a row of its own, so the card doesn't grow when Resume is pressed.
-    paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('home.job.paused'),
+    paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('common.paused'),
     complete: t('home.job.finished'),
     cancelled: t('home.job.cancelled'),
     error: t('home.job.error'),
@@ -119,7 +118,7 @@ export function JobCard() {
   return (
     <section className="card grid content-start gap-3.5 @container">
       <div className="flex gap-3.5">
-        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well">
           {thumb ? (
             <>
               <img src={thumb} alt="" className="max-h-[90%] max-w-[90%] object-contain opacity-35 grayscale" />
@@ -149,7 +148,7 @@ export function JobCard() {
           </div>
         </div>
       </div>
-      {job.message && job.state !== 'printing' && !resuming && <div className={`rounded-lg px-3 py-2 text-ink ${job.state === 'error' ? 'tone-bad' : 'tone-warn'}`}>{job.message}</div>}
+      {job.message && job.state !== 'printing' && !resuming && <Notice tone={job.state === 'error' ? 'bad' : 'warn'} icon={false}>{job.message}</Notice>}
       {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
         {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
         {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
@@ -195,7 +194,7 @@ export function JobCard() {
               </button>
             ) : (
               <button className="btn btn-lg px-2!" onClick={() => attempt(() => client.print('pause'))}>
-                <Pause size={14} /> {t('home.job.pause')}
+                <Pause size={14} /> {t('common.pause')}
               </button>
             )}
             <button className="btn btn-lg px-2!" onClick={() => setTune(true)}>
@@ -224,12 +223,12 @@ export function JobCard() {
         <>
           <div className="grid grid-cols-3 gap-2">
             <Stat label={t('home.job.printing')} value={fmtDuration(job.printDuration)} />
-            <Stat label={t('home.job.filament')} value={job.filamentUsed > 0 ? fmtLength(job.filamentUsed) : meta?.filament_total ? fmtLength(meta.filament_total) : '—'} />
+            <Stat label={t('common.filament')} value={job.filamentUsed > 0 ? fmtLength(job.filamentUsed) : meta?.filament_total ? fmtLength(meta.filament_total) : '—'} />
             <Stat label={t('home.job.slicer')} value={meta?.estimated_time ? fmtDuration(meta.estimated_time) : '—'} />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <ReprintButton filename={job.filename} />
-            <button className="btn" onClick={() => attempt(() => runGcode('SDCARD_RESET_FILE'))}>
+            <button className="btn" onClick={() => send('SDCARD_RESET_FILE')}>
               {t('common.done')}
             </button>
           </div>

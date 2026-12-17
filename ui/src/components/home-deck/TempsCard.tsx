@@ -2,33 +2,28 @@
 // grouped by Box and printer. Chart, or a heater's little chart, opens the full chart.
 import { useMemo, useState } from 'react'
 import { ChartLine, Flame } from 'lucide-react'
-import { objectLabel, send } from '../control/common'
-import { draftField } from '../ui'
-import { boxHeaterNumber, heaterGcode, targetError, targetRange, type HeaterConfig } from '../control/heaters'
+import { send } from '../control/common'
+import { Card, draftField } from '../ui'
+import { boxHeaterNumber, heaterGcode, heaterLabel, targetError, targetRange, type HeaterConfig } from '../control/heaters'
 import { heaterObjects } from '../TempChart'
-import { bucketPoints } from '../temp-chart-points'
+import { bucketPoints, linePath } from '../temp-chart-points'
 import { toast } from '../toast'
-import { usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
 import { boxHeaterMax } from '../../state/box'
 import { useBoxSelect } from '../box/use-box-select'
 import { prettyName } from '../../lib/format'
-import { TempActions } from './Deck'
+import { TempsActions } from '../control/Thermals'
+import { DryButton } from './BedDry'
+import { useBedDryHome } from '../../state/job'
 import { TempHistoryDialog, type ChartGroup, type ChartSeries } from './TempHistory'
 import { heaterTrend, sensorPlace, type Trend } from './temp-trend'
-import { PhoneFoldTitle, usePhoneFold } from './fold'
+import { usePhoneFold } from './fold'
 import { t } from '../../i18n'
 import './deck.css'
 
 const HEATER_COLORS = 8
 const SENSOR_COLORS = 8
 const SPARK_SECONDS = 600
-
-function heaterLabel(obj: string) {
-  if (obj === 'extruder') return t('app.heaters.nozzle')
-  if (obj === 'heater_bed') return t('app.heaters.bed')
-  const n = boxHeaterNumber(obj)
-  return n != null ? t('app.heaters.box', { n }) : prettyName(obj)
-}
 
 type Sensor = { obj: string; label: string; group: string; color: string }
 
@@ -46,10 +41,10 @@ function useSensorGroups() {
     const label = place.side
       ? t('home.temps.box_heater_side', { side: place.side })
       : place.box != null
-        ? objectLabel(`temperature_sensor ${place.rest}`)
+        ? prettyName(`temperature_sensor ${place.rest}`)
         : name === 'Chamber_Thermal_Protection_Sensor'
           ? t('home.temps.chamber_protection')
-          : objectLabel(obj)
+          : prettyName(obj)
     const group = place.box != null ? t('app.heaters.box', { n: place.box }) : t('home.temps.printer')
     const list = byBox.get(place.box) ?? []
     list.push({ obj, label, group, color: `var(--series-${HEATER_COLORS + 1 + (i % SENSOR_COLORS)})` })
@@ -67,82 +62,85 @@ function useSensorGroups() {
   return groups
 }
 
-export function TempsCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
+export function TempsCard({ grouped = false }: { grouped?: boolean }) {
   const heaters = usePrinter((s) => heaterObjects(s.objects))
   const groups = useSensorGroups()
   const [chart, setChart] = useState<{ picked: string | null } | null>(null)
   const fold = usePhoneFold('temps')
-  const open = grouped || fold.open
+  // While filament dries on the bed, Preheat would heat over the dry.
+  const { preheat } = useBedDryHome()
   const series: ChartSeries[] = [
     ...heaters.map((obj, i) => ({ obj, label: heaterLabel(obj), color: `var(--series-${(i % HEATER_COLORS) + 1})`, heater: true })),
     ...groups.flatMap((g) => g.sensors.map((s) => ({ obj: s.obj, label: s.label, color: s.color, heater: false, group: s.group }))),
   ]
   const chartGroups: ChartGroup[] = groups.map((g) => ({ label: g.label, note: g.humidity != null ? t('home.temps.humidity_note', { pct: g.humidity }) : undefined }))
   return (
-    <section className={`card tc ${open ? '' : 'folded'} ${className}`}>
-      <h3 className="card-title">
-        {!grouped && <PhoneFoldTitle fold={fold}>
-          <Flame size={14} /> {t('control.screen.tab_temps')}
-        </PhoneFoldTitle>}
-        {open && (
-          <span className="aside flex min-w-0 flex-wrap justify-end gap-1.5">
-            <TempActions />
+    <>
+      <Card
+        className="tc"
+        fold={fold}
+        grouped={grouped}
+        icon={<Flame size={14} />}
+        title={t('control.screen.tab_temps')}
+        asideClassName="flex min-w-0 flex-wrap justify-end gap-1.5"
+        aside={
+          <>
+            <TempsActions presets={preheat}>
+              <DryButton />
+            </TempsActions>
             <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" onClick={() => setChart({ picked: null })}>
               <ChartLine size={12} /> {t('home.temps.chart')}
             </button>
-          </span>
-        )}
-      </h3>
-      {open && (
-        <>
-          <table className="tc-tab">
-            <thead>
-              <tr>
-                <th className="c-sw" aria-hidden />
-                <th className="l">{t('home.temps.col_heater')}</th>
-                <th className="c-now">{t('home.temps.col_now')}</th>
-                <th className="c-tg">{t('home.temps.col_target')}</th>
-                <th className="tc-pw">{t('home.temps.power')}</th>
-                <th className="tc-trend">{t('home.temps.col_trend')}</th>
-                <th className="tc-hist">{t('common.time.minutes', { m: SPARK_SECONDS / 60 })}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {series
-                .filter((x) => x.heater)
-                .map((x) => (
-                  <HeaterRow key={x.obj} obj={x.obj} label={x.label} color={x.color} onChart={() => setChart({ picked: x.obj })} />
-                ))}
-            </tbody>
-          </table>
-          {groups.length > 0 && (
-            <div
-              className={`tc-groups ${groups.length === 1 ? 'solo' : groups.length <= 3 ? 'row' : ''}`}
-              // On a wide enough card, up to three groups share one row, the printer's wider for its longer names.
-              style={{ '--tc-cols': groups.map((g) => (g.box == null ? 'minmax(0, 1.45fr)' : 'minmax(0, 1fr)')).join(' ') } as React.CSSProperties}
-            >
-              {groups.map((g) => (
-                <div key={g.label} className="tc-group">
-                  <h4>{g.label}</h4>
-                  <div className="rows">
-                    {g.sensors.map((s) => (
-                      <SensorRow key={s.obj} obj={s.obj} label={s.label} />
-                    ))}
-                    {g.humidity != null && (
-                      <div className="tc-sensor">
-                        <span className="k">{t('home.temps.humidity')}</span>
-                        <span className="num v">{g.humidity}%</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+          </>
+        }
+      >
+        <table className="tc-tab">
+          <thead>
+            <tr>
+              <th className="c-sw" aria-hidden />
+              <th className="l">{t('home.temps.col_heater')}</th>
+              <th className="c-now">{t('home.temps.col_now')}</th>
+              <th className="c-tg">{t('home.temps.col_target')}</th>
+              <th className="tc-pw">{t('home.temps.power')}</th>
+              <th className="tc-trend">{t('home.temps.col_trend')}</th>
+              <th className="tc-hist">{t('common.time.minutes', { m: SPARK_SECONDS / 60 })}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {series
+              .filter((x) => x.heater)
+              .map((x) => (
+                <HeaterRow key={x.obj} obj={x.obj} label={x.label} color={x.color} onChart={() => setChart({ picked: x.obj })} />
               ))}
-            </div>
-          )}
-        </>
-      )}
+          </tbody>
+        </table>
+        {groups.length > 0 && (
+          <div
+            className={`tc-groups ${groups.length === 1 ? 'solo' : groups.length <= 3 ? 'row' : ''}`}
+            // On a wide enough card, up to three groups share one row, the printer's wider for its longer names.
+            style={{ '--tc-cols': groups.map((g) => (g.box == null ? 'minmax(0, 1.45fr)' : 'minmax(0, 1fr)')).join(' ') } as React.CSSProperties}
+          >
+            {groups.map((g) => (
+              <div key={g.label} className="tc-group">
+                <h4>{g.label}</h4>
+                <div className="rows">
+                  {g.sensors.map((s) => (
+                    <SensorRow key={s.obj} obj={s.obj} label={s.label} />
+                  ))}
+                  {g.humidity != null && (
+                    <div className="tc-sensor">
+                      <span className="k">{t('home.temps.humidity')}</span>
+                      <span className="num v">{g.humidity}%</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
       {chart && <TempHistoryDialog series={series} groups={chartGroups} picked={chart.picked} onClose={() => setChart(null)} />}
-    </section>
+    </>
   )
 }
 
@@ -159,6 +157,7 @@ function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string;
   const st = usePrinter((s) => s.status[obj] ?? {})
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
   const history = usePrinter((s) => s.temps[obj])
+  const ready = useKlippyReady()
   const n = boxHeaterNumber(obj)
   const limit = useBoxSelect(n != null ? (box) => boxHeaterMax(box, n, Infinity) : null) ?? Infinity
   const target = Math.round((st.target as number | undefined) ?? 0)
@@ -182,7 +181,7 @@ function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string;
       <td className="nm">{label}</td>
       <td className="now num">{temp != null ? `${temp.toFixed(1)}°` : '—'}</td>
       <td className="tg">
-        <TargetField label={label} value={target} disabled={range.locked} onSet={set} />
+        <TargetField label={label} value={target} disabled={range.locked || !ready} onSet={set} />
       </td>
       <td className="tc-pw num">
         {on && power != null ? (
@@ -219,19 +218,9 @@ function Spark({ vals, first, color }: { vals: number[]; first: number; color: s
   // The line ends at the right edge; a history shorter than 10 minutes starts partway across.
   const x = (i: number) => W - ((vals.length - 1 - i) / (SPARK_SECONDS - 1)) * W
   const y = (v: number) => H - 2 - ((v - lo) / (hi - lo)) * (H - 4)
-  let d = ''
-  let drawing = false
-  for (const p of pts) {
-    if (p.v == null) {
-      drawing = false
-      continue
-    }
-    d += `${drawing ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`
-    drawing = true
-  }
   return (
     <svg width={W} height={H} aria-hidden>
-      <path d={d} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
+      <path d={linePath(pts, x, y)} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   )
 }

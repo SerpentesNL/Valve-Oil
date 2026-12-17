@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** A chart point: `i` is a sample index into the drawn values (a bucket's middle), `v` is null for a gap. */
 export type ChartPoint = { i: number; v: number | null }
 
@@ -41,3 +43,33 @@ export function chartRange(lo: number, hi: number, lines: number, steps: number[
   const top = Math.max(bottom + 2 * step, Math.ceil((hi + step / 6) / step) * step)
   return { bottom, top, step }
 }
+
+/** The lowest and highest reading above 0 in the lists, or 20 and 40 when there's none, for chartRange. */
+export function positiveSpan(lists: number[][]): [number, number] {
+  let lo = Infinity
+  let hi = -Infinity
+  for (const vals of lists)
+    for (const v of vals)
+      if (v > 0) {
+        if (v < lo) lo = v
+        if (v > hi) hi = v
+      }
+  return lo > hi ? [20, 40] : [lo, hi]
+}
+
+/** An SVG path through the points at `x` and `y`, broken at each gap. */
+export function linePath(points: ChartPoint[], x: (i: number) => number, y: (v: number) => number) {
+  let d = ''
+  let on = false
+  for (const p of points) {
+    if (p.v != null) {
+      d += `${on ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`
+      on = true
+    } else on = false
+  }
+  return d
+}
+
+/** The time axis's labels at fractions of its `width` from `left`, the chart's `minutes` back to now. */
+export const timeTicks = (fractions: number[], left: number, width: number, minutes: number) =>
+  fractions.map((f) => ({ x: left + f * width, now: f === 1, text: f === 1 ? t('app.chart.now') : t('app.chart.minutes_back', { m: Math.round(minutes * (1 - f)) }) }))

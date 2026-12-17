@@ -157,13 +157,9 @@ export function install(fake) {
     return true
   })
 
-  const handlers = fake.handle({})
-  const core = handlers['printer.gcode.script']
-  fake.handle({
-    'printer.gcode.script': async (params, ws) => {
-      for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
-      return 'ok'
-    },
+  fake.wrap('printer.gcode.script', async (params, ws, core) => {
+    for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
+    return 'ok'
   })
 
   // Keep derived status in step with what the core changes: while a Box heater has a target, each of its empty slots
@@ -186,7 +182,7 @@ export function install(fake) {
     if (r && r.rolling !== rolling) set('vo_box_spool_roll', { rolling })
     // The scenarios' prints use 1B and 2B.
     const spare = s.vo_box_spare_slots
-    const printSlots = ['printing', 'paused'].includes(s.print_stats?.state) ? [1, 5] : null
+    const printSlots = fake.printing() ? [1, 5] : null
     if (spare && JSON.stringify(spare.print_slots) !== JSON.stringify(printSlots)) set('vo_box_spare_slots', { print_slots: printSlots })
     const m = s.vo_box_feed_motion
     if (m?.slots) {

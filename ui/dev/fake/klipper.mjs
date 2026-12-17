@@ -27,7 +27,7 @@ export function install(fake) {
     publish()
   }
 
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
+  const { printing } = fake
 
   function blockers(use) {
     const out = []
@@ -90,11 +90,7 @@ export function install(fake) {
     }, 1000)
   }
 
-  const send = (res, code, body) => {
-    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(body))
-    return true
-  }
+  const send = fake.json
 
   fake.voStatus((body) => {
     if (!k.absent) body.klipper = block()
@@ -104,17 +100,11 @@ export function install(fake) {
     if (path !== '/vo-status/api/klipper' || k.absent) return false
     if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
     if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let body
-    try {
-      body = raw ? JSON.parse(raw) : {}
-    } catch {
-      return send(res, 400, { error: 'Expected a JSON request.' })
-    }
+    const body = await fake.jsonBody(req, res)
+    if (body === undefined) return true
     if (!['valve_oil', 'qidi'].includes(body.use) || Object.keys(body).some((key) => !['use', 'source'].includes(key)))
       return send(res, 400, { error: 'Expected {"use": "valve_oil"} or {"use": "qidi"}, with an optional "source" of "ui" or "console".' })
-    await new Promise((r) => setTimeout(r, 400))
+    await fake.sleep(400)
     const blocked = blockers(body.use)
     if (blocked.length) return send(res, 409, { error: `Klipper can't be switched now: ${blocked.map((b) => b.message).join('; ')}.`, blocked_by: blocked })
     change(body.use)
@@ -122,11 +112,6 @@ export function install(fake) {
   })
 
   fake.gcode((C, p) => {
-    if (C === 'VO_KLIPPER_STATE') {
-      apply((p.NAME ?? 'off').toLowerCase())
-      fake.pushConsole(`// Klipper switch: ${k.state}`)
-      return true
-    }
     if (C !== 'VO_KLIPPER') return false
     if (p.USE == null) {
       const o = klipperObject()
@@ -153,10 +138,8 @@ export function install(fake) {
     st.vo_printer_warnings = { warnings: warnings(st.vo_printer_warnings?.warnings ?? []) }
   })
 
-  fake.commands({
-    VO_KLIPPER: 'Say which Klipper runs, or switch with USE=VALVE_OIL or USE=QIDI',
-    VO_KLIPPER_STATE: `Fake: set the Klipper switch's state (NAME=${STATES.join('|')})`,
-  })
+  fake.commands({ VO_KLIPPER: 'Say which Klipper runs, or switch with USE=VALVE_OIL or USE=QIDI' })
+  fake.scenarioCommand('VO_KLIPPER_STATE', `Fake: set the Klipper switch's state (NAME=${STATES.join('|')})`, 'off', (name) => (apply(name), `Klipper switch: ${k.state}`))
 
   apply(fake.args.klipper ?? 'off')
 }

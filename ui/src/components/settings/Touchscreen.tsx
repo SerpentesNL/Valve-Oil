@@ -11,7 +11,7 @@ import { useScreensaverImagePicker } from './ScreensaverImage'
 import { clearScreenError, screenSwitchDisabled, screenSwitching, switchScreen, useValveOil, watchValveOil } from '../../state/valve-oil'
 import { VO_SCREEN_SWITCH_BLOCKERS, voSentence, type VoScreen, type VoScreenApp, type VoStatusBlocker } from '../../qidi/vo-status'
 import { t, type MessageKey } from '../../i18n'
-import { Row, ToggleRow, WaitingCard } from './common'
+import { CardFooter, ProgramChoice, ProgramState, Row, ToggleRow, WaitingCard } from './common'
 
 // Which app owns the printer's touchscreen: the VO screen, Valve Oil's own, or QIDI's. The choice is the status
 // service's (POST api/screen), which runs the installer's switch: it stops the app that runs, records the choice, and
@@ -89,7 +89,7 @@ function DisplaySettings() {
           disabled={!sleepLoaded}
           options={SLEEP_CHOICES.map((minutes) => ({
             value: minutes,
-            label: minutes === 0 ? t('settings.touchscreen.sleep_never') : t('settings.touchscreen.sleep_minutes', { minutes }),
+            label: minutes === 0 ? t('common.never') : t('settings.touchscreen.sleep_minutes', { minutes }),
           }))}
           onChange={(v) => void saveDisplay(setSleep, v)}
         />
@@ -152,10 +152,7 @@ export function TouchscreenSettings() {
   return (
     <Card title={t('settings.touchscreen.title')} icon={<Tablet size={14} />}>
       <div className="grid gap-3">
-        <div className="flex items-center gap-2 font-semibold">
-          {switching && <Spinner size={14} />}
-          {t(`settings.touchscreen.state.${state}` as MessageKey)}
-        </div>
+        <ProgramState busy={switching}>{t(`settings.touchscreen.state.${state}` as MessageKey)}</ProgramState>
 
         {screen.fallback && (
           <Notice tone="warn">
@@ -173,24 +170,20 @@ export function TouchscreenSettings() {
             const chosen = screen.selected === app
             const off = disabled || chosen || !screen.switch.allowed || (app === 'valve_oil' && !screen.installed)
             return (
-              <button
+              <ProgramChoice
                 key={app}
-                type="button"
-                role="radio"
-                aria-checked={chosen}
-                disabled={off && !chosen}
-                onClick={() => !off && choose(screen, app)}
-                className={`grid content-start gap-1 rounded-xl px-3.5 py-3 text-left disabled:opacity-60 ${chosen ? 'bg-accent-tint shadow-[inset_0_0_0_1px_var(--accent)]' : 'shadow-[inset_0_0_0_1px_var(--line)] hover:bg-hover'}`}
+                name={appName(app)}
+                sub={t(`settings.touchscreen.sub.${app}` as MessageKey)}
+                chosen={chosen}
+                off={off}
+                busy={s.screenRequest === app}
+                running={screen.running === app}
+                chosenLabel={t('settings.touchscreen.chosen')}
+                runningLabel={t('settings.touchscreen.running')}
+                onChoose={() => choose(screen, app)}
               >
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className={`font-semibold ${chosen ? 'text-accent-ink' : ''}`}>{appName(app)}</span>
-                  {s.screenRequest === app && <Spinner size={12} />}
-                  {chosen && <span className="pill tone-accent py-0.5!">{t('settings.touchscreen.chosen')}</span>}
-                  {screen.running === app && <span className="pill tone-good py-0.5!">{t('settings.touchscreen.running')}</span>}
-                </span>
-                <span className="text-[12.5px] text-ink-3">{t(`settings.touchscreen.sub.${app}` as MessageKey)}</span>
                 {app === 'valve_oil' && !screen.installed && <span className="text-[12.5px] text-ink-2">{t('settings.touchscreen.not_installed')}</span>}
-              </button>
+              </ProgramChoice>
             )
           })}
         </div>
@@ -205,7 +198,7 @@ export function TouchscreenSettings() {
 
         <DisplaySettings />
       </div>
-      <div className="mt-3 border-t border-line pt-2.5 text-[12px] text-ink-3">{t('settings.touchscreen.footer')}</div>
+      <CardFooter>{t('settings.touchscreen.footer')}</CardFooter>
     </Card>
   )
 }

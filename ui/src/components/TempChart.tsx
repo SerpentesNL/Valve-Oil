@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { usePrinter } from '../state/printer'
-import { prettyName } from '../lib/format'
+import { heaterLabel } from './control/heaters'
 import { t } from '../i18n'
-import { bucketPoints, chartRange } from './temp-chart-points'
+import { ChartTip } from './ui'
+import { AxisText, pointerX } from './chart'
+import { useResize } from '../lib/resize'
+import { bucketPoints, chartRange, linePath, positiveSpan, timeTicks } from './temp-chart-points'
 
 // Series colors come from --series-N in fixed order; an entity keeps its slot whatever is hidden.
 const SLOTS = 8
@@ -23,7 +26,7 @@ function useSeries(): Series[] {
   const names = usePrinter((s) => heaterObjects(s.objects).slice(0, SLOTS).join('\n'))
   return useMemo(
     () =>
-      (names ? names.split('\n') : []).map((obj, i) => ({ obj, slot: i + 1, label: obj === 'extruder' ? t('app.heaters.nozzle') : obj === 'heater_bed' ? t('app.heaters.bed') : isBoxHeater(obj) ? t('app.heaters.box', { n: obj.slice(-1) }) : prettyName(obj) })),
+      (names ? names.split('\n') : []).map((obj, i) => ({ obj, slot: i + 1, label: heaterLabel(obj) })),
     [names],
   )
 }
@@ -65,16 +68,8 @@ export function TempChart({ className = '' }: { className?: string }) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [win, setWin] = useState(600)
   const [hover, setHover] = useState<number | null>(null)
-  const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 600, h: 220 })
-
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setSize({ w: Math.max(200, e.contentRect.width), h: Math.max(140, e.contentRect.height) }))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  const box = useResize<HTMLDivElement>((_, r) => r && setSize({ w: Math.max(200, r.width), h: Math.max(140, r.height) }))
 
   const shown = useMemo(() => series.filter((x) => !hidden.has(x.obj)), [series, hidden])
   const n = Math.min(win, Math.max(0, ...series.map((x) => temps[x.obj]?.temperatures.length ?? 0)))
@@ -101,17 +96,7 @@ export function TempChart({ className = '' }: { className?: string }) {
   const ih = H - pad.t - pad.b
   // The Y axis fits the shown lines and targets, with three or four gridlines at a round step, so a Box at 30 °C and a
   // cold nozzle fill the chart instead of a sliver at the bottom of 0–100°.
-  let lo = Infinity
-  let hi = -Infinity
-  for (const x of shown)
-    for (const vals of [data[x.obj].temps, data[x.obj].targets])
-      for (const v of vals)
-        if (v > 0) {
-          if (v < lo) lo = v
-          if (v > hi) hi = v
-        }
-  if (lo > hi) [lo, hi] = [20, 40]
-  const { bottom, top, step } = chartRange(lo, hi, 3, [5, 10, 20, 25, 50, 100])
+  const { bottom, top, step } = chartRange(...positiveSpan(shown.flatMap((x) => [data[x.obj].temps, data[x.obj].targets])), 3, [5, 10, 20, 25, 50, 100])
   // Until the window fills, the history sits at its right end.
   const offset = n < win ? ((win - n) / (win - 1)) * iw : 0
   const xAt = (i: number) => pad.l + (n <= 1 ? iw : (i / (win - 1)) * iw) + offset
@@ -119,17 +104,7 @@ export function TempChart({ className = '' }: { className?: string }) {
   // About one point per 2 px, from the window rather than the samples there are, so the buckets keep their size as the
   // history fills.
   const stride = Math.max(1, Math.floor(win / (iw / 2)))
-  const path = (vals: number[], first: number, how: 'mean' | 'last') => {
-    let d = ''
-    let on = false
-    for (const p of bucketPoints(vals, first, stride, how)) {
-      if (p.v != null) {
-        d += `${on ? 'L' : 'M'}${xAt(p.i).toFixed(1)} ${yAt(p.v).toFixed(1)}`
-        on = true
-      } else on = false
-    }
-    return d
-  }
+  const path = (vals: number[], first: number, how: 'mean' | 'last') => linePath(bucketPoints(vals, first, stride, how), xAt, yAt)
 
   // The lines change with the samples, not with the pointer, so hovering draws only the crosshair.
   const lines = useMemo(
@@ -139,13 +114,11 @@ export function TempChart({ className = '' }: { className?: string }) {
   )
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const i = Math.round(((e.clientX - r.left - pad.l - offset) / iw) * (win - 1))
+    const i = Math.round(((pointerX(e) - pad.l - offset) / iw) * (win - 1))
     setHover(n && i >= 0 && i < n ? i : null)
   }
 
-  const minutes = win / 60
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ x: pad.l + f * iw, now: f === 1, text: f === 1 ? t('app.chart.now') : t('app.chart.minutes_back', { m: Math.round(minutes * (1 - f)) }) }))
+  const ticks = timeTicks([0, 0.25, 0.5, 0.75, 1], pad.l, iw, win / 60)
 
   const windows = (
     <div className="ml-auto flex gap-0.5 rounded-lg bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
@@ -185,18 +158,11 @@ export function TempChart({ className = '' }: { className?: string }) {
       </div>
       <div ref={box} className="relative min-h-[150px] flex-1">
         <svg width={W} height={H} className="absolute inset-0 block touch-none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={t('app.chart.aria')}>
-          {Array.from({ length: (top - bottom) / step + 1 }, (_, i) => bottom + i * step).map((v) => (
-            <g key={v}>
-              <line x1={pad.l} x2={W - pad.r} y1={yAt(v)} y2={yAt(v)} stroke="var(--line)" strokeWidth={1} />
-              <text x={pad.l - 6} y={yAt(v) + 3.5} textAnchor="end" fontSize={10.5} fill="var(--ink-3)" className="num">
-                {v}°
-              </text>
-            </g>
-          ))}
+          <YGrid bottom={bottom} top={top} step={step} left={pad.l} right={W - pad.r} yAt={yAt} />
           {ticks.map((tick) => (
-            <text key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : 'middle'} fontSize={10.5} fill="var(--ink-3)">
+            <AxisText key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : 'middle'}>
               {tick.text}
-            </text>
+            </AxisText>
           ))}
           {lines.map(({ x, target }) => (
             <path key={`${x.obj}-t`} d={target} fill="none" stroke={`var(--series-${x.slot})`} strokeOpacity={0.55} strokeWidth={1.25} strokeDasharray="4 4" />
@@ -215,10 +181,9 @@ export function TempChart({ className = '' }: { className?: string }) {
           )}
         </svg>
         {hover != null && (
-          <div
-            className="pointer-events-none absolute top-1 left-0 z-10 grid w-max max-w-full grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg bg-surface px-2.5 py-2 text-[12px]"
+          <ChartTip
+            className="top-1 left-0 grid w-max max-w-full grid-cols-[minmax(0,1fr)] gap-0.5"
             style={{
-              boxShadow: 'var(--shadow-overlay)',
               // Transform percentages use the tooltip's own width, including wrapped labels.
               transform: `translateX(clamp(0px, calc(${xAt(hover)}px ${xAt(hover) > W / 2 ? '- 12px - 100%' : '+ 12px'}), calc(${W}px - 100%)))`,
             }}
@@ -238,9 +203,21 @@ export function TempChart({ className = '' }: { className?: string }) {
                 </div>
               )
             })}
-          </div>
+          </ChartTip>
         )}
       </div>
     </section>
   )
+}
+
+/** A temperature chart's gridlines, `step` apart from `bottom` to `top`, with their degrees on the left. */
+export function YGrid({ bottom, top, step, left, right, yAt }: { bottom: number; top: number; step: number; left: number; right: number; yAt: (v: number) => number }) {
+  return Array.from({ length: (top - bottom) / step + 1 }, (_, i) => bottom + i * step).map((v) => (
+    <g key={v}>
+      <line x1={left} x2={right} y1={yAt(v)} y2={yAt(v)} stroke="var(--line)" />
+      <AxisText x={left - 6} y={yAt(v) + 3.5} textAnchor="end">
+        {v}°
+      </AxisText>
+    </g>
+  ))
 }

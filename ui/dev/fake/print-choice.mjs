@@ -31,7 +31,7 @@ export function install(fake) {
       pending = null
     } else {
       if (!p.FILE) throw rpcError('VO_PRINT_CHOICE needs FILE=')
-      if (['printing', 'paused'].includes(state.status.print_stats.state)) throw rpcError('A print is running; choose for the next one when it has ended.')
+      if (fake.printing()) throw rpcError('A print is running; choose for the next one when it has ended.')
       if (p.MESH_PROFILE && !(p.MESH_PROFILE in (state.status.bed_mesh?.profiles ?? {}))) throw rpcError(`No saved bed mesh is named '${p.MESH_PROFILE}'.`)
       if (p.POLAR_COOLER != null && !state.status['output_pin polar_cooler']) throw rpcError('This printer has no polar cooler.')
       pending = { file: p.FILE.replace(/^\//, ''), mesh: p.MESH_PROFILE ?? null, polar: p.POLAR_COOLER == null ? null : Number(p.POLAR_COOLER) }

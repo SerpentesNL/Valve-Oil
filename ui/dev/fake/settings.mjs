@@ -343,11 +343,7 @@ export function install(fake) {
     return undefined
   }
 
-  const send = (res, code, body) => {
-    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(body))
-    return true
-  }
+  const send = fake.json
 
   fake.http(async (req, res, path) => {
     if (!path.startsWith('/vo-addons/')) return false
@@ -358,14 +354,8 @@ export function install(fake) {
     if (req.method === 'GET') return route.length === 2 && route[1] === 'addons' ? send(res, 200, list()) : send(res, 404, { error: 'Not found.' })
     if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed.' })
     if (req.headers['x-valve-oil'] !== 'addons') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let body = {}
-    try {
-      body = raw ? JSON.parse(raw) : {}
-    } catch {
-      return send(res, 400, { error: 'Expected a JSON request.' })
-    }
+    const body = await fake.jsonBody(req, res)
+    if (body === undefined) return true
     const [, kind, id, action] = route
     if (kind !== 'addons' || !ADDONS[id] || !action) return send(res, 404, { error: 'Not found.' })
     try {
@@ -383,11 +373,5 @@ export function install(fake) {
     return send(res, 202, { job: startJob(id, action, body) })
   })
 
-  fake.gcode((C, p) => {
-    if (C !== 'VO_ADDONS') return false
-    applyAddons((p.NAME ?? 'none').toLowerCase())
-    fake.pushConsole(`// Add-ons: ${addons.scenario}`)
-    return true
-  })
-  fake.commands({ VO_ADDONS: 'Fake: switch the add-ons service to a scenario (NAME=none|installed|linking|busy|foreign|failed|absent)' })
+  fake.scenarioCommand('VO_ADDONS', 'Fake: switch the add-ons service to a scenario (NAME=none|installed|linking|busy|foreign|failed|absent)', 'none', (name) => (applyAddons(name), `Add-ons: ${addons.scenario}`))
 }

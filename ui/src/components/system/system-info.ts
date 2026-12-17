@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
-import { client, useConnected, usePrinter } from '../../state/printer'
-import { errorText } from '../../lib/browser'
+import { client, useConnected, useKlippyReady } from '../../state/printer'
 import { createStore, useStore } from '../../lib/store'
 import { setTotalMemory } from './metrics'
 
@@ -8,31 +7,26 @@ import { setTotalMemory } from './metrics'
 // reconnect. Service states follow notify_service_state_changed.
 
 export type ServiceState = { active_state: string; sub_state: string }
-export type NetworkInterface = { mac_address?: string; ip_addresses?: { family: string; address: string; is_link_local?: boolean }[] }
+export type NetworkInterface = { ip_addresses?: { family: string; address: string; is_link_local?: boolean }[] }
 export type SystemInfo = {
   python?: { version_string?: string }
-  cpu_info?: { cpu_count?: number; bits?: string; processor?: string; cpu_desc?: string; hardware_desc?: string; model?: string; total_memory?: number; memory_units?: string }
-  distribution?: { name?: string; id?: string; version?: string; like?: string; codename?: string; release_info?: { version_id?: string }; kernel_version?: string }
+  cpu_info?: { cpu_count?: number; bits?: string; processor?: string; cpu_desc?: string; hardware_desc?: string; model?: string; total_memory?: number }
+  distribution?: { name?: string; id?: string; like?: string; codename?: string; release_info?: { version_id?: string }; kernel_version?: string }
   virtualization?: { virt_type?: string; virt_identifier?: string }
   network?: Record<string, NetworkInterface>
-  canbus?: Record<string, unknown>
-  available_services?: string[]
   service_state?: Record<string, ServiceState>
-  instance_ids?: { moonraker?: string; klipper?: string }
 }
 export type ServerInfo = {
   moonraker_version?: string
   api_version_string?: string
   failed_components?: string[]
   warnings?: string[]
-  components?: string[]
-  registered_directories?: string[]
   missing_klippy_requirements?: string[]
 }
-export type PrinterInfo = { hostname?: string; software_version?: string; state_message?: string; app?: string }
+export type PrinterInfo = { hostname?: string; software_version?: string }
 
-type Info = { system: SystemInfo | null; server: ServerInfo | null; printer: PrinterInfo | null; loading: boolean; error: string | null }
-const info = createStore<Info>({ system: null, server: null, printer: null, loading: false, error: null })
+type Info = { system: SystemInfo | null; server: ServerInfo | null; printer: PrinterInfo | null; loading: boolean }
+const info = createStore<Info>({ system: null, server: null, printer: null, loading: false })
 
 export async function refreshSystemInfo() {
   info.set((s) => ({ ...s, loading: true }))
@@ -47,7 +41,6 @@ export async function refreshSystemInfo() {
     server: srv.status === 'fulfilled' ? srv.value : s.server,
     printer: pri.status === 'fulfilled' ? pri.value : s.printer,
     loading: false,
-    error: sys.status === 'rejected' ? errorText(sys.reason) : null,
   }))
 }
 
@@ -68,7 +61,7 @@ client.on('notify_service_state_changed', (p) => {
  */
 export function useLoadSystemInfo(wanted: boolean) {
   const open = useConnected()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   useEffect(() => {
     if (open && wanted) refreshSystemInfo()
   }, [open, ready, wanted])

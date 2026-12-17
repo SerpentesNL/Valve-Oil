@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { client } from '../../../state/printer'
 import { LiveConnection, type ConnectionState, type LiveEnv } from './live-connection'
 import { LiveData } from './live-data'
-import { liveSocketUrl } from './live-url'
+import { socketUrl } from '../../../lib/socket-url'
 import { holdMessage, samePeaks, stopHoldMessage, tapMessage, type LivePeak, type TapState } from './live-protocol'
 import { t } from '../../../i18n'
 
@@ -13,7 +13,7 @@ export function browserLiveEnv(): LiveEnv {
   return {
     // A one-shot token proves this session when Moonraker requires logins, as the Printer screen card does.
     token: async () => (await client.call<string>('access.oneshot_token')) ?? '',
-    url: (token) => liveSocketUrl(client.httpBase, token),
+    url: (token) => socketUrl('/vo-status/live', client.httpBase, token),
     socket: (url) => new WebSocket(url) as unknown as ReturnType<LiveEnv['socket']>,
     doc: document,
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),
@@ -21,7 +21,7 @@ export function browserLiveEnv(): LiveEnv {
   }
 }
 
-export type TapResult = { state: TapState; peaks: LivePeak[]; at: number }
+export type TapResult = { state: TapState; peaks: LivePeak[] }
 
 export type LiveAccel = {
   data: LiveData
@@ -29,7 +29,6 @@ export type LiveAccel = {
   reason: string | null
   peaks: LivePeak[]
   tap: TapResult | null
-  connected: boolean
   sendTap(): boolean
   resume(): boolean
   hold(axis: 'x' | 'y', freq: number): boolean
@@ -65,7 +64,7 @@ export function useLiveAccel(
       frame: (f) => (f.type === 'spectrum' ? data.pushSpectrum(f) : data.pushTraces(f, performance.now())),
       text: (f) => {
         if (f.type === 'peaks') setPeaks((p) => (samePeaks(p, f.peaks) ? p : f.peaks))
-        else if (f.type === 'tap') setTap({ state: f.state, peaks: f.peaks, at: Date.now() })
+        else if (f.type === 'tap') setTap({ state: f.state, peaks: f.peaks })
       },
       state: (s, r) => {
         setState(s)
@@ -99,10 +98,9 @@ export function useLiveAccel(
     reason,
     peaks,
     tap,
-    connected: state === 'streaming',
     sendTap: () => {
       const ok = !!conn.current?.send(tapMessage())
-      if (ok) setTap({ state: 'armed', peaks: [], at: Date.now() })
+      if (ok) setTap({ state: 'armed', peaks: [] })
       return ok
     },
     resume: () => !!conn.current?.resume(),

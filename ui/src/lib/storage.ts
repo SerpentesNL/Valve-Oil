@@ -1,3 +1,5 @@
+import { saveLocal } from './browser'
+
 // Browser storage under keys Valve Oil UI has renamed. A value saved under the old key moves to the new one the first
 // time it's read, so operators keep what they saved (closed update results, an update in progress) across the rename.
 
@@ -17,4 +19,22 @@ export function getRenamedItem(storage: Storage, key: string, oldKey: string): s
     // Private browsing can refuse storage; the old value still counts for this page.
   }
   return old
+}
+
+/** A list of ids kept as JSON in localStorage under `key`, or `oldKey` before it; empty when there's none or it can't be read. */
+export function readIdList(key: string, oldKey: string): string[] {
+  try {
+    const value: unknown = JSON.parse(getRenamedItem(localStorage, key, oldKey) ?? '[]')
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** `ids` with `id` added, keeping the newest `kept`, and saved under `key`; null when `id` is there already. */
+export function withId(ids: string[], id: string, kept: number, key: string): string[] | null {
+  if (ids.includes(id)) return null
+  const next = [...ids, id].slice(-kept)
+  saveLocal(key, JSON.stringify(next))
+  return next
 }

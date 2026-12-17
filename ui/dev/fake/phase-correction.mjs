@@ -17,7 +17,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 const FOLDER = 'vo_phase_correction'
 const STATES = ['ready', 'off', 'uncalibrated', 'setup-changed', 'unavailable']
 const MOTORS = ['stepper_x', 'stepper_y']
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // VO_PC_FIXTURES=<folder> serves other reports, such as ones copied from a printer.
 const FIXTURES = process.env.VO_PC_FIXTURES ? new URL(`file://${process.env.VO_PC_FIXTURES.replace(/\/?$/, '/')}`) : new URL('../../src/components/tune/fixtures/phase_correction/', import.meta.url)
 
@@ -47,16 +46,9 @@ const sessionDate = (session) => {
 /** Days from a time to now, for a file's modified time; never negative. */
 const ageOf = (d) => Math.max(0, (Date.now() - d.getTime()) / 86400e3)
 
-const stamp = (d) => {
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-}
-
 export function install(fake) {
-  const { set, pushConsole, rpcError } = fake
+  const { set, pushConsole, rpcError, sleep, stamp, printing, homed } = fake
   const fx = fixtures()
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
-  const homed = () => ['x', 'y', 'z'].every((a) => (fake.state.status.toolhead?.homed_axes ?? '').includes(a))
   const xyHomed = () => ['x', 'y'].every((a) => (fake.state.status.toolhead?.homed_axes ?? '').includes(a))
   let status = {}
   let stopping = false

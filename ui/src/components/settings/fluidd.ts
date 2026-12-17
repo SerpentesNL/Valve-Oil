@@ -23,7 +23,6 @@ export const UI_DEFAULTS = {
   'general.showScrewsTiltAdjustDialogAutomatically': true,
   'general.textSortOrder': 'default',
   'general.filesAndFoldersDragAndDrop': true,
-  'general.showRateOfChange': false,
   'warnings.warnOnCpuThrottled': true,
   'warnings.warnOnStepperDriverOverheating': true,
   'editor.confirmDirtyEditorClose': true,

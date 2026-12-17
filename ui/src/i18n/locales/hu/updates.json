@@ -1,6 +1,5 @@
 {
   "title": "Frissítések",
-  "refresh": "Frissítés",
   "unavailable": "A Valve Oil frissítési állapota ezen a gépen nem érhető el.",
   "loading": "Valve Oil állapotának lekérése…",
   "reconnecting": "Várakozás a nyomtatóra. Frissítés közben újraindulnak a szolgáltatások, ezért ez várható. Az oldal magától újracsatlakozik.",
@@ -19,7 +18,6 @@
     "waiting": "Telepítésre vár",
     "up_to_date": "Naprakész",
     "release": "Valve Oil-kiadás",
-    "unknown": "Ismeretlen",
     "dev_build": "Fejlesztői verzió",
     "dev_build_commit": "Fejlesztői változat {{commit}}",
     "qidi_firmware": "QIDI firmware",
@@ -270,7 +268,6 @@
     "attach": "Beküldés előtt húzd a ZIP-et a <b>Logs and files</b> mezőbe.",
     "reminder": "A csomag csatolásáig automatikus emlékeztető érkezik.",
     "again": "Újbóli letöltés",
-    "retry": "Újra",
     "open": "Hibajegy megnyitása a GitHubon"
   }
 }

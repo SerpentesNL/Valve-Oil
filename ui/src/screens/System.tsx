@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Segmented } from '../components/ui'
-import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { DashboardPage, regionPage, stack } from '../dashboard'
 import { href, useSubPath } from '../lib/router'
 import { useLoadSystemInfo } from '../components/system/system-info'
 import { Overview } from '../components/system/Overview'
@@ -24,26 +24,16 @@ export function SystemScreen() {
     if (sub === 'screen') setScreenPopped(true)
     if (sub === 'ssh') openPopOut()
   }, [sub])
-  const placements: Placement[] = [
-    { id: 'tabs', x: 0, y: 0, width: 1, sizing: 'intrinsic' },
-    { id: tab, x: 0, y: 1, width: 1, sizing: 'intrinsic' },
-  ]
-  const definition: PageDefinition<'system'> = {
+  const definition = regionPage({
     route: 'system', title: t('system.title'),
-    allowedKinds: ['tabs', ...TABS],
-    blocks: ['tabs', ...TABS].map((id) => ({ id, kind: 'region', widget: id })),
-    registry: {
-      tabs: { kind: 'region', render: () => <Segmented value={tab} label={t('system.title')} options={TABS.map((v) => ({ value: v, label: t(`system.tabs.${v}` as MessageKey), href: v === 'overview' ? href('system') : href('system', v) }))} /> },
-      overview: { kind: 'region', render: () => <Overview /> },
-      services: { kind: 'region', render: () => <Services /> },
-      logs: { kind: 'region', render: () => <Logs /> },
-      diagnostics: { kind: 'region', render: () => <Diagnostics /> },
+    regions: {
+      tabs: () => <Segmented value={tab} label={t('system.title')} options={TABS.map((v) => ({ value: v, label: t(`system.tabs.${v}` as MessageKey), href: v === 'overview' ? href('system') : href('system', v) }))} />,
+      overview: () => <Overview />,
+      services: () => <Services />,
+      logs: () => <Logs />,
+      diagnostics: () => <Diagnostics />,
     },
-    template: { id: 'system', sizes: {
-      desktop: { mode: 'flow', columns: 1, gap: 14, placements },
-      tablet: { mode: 'flow', columns: 1, gap: 14, placements },
-      phone: { mode: 'flow', columns: 1, gap: 14, placements },
-    } },
-  }
+    grid: stack(['tabs', tab]),
+  })
   return <DashboardPage definition={definition} />
 }

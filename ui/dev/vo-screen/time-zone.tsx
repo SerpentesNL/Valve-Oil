@@ -1,25 +1,12 @@
 // The printer's time zone: the VO screen's Time zone row on Settings → About and its page of regions and places, and
 // Valve Oil UI's Settings → General row with the Updates screen's line about it.
 import { ChevronRight, Check, Clock, Globe, Info, Monitor, RefreshCw, SlidersHorizontal, Wifi } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { Frame, Segments } from './main'
+import { Back, chosen } from './system'
 import { Row, SettingsCard } from '../../src/components/settings/common'
 
 const ZONE = 'America/Chicago'
 const NOW = '14:32'
-
-function Back({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      <button className="btn h-[38px] w-[44px] p-0!">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
-      </button>
-      <div className="min-w-0 truncate text-[18px] font-bold">{children}</div>
-    </div>
-  )
-}
-
-const chosen = 'bg-accent-tint! text-accent-ink! shadow-[inset_0_0_0_1.5px_var(--accent)]!'
 
 // ---- the VO screen ----------------------------------------------------------------------------------------------------
 

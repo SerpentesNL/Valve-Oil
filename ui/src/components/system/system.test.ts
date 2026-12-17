@@ -4,54 +4,20 @@ import { createBuffer, klipperChartValues, mcuChartValues, pushSample } from './
 import { collectorObjects, collectorPath, referencedObjects } from './collectors'
 import { MAX_LINES, hasMore, readEarlier, readNew, readTail, shownBytes, tailFrom } from './log-tail'
 import { faultReportName, parseFaultCheck } from './fault-check'
-
-function fakeStorage() {
-  const values = new Map<string, string>()
-  return {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, value),
-    removeItem: (key: string) => void values.delete(key),
-  }
-}
-
-function statusResponse(busy: boolean) {
-  return new Response(
-    JSON.stringify({
-      schema: 1,
-      updated_at: '2026-11-23T20:00:00Z',
-      release: { installed: '26.11.23.1' },
-      printer: { id: 'max4', name: 'QIDI Max 4', firmware: '01.01.07.01', target_firmware: '01.01.07.01' },
-      auto_update: { enabled: true, scheduled: true },
-      check: { at: '2026-11-23T20:00:00Z', result: 'ok', message: '', next_at: null },
-      pending: [],
-      boards: [],
-      run: null,
-      job: null,
-      busy,
-      printer_busy: false,
-      update_now: { allowed: !busy, blocked_by: busy ? [{ code: 'run_in_progress', message: 'an update is running' }] : [] },
-    }),
-    { status: 200, headers: { 'Content-Type': 'application/json' } },
-  )
-}
+import { answering, statusResponse, stubPage } from '../../state/test-page'
 
 type LiveCase = 'idle' | 'running' | 'network failure' | 'HTTP failure' | 'timeout' | 'malformed payload' | 'stale cache'
 type ActionCase = 'klipper service start' | 'klipper service stop' | 'klipper service restart' | 'moonraker service start' | 'moonraker service restart' | 'Klipper restart' | 'firmware restart' | 'Klipper service recovery' | 'host reboot' | 'host shutdown'
 
 async function actionHarness(state: LiveCase) {
-  vi.resetModules()
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', fakeStorage())
-  vi.stubGlobal('sessionStorage', fakeStorage())
-  vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
   const response = state === 'idle' || state === 'stale cache' ? statusResponse(false)
     : state === 'running' ? statusResponse(true)
       : state === 'malformed payload' ? new Response('{}', { status: 200 })
         : state === 'HTTP failure' ? new Response(JSON.stringify({ error: 'unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
           : state === 'timeout' ? new DOMException('The operation timed out', 'TimeoutError')
             : new TypeError('Failed to fetch')
-  const fetchMock = vi.fn().mockImplementation(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)))
-  vi.stubGlobal('fetch', fetchMock)
+  const fetchMock = answering(response)
+  stubPage(fetchMock)
   const actions = await import('./Services')
   const { client } = await import('../../state/printer')
   if (state === 'stale cache') {
@@ -338,12 +304,12 @@ describe('fault-check.ts', () => {
       expect(check?.state).toBe('done')
       expect(check?.report).toBe('Valve Oil diagnostics\n')
       expect(check?.result?.checked).toMatchObject({ from: '2026-11-20 08:00:00', to: '2026-11-22 11:59:59', complete: true, stopped: null })
-      expect(check?.result?.findings).toEqual([finding()])
+      expect(check?.result?.findings).toEqual([finding({ fixed_in: undefined })])
     })
 
     it('reads no check, a running one, and a failed one', () => {
       expect(parseFaultCheck({ state: 'idle', since: null, started_at: null, finished_at: null, error: null, result: null, report: null })?.state).toBe('idle')
-      expect(parseFaultCheck({ state: 'running', since: 'day', started_at: '2026-11-22T12:00:00Z' })).toMatchObject({ state: 'running', since: 'day', result: null })
+      expect(parseFaultCheck({ state: 'running', since: 'day', started_at: '2026-11-22T12:00:00Z' })).toMatchObject({ state: 'running', result: null })
       expect(parseFaultCheck({ state: 'failed', error: 'The check could not be run.' })).toMatchObject({ state: 'failed', error: 'The check could not be run.', result: null })
     })
 

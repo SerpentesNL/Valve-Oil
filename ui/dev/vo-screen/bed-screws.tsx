@@ -2,20 +2,12 @@
 // VO_CORNER_BED_SCREW_CHECK (Klipper's SCREWS_TILT_CALCULATE after homing and Z tilt) and Klipper's by-hand
 // BED_SCREWS_ADJUST, as Valve Oil UI's Tune → Bed → Bed leveling runs them.
 import type { ReactNode } from 'react'
-import { Anchor, ArrowLeft, Check, ChevronRight, CircleAlert, Hand, Scale, X } from 'lucide-react'
+import { Anchor, Check, ChevronRight, CircleAlert, Hand, Scale, X } from 'lucide-react'
 import { Frame } from './main'
 import { SettingsFrame } from './system'
+import { Back } from './flow'
 
 type Corner = 'fl' | 'fr' | 'rr' | 'rl'
-
-function Back({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      <button className="btn h-[38px] w-[44px] p-0!"><ArrowLeft size={20} /></button>
-      <div className="min-w-0 truncate text-[18px] font-bold">{children}</div>
-    </div>
-  )
-}
 
 function Page({ children, side, overlay }: { children: ReactNode; side: ReactNode; overlay?: ReactNode }) {
   return (

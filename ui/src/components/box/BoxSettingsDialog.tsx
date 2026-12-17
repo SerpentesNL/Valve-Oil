@@ -3,11 +3,11 @@
 // Boxes get it too (boxCommands.setting). Use QIDI Box, whether prints use the Box, is switched on the Box card itself
 // (BoxDeck).
 import { Dialog, Toggle } from '../ui'
-import { attempt } from '../toast'
 import { boxCommands, type BoxSetting, type BoxState } from '../../state/box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { BoxMotion } from './BoxMotion'
 import { t, type MessageKey } from '../../i18n'
+import { send } from '../control/common'
 
 // Each setting's title and help are box.settings.<key> and box.settings.<key>_help.
 const SETTINGS: BoxSetting[] = ['auto_read_rfid', 'auto_init_detect']
@@ -15,7 +15,7 @@ const row = (key: BoxSetting, value: boolean) => ({ key, title: t(`box.settings.
 
 export function BoxSettingsDialog({ box, open, onClose }: { box: BoxState; open: boolean; onClose: () => void }) {
   const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const hasMotion = usePrinter((s) => s.status.vo_box_feed_motion != null)
   const rows = SETTINGS.map((key) => row(key, Number(variables[key] ?? 0) === 1))
   return (
@@ -27,7 +27,7 @@ export function BoxSettingsDialog({ box, open, onClose }: { box: BoxState; open:
               <div className="font-semibold">{r.title}</div>
               <div className="text-[12.5px] text-ink-3">{r.help}</div>
             </div>
-            <Toggle checked={r.value} label={r.title} disabled={!ready} onChange={(v) => attempt(() => runGcode(boxCommands.setting(r.key, v, box)))} />
+            <Toggle checked={r.value} label={r.title} disabled={!ready} onChange={(v) => send(boxCommands.setting(r.key, v, box))} />
           </label>
         ))}
       </div>

@@ -1,13 +1,13 @@
 import { useMemo, type ReactNode } from 'react'
 import { Activity, Bell, Box, CircleHelp, Fan, Gauge, Play, RotateCcw, Save, ShieldCheck } from 'lucide-react'
 import { Stepper, Toggle } from '../ui'
-import { attempt } from '../toast'
 import { gcode } from '../control/gcode'
-import { runGcode, usePrinter } from '../../state/printer'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { useBoxPresent } from '../../state/box'
 import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingCommand, voSettingInUse, voSettingValue, type MeshGridStatus, type Pair, type VoChoice, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
 import { Row, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
+import { send } from '../control/common'
 
 // Valve Oil's saved settings, the ones docs/settings.md lists, grouped as cards. Each is saved on the printer with
 // SAVE_VARIABLE and takes effect at once unless it says otherwise. A printer without the hardware a setting is for
@@ -37,7 +37,7 @@ export function PrinterSettings() {
     IN_USE.forEach(([object, field], i) => ((out[object] ??= {})[field] = inUseValues[i]))
     return out
   }, [inUseValues])
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const gridStatus = usePrinter((s) => s.status.vo_bed_mesh_grid)
   const grid = useMemo(() => meshGridStatus(gridStatus), [gridStatus])
   const context: VoSettingContext = { objects, closedLoop, box, meshGrid: !!grid }
@@ -80,18 +80,27 @@ function SettingTitle({ name, doc }: { name: string; doc: string }) {
   )
 }
 
-function ResetButton({ value, disabled, onClick }: { value: string; disabled: boolean; onClick: () => void }) {
+/** A button that reads as a link in a setting's text. */
+function TextButton({ disabled, onClick, children }: { disabled: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" className="inline-flex items-center gap-1 border-0 bg-transparent p-0 align-baseline font-medium text-accent-ink hover:underline" disabled={disabled} onClick={onClick}>
-      <RotateCcw size={11} /> {t('settings.printer.reset', { value })}
+      {children}
     </button>
+  )
+}
+
+function ResetButton({ value, disabled, onClick }: { value: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <TextButton disabled={disabled} onClick={onClick}>
+      <RotateCcw size={11} /> {t('settings.printer.reset', { value })}
+    </TextButton>
   )
 }
 
 // inUse: the config's own value, in use while nothing is saved, which a QIDI update puts back to stock.
 function SettingRow({ setting, value, inUse, disabled, inactive }: { setting: VoValueSetting; value: boolean | number | string; inUse?: boolean | number | string; disabled: boolean; inactive: boolean }) {
   const name = t(`settings.printer.${setting.name}` as MessageKey)
-  const save = (v: boolean | number | string) => attempt(() => runGcode(voSettingCommand(setting, v)))
+  const save = (v: boolean | number | string) => send(voSettingCommand(setting, v))
   const changed = inUse === undefined && value !== setting.default
   const title = <SettingTitle name={name} doc={setting.doc} />
   const sub = (setting.bare ? setting.restart || changed || inUse !== undefined : true) && (
@@ -101,12 +110,12 @@ function SettingRow({ setting, value, inUse, disabled, inactive }: { setting: Vo
       {inUse !== undefined && (
         <>
           {t('settings.printer.in_config')}{' '}
-          <button type="button" className="inline-flex items-center gap-1 border-0 bg-transparent p-0 align-baseline font-medium text-accent-ink hover:underline" disabled={disabled} onClick={() => save(inUse)}>
+          <TextButton disabled={disabled} onClick={() => save(inUse)}>
             <Save size={11} /> {t('settings.printer.keep', { value: shownValue(setting, inUse) })}
-          </button>
+          </TextButton>
         </>
       )}
-      {changed && <ResetButton value={shownDefault(setting)} disabled={disabled} onClick={() => save(setting.default)} />}
+      {changed && <ResetButton value={shownValue(setting, setting.default)} disabled={disabled} onClick={() => save(setting.default)} />}
     </>
   )
   const className = inactive ? 'opacity-55' : ''
@@ -139,7 +148,7 @@ function MeshGridRow({ setting, status, variables, disabled }: { setting: VoMesh
   const value = values[setting.option]
   const configured = status[setting.option]
   const count = setting.option === 'probe_count'
-  const save = (v: Pair | null) => attempt(() => runGcode(meshGridCommand(setting.option, v)))
+  const save = (v: Pair | null) => send(meshGridCommand(setting.option, v))
   const changed = value[0] !== configured[0] || value[1] !== configured[1]
   const shown = count ? `${configured[0]} × ${configured[1]}` : `${configured[0]}, ${configured[1]} mm`
   const sub = (
@@ -179,7 +188,7 @@ function Choice({ setting, value, disabled, onChange, label }: { setting: VoChoi
         ))}
       </select>
       {test && (
-        <button type="button" className="btn btn-sm" disabled={disabled || value === 'off'} onClick={() => attempt(() => runGcode(gcode`${test} TUNE=${value}`))}>
+        <button type="button" className="btn btn-sm" disabled={disabled || value === 'off'} onClick={() => send(gcode`${test} TUNE=${value}`)}>
           <Play size={13} /> {t('settings.printer.play')}
         </button>
       )}
@@ -203,8 +212,6 @@ function MeshProfile({ value, disabled, onChange, label }: { value: string; disa
     </select>
   )
 }
-
-const shownDefault = (setting: VoValueSetting) => shownValue(setting, setting.default)
 
 function shownValue(setting: VoValueSetting, value: boolean | number | string) {
   if (setting.kind === 'switch') return t(value ? 'settings.printer.on' : 'settings.printer.off')

@@ -63,7 +63,7 @@ export function FilamentPicker({ database, value, onChange, disabled }: { databa
       </div>
       {current && <PillRow label={t('box.picker.brand')} options={brands} value={current.vendor} onChange={pickBrand} disabled={disabled} />}
       {products.length > 1 && (
-        <PillRow label={t('box.picker.filament')} options={products.map((f) => f.id)} value={current?.id ?? null} onChange={onChange} disabled={disabled} render={(id) => productLabel(database.find((f) => f.id === id)!)} />
+        <PillRow label={t('common.filament')} options={products.map((f) => f.id)} value={current?.id ?? null} onChange={onChange} disabled={disabled} render={(id) => productLabel(database.find((f) => f.id === id)!)} />
       )}
     </div>
   )
@@ -81,13 +81,12 @@ function Swatch({ hex, on, size, title, disabled, onPick }: { hex: string; on: b
 
 /**
  * Colors in use in the Box's slots, each once with the slots holding it, then the palette and a custom color behind +. `cols` lays the palette out that many to a row on wider screens.
- * The label row names the chosen color, and `label={false}` leaves it out.
+ * The label row names the chosen color.
  */
-export function ColorSwatches({ value, onChange, inUse = [], cols, label, disabled, size = 30 }: { value: string | null; onChange: (c: string) => void; inUse?: InUseColor[]; cols?: number; label?: ReactNode | false; disabled?: boolean; size?: number }) {
+export function ColorSwatches({ value, onChange, inUse, cols, disabled, size = 30 }: { value: string | null; onChange: (c: string) => void; inUse: InUseColor[]; cols?: number; disabled?: boolean; size?: number }) {
   const input = useRef<HTMLInputElement>(null)
   const picked = value?.toUpperCase() ?? null
   const isCustom = picked != null && !PALETTE_HEXES.some((c) => sameColor(c, picked))
-  const name = (hex: string) => colorLabel(hex)
   return (
     <div className="grid gap-3">
       {inUse.length > 0 && (
@@ -96,7 +95,7 @@ export function ColorSwatches({ value, onChange, inUse = [], cols, label, disabl
           <div className="flex flex-wrap gap-x-3 gap-y-2" role="radiogroup" aria-label={t('box.picker.in_use')}>
             {inUse.map((c) => (
               <div key={c.hex} className="grid justify-items-center gap-1 text-center" style={{ maxWidth: Math.max(44, size + 14) }}>
-                <Swatch hex={c.hex} on={sameColor(picked, c.hex)} size={size} title={`${c.slots.join(' ')} · ${name(c.hex)}`} disabled={disabled} onPick={() => onChange(c.hex)} />
+                <Swatch hex={c.hex} on={sameColor(picked, c.hex)} size={size} title={`${c.slots.join(' ')} · ${colorLabel(c.hex)}`} disabled={disabled} onPick={() => onChange(c.hex)} />
                 <span className="text-[11px] leading-tight font-semibold text-ink-3">{c.slots.join(' ')}</span>
               </div>
             ))}
@@ -104,15 +103,13 @@ export function ColorSwatches({ value, onChange, inUse = [], cols, label, disabl
         </div>
       )}
       <div className="grid gap-2">
-        {label !== false && (
-          <div className="flex min-w-0 items-baseline gap-2">
-            <SectionLabel>{label ?? t('box.picker.color')}</SectionLabel>
-            {picked && <span className="truncate text-[12.5px] text-ink-3">{name(picked)}</span>}
-          </div>
-        )}
-        <div className={`flex flex-wrap gap-2 ${cols ? 'md:grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, ${size}px)` } : undefined} role="radiogroup" aria-label={t('box.picker.color')}>
+        <div className="flex min-w-0 items-baseline gap-2">
+          <SectionLabel>{t('common.color')}</SectionLabel>
+          {picked && <span className="truncate text-[12.5px] text-ink-3">{colorLabel(picked)}</span>}
+        </div>
+        <div className={`flex flex-wrap gap-2 ${cols ? 'md:grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, ${size}px)` } : undefined} role="radiogroup" aria-label={t('common.color')}>
           {PALETTE_HEXES.map((c) => (
-            <Swatch key={c} hex={c} on={sameColor(picked, c)} size={size} title={name(c)} disabled={disabled} onPick={() => onChange(c.toUpperCase())} />
+            <Swatch key={c} hex={c} on={sameColor(picked, c)} size={size} title={colorLabel(c)} disabled={disabled} onPick={() => onChange(c.toUpperCase())} />
           ))}
           <span className="relative flex-none">
             <button
@@ -121,8 +118,8 @@ export function ColorSwatches({ value, onChange, inUse = [], cols, label, disabl
               onClick={() => input.current?.click()}
               className="grid place-items-center rounded-full border border-dashed border-line-strong p-0 text-ink-2 disabled:opacity-45"
               style={{ width: size, height: size, background: isCustom ? picked! : 'transparent', boxShadow: isCustom ? ring(true) : undefined }}
-              aria-label={isCustom ? name(picked!) : t('box.picker.custom_color')}
-              title={isCustom ? name(picked!) : t('box.picker.custom_color')}
+              aria-label={isCustom ? colorLabel(picked!) : t('box.picker.custom_color')}
+              title={isCustom ? colorLabel(picked!) : t('box.picker.custom_color')}
             >
               {isCustom ? <Check size={Math.round(size * 0.5)} color={qidiTextColor(picked)} /> : <Plus size={14} />}
             </button>

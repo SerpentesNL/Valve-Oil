@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from './printer'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../qidi/qidi-box'
+import { misreadGcodeNumber } from '../components/control/gcode'
 import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus, tagFormat, tagSets, type BoxState, type Lists, type SlotActions } from './box-model'
 
 type Status = PrinterState['status']
@@ -91,6 +92,12 @@ describe('Box commands on firmware 01.01.07.01', () => {
     expect(boxCommands.load(b, 0)).toBe('LOAD_FILAMENT_CONTROL SLOT=0')
     expect(boxCommands.load(b, SLOT_2B)).toBe('LOAD_FILAMENT_CONTROL SLOT=5')
     expect(boxCommands.rfid(b, SLOT_2B)).toBe('READ_RFID SLOT=5')
+  })
+
+  it('writes a tag with its colours as hex, which runGcode doesn\'t take for misread numbers', () => {
+    const script = boxCommands.writeTag(5, '1', ['#00e676', '#ff0000'])
+    expect(script).toBe('VO_BOX_RFID_WRITE SLOT=5 FILAMENT=1 COLORS=00E676,FF0000')
+    expect(misreadGcodeNumber(boxCommands.writeTag(5, '1', ['#00e676']))).toBeNull()
   })
 
   it('unloads and ejects with QIDI’s heated flow when Valve Oil’s cold cut is not installed', () => {

@@ -2,11 +2,13 @@
 // motor harmonics' ridges along their diagonals, and the change in dB as a flat heat map beside it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Segmented } from '../ui'
+import { ChartTip, Segmented } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
+import { signed } from './chart'
+import { AxisText } from '../chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { orbitProject, type OrbitView, type Projected } from './orbit'
+import { dragTurn, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
@@ -88,11 +90,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const c = canvas.current
     if (!c) return
     const dpr = window.devicePixelRatio || 1
-    // Setting a canvas's size clears and reallocates it, so only a new size sets it.
-    const W = Math.round(width * dpr)
-    const H = Math.round(height * dpr)
-    if (c.width !== W) c.width = W
-    if (c.height !== H) c.height = H
+    sizeCanvas(c, width, height, dpr)
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -113,24 +111,15 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const f1 = freqs[freqs.length - 1]
     const s0 = speeds[0]
     const s1 = speeds[speeds.length - 1]
-    const seg = (a: Projected, b: Projected) => {
-      ctx.beginPath()
-      ctx.moveTo(a.sx, a.sy)
-      ctx.lineTo(b.sx, b.sy)
-      ctx.stroke()
-    }
     // The floor with its frequency and speed lines.
     ctx.lineWidth = 1
     ctx.strokeStyle = line
     ctx.globalAlpha = 0.55
     const fTicks = logTicks(f0, f1, width < 560 ? 120 : 260)
-    for (const f of fTicks) seg(project(f, s0, lo), project(f, s1, lo))
-    for (const s of speeds) seg(project(f0, s, lo), project(f1, s, lo))
+    for (const f of fTicks) seg(ctx, project(f, s0, lo), project(f, s1, lo))
+    for (const s of speeds) seg(ctx, project(f0, s, lo), project(f1, s, lo))
     ctx.globalAlpha = 1
-    const corners = [project(f0, s0, lo), project(f1, s0, lo), project(f1, s1, lo), project(f0, s1, lo)]
-    ctx.beginPath()
-    corners.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)))
-    ctx.closePath()
+    shape(ctx, [project(f0, s0, lo), project(f1, s0, lo), project(f1, s1, lo), project(f0, s1, lo)])
     ctx.stroke()
     // The height axis on the corner farthest back.
     const cornerFS: [number, number][] = [
@@ -140,7 +129,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       [f0, s1],
     ]
     const back = cornerFS.reduce((best, k) => (project(k[0], k[1], lo).depth < project(best[0], best[1], lo).depth ? k : best))
-    seg(project(back[0], back[1], lo), project(back[0], back[1], hi))
+    seg(ctx, project(back[0], back[1], lo), project(back[0], back[1], hi))
     ctx.fillStyle = ink
     ctx.font = font
     ctx.textAlign = 'right'
@@ -182,9 +171,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     quads.sort((a, b) => a.depth - b.depth)
     ctx.lineJoin = 'round'
     for (const q of quads) {
-      ctx.beginPath()
-      q.pts.forEach((p, k) => (k ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)))
-      ctx.closePath()
+      shape(ctx, q.pts)
       ctx.fillStyle = q.fill
       ctx.fill()
       ctx.strokeStyle = q.fill
@@ -224,12 +211,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
         ctx.lineWidth = 1
         ctx.strokeStyle = ghostInk
         line(ghost)
-        ghost.forEach((g, n) => {
-          ctx.beginPath()
-          ctx.moveTo(g.sx, g.sy)
-          ctx.lineTo(path[n].sx, path[n].sy)
-          ctx.stroke()
-        })
+        ghost.forEach((g, n) => seg(ctx, g, path[n]))
         ctx.globalAlpha = 1
       }
       ctx.setLineDash([4, 3])
@@ -254,24 +236,11 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const id = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(id)
   }, [draw])
-  useEffect(() => {
-    const mo = new MutationObserver(() => {
-      colors.current = null
-      drawRef.current()
-    })
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  }, [])
-  useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      setView((v) => ({ ...v, zoom: Math.min(3, Math.max(0.5, v.zoom * Math.exp(-e.deltaY * 0.0015))) }))
-    }
-    c.addEventListener('wheel', onWheel, { passive: false })
-    return () => c.removeEventListener('wheel', onWheel)
-  }, [])
+  useThemeChange(() => {
+    colors.current = null
+    drawRef.current()
+  })
+  useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number): Hover | null => {
     let best: (Hover & { d: number }) | null = null
@@ -322,11 +291,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           onPointerMove={(e) => {
             const d = drag.current
             if (d) {
-              const dx = e.clientX - d.x
-              const dy = e.clientY - d.y
-              d.x = e.clientX
-              d.y = e.clientY
-              setView((v) => ({ ...v, az: v.az + dx * 0.45, el: Math.min(89, Math.max(5, v.el + dy * 0.35)) }))
+              dragTurn(d, e, setView)
               return
             }
             if (e.pointerType !== 'mouse') return
@@ -342,13 +307,13 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           <span className="pointer-events-none absolute rounded-full" style={{ left: dot.sx - 5.5, top: dot.sy - 5.5, width: 11, height: 11, background: '#fff', border: '2px solid #0b0b0b' }} />
         )}
         {hover && hv && (
-          <div className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug" style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56), boxShadow: 'var(--shadow-overlay)' }}>
+          <ChartTip style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56) }}>
             <div className="num text-ink-2">
               {Math.round(hv.f)} Hz · {fmtSpeed(hv.s)} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <div className="num font-bold">{`${fmtUm(10 ** (hv.d / 20))} µm`}</div>
-          </div>
+          </ChartTip>
         )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -417,21 +382,21 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
           onPointerLeave={() => setHover(null)}
         >
           {land.speeds.map((s, i) => (
-            <text key={s} x={left - 6} y={sy(i) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText key={s} x={left - 6} y={sy(i) + 4} textAnchor="end">
               {fmtSpeed(s)}
-            </text>
+            </AxisText>
           ))}
           {ticks.map((f) => (
-            <text key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle">
               {f}
-            </text>
+            </AxisText>
           ))}
-          <text x={left + plotW} y={height - 3} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText x={left + plotW} y={height - 3} textAnchor="end">
             {t('tune.phase.axis_hz')}
-          </text>
-          <text x={2} y={height - 3} fontSize={11} fill="var(--ink-3)">
+          </AxisText>
+          <AxisText x={2} y={height - 3}>
             {t('tune.phase.axis_mms')}
-          </text>
+          </AxisText>
           {harmonics.map((h) => {
             const pts = land.speeds.map((s, i) => [harmonicHz(h, s, periodMm), i] as const).filter(([f]) => f >= land.freqs[0] && f <= land.freqs[nf - 1])
             if (pts.length < 2) return null
@@ -446,13 +411,13 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
           })}
         </svg>
         {hover && (
-          <div className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap" style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50), boxShadow: 'var(--shadow-overlay)' }}>
+          <ChartTip className="whitespace-nowrap" style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50) }}>
             <div className="num text-ink-3">
               {Math.round(land.freqs[hover.j])} Hz · {fmtSpeed(land.speeds[hover.i])} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
-            <b className="num">{cell != null && Number.isFinite(cell) ? `${cell > 0 ? '+' : cell < 0 ? '−' : ''}${Math.abs(cell).toFixed(1)} dB` : t('tune.phase.too_small')}</b>
-          </div>
+            <b className="num">{cell != null && Number.isFinite(cell) ? `${signed(cell, 1)} dB` : t('tune.phase.too_small')}</b>
+          </ChartTip>
         )}
       </div>
       <div className="mt-1">

@@ -2,15 +2,15 @@ import type { ReactNode } from 'react'
 import { usePopup } from '../../lib/browser'
 
 /** A button with a small panel under it that stays open while you tick things in it. */
-export function Popover({ button, label, children, align = 'right', className = 'btn btn-sm' }: { button: ReactNode; label: string; children: ReactNode; align?: 'left' | 'right'; className?: string }) {
+export function Popover({ button, label, children }: { button: ReactNode; label: string; children: ReactNode }) {
   const { open, setOpen, ref } = usePopup()
   return (
     <div className="relative inline-flex" ref={ref}>
-      <button type="button" className={`${className} ${open ? 'on' : ''}`} aria-haspopup="true" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={`iconbtn ${open ? 'on' : ''}`} aria-haspopup="true" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen((o) => !o)}>
         {button}
       </button>
       {open && (
-        <div className="menu top-[calc(100%+4px)] max-h-[70dvh] w-max max-w-[min(320px,calc(100vw-24px))] overflow-auto" style={align === 'right' ? { right: 0 } : { left: 0 }}>
+        <div className="menu top-[calc(100%+4px)] max-h-[70dvh] w-max max-w-[min(320px,calc(100vw-24px))] overflow-auto" style={{ right: 0 }}>
           {children}
         </div>
       )}

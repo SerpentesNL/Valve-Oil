@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Minus, Plus, Scan, ScanSearch, Settings2 } from 'lucide-react'
 import { Card, Choices, MenuButton, SectionLabel, Toggle, confirm } from '../ui'
-import { attempt } from '../toast'
-import { runGcode } from '../../state/printer'
 import { excludeObjectGcode } from '../control/gcode'
 import { PreviewCanvas, type PreviewCanvasHandle } from './PreviewCanvas'
 import { usePreviewModel, usePrintFollow } from './hooks'
@@ -13,6 +11,7 @@ import type { FileMeta } from '../../state/files'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import './preview.css'
+import { send } from '../control/common'
 
 type Props = {
   path: string
@@ -120,7 +119,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
 
   const exclude = useCallback(async (name: string) => {
     const ok = await confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('preview.viewer.exclude'), danger: true })
-    if (ok) attempt(() => runGcode(excludeObjectGcode(name)))
+    if (ok) send(excludeObjectGcode(name))
   }, [])
 
   // Fluidd hides a lone part's outline when asked to.
@@ -137,7 +136,6 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
       <div className="gp-view" tabIndex={0} onKeyDown={onKey} aria-label={t('preview.viewer.view_label')}>
         <PreviewCanvas
           ref={view}
-          className="absolute inset-0"
           data={data}
           layers={layers}
           bounds={bounds}
@@ -236,7 +234,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
                   <span className={`min-w-0 flex-1 truncate ${o.excluded ? 'text-ink-3 line-through' : ''}`} title={o.name}>
                     {o.name}
                   </span>
-                  {o.current && !o.excluded && <span className="pill tone-info">{t('preview.printing')}</span>}
+                  {o.current && !o.excluded && <span className="pill tone-info">{t('common.printing')}</span>}
                   {o.excluded ? (
                     <span className="pill tone-bad">{t('preview.viewer.excluded')}</span>
                   ) : (

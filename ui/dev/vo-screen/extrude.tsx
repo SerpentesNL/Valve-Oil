@@ -3,8 +3,8 @@
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Fan, Flame, House, Lock, Move, Power, Snowflake } from 'lucide-react'
 import { Frame, Segments } from './main'
+import { chosen } from './system'
 
-const chosen = 'bg-accent-tint! text-accent-ink! shadow-[inset_0_0_0_1.5px_var(--accent)]!'
 
 function J({ children, primary, className = '', on }: { children: ReactNode; primary?: boolean; className?: string; on?: boolean }) {
   return <button className={`btn ${primary ? 'btn-primary' : ''} ${on ? 'tool-on' : ''} flex-col gap-0.5! p-0! text-[14px]! ${className}`}>{children}</button>

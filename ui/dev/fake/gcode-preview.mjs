@@ -263,8 +263,8 @@ function generate(path) {
   return { text: lines.join('\n') + '\n', track, layerAt, objects, size: pos }
 }
 
-// ---- a minimal zip, as a sliced 3MF ----
-function zip(entries) {
+// ---- a minimal zip, as a sliced 3MF, and for files.mjs's server.files.zip ----
+export function zip(entries) {
   const locals = []
   const centrals = []
   let offset = 0
@@ -345,7 +345,7 @@ export function install(fake) {
     for (let i = 0; i < body.length; i += chunk) {
       if (res.destroyed) break
       res.write(body.subarray(i, i + chunk))
-      await new Promise((r) => setTimeout(r, pause))
+      await fake.sleep(pause)
     }
     res.end()
     return true

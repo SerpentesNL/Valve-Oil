@@ -9,12 +9,12 @@ import './console/console.css'
 import { FoldTitle, useFold } from './home-deck/fold'
 
 /** Home's folding card of recent printer messages, with the Console screen's filters and its command line. */
-export function MiniConsole({ className = '', timestamps = false, limit = 150, hideTitle = false }: { className?: string; timestamps?: boolean; limit?: 50 | 100 | 150; hideTitle?: boolean }) {
+export function MiniConsole({ timestamps = false, limit = 150, hideTitle = false }: { timestamps?: boolean; limit?: 50 | 100 | 150; hideTitle?: boolean }) {
   const [storedOpen, toggle] = useFold('vo-home-console-open')
   const open = hideTitle || storedOpen
   const Heading = hideTitle ? 'div' : 'h3'
   return (
-    <section className={open ? `card grow flex flex-col gap-2.5 ${className}` : 'card folded'}>
+    <section className={open ? 'card grow flex flex-col gap-2.5' : 'card folded'}>
       <Heading className="card-title m-0!">
         {!hideTitle && (
           <FoldTitle open={open} onToggle={toggle}>

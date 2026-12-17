@@ -1,13 +1,17 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useMedia } from '../lib/browser'
+import { useMedia, useWide } from '../lib/browser'
 import { PageHeader } from '../components/ui'
 import type { Block, DashboardEditor, DashboardSize, PageDefinition, ResolvedBlock, ResolvedLayout, WidgetRegistry } from './model'
 import { positionFlow, resolveLayout } from './resolve'
 import './grid.css'
 
+/** The tab that an arrow key, Home, or End moves to from tab `index` of `count`, or null for any other key. */
+export const tabKeyTarget = (key: string, index: number, count: number) =>
+  key === 'Home' ? 0 : key === 'End' ? count - 1 : key === 'ArrowRight' ? (index + 1) % count : key === 'ArrowLeft' ? (index + count - 1) % count : null
+
 export function useDashboardSize(): DashboardSize {
   const desktop = useMedia('(min-width: 100rem)')
-  const tablet = useMedia('(min-width: 768px)')
+  const tablet = useWide()
   return desktop ? 'desktop' : tablet ? 'tablet' : 'phone'
 }
 
@@ -156,9 +160,9 @@ function DashboardGroup({ block, byId, registry, controlled }: { block: Extract<
           const item = byId.get(id)
           if (!item || item.kind === 'group') return null
           return <button key={id} id={`${tabId}-${id}`} type="button" role="tab" aria-controls={`${tabId}-panel`} aria-selected={id === active} tabIndex={id === active ? 0 : -1} onClick={() => { if (!controlled) setSelected(id) }} onKeyDown={(event) => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return
+            const next = tabKeyTarget(event.key, available.indexOf(active), available.length)
+            if (next == null) return
             event.preventDefault()
-            const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1 : (available.indexOf(active) + (event.key === 'ArrowRight' ? 1 : available.length - 1)) % available.length
             if (!controlled) setSelected(available[next])
             event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
           }}>{registry[item.widget].label ?? id}</button>

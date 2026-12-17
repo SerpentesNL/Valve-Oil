@@ -3,6 +3,7 @@
 // reports the drying temperature and when it ends, in epoch seconds like vo_box_heat's end_times, and a dry runs while
 // it reports an end. Nothing here touches Moonraker or the browser, so tests import it directly.
 import type { PrinterState } from './printer'
+import { num } from '../lib/json'
 import { QIDI_BOX_EXTERNAL_SLOT, type QidiBoxSlot } from '../qidi/qidi-box'
 import { BED_DRY_HOURS, BED_DRY_TEMP, type LibraryFilament } from './filament-library-model'
 
@@ -15,8 +16,6 @@ export const BED_DRY_FALLBACK = { temp: 50, hours: 12 }
 
 export type BedDry = { temperature: number | null; endTime: number }
 
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-
 /** The running dry, or null when none runs. */
 export function bedDry(status: PrinterState['status']): BedDry | null {
   const st = status[BED_DRY_OBJECT]
@@ -25,7 +24,7 @@ export function bedDry(status: PrinterState['status']): BedDry | null {
 }
 
 /**
- * Seconds left in a dry, counted down from the end the printer reports by this browser's clock, up to the whole minute
+ * Seconds left in a dry, counted down from the end the printer reports by the printer's clock, up to the whole minute
  * as a Box's timed heat counts (heatLeft), so a 12-hour dry shows 12 hours the moment it starts.
  */
 export function bedDryLeft(dry: BedDry, now: number): number {
@@ -48,8 +47,6 @@ export function bedDryHome(s: Pick<PrinterState, 'klippy' | 'objects' | 'status'
     printStart: !running,
   }
 }
-
-export type BedDryHome = ReturnType<typeof bedDryHome>
 
 const clamp = (v: number, { min, max }: { min: number; max: number }) => Math.min(max, Math.max(min, v))
 export const clampDryTemp = (v: number) => clamp(Math.round(v), BED_DRY_TEMP)

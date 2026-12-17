@@ -1,6 +1,6 @@
 // QIDI Box state and the commands the Box card sends, derived with the logic ported from the Fluidd fork
 // (src/qidi/). Nothing here touches Moonraker or the browser, so tests import it directly; box.ts adds the stores and
-// hooks and re-exports everything here.
+// hooks and re-exports what the screens use.
 import type { ConsoleLine, PrinterState } from './printer'
 import { hasCommand } from './klipper-commands'
 import { gcode } from '../components/control/gcode'
@@ -9,6 +9,7 @@ import { BOX_RUNOUT_MODES, type BoxRunoutMode } from './vo-settings'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot } from '../qidi/qidi-box'
 import type { LibraryFilament } from './filament-library-model'
 import { tangledSlots } from './runout'
+import { num } from '../lib/json'
 import { qidiBoxExternalAtToolhead, qidiBoxHubSensor, qidiBoxHubSlot, qidiBoxLastError, qidiBoxLoadedSlot, qidiBoxStrandedRecovery, qidiBoxTask, qidiBoxTaskText, qidiBoxWarnings, QIDI_BOX_STEP_UNKNOWN, type QidiBoxStepText, type QidiBoxTask } from '../qidi/qidi-box-task'
 
 /** Valve Oil's filament library as the pickers read it (filament-library.ts's filamentLists store). */
@@ -103,8 +104,6 @@ export type BoxState = {
 }
 
 const slotList = (v: unknown): number[] | null => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n)) : null)
-
-const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
 
 // A failed Box step's console error, read once per console (300 lines, two patterns each).
 const lastErrors = new WeakMap<readonly ConsoleLine[], ReturnType<typeof qidiBoxLastError>>()
@@ -486,7 +485,7 @@ export function listAnd(items: string[]): string {
 
 /**
  * Seconds left in a Box's timed heat, or null while it holds until turned off. It counts down from the end the printer
- * reports, by this browser's clock, up to the whole minute like a kitchen timer, so a heat for 8 hours shows 8 hours
+ * reports, by the printer's clock, up to the whole minute like a kitchen timer, so a heat for 8 hours shows 8 hours
  * the moment it starts.
  */
 export function heatLeft(c: BoxClimate | undefined, now: number): number | null {

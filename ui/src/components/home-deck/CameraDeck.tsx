@@ -45,7 +45,7 @@ export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
   const toggle = printing && cams.length > 0 && (
     <div className="absolute top-2.5 right-2.5 z-10">
       <Segmented
-        label={t('home.camera.view')}
+        label={t('common.view')}
         value={layers ? 'layers' : 'camera'}
         onChange={pickView}
         options={[

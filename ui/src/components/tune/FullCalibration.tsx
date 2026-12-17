@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { ArrowDownToLine, AudioWaveform, CircleCheck, Grid3x3, LoaderCircle, Waves } from 'lucide-react'
-import { Card, confirm } from '../ui'
+import { Card, confirm, Notice } from '../ui'
 import { t } from '../../i18n'
 import { href } from '../../lib/router'
 import { errorText } from '../../lib/browser'
@@ -252,9 +252,7 @@ export function FullCalibration({ phase }: { phase: boolean }) {
           {!bedReady && <Note text={t('tune.full.bed_first')} />}
           {bedReady && <a className="btn btn-primary justify-self-start" href={href('home')}>{t('tune.full.offset_open')}</a>}
         </Step>
-        {error && <div role="alert" className="tone-warn rounded-xl px-3 py-2">{error}</div>}
+        {error && <Notice tone="warn" icon={false} role="alert">{error}</Notice>}
     </div>
   )
 }
-
-export default FullCalibration

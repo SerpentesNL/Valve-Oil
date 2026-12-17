@@ -4,6 +4,7 @@
 // understand is no answer, and a network without a name is left out. Network names are shown as they arrive.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
+import { isRecord, record } from '../../lib/json'
 
 export type WifiScanState = 'idle' | 'scanning' | 'done' | 'failed'
 export type WifiSecurity = 'open' | 'wep' | 'wpa' | 'enterprise'
@@ -29,8 +30,6 @@ export interface WifiNetwork {
 
 export interface WifiScan {
   state: WifiScanState
-  started_at: string | null
-  finished_at: string | null
   error: string | null
   current: Omit<WifiNetwork, 'current'> | null
   networks: WifiNetwork[]
@@ -39,7 +38,6 @@ export interface WifiScan {
 export interface WifiJoin {
   state: WifiJoinState
   ssid: string | null
-  started_at: string | null
   finished_at: string | null
   outcome: WifiJoinOutcome | null
   /** The printer's reason, in English, when the join failed. */
@@ -75,8 +73,6 @@ const SECURITIES: WifiSecurity[] = ['open', 'wep', 'wpa', 'enterprise']
 const JOIN_STATES: WifiJoinState[] = ['idle', 'joining', 'joined', 'failed']
 const JOIN_OUTCOMES: WifiJoinOutcome[] = ['joined', 'wrong_password', 'not_found', 'timed_out', 'no_address', 'failed']
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const record = (value: unknown) => (isRecord(value) ? value : {})
 const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const integer = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null)
 
@@ -101,7 +97,6 @@ const parseJoin = (value: unknown): WifiJoin => {
   return {
     state: JOIN_STATES.includes(join.state as WifiJoinState) ? (join.state as WifiJoinState) : 'idle',
     ssid: optionalText(join.ssid),
-    started_at: optionalText(join.started_at),
     finished_at: optionalText(join.finished_at),
     outcome: JOIN_OUTCOMES.includes(join.outcome as WifiJoinOutcome) ? (join.outcome as WifiJoinOutcome) : null,
     error: optionalText(join.error),
@@ -120,8 +115,6 @@ export function parseWifi(value: unknown): WifiStatus | null {
     ethernet: parseLink(value.ethernet),
     scan: {
       state: SCAN_STATES.includes(scan.state as WifiScanState) ? (scan.state as WifiScanState) : 'idle',
-      started_at: optionalText(scan.started_at),
-      finished_at: optionalText(scan.finished_at),
       error: optionalText(scan.error),
       current: current && { ssid: current.ssid, frequency: current.frequency, signal: current.signal, security: current.security },
       networks: Array.isArray(scan.networks) ? scan.networks.map(parseNetwork).filter((n): n is WifiNetwork => n != null) : [],

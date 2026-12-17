@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./printer', async () => (await import('./test-moonraker')).printerMock)
-import { applyToRootList, changedGcodes, changesFolder, type FileChange } from './file-cache'
+import { Read, applyToRootList, changedGcodes, changesFolder, type FileChange } from './file-cache'
+import { fake, resetFake } from './test-moonraker'
 
 const f = (path: string, modified = 1) => ({ path, modified, size: 1, permissions: 'rw' })
 const list = [f('a.gcode'), f('sub/b.gcode'), f('sub/deep/c.gcode'), f('other/d.gcode')]
@@ -60,5 +61,41 @@ describe('changesFolder and changedGcodes', () => {
     expect(changedGcodes(c('move_file', 'b.gcode', 'a.gcode'))).toEqual({ exact: ['b.gcode', 'a.gcode'], under: [] })
     expect(changedGcodes(c('move_dir', 'new', 'old'))).toEqual({ exact: [], under: ['new', 'old'] })
     expect(changedGcodes({ action: 'create_file', item: { root: 'config', path: 'x' } })).toEqual({ exact: [], under: [] })
+  })
+})
+
+describe('a kept read and the connection', () => {
+  beforeEach(() => resetFake())
+
+  it('reads again when the connection opens after the lost connection failed the read', async () => {
+    let fail!: (e: Error) => void
+    const load = vi.fn(() => new Promise<string[]>((_, reject) => (fail = reject)))
+    const read = new Read(load, 0)
+    const release = read.retain()
+    expect(load).toHaveBeenCalledTimes(1)
+    // Moonraker restarts. The client says it's closed, then rejects the calls it had sent.
+    fake.state = 'closed'
+    for (const fn of fake.stateFns) fn('closed')
+    fail(new Error('connection lost'))
+    await Promise.resolve()
+    await Promise.resolve()
+    fake.state = 'open'
+    for (const fn of fake.stateFns) fn('open')
+    expect(load).toHaveBeenCalledTimes(2)
+    release()
+    read.dispose()
+  })
+
+  it('waits for a screen, change, or connection after a read fails on an open connection', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('no')))
+    const read = new Read(load, 0)
+    const release = read.retain()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(read.get().error).toBeInstanceOf(Error)
+    release()
+    read.dispose()
   })
 })

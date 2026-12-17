@@ -17,7 +17,8 @@ import {
 } from '../../qidi/vo-addons'
 import { addonsRequest } from '../../state/addons'
 import { errorText } from '../../lib/browser'
-import { fmtDateTime, fmtTime, KV } from './common'
+import { KV } from './common'
+import { fmtDateTime, fmtTime } from '../../lib/format'
 import { t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
 
@@ -39,7 +40,7 @@ function Panel({ addon, unavailable, children }: { addon: VoAddon; unavailable?:
   const state = addon.service?.active ?? 'unknown'
   const service = Object.hasOwn(SERVICE, state) ? { label: t(`settings.addons.panel.service_state.${state}` as MessageKey), cls: SERVICE[state] } : { label: state, cls: 'text-warn' }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-0.5 rounded-[10px] bg-inset px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="grid min-w-0 grid-cols-1 gap-0.5 rounded-[10px] well px-3 py-2">
       <KV k={t('settings.addons.panel.service')}>
         <span className={`font-semibold ${service.cls}`}>{service.label}</span>
       </KV>
@@ -60,20 +61,17 @@ function Ext({ href, children }: { href: string; children: ReactNode }) {
   )
 }
 
-function Addresses({ list }: { list: string[] }) {
+/** A link to the web page at a host's address. */
+function HostLink({ host }: { host: string }) {
   return (
-    <span className="grid justify-items-end">
-      {list.map((a) =>
-        isIpv4(a) ? (
-          <a key={a} href={`http://${a}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
-            {a}
-          </a>
-        ) : (
-          <span key={a}>{a}</span>
-        ),
-      )}
-    </span>
+    <a href={`http://${host}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
+      {host}
+    </a>
   )
+}
+
+function Addresses({ list }: { list: string[] }) {
+  return <span className="grid justify-items-end">{list.map((a) => (isIpv4(a) ? <HostLink key={a} host={a} /> : <span key={a}>{a}</span>))}</span>
 }
 
 /** Whether the add-on is linked to its account, and with a link there when it is. */
@@ -82,7 +80,7 @@ function Account({ linked, children }: { linked: boolean; children: ReactNode })
     <KV k={t('settings.addons.panel.account')}>
       {linked ? (
         <span className="inline-flex items-center gap-2">
-          <span className="pill tone-good py-0.5!">{t('settings.addons.panel.linked')}</span>
+          <span className="pill tone-good pill-sm">{t('settings.addons.panel.linked')}</span>
           {children}
         </span>
       ) : (
@@ -136,7 +134,7 @@ export function OctoEverywherePanel({ addon }: { addon: VoAddon }) {
       {status && (
         <>
           <KV k="OctoEverywhere">
-            <span className={`font-semibold ${connected ? 'text-good' : 'text-warn'}`}>{connected ? t('settings.addons.panel.octo.connected') : t('settings.addons.panel.octo.not_connected')}</span>
+            <span className={`font-semibold ${connected ? 'text-good' : 'text-warn'}`}>{connected ? t('common.connected') : t('settings.addons.panel.octo.not_connected')}</span>
           </KV>
           <Account linked={linked}>
             <Ext href="https://octoeverywhere.com/dashboard">{t('settings.addons.panel.octo.dashboard')}</Ext>
@@ -341,10 +339,8 @@ export function TailscalePanel({ addon }: { addon: VoAddon }) {
             <>
               {status.tailnet && <KV k={t('settings.addons.panel.tailscale.tailnet')}>{status.tailnet}</KV>}
               {status.name && (
-                <KV k={t('settings.addons.panel.tailscale.name')}>
-                  <a href={`http://${status.name}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
-                    {status.name}
-                  </a>
+                <KV k={t('common.name')}>
+                  <HostLink host={status.name} />
                 </KV>
               )}
               {status.addresses.length > 0 && (

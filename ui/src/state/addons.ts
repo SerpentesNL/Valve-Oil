@@ -3,10 +3,10 @@
 // service is polled only while the Add-ons settings are shown: every 30 s, every 10 s while an add-on waits on a
 // sign-in, link, or approval, every 2 s while a change runs, and when a print starts or ends, which allows or blocks
 // changes.
-import { createStore, useStore } from '../lib/store'
-import { getRenamedItem } from '../lib/storage'
-import { errorText, saveLocal } from '../lib/browser'
-import { client, printer } from './printer'
+import { createStore, patcher, useStore } from '../lib/store'
+import { readIdList, withId } from '../lib/storage'
+import { errorText } from '../lib/browser'
+import { printer, serviceOrigin } from './printer'
 import { t } from '../i18n'
 import {
   parseVoAddonsJob,
@@ -36,29 +36,20 @@ const FAILURES_BEFORE_UNAVAILABLE = 3
 // by itself after a few seconds, and stays cleared across reloads. The key is the fork's: both UIs share the origin. Jobs
 // closed under the key's old tltg- name stay closed.
 const SUCCESS_VISIBLE_MS = 8000
+/** How long a poll waits for its answer. */
+export const POLL_TIMEOUT_MS = 10_000
 const DISMISSED_JOBS_KEY = 'vo-addons.dismissed-jobs'
 const OLD_DISMISSED_JOBS_KEY = 'tltg-addons.dismissed-jobs'
 const DISMISSED_JOBS_KEPT = 20
 
-function loadDismissedJobs(): string[] {
-  try {
-    const value: unknown = JSON.parse(getRenamedItem(localStorage, DISMISSED_JOBS_KEY, OLD_DISMISSED_JOBS_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-export const addons = createStore<AddonsState>({ list: null, unavailable: false, failures: 0, pendingAction: null, actionErrors: {}, dismissedJobs: loadDismissedJobs() })
-const patch = (changes: Partial<AddonsState>) => addons.set((s) => ({ ...s, ...changes }))
+export const addons = createStore<AddonsState>({ list: null, unavailable: false, failures: 0, pendingAction: null, actionErrors: {}, dismissedJobs: readIdList(DISMISSED_JOBS_KEY, OLD_DISMISSED_JOBS_KEY) })
+const patch = patcher(addons)
 
 export function useAddons() {
   return useStore(addons, (s) => s)
 }
 
-// Valve Oil UI talks only to the web server that served it. In development the dev server proxies /vo-addons to the
-// printer or the fake, so the page's own origin is used there too.
-const apiBase = () => voAddonsApiBase(import.meta.env.DEV ? location.origin : client.httpBase, location)
+const apiBase = () => voAddonsApiBase(serviceOrigin(), location)
 
 /** Calls the add-ons API; panels use it for their own actions, such as a link code or joining a network. */
 export function addonsRequest(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>): Promise<unknown> {
@@ -117,14 +108,22 @@ export async function poll() {
   }
   const controller = new AbortController()
   abortController = controller
+  // A request over a kept-alive connection to a printer that went away may never settle, so it fails after a while.
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, POLL_TIMEOUT_MS)
   try {
     const list = parseVoAddonsList(await addonsRequest('/addons', 'GET', controller.signal))
-    if (controller.signal.aborted) return
-    if (list) setList(list)
+    if (abortController !== controller) return
+    if (list && !timedOut) setList(list)
     else onPollFailed()
   } catch {
-    if (controller.signal.aborted) return
+    if (abortController !== controller) return
     onPollFailed()
+  } finally {
+    clearTimeout(timeout)
   }
   if (abortController === controller) abortController = null
   schedule()
@@ -175,11 +174,8 @@ export function jobFor(s: AddonsState, addon: VoAddon): VoAddonJob | null {
 }
 
 export function dismissJob(id: string) {
-  const s = addons.get()
-  if (s.dismissedJobs.includes(id)) return
-  const dismissedJobs = [...s.dismissedJobs, id].slice(-DISMISSED_JOBS_KEPT)
-  patch({ dismissedJobs })
-  saveLocal(DISMISSED_JOBS_KEY, JSON.stringify(dismissedJobs))
+  const dismissedJobs = withId(addons.get().dismissedJobs, id, DISMISSED_JOBS_KEPT, DISMISSED_JOBS_KEY)
+  if (dismissedJobs) patch({ dismissedJobs })
 }
 
 /** Starts an install, update, remove, or relink. The caller confirms a remove first. */

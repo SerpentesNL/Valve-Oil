@@ -5,7 +5,6 @@
     "save": "Guardar y conectar",
     "not_configured": "Sin configurar",
     "connecting": "Guardando y conectando…",
-    "connected": "Conectado",
     "disconnected": "Dirección guardada, pero Moonraker no está conectado a Spoolman.",
     "unavailable": "No se pudo leer la configuración de Spoolman.",
     "busy": "Espera a que la impresora y los complementos estén inactivos para guardar.",
@@ -28,15 +27,13 @@
   "row": {
     "vendor": "Fabricante",
     "material": "Material",
-    "filament": "Filamento",
     "colors": "Colores",
     "remaining": "Restante",
     "used": "Usado",
     "location": "Ubicación",
     "lot_nr": "N.º de lote",
     "first_used": "Primer uso",
-    "last_used": "Último uso",
-    "never": "Nunca"
+    "last_used": "Último uso"
   },
   "select": {
     "auto_create": "Crear bobinas automáticamente a partir de etiquetas",
@@ -45,7 +42,6 @@
     "grams_range": "Introduce un número entero de 0 a 100000. Usa 0 para el peso del catálogo.",
     "title": "Selección de bobina",
     "manage": "Gestionar bobinas",
-    "search": "Buscar",
     "search_label": "Buscar bobinas",
     "sort_by": "Ordenar por",
     "ascending": "Ascendente",
@@ -72,7 +68,6 @@
     "set": "Aplicar"
   },
   "sort": {
-    "filament_name": "Filamento",
     "id": "ID",
     "material": "Material",
     "remaining_weight": "Peso restante",

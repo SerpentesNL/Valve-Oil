@@ -7,7 +7,6 @@
     "ssh": "SSH-konzol",
     "diagnostics": "Diagnosztika"
   },
-  "refresh": "Frissítés",
   "not_while_printing": "Nyomtatás közben nem lehet",
   "overview": {
     "warnings": {
@@ -50,7 +49,6 @@
       "restore_body": "A Moonraker adatbázisa a Fluidd és a Valve Oil felületi beállításaival, előzményeivel és fájladataival együtt visszaáll erre: <b>{{name}}</b>. Betöltéséhez a Moonraker újraindul.",
       "restored": "Mentés visszaállítva",
       "delete_title": "Törlöd ezt a mentést?",
-      "delete_named": "{{name}} törlése",
       "deleted": "Mentés törölve",
       "none": "Még nincs adatbázismentés.",
       "not_listed": "A Moonraker nem listázta az adatbázisát.",
@@ -69,13 +67,11 @@
     }
   },
   "mcu": {
-    "mainboard": "Alaplap",
     "title": "{{name}} MCU",
     "info_title": "{{name}} MCU adatai",
     "details": "Részletek",
     "klipper_name": "Klipper-név",
     "micro_controller": "Mikrovezérlő",
-    "frequency": "Frekvencia",
     "version": "Verzió",
     "application": "Alkalmazás",
     "non_critical": "Nem kritikus kapcsolat",
@@ -173,17 +169,14 @@
     "rollover_hint": "Új klippy.log és moonraker.log fájlok nyitása",
     "report_hint": "Hibát jelentenél? A Frissítések lapon a <b>Hiba bejelentése</b> letölti a csatolható diagnosztikai csomagot ezekkel a naplókkal.",
     "none": "Nincsenek naplók.",
-    "name": "Név",
     "size": "Méret",
     "modified": "Módosítva",
     "view": "Nézet",
     "view_named": "{{name}} megtekintése",
-    "download": "Letöltés",
     "download_named": "{{name}} letöltése",
     "showing_last": "Az utolsó {{shown}} látható, összesen {{total}}.",
     "all_shown": "Mind a(z) {{total}} látható.",
     "show_more": "Továbbiak",
-    "search": "Keresés",
     "search_log": "Keresés a naplóban",
     "matching_one": "{{count}} egyező sor",
     "matching_other": "{{count}} egyező sor",
@@ -196,8 +189,7 @@
     "rolled_over": "Új naplófájlok megnyitva",
     "rollover": "Naplóváltás",
     "rollover_about": "Új naplófájlt nyit, a régit dátummal megőrzi.",
-    "rollover_about_printing": "Új naplófájlt nyit, a régit dátummal megőrzi. Nyomtatás közben a Klipper naplója nem váltható.",
-    "all": "Mind"
+    "rollover_about_printing": "Új naplófájlt nyit, a régit dátummal megőrzi. Nyomtatás közben a Klipper naplója nem váltható."
   },
   "diagnostics": {
     "add_chart": "Grafikon hozzáadása",
@@ -222,16 +214,13 @@
       "height": "Magasság",
       "height_hint": "A kártya teljes diagramterülete. Két tengelynél mindegyik a felét kapja.",
       "separate_axes": "A Valve Oil az Y tengelyeket külön grafikonokon, egymás alatt mutatja. A Fluidd együtt ábrázolja őket.",
-      "enable": "Engedélyezés",
       "show_legend": "Jelmagyarázat",
       "unit": "Mértékegység",
       "min": "Minimum (opcionális)",
       "max": "Maximum (opcionális)",
       "metrics": "Mérőszámok",
       "unnamed": "Névtelen",
-      "remove_named": "{{name}} eltávolítása",
       "add_metric": "Mérőszám hozzáadása",
-      "name": "Név",
       "line_color": "Vonal színe",
       "fill_color": "Kitöltés színe",
       "line_style": "Vonalstílus",
@@ -324,14 +313,10 @@
     "copied": "Másolva",
     "copy_failed": "Sikertelen másolás.",
     "status": {
-      "connected": "Csatlakozva",
       "locked": "Zárolva",
       "connecting": "Kapcsolódás…",
       "offline": "Nincs kapcsolat"
     },
-    "select_to_copy": "Kijelölés másoláshoz",
-    "paste_keys": "<k>Ctrl</k> <k>Shift</k> <k>V</k> beillesztés",
-    "paste_keys_mac": "<k>⌘</k> <k>V</k> beillesztés",
     "sign_in": {
       "title": "Bejelentkezés a nyomtatóra",
       "locked_title": "Zárolva",
@@ -349,14 +334,12 @@
       "exited": "A parancsértelmező kilépett.",
       "ended": "A munkamenet véget ért.",
       "sign_in": "Bejelentkezés",
-      "unavailable": "SSH-konzol nem érhető el.",
-      "retry": "Újra"
+      "unavailable": "SSH-konzol nem érhető el."
     },
     "window": {
       "dock_bottom": "Rögzítés alul",
       "dock_right": "Rögzítés jobbra",
-      "minimize": "Kis méret",
-      "close": "Bezárás"
+      "minimize": "Kis méret"
     },
     "menu": {
       "copy": "Másolás",
@@ -369,8 +352,7 @@
     "find": {
       "placeholder": "Keresés",
       "next": "Következő",
-      "previous": "Előző",
-      "close": "Bezárás"
+      "previous": "Előző"
     },
     "ac": {
       "accept": "elfogadás",

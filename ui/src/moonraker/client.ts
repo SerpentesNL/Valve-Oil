@@ -203,6 +203,9 @@ export class MoonrakerClient {
 
 /** Where Moonraker is: same origin by default, or `?moonraker=host:port` (remembered) for development. */
 export function resolveMoonrakerOrigin(): string {
+  // A production page only talks to its own origin. Honouring the parameter there would let a link to the
+  // printer send the SSH console's password, uploads, and commands to another host.
+  if (!import.meta.env.DEV) return location.origin
   const q = new URLSearchParams(location.search).get('moonraker')
   if (q) {
     const origin = q.includes('://') ? q : `http://${q}`

@@ -29,7 +29,7 @@ import { shaperWarning, supportsCalibration } from './components/tune/full-calib
 import { Toasts, attempt } from './components/toast'
 import { UploadsPanel } from './components/Upload'
 import { BedScrewsDialog, ManualProbeDialog } from './components/tune/HelperDialogs'
-import { AskHost, Loading, confirm, useModalFocus } from './components/ui'
+import { AskHost, Loading, Notice, confirm, useModalFocus } from './components/ui'
 import { LogoMark } from './components/Logo'
 import { PrinterLogo } from './components/PrinterLogo'
 import { NotificationsButton } from './components/Notifications'
@@ -307,18 +307,29 @@ function UpdateBanner() {
   // The Updates screen says the same in its own card.
   if (!running || route === 'updates') return null
   return (
-    <div className="border-b border-line bg-page px-3.5 py-2 md:px-[18px]">
-      <div className="tone-warn flex items-start gap-2.5 rounded-xl px-3 py-2">
-        <LoaderCircle size={16} className="spin mt-0.5 flex-none" />
-        <div className="min-w-0 flex-1 text-ink">
-          <b>{install ? `${installTitle(install)}.` : t('app.update_banner.updating')}</b>{' '}
-          {install && <span className="text-ink-2">{installStepText(install)}. </span>}
-          <span className="text-ink-2">{t('updates.dont_power_off')}</span>
-        </div>
-        <a href={href('updates')} className="flex-none font-semibold text-accent-ink">
-          {t('app.details')}
-        </a>
-      </div>
+    <Strip>
+      <Notice
+        tone="warn"
+        icon={<LoaderCircle size={16} className="spin" />}
+        action={
+          <a href={href('updates')} className="flex-none font-semibold text-accent-ink">
+            {t('app.details')}
+          </a>
+        }
+      >
+        <b>{install ? `${installTitle(install)}.` : t('app.update_banner.updating')}</b>{' '}
+        {install && <span className="text-ink-2">{installStepText(install)}. </span>}
+        <span className="text-ink-2">{t('updates.dont_power_off')}</span>
+      </Notice>
+    </Strip>
+  )
+}
+
+/** A strip across the top of every screen, under the top bar. */
+function Strip({ className = '', role, children }: { className?: string; role?: 'status'; children: ReactNode }) {
+  return (
+    <div className={`border-b border-line bg-page px-3.5 py-2 md:px-[18px] ${className}`} role={role}>
+      {children}
     </div>
   )
 }
@@ -343,7 +354,7 @@ function StatusPill() {
   if (klippy !== 'ready') return <span className="pill tone-bad">{klippyPill(klippy)}</span>
   if (jobState === 'printing') return <span className="pill tone-accent">{t('app.status.printing', { pct })}</span>
   if (resuming) return <span className="pill tone-accent">{t('app.status.resuming')}</span>
-  if (jobState === 'paused') return <span className="pill tone-warn">{t('app.status.paused')}</span>
+  if (jobState === 'paused') return <span className="pill tone-warn">{t('common.paused')}</span>
   if (busy) return <span className="pill tone-warn">{t('app.status.box_busy')}</span>
   if (idle === 'Printing') return <span className="pill tone-accent">{t('app.status.busy')}</span>
   return null
@@ -410,7 +421,7 @@ function SaveConfigButton() {
               {sections.length > 0 && <div className="mt-2">{t('app.save_config.changed', { sections: sections.join(', ') })}</div>}
             </>
           ),
-          confirm: t('app.save_config.confirm'),
+          confirm: t('common.save_and_restart'),
         })
       }
     >
@@ -493,24 +504,21 @@ function Warnings() {
   const warnings = useWarnings().filter((w) => !(running && w.id === 'valve_oil_update_running'))
   if (!warnings.length) return null
   return (
-    <div className="grid gap-1.5 border-b border-line bg-page px-3.5 py-2 md:px-[18px]">
+    <Strip className="grid gap-1.5">
       {warnings.map((w, i) => (
-        <div key={i} className={`flex items-start gap-2.5 rounded-xl px-3 py-2 ${w.level === 'error' ? 'tone-bad' : 'tone-warn'}`}>
-          <TriangleAlert size={16} className="mt-0.5 flex-none" />
-          <div className="min-w-0 text-ink [overflow-wrap:anywhere]">
-            <b>{w.title}</b>
-            {w.message && <span className="text-ink-2"> {w.message}</span>}
-            {/* A board's issue link (checked by voPrinterWarnings). */}
-            {w.url && more(w.url, t('app.warnings.support_issue'), true)}
-            {canCalibrate && shaperWarning(w.id) && (route !== 'tune' || (sub && sub !== 'full')) && more(href('tune', 'full'), t('app.warnings.calibrate'))}
-            {/* Valve Oil's update warnings, and a board it can't support yet, whose Boards entry says what to report. */}
-            {(w.id.startsWith('valve_oil_') || w.id.includes('_firmware_unsupported')) && route !== 'updates' && more(href('updates'), t('app.details'))}
-            {/* QIDI's Klipper runs although Valve Oil's is chosen: the Klipper settings try again or go back. */}
-            {w.id === 'vo_klipper_fallback' && route !== 'settings' && more(href('settings', 'klipper'), t('app.details'))}
-          </div>
-        </div>
+        <Notice key={i} tone={w.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />}>
+          <b>{w.title}</b>
+          {w.message && <span className="text-ink-2"> {w.message}</span>}
+          {/* A board's issue link (checked by voPrinterWarnings). */}
+          {w.url && more(w.url, t('app.warnings.support_issue'), true)}
+          {canCalibrate && shaperWarning(w.id) && (route !== 'tune' || (sub && sub !== 'full')) && more(href('tune', 'full'), t('app.warnings.calibrate'))}
+          {/* Valve Oil's update warnings, and a board it can't support yet, whose Boards entry says what to report. */}
+          {(w.id.startsWith('valve_oil_') || w.id.includes('_firmware_unsupported')) && route !== 'updates' && more(href('updates'), t('app.details'))}
+          {/* QIDI's Klipper runs although Valve Oil's is chosen: the Klipper settings try again or go back. */}
+          {w.id === 'vo_klipper_fallback' && route !== 'settings' && more(href('settings', 'klipper'), t('app.details'))}
+        </Notice>
       ))}
-    </div>
+    </Strip>
   )
 }
 
@@ -541,14 +549,11 @@ function klippyTitle(klippy: string) {
 /** Above every screen but Updates while the connection is lost: the screens show the printer as it last was. */
 function ConnStrip() {
   return (
-    <div className="border-b border-line bg-page px-3.5 py-2 md:px-[18px]" role="status">
-      <div className="tone-bad flex items-start gap-2.5 rounded-xl px-3 py-2">
-        <LoaderCircle size={16} className="spin mt-0.5 flex-none" />
-        <div className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">
-          <b>{t('app.conn.unreachable')}</b> <span className="text-ink-2">{t('app.conn.trying', { url: client.wsUrl })}</span>
-        </div>
-      </div>
-    </div>
+    <Strip role="status">
+      <Notice tone="bad" icon={<LoaderCircle size={16} className="spin" />}>
+        <b>{t('app.conn.unreachable')}</b> <span className="text-ink-2">{t('app.conn.trying', { url: client.wsUrl })}</span>
+      </Notice>
+    </Strip>
   )
 }
 
@@ -562,8 +567,8 @@ function KlippyStrip() {
   // three lines after a blank one. A longer reason, such as a configuration error, opens with Show all.
   const lines = message.split('\n').map((l) => l.trim()).filter(Boolean)
   return (
-    <div className="border-b border-line bg-page px-3.5 py-2 md:px-[18px]">
-      <div className="tone-bad flex flex-wrap items-center gap-2.5 rounded-xl px-3 py-2">
+    <Strip>
+      <div className="tone-bad flex flex-wrap items-center gap-2.5 rounded-lg px-3 py-2">
         <TriangleAlert size={16} className="flex-none" />
         {/* Two lines even without a reason, so the strip doesn't change height as a restart moves on. */}
         <div className="min-h-[calc(2lh+2px)] min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">
@@ -601,6 +606,6 @@ function KlippyStrip() {
           </div>
         )}
       </div>
-    </div>
+    </Strip>
   )
 }

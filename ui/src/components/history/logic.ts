@@ -2,7 +2,7 @@
 // settings follow Fluidd (src/components/widgets/history/JobHistory.vue, src/store/config/getters.ts), so both UIs
 // share `uiSettings.tableHeaders.*` in the `fluidd` database namespace.
 import type { FileMeta, HistoryJob } from '../../state/files'
-import { fmtDuration } from '../../lib/format'
+import { fmtDateTime, fmtDuration, fmtLength, fmtSize, fmtWeight } from '../../lib/format'
 import { inEnglish, locale, t, type MessageKey, type Messages } from '../../i18n'
 
 export type AuxData = { provider: string; name: string; value: unknown; description: string; units: string | null }
@@ -102,7 +102,6 @@ export function columnColors(job: Job, col: Column): unknown[] | null {
   return Array.isArray(v) && v.length ? v : null
 }
 
-export const fmtDateTime = (epochSeconds: number) => new Date(epochSeconds * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
 
 /** A duration; with days, totals over a day read as "11 d 10 h 55 m" rather than "274 h 55 m". */
 export function fmtSpan(seconds: number | null | undefined, days = false): string {
@@ -116,27 +115,6 @@ export function fmtSpan(seconds: number | null | undefined, days = false): strin
 }
 
 const trim = (n: number, digits: number) => String(Number(n.toFixed(digits)))
-
-/** Millimetres, as Fluidd's getReadableLengthString: mm, then m, then km when asked. */
-export function fmtLength(mm: number | null | undefined, km = false): string {
-  if (mm == null || !isFinite(mm)) return '—'
-  if (km && Math.abs(mm) >= 1e6) return `${trim(mm / 1e6, 2)} km`
-  if (Math.abs(mm) >= 1000) return `${trim(mm / 1000, 2)} m`
-  return `${trim(mm, 1)} mm`
-}
-
-export function fmtWeight(g: number | null | undefined): string {
-  if (g == null || !isFinite(g)) return '—'
-  if (Math.abs(g) >= 1000) return `${trim(g / 1000, 2)} kg`
-  return `${trim(g, 1)} g`
-}
-
-export function fmtSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 ** 2) return `${trim(bytes / 1024, 1)} KB`
-  if (bytes < 1024 ** 3) return `${trim(bytes / 1024 ** 2, 1)} MB`
-  return `${trim(bytes / 1024 ** 3, 2)} GB`
-}
 
 const pretty = (s: string) => {
   const text = s.replace(/_/g, ' ')
@@ -268,7 +246,7 @@ export function cellText(job: Job, col: Column): string | string[] | null {
   if (typeof v === 'number') {
     switch (col.kind) {
       case 'time':
-        return fmtDateTime(v)
+        return fmtDateTime(v * 1000)
       case 'duration':
         return fmtSpan(v)
       case 'length':

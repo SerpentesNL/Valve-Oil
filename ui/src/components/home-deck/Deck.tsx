@@ -1,18 +1,12 @@
-// The Home control deck: the jog wheel, step sizes, temperature actions, outputs, and macros for the Home mockup.
+// The Home control deck: the jog wheel, step sizes, and macros for the Home mockup.
 import { useState } from 'react'
-import { ChevronDown, House, Settings2, Snowflake, Zap } from 'lucide-react'
-import { MenuButton, Segmented } from '../ui'
+import { House, Settings2, Zap } from 'lucide-react'
+import { Segmented } from '../ui'
 import { MacroButton, MacrosActions, useMacros, useMacrosDb } from '../control/Macros'
 import { macroGroups } from '../control/macro-settings'
-import { attempt } from '../toast'
-import { applyPreset, usePresets } from '../../state/presets'
-import { navigate } from '../../lib/router'
 import { useStored } from '../../lib/browser'
 import { t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
-import { useCoolDownAction } from '../control/use-cool-down'
-import { useBedDryHome } from '../../state/job'
-import { DryButton } from './BedDry'
 import { FoldTitle, useFold } from './fold'
 import './deck.css'
 
@@ -108,44 +102,9 @@ export function JogWheel({ small, big, canX, canY, canHome, onJog, onHome, hotX,
   )
 }
 
-export function TempActions() {
-  const [presets] = usePresets()
-  const coolDown = useCoolDownAction()
-  // While filament dries on the bed, Preheat would heat over the dry.
-  const { preheat } = useBedDryHome()
-  return (
-    <>
-      {!preheat ? null : presets.length ? (
-        <MenuButton
-          className="btn btn-sm px-2! py-0.5! text-[11.5px]"
-          label={t('control.temps.presets')}
-          button={
-            <>
-              {t('control.temps.presets')} <ChevronDown size={12} />
-            </>
-          }
-          items={presets.map((p) => ({ label: p.name, onSelect: () => void attempt(() => applyPreset(p)) }))}
-        />
-      ) : (
-        <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" aria-label={`${t('control.temps.presets')}: ${t('control.temps.no_presets')}`} onClick={() => navigate('settings', 'presets')}>
-          {t('control.temps.presets')}
-        </button>
-      )}
-      <DryButton />
-      <button
-        type="button"
-        className="btn btn-sm px-2! py-0.5! text-[11.5px]"
-        onClick={coolDown}
-      >
-        <Snowflake size={12} /> {t('control.temps.cool_down')}
-      </button>
-    </>
-  )
-}
-
 // ---- macros ----
 /** Home's folding macros card, by category. */
-export function MacrosDeck({ className = '', hideTitle = false }: { className?: string; hideTitle?: boolean }) {
+export function MacrosDeck({ hideTitle = false }: { hideTitle?: boolean }) {
   const { db, loaded } = useMacrosDb()
   const macros = useMacros(db)
   const groups = macroGroups(macros, db)
@@ -155,7 +114,7 @@ export function MacrosDeck({ className = '', hideTitle = false }: { className?: 
   const expanded = hideTitle || unfolded
   const Heading = hideTitle ? 'div' : 'h3'
   return (
-    <section className={`card ${expanded ? 'grow' : 'folded'} ${className}`}>
+    <section className={`card ${expanded ? 'grow' : 'folded'}`}>
       <Heading className="card-title">
         {!hideTitle && <FoldTitle open={unfolded} onToggle={toggle}>
           <Zap size={14} /> {t('control.screen.tab_macros')}

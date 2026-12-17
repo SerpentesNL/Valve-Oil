@@ -157,6 +157,8 @@
 @layer components {
   .num { font-variant-numeric: tabular-nums; }
   .card { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-card); padding: 16px; min-width: 0; }
+  /* An inset panel inside a card, such as a list, a log, or a thumbnail. */
+  .well { background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
   .card-title { margin: 0 0 12px; font-size: 13px; font-weight: 700; color: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .card-title > svg { color: var(--accent-ink); }
   .card-title .aside { margin-left: auto; font-weight: 600; color: var(--ink-3); text-align: right; }
@@ -220,6 +222,8 @@
   .pm:disabled { opacity: 0.45; }
 
   .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border-radius: 99px; font-weight: 650; font-size: 12.5px; white-space: nowrap; }
+  .pill-sm { padding-top: 2px; padding-bottom: 2px; }
+  .pill-xs { padding: 2px 8px; font-size: 11px; }
   .tone-accent { background: var(--accent-tint); color: var(--accent-ink); }
   .tone-good { background: var(--green-tint); color: var(--green); }
   .tone-warn { background: var(--orange-tint); color: var(--orange); }
@@ -306,7 +310,6 @@
   .rail-item:hover { color: var(--ink); background: var(--hover); }
   .rail-item.on { color: var(--accent-ink); background: var(--accent-tint); }
   .rail-item .badge { position: absolute; top: 6px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--rail); }
-  /* Kept for screens that still link with it. */
 
   .wordmark { font-weight: 800; letter-spacing: 0.16em; font-size: 13px; }
 

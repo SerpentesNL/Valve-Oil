@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HomeSession, HOME_KEY, WIDGET_IDS, SIZES, homeSize, builtIn, editHome, emptyRecord, fitRows, homeCatalog, loadHome, resolveHome, saveHome, templateRects, validView, widgetSettings, type HomeView } from './index'
+import { HomeSession, HOME_KEY, WIDGET_IDS, SIZES, homeSize, builtIn, editHome, emptyRecord, fitRows, homeCatalog, loadHome, resolveHome, saveHome, templateRects, validView, type HomeView } from './index'
 
 const accepted = (result: ReturnType<typeof editHome>): HomeView => {
   expect(result).toMatchObject({ ok: true })
@@ -186,8 +186,6 @@ describe('widgets and tabs', () => {
     expect(changed.settings.console).toEqual({ timestamps: true, lines: 50 })
     expect(changed.settings.recent).toEqual(original.settings.recent)
     expect(changed.sizes).toEqual({})
-    expect(widgetSettings('camera')).toBeNull()
-    expect(widgetSettings('console')).toMatchObject({ lines: [50, 100, 150] })
     const listing = homeCatalog(changed, { spoolman: false })
     expect(listing.find((item) => item.id === 'spoolman')).toMatchObject({ present: true, available: false })
     const removed = accepted(editHome(changed, 'normal', { kind: 'remove', widgets: ['spoolman'] }))

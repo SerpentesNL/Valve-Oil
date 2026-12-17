@@ -1,8 +1,9 @@
 // Valve Oil's filament library (filament-library-model.ts), from the filament service the printer's nginx serves at
 // /vo-filaments/api. Two stores: the Box pickers' filaments, read from the service's QIDI shape, and the whole library
 // for the Filaments page. A change saved on the page updates both, so every picker offers it at once.
-import { createStore, useStore } from '../lib/store'
-import { client, onKlippyReady, printer, usePrinter, type PrinterState } from './printer'
+import { useMemo } from 'react'
+import { createStore, patcher, useStore } from '../lib/store'
+import { onKlippyReady, printer, serviceOrigin, usePrinter, type PrinterState } from './printer'
 import type { Lists } from './box-model'
 import {
   libraryFilaments,
@@ -12,14 +13,13 @@ import {
   voFilamentsApiBase,
   voFilamentsRequest,
   VoFilamentsError,
+  withinNozzle,
   type VoFilament,
   type VoFilamentEntry,
   type VoLibrary,
 } from './filament-library-model'
 
-// Valve Oil UI talks only to the web server that served it. In development the dev server proxies /vo-filaments to the
-// printer or the fake, so the page's own origin is used there too.
-const apiBase = () => voFilamentsApiBase(import.meta.env.DEV ? location.origin : client.httpBase, location)
+const apiBase = () => voFilamentsApiBase(serviceOrigin(), location)
 
 function request(path: string, body?: Record<string, unknown>) {
   const base = apiBase()
@@ -43,13 +43,18 @@ export async function loadFilamentLists(attempt = 0) {
   retryTimer = null
   let database = null
   let unread = false
+  let missing = false
   try {
     const shape = parseQidiShape(await request('/qidi.json'))
     database = shape ? libraryFilaments(shape) : null
-  } catch {
+  } catch (e) {
     unread = true
+    missing = e instanceof VoFilamentsError && e.status === 404
   }
-  filamentLists.set({ database, databaseError: !database?.length })
+  // A read that failed keeps the filaments read before, so a brief outage doesn't take the pickers away. A printer
+  // that answers it has no filament service has none.
+  if (unread && !missing) filamentLists.set({ database: filamentLists.get().database, databaseError: true })
+  else filamentLists.set({ database, databaseError: !database?.length })
   loaded = !unread
   if (unread && attempt < RETRIES) retryTimer = setTimeout(() => void loadFilamentLists(attempt + 1), RETRY_MS)
 }
@@ -74,7 +79,7 @@ onKlippyReady(() => {
 export type LibraryState = { library: VoLibrary | null; loading: boolean; unavailable: boolean; busy: boolean }
 
 export const filamentLibrary = createStore<LibraryState>({ library: null, loading: false, unavailable: false, busy: false })
-const patch = (changes: Partial<LibraryState>) => filamentLibrary.set((s) => ({ ...s, ...changes }))
+const patch = patcher(filamentLibrary)
 
 export const useFilamentLibrary = () => useStore(filamentLibrary, (s) => s)
 
@@ -136,9 +141,6 @@ export async function dismissReport() {
   await request('/report/dismiss', {}).catch(() => loadLibrary())
 }
 
-/** The library in QIDI's shape, as the service serves it to Klipper and the touchscreen. */
-export const fetchQidiShape = async () => parseQidiShape(await request('/qidi.json'))
-
 // ---- the printer's nozzle limit ----
 
 /** The printer's [extruder] max_temp, or null while Klipper hasn't said it. */
@@ -148,3 +150,10 @@ export function nozzleLimit(s: PrinterState) {
 }
 
 export const useNozzleLimit = () => usePrinter(nozzleLimit)
+
+/** The Box pickers' filaments that this printer's nozzle can print. */
+export function useNozzleFilaments() {
+  const database = useStore(filamentLists, (l) => l.database)
+  const maxTemp = useNozzleLimit()
+  return useMemo(() => withinNozzle(database ?? [], maxTemp), [database, maxTemp])
+}

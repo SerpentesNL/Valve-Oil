@@ -1,12 +1,12 @@
 // One phase correction report drawn: the hero row, then the calibration or verification detail, per motor.
 import { useMemo, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Segmented } from '../ui'
+import { Segmented, Notice } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { AFTER, BEFORE, Caption, Panel, ChangeBars, ChartHead, DASH, DOT, HeatmapWipe, ScaleBar, XYChart, fmtPct, fmtSpeed, fmtUm, harmonicColor, seqStops, type XYSeries } from './PhaseCharts'
 import { HeadlineFigure, MotorRing, ToolheadTrace } from './PhaseHero'
+import { ConsoleSummary } from './ShakeTuneResults'
 import { ChangeHeatmap, LandscapeSurface } from './PhaseLandscape'
-import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, motorRing, nearestIndex, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
+import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, lineBins, motorRing, nearestIndex, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
 import { hasTables, type CalMotor, type CalibrationReport, type PhaseReport, type Profile, type VerifyMotor, type VerifyReport } from './phase-correction'
 import { t } from '../../i18n'
 
@@ -23,27 +23,15 @@ export function PhaseReportView({ report, profile }: { report: PhaseReport; prof
       )}
       {report.kind === 'calibration' ? <CalibrationView key={m.name} report={report} m={m as CalMotor} /> : <VerifyView key={m.name} report={report} m={m as VerifyMotor} profile={profile} />}
       {report.warnings.length > 0 && (
-        <div className="tone-warn grid gap-1 rounded-lg px-3 py-2 text-[12.5px]">
+        <Notice tone="warn" icon={false} className="text-[12.5px]">
           {report.warnings.map((w, i) => (
-            <span key={i} className="text-ink">
+            <div key={i} className="mt-1 first:mt-0">
               {w}
-            </span>
+            </div>
           ))}
-        </div>
+        </Notice>
       )}
       {report.summary.length > 0 && <ConsoleSummary lines={report.summary} />}
-    </div>
-  )
-}
-
-function ConsoleSummary({ lines }: { lines: string[] }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <ChevronDown size={14} className={open ? 'rotate-180' : ''} /> {t('tune.phase.console_output')}
-      </button>
-      {open && <pre className="mt-2 overflow-x-auto rounded-lg bg-inset px-3 py-2 text-[12px] leading-snug whitespace-pre-wrap text-ink-2">{lines.join('\n')}</pre>}
     </div>
   )
 }
@@ -81,7 +69,11 @@ function Hero({ m, kind, harmonics, tables }: { m: CalMotor | VerifyMotor; kind:
   )
 }
 
-const mms = (v: number) => fmtSpeed(v)
+/** The legend of a chart of the correction off against on. */
+const offOn = () => [
+  { name: t('tune.phase.off'), color: BEFORE, dash: DASH },
+  { name: t('tune.phase.on'), color: AFTER },
+]
 /** A log axis tick: 100, 10, 1, 0.1, 0.01. */
 const tickFmt = (v: number) => String(Number(v.toPrecision(2)))
 
@@ -103,7 +95,7 @@ function CalibrationView({ report, m }: { report: CalibrationReport; m: CalMotor
   return (
     <>
       <Hero m={m} kind="calibration" harmonics={hs} tables={m.tables} />
-      {m.keptPrevious && <p className="tone-warn m-0 rounded-lg px-3 py-2 text-[12.5px]">{t('tune.phase.kept_previous')}</p>}
+      {m.keptPrevious && <Notice tone="warn" icon={false} className="text-[12.5px]">{t('tune.phase.kept_previous')}</Notice>}
       <div className="grid gap-3.5 xl:grid-cols-2">
         <Panel>
           <ChartHead title={t('tune.phase.heatmap_title')} aside={<ScaleBar stops={seqStops(theme)} lo={fmtUm(map.max / 300)} hi={fmtUm(map.max)} unit="µm" />} />
@@ -119,7 +111,7 @@ function CalibrationView({ report, m }: { report: CalibrationReport; m: CalMotor
               { name: t('tune.phase.after'), color: 'var(--ink-3)' },
             ]}
           />
-          <XYChart x={m.speeds} series={harmonicSeries} xLog yLog yMin={yMin} xFmt={mms} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" label={t('tune.phase.per_harmonic_title')} />
+          <XYChart x={m.speeds} series={harmonicSeries} xLog yLog yMin={yMin} xFmt={fmtSpeed} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" label={t('tune.phase.per_harmonic_title')} />
           <Caption>{t('tune.phase.per_harmonic_caption')}</Caption>
         </Panel>
         <Panel className="xl:col-span-2">
@@ -132,17 +124,21 @@ function CalibrationView({ report, m }: { report: CalibrationReport; m: CalMotor
             ]}
           />
           {tableSeries.length ? (
-            <XYChart x={m.speeds} series={tableSeries} xLog xFmt={mms} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" height={210} label={t('tune.phase.stored_title')} />
+            <XYChart x={m.speeds} series={tableSeries} xLog xFmt={fmtSpeed} yFmt={tickFmt} vFmt={fmtUm} xTitle={t('tune.phase.axis_motor_speed')} yTitle="µm" height={210} label={t('tune.phase.stored_title')} />
           ) : (
             <p className="m-0 py-6 text-center text-[12.5px] text-ink-3">{t('tune.phase.no_tables')}</p>
           )}
           <Caption>{t('tune.phase.stored_caption')}</Caption>
         </Panel>
       </div>
-      {m.skipped.length > 0 && <p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.skipped', { speeds: m.skipped.map((s) => fmtSpeed(s.speed)).join(', ') })}</p>}
+      <Skipped m={m} />
     </>
   )
 }
+
+/** The speeds a run left out, if any. */
+const Skipped = ({ m }: { m: CalMotor | VerifyMotor }) =>
+  m.skipped.length > 0 && <p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.skipped', { speeds: m.skipped.map((s) => fmtSpeed(s.speed)).join(', ') })}</p>
 
 function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMotor; profile: Profile | null }) {
   const hs = useMemo(() => (report.harmonics.length ? report.harmonics : (m.perHarmonic?.harmonics ?? [])), [report, m])
@@ -163,10 +159,7 @@ function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMot
         <Panel>
           <ChartHead
             title={t('tune.phase.offon_title', { change: m.harmonic?.total ? fmtPct(m.harmonic.total.change) : '—' })}
-            legend={[
-              { name: t('tune.phase.off'), color: BEFORE, dash: DASH },
-              { name: t('tune.phase.on'), color: AFTER },
-            ]}
+            legend={offOn()}
           />
           <XYChart
             x={cells.map((c) => c.speed)}
@@ -176,7 +169,7 @@ function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMot
             ]}
             gap={{ upper: 0, lower: 1, color: AFTER }}
             xLog
-            xFmt={mms}
+            xFmt={fmtSpeed}
             yFmt={tickFmt}
             vFmt={fmtUm}
             xTitle={t('tune.phase.axis_motor_speed')}
@@ -187,7 +180,7 @@ function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMot
         </Panel>
         <Panel>
           <ChartHead title={t('tune.phase.bars_title')} legend={bars.map((g) => ({ name: g.name, color: g.color, swatch: 'box' as const }))} />
-          <ChangeBars groups={bars} speedFmt={mms} label={t('tune.phase.bars_title')} />
+          <ChangeBars groups={bars} speedFmt={fmtSpeed} label={t('tune.phase.bars_title')} />
           <Caption>{t('tune.phase.bars_caption')}</Caption>
         </Panel>
       </div>
@@ -202,7 +195,7 @@ function VerifyView({ report, m, profile }: { report: VerifyReport; m: VerifyMot
         </div>
       )}
       {m.spectra && <SpectrumPanel m={m} harmonics={hs} />}
-      {m.skipped.length > 0 && <p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.skipped', { speeds: m.skipped.map((s) => fmtSpeed(s.speed)).join(', ') })}</p>}
+      <Skipped m={m} />
     </>
   )
 }
@@ -214,11 +207,7 @@ function SpectrumPanel({ m, harmonics }: { m: VerifyMotor; harmonics: number[] }
   const [i, setI] = useState(() => (worst != null ? nearestIndex(sp.speeds, worst) : 0))
   // The frequencies any speed has a line at, so the axis ends where the data does.
   const [x, j0, j1] = useMemo(() => {
-    const has = (j: number) => sp.off.some((r) => r[j] > 0) || sp.on.some((r) => r[j] > 0)
-    let a = 0
-    let b = sp.edges.length - 2
-    while (a < b && !has(a)) a++
-    while (b > a && !has(b)) b--
+    const [a, b] = lineBins(sp)
     return [binCenters(sp.edges).slice(a, b + 1), a, b] as const
   }, [sp])
   const speed = sp.speeds[i]
@@ -227,10 +216,7 @@ function SpectrumPanel({ m, harmonics }: { m: VerifyMotor; harmonics: number[] }
     <Panel>
       <ChartHead
         title={t('tune.phase.spectrum_title', { speed: fmtSpeed(speed) })}
-        legend={[
-          { name: t('tune.phase.off'), color: BEFORE, dash: DASH },
-          { name: t('tune.phase.on'), color: AFTER },
-        ]}
+        legend={offOn()}
       />
       <XYChart
         x={x}
