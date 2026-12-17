@@ -1,6 +1,7 @@
 // What the windows over any page share, the SSH console's pop-out and the Printer screen: their buttons,
 // and dragging them by the title bar or a grip, which a phone, where each is a sheet, doesn't.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import './floating-window.css'
 
 /** A button with an icon, its label shown beside it with `text` where the SSH console's toolbar has room. */
 export function WindowButton({ label, icon, onClick, on, pressed, disabled, danger, text }: { label: string; icon: ReactNode; onClick: () => void; on?: boolean; pressed?: boolean; disabled?: boolean; danger?: boolean; text?: boolean }) {

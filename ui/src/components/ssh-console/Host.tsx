@@ -81,7 +81,7 @@ function PopOutWindow() {
       {!phone && g.dock === 'float' && <div className="ssh-window-resize se" {...handlers('se')} />}
       {!phone && g.dock === 'bottom' && <div className="ssh-window-resize n" {...handlers('n')} />}
       {!phone && g.dock === 'right' && <div className="ssh-window-resize w" {...handlers('w')} />}
-      <div className="ssh-window-head" {...handlers('move')}>
+      <div className="window-head" {...handlers('move')}>
         <SquareTerminal size={15} className="flex-none text-accent-ink" />
         <b className="text-[13px]">{t('system.ssh.title')}</b>
         {signedIn && (
