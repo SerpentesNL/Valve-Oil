@@ -1,5 +1,5 @@
 // One Shake&Tune result drawn as charts and tables, per tool.
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import { Stat } from './common'
 import { ChartFrame, Heatmap, LineChart, PolarEnergy, TraceChart, type ChartMark, type LineSeries } from './ShakeTuneCharts'
@@ -68,6 +68,15 @@ export function ConsoleSummary({ lines }: { lines: string[] }) {
   )
 }
 
+/** A result's table, scrolling sideways where it doesn't fit. */
+function DataTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-2 overflow-x-auto">
+      <table className="table text-[12.5px]">{children}</table>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- input shaper
 
 /** One axis's spectra with the shapers' responses, every shaper fitted, the peaks and the spectrogram. */
@@ -114,30 +123,28 @@ export function InputShaperDetails({ data }: { data: InputShaperData }) {
         <LineChart x={data.freqs} series={series} marks={marks} hlines={thresholds} xLabel={whole} xMax={maxFreq} height={260} />
       </ChartFrame>
       {data.shapers.length > 0 && (
-        <div className="-mx-2 overflow-x-auto">
-          <table className="table text-[12.5px]">
-            <thead>
-              <tr>
-                <th>{t('tune.shaper.col_shaper')}</th>
-                <th className="text-right">{t('tune.shaper.col_frequency')}</th>
-                <th className="text-right">{t('tune.shaper.col_vibrations')}</th>
-                <th className="text-right">{t('tune.shaper.col_smoothing')}</th>
-                <th className="text-right">{t('tune.shaper.col_max_accel')}</th>
+        <DataTable>
+          <thead>
+            <tr>
+              <th>{t('tune.shaper.col_shaper')}</th>
+              <th className="text-right">{t('tune.shaper.col_frequency')}</th>
+              <th className="text-right">{t('tune.shaper.col_vibrations')}</th>
+              <th className="text-right">{t('tune.shaper.col_smoothing')}</th>
+              <th className="text-right">{t('tune.shaper.col_max_accel')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.shapers.map((s) => (
+              <tr key={s.name} className={highlighted.has(s.name) ? 'font-semibold text-accent-ink' : ''}>
+                <td>{s.name.toUpperCase()}</td>
+                <td className="num text-right">{s.freq.toFixed(1)} Hz</td>
+                <td className="num text-right">{(s.vibrations * 100).toFixed(1)}%</td>
+                <td className="num text-right">{s.smoothing.toFixed(3)}</td>
+                <td className="num text-right">{s.maxAccel != null ? `${Math.round(s.maxAccel)} mm/s²` : '—'}</td>
               </tr>
-            </thead>
-            <tbody>
-              {data.shapers.map((s) => (
-                <tr key={s.name} className={highlighted.has(s.name) ? 'font-semibold text-accent-ink' : ''}>
-                  <td>{s.name.toUpperCase()}</td>
-                  <td className="num text-right">{s.freq.toFixed(1)} Hz</td>
-                  <td className="num text-right">{(s.vibrations * 100).toFixed(1)}%</td>
-                  <td className="num text-right">{s.smoothing.toFixed(3)}</td>
-                  <td className="num text-right">{s.maxAccel != null ? `${Math.round(s.maxAccel)} mm/s²` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </DataTable>
       )}
       {data.peaks.length > 0 && (
         <div className="text-[12.5px] text-ink-2">
@@ -193,34 +200,32 @@ function BeltsView({ data }: { data: BeltsData }) {
         <LineChart x={data.freqs} series={series} marks={marks} xLabel={whole} xMax={data.maxFreq ?? undefined} height={260} />
       </ChartFrame>
       {data.paired.length > 0 && (
-        <div className="-mx-2 overflow-x-auto">
-          <table className="table text-[12.5px]">
-            <thead>
-              <tr>
-                <th>{t('tune.shaketune.col_peak')}</th>
-                <th className="text-right">{t('tune.shaketune.belt', { name: s1.belt })}</th>
-                <th className="text-right">{t('tune.shaketune.belt', { name: s2.belt })}</th>
-                <th className="text-right">{t('tune.shaketune.col_freq_delta')}</th>
-                <th className="text-right">{t('tune.shaketune.col_amp_delta')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.paired.map((p, i) => {
-                const freqGap = p.freqOffset ?? Math.abs(p.a.freq - p.b.freq)
-                const amp = p.ampOffset ?? (Math.max(p.a.psd, p.b.psd) > 0 ? (Math.abs(p.a.psd - p.b.psd) / Math.max(p.a.psd, p.b.psd)) * 100 : 0)
-                return (
-                  <tr key={i}>
-                    <td>{p.label}</td>
-                    <td className="num text-right">{p.a.freq.toFixed(1)} Hz</td>
-                    <td className="num text-right">{p.b.freq.toFixed(1)} Hz</td>
-                    <td className="num text-right">{freqGap.toFixed(1)} Hz</td>
-                    <td className="num text-right">{amp.toFixed(1)}%</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable>
+          <thead>
+            <tr>
+              <th>{t('tune.shaketune.col_peak')}</th>
+              <th className="text-right">{t('tune.shaketune.belt', { name: s1.belt })}</th>
+              <th className="text-right">{t('tune.shaketune.belt', { name: s2.belt })}</th>
+              <th className="text-right">{t('tune.shaketune.col_freq_delta')}</th>
+              <th className="text-right">{t('tune.shaketune.col_amp_delta')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.paired.map((p, i) => {
+              const freqGap = p.freqOffset ?? Math.abs(p.a.freq - p.b.freq)
+              const amp = p.ampOffset ?? (Math.max(p.a.psd, p.b.psd) > 0 ? (Math.abs(p.a.psd - p.b.psd) / Math.max(p.a.psd, p.b.psd)) * 100 : 0)
+              return (
+                <tr key={i}>
+                  <td>{p.label}</td>
+                  <td className="num text-right">{p.a.freq.toFixed(1)} Hz</td>
+                  <td className="num text-right">{p.b.freq.toFixed(1)} Hz</td>
+                  <td className="num text-right">{freqGap.toFixed(1)} Hz</td>
+                  <td className="num text-right">{amp.toFixed(1)}%</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </DataTable>
       )}
     </>
   )
@@ -311,32 +316,30 @@ function MotorsTable({ data }: { data: VibrationsData }) {
   const fields = [...new Set(motors.flatMap((m) => Object.keys(m.config)))]
   return (
     <div className="grid gap-1.5">
-      <div className="-mx-2 overflow-x-auto">
-        <table className="table text-[12.5px]">
-          <thead>
-            <tr>
-              <th />
+      <DataTable>
+        <thead>
+          <tr>
+            <th />
+            {motors.map((m) => (
+              <th key={m.name} className="text-right">
+                {m.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {fields.map((f) => (
+            <tr key={f}>
+              <td className="font-mono text-[12px]">{f}</td>
               {motors.map((m) => (
-                <th key={m.name} className="text-right">
-                  {m.name}
-                </th>
+                <td key={m.name} className="num text-right">
+                  {m.config[f] == null ? '—' : String(m.config[f])}
+                </td>
               ))}
             </tr>
-          </thead>
-          <tbody>
-            {fields.map((f) => (
-              <tr key={f}>
-                <td className="font-mono text-[12px]">{f}</td>
-                {motors.map((m) => (
-                  <td key={m.name} className="num text-right">
-                    {m.config[f] == null ? '—' : String(m.config[f])}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </DataTable>
       {data.motorsDifferences && <div className="tone-warn rounded-lg px-3 py-2 text-[12.5px] text-ink">{t('tune.shaketune.motors_differ', { list: data.motorsDifferences })}</div>}
     </div>
   )
@@ -377,32 +380,30 @@ function AxesMapView({ data }: { data: AxesMapData }) {
           ))}
         </div>
       )}
-      <div className="-mx-2 overflow-x-auto">
-        <table className="table text-[12.5px]">
-          <thead>
-            <tr>
-              <th>{t('tune.shaketune.col_move')}</th>
-              <th className="text-right">{t('tune.shaketune.col_direction')}</th>
-              <th className="text-right">{t('tune.shaketune.col_angle_error')}</th>
-              <th className="text-right">{t('tune.shaketune.col_confidence')}</th>
+      <DataTable>
+        <thead>
+          <tr>
+            <th>{t('tune.shaketune.col_move')}</th>
+            <th className="text-right">{t('tune.shaketune.col_direction')}</th>
+            <th className="text-right">{t('tune.shaketune.col_angle_error')}</th>
+            <th className="text-right">{t('tune.shaketune.col_confidence')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.axes.map((a) => (
+            <tr key={a.name}>
+              <td>
+                {a.name}
+                {a.extrapolated && <span className="ml-1.5 text-ink-3">{t('tune.shaketune.extrapolated')}</span>}
+                {data.zFromGravity && a.name === 'Z' && <span className="ml-1.5 text-ink-3">{t('motion.result.from_gravity')}</span>}
+              </td>
+              <td className="num text-right">{a.direction ? a.direction.map((v) => v.toFixed(2)).join(', ') : '—'}</td>
+              <td className="num text-right">{a.angleError != null ? `${a.angleError.toFixed(1)}°` : '—'}</td>
+              <td className="num text-right">{a.confidence != null ? `${Math.round(a.confidence * 100)}%` : '—'}</td>
             </tr>
-          </thead>
-          <tbody>
-            {data.axes.map((a) => (
-              <tr key={a.name}>
-                <td>
-                  {a.name}
-                  {a.extrapolated && <span className="ml-1.5 text-ink-3">{t('tune.shaketune.extrapolated')}</span>}
-                  {data.zFromGravity && a.name === 'Z' && <span className="ml-1.5 text-ink-3">{t('motion.result.from_gravity')}</span>}
-                </td>
-                <td className="num text-right">{a.direction ? a.direction.map((v) => v.toFixed(2)).join(', ') : '—'}</td>
-                <td className="num text-right">{a.angleError != null ? `${a.angleError.toFixed(1)}°` : '—'}</td>
-                <td className="num text-right">{a.confidence != null ? `${Math.round(a.confidence * 100)}%` : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </DataTable>
       {data.traces.length > 0 && (
         <div className="grid gap-3 lg:grid-cols-3">
           {data.traces.map((tr, i) => (

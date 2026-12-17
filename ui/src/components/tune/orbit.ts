@@ -1,6 +1,6 @@
 // The orbit projection the 3D charts share (the bed mesh's surface and phase correction's vibration landscape): a point
 // in a box normalised to about ±0.5, turned by azimuth and tilted by elevation, with a little perspective, and the
-// canvas drawing and wheel zoom both use.
+// canvas drawing, turning, zooming, and theme redraws both use.
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 export type OrbitView = { az: number; el: number; zoom: number }
@@ -53,6 +53,15 @@ export function dragTurn(d: { x: number; y: number }, e: { clientX: number; clie
   d.x = e.clientX
   d.y = e.clientY
   setView((v) => ({ ...v, az: v.az + dx * 0.45, el: Math.min(89, Math.max(5, v.el + dy * 0.35)) }))
+}
+
+/** Calls `fn`, as first given, whenever the theme's class on the page changes the colours. */
+export function useThemeChange(fn: () => void) {
+  useEffect(() => {
+    const mo = new MutationObserver(fn)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  }, [])
 }
 
 /** Zoom with the wheel; React's onWheel is passive, so it can't stop the page scrolling. */

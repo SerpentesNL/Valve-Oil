@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
 import { Tip, signed } from './chart'
-import { dragTurn, fitCanvas, orbitProject, seg, shape, useWheelZoom, type Projected } from './orbit'
+import { dragTurn, fitCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
 
@@ -273,11 +273,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
 
   useEffect(draw, [draw])
   // Redraw when the theme changes the colours.
-  useEffect(() => {
-    const mo = new MutationObserver(() => setTheme((n) => n + 1))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  }, [])
+  useThemeChange(() => setTheme((n) => n + 1))
 
   // The hovered point's dot, on a canvas over the surface, so hovering doesn't paint the whole mesh again.
   useEffect(() => {

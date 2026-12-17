@@ -7,7 +7,7 @@ import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
 import { Tip, signed } from './chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { dragTurn, fitCanvas, orbitProject, seg, shape, useWheelZoom, type OrbitView, type Projected } from './orbit'
+import { dragTurn, fitCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
@@ -235,14 +235,10 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
     const id = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(id)
   }, [draw])
-  useEffect(() => {
-    const mo = new MutationObserver(() => {
-      colors.current = null
-      drawRef.current()
-    })
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  }, [])
+  useThemeChange(() => {
+    colors.current = null
+    drawRef.current()
+  })
   useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number): Hover | null => {
