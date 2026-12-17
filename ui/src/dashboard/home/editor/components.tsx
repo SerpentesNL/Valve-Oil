@@ -40,7 +40,7 @@ export function layoutMenuItems(c: HomeEditorController) {
 export function HomeLayoutMenuButton({ controller: c }: { controller: HomeEditorController }) {
   // A typed value stays uncommitted when focus moves here, so Edit Home can refuse to start over it.
   return <span className="contents" data-home-edit-entry data-home-layout-menu>
-    <MenuButton label={t('home.editor.view')} button={<LayoutDashboard size={17} />} items={layoutMenuItems(c)} />
+    <MenuButton label={t('home.editor.view')} title={t('home.editor.view')} button={<LayoutDashboard size={17} />} items={layoutMenuItems(c)} />
     <Message controller={c} quiet />
   </span>
 }

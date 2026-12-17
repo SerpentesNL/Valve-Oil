@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Toggle, confirm, prompt } from '../ui'
+import { CancelButton, Card, Dialog, Empty, Notice, Toggle, confirm, prompt } from '../ui'
 import { attempt } from '../toast'
 import { ResetButton, ColorInput, send } from './common'
-import { usePrinting } from '../../state/job'
+import { useJobActive, usePrinting } from '../../state/job'
+import { useUserMacroFile, useUserMacrosAvailable, useUserMacrosStatus } from '../../state/user-macros'
+import { href } from '../../lib/router'
 import { gcodeCommandBuilder } from './gcode'
 import { addCategory, categoriesOf, listMacros, macroGroups, macroParams, MACROS_KEY, removeCategory, renameCategory, saveMacros, UNCATEGORIZED, type Macro, type MacrosDb } from './macro-settings'
 import { runGcode, usePrinter } from '../../state/printer'
@@ -16,10 +18,36 @@ export function useMacrosDb() {
   return { db, save, loaded }
 }
 
+/** The macros to show. The operator's own are left out while a print runs or is paused, as the printer refuses them. */
 export function useMacros(db: MacrosDb) {
   const objects = usePrinter((s) => s.objects)
   const settings = usePrinter((s) => s.settings)
-  return useMemo(() => listMacros(objects, settings, db), [objects, settings, db])
+  const status = useUserMacrosStatus()
+  const file = useUserMacroFile()
+  const active = useJobActive()
+  return useMemo(() => {
+    const user = status && status.macros.map((m) => ({ ...m, gcode: file.macros.find((f) => f.name.toLowerCase() === m.name.toLowerCase())?.gcode }))
+    const macros = listMacros(objects, settings, db, user)
+    return active ? macros.filter((m) => !m.user) : macros
+  }, [objects, settings, db, status, file, active])
+}
+
+/** The operator's macros Klipper couldn't load, each with what stopped it and a way to fix it. */
+function UserMacroErrors() {
+  const status = useUserMacrosStatus()
+  if (!status?.errors.length) return null
+  return (
+    <div className="grid gap-2">
+      {status.errors.map((e) => (
+        <Notice key={e.name} tone="bad">
+          <span className="code font-semibold">{e.name}</span> {t('control.macros.not_loaded', { message: e.message })}{' '}
+          <a className="font-semibold text-accent-ink" href={href('control', 'macros', 'edit', e.name)}>
+            {t('control.macros.edit')}
+          </a>
+        </Notice>
+      ))}
+    </div>
+  )
 }
 
 /** The Macros tab: Fluidd's macros card, by category, with the same settings as Fluidd. */
@@ -32,6 +60,7 @@ export function MacrosTab() {
   if (!loaded) return null
   return (
     <div className="grid grid-cols-1 gap-3.5">
+      <UserMacroErrors />
       {groups.length === 0 && <Empty>{macros.length ? t('control.macros.all_hidden') : t('control.macros.none')}</Empty>}
       {groups.map((g, i) => {
         const open = expanded.includes(i)
@@ -45,7 +74,7 @@ export function MacrosTab() {
             {open && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {g.macros.map((m) => (
-                  <MacroButton key={m.name} macro={m} />
+                  <MacroButton key={m.name} macro={m} editable />
                 ))}
               </div>
             )}
@@ -56,34 +85,48 @@ export function MacrosTab() {
   )
 }
 
-/** Organize beside the tabs. */
+/** New macro and Organize, beside the tabs and on Home's macros card. */
 export function MacrosActions() {
   const [open, setOpen] = useState(false)
+  // The printer refuses a save during a print, and the operator's macros aren't shown then.
+  const canAdd = useUserMacrosAvailable() && !useJobActive()
   return (
-    <>
+    <span className="inline-flex flex-wrap items-center gap-2.5">
+      {canAdd && (
+        <a className="btn btn-sm" href={href('control', 'macros', 'new')}>
+          <Plus size={13} /> {t('control.macros.new')}
+        </a>
+      )}
       <button className="btn btn-sm" onClick={() => setOpen(true)}>
         <Settings2 size={13} /> {t('control.macros.organize')}
       </button>
       {open && <OrganizeDialog onClose={() => setOpen(false)} />}
-    </>
+    </span>
   )
 }
 
-export function MacroButton({ macro }: { macro: Macro }) {
+/** A macro's button, with its parameters beside it when it has any, and with `editable`, Edit for the operator's own. */
+export function MacroButton({ macro, editable }: { macro: Macro; editable?: boolean }) {
   const printing = usePrinting()
   const [params, setParams] = useState(false)
   const fields = macroParams(macro)
   const disabled = macro.disabledWhilePrinting && printing
   const style = macro.color ? { boxShadow: `inset 4px 0 0 ${macro.color}, var(--shadow-btn)` } : undefined
+  const edit = editable && macro.user
   return (
     <div className="inline-flex max-w-full min-w-0" title={macro.description}>
-      <button className={`btn min-w-0 break-all whitespace-normal ${fields.length ? 'rounded-r-none' : ''}`} style={style} disabled={disabled} onClick={() => send(macro.name.toUpperCase())}>
+      <button className={`btn min-w-0 break-all whitespace-normal ${fields.length || edit ? 'rounded-r-none' : ''}`} style={style} disabled={disabled} onClick={() => send(macro.name.toUpperCase())}>
         {macro.alias || macro.name}
       </button>
       {fields.length > 0 && (
-        <button className="btn rounded-l-none border-l border-line px-2!" disabled={disabled} onClick={() => setParams(true)} aria-label={t('control.macros.with_parameters', { name: macro.name })} title={t('control.macros.parameters')}>
+        <button className={`btn rounded-l-none border-l border-line px-2! ${edit ? 'rounded-r-none' : ''}`} disabled={disabled} onClick={() => setParams(true)} aria-label={t('control.macros.with_parameters', { name: macro.name })} title={t('control.macros.parameters')}>
           <ChevronDown size={14} />
         </button>
+      )}
+      {edit && (
+        <a className="btn rounded-l-none border-l border-line px-2!" href={href('control', 'macros', 'edit', macro.name)} aria-label={t('control.macros.edit_named', { name: macro.name })} title={t('control.macros.edit')}>
+          <Pencil size={13} />
+        </a>
       )}
       {params && <ParamsDialog macro={macro} onClose={() => setParams(false)} />}
     </div>
@@ -273,10 +316,11 @@ function MacroSettingsRow({ macro, categories, onChange }: { macro: Macro; categ
           </button>
         )}
       </span>
-      <label className="flex items-center gap-2 text-[12.5px] text-ink-2">
+      {/* The operator's own macros are hidden while a print runs or is paused anyway. */}
+      {!macro.user && <label className="flex items-center gap-2 text-[12.5px] text-ink-2">
         <Toggle label={t('control.macros.disable_while_printing', { name: macro.name })} checked={macro.disabledWhilePrinting} onChange={(disabledWhilePrinting) => onChange({ disabledWhilePrinting })} />
         {t('control.macros.disabled_while_printing')}
-      </label>
+      </label>}
     </div>
   )
 }

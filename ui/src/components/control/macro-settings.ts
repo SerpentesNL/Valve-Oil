@@ -18,7 +18,12 @@ export type Macro = {
   order?: number
   description?: string
   gcode?: string
+  /** One of the operator's own macros, which Valve Oil UI edits. */
+  user?: boolean
 }
+
+/** An operator's macro as Klipper loaded it, with its G-code from the file once that's read. */
+export type LoadedUserMacro = { name: string; description?: string; gcode?: string }
 
 export const MACROS_KEY = 'macros'
 export const UNCATEGORIZED = '0'
@@ -35,16 +40,26 @@ export function categoriesOf(db: MacrosDb): MacroCategory[] {
   return typeof c[0] === 'string' ? [] : c
 }
 
-/** Every macro Klipper has that doesn't start with `_`, merged with its stored settings, in Fluidd's order. */
-export function listMacros(objects: string[], settings: Settings, db: MacrosDb): Macro[] {
+/**
+ * Every macro Klipper has that doesn't start with `_`, merged with its stored settings, in Fluidd's order. The
+ * operator's own macros (`user`, when Klipper has vo_user_macros) come from its status, as it loads them after Klipper
+ * listed its objects: a macro there only from an earlier load, with no config section, has since been removed.
+ */
+export function listMacros(objects: string[], settings: Settings, db: MacrosDb, user: LoadedUserMacro[] | null = null): Macro[] {
   const categories = categoriesOf(db)
-  return objects
+  const users = new Map((user ?? []).map((m) => [m.name.toLowerCase(), m]))
+  const settingsRead = !!user && Object.keys(settings).length > 0
+  const names = objects
     .filter((key) => key.startsWith('gcode_macro '))
-    .map((key) => {
-      const name = key.split(/\s+/, 2)[1]
-      const config = settings[key.toLowerCase()]
+    .map((key) => key.split(/\s+/, 2)[1])
+    .filter((name) => !settingsRead || users.has(name.toLowerCase()) || `gcode_macro ${name.toLowerCase()}` in settings)
+  for (const m of user ?? []) if (!names.some((name) => name.toLowerCase() === m.name.toLowerCase())) names.push(m.name)
+  return names
+    .map((name) => {
+      const own = users.get(name.toLowerCase())
+      const config = own ? { description: own.description || undefined, gcode: own.gcode } : settings[`gcode_macro ${name.toLowerCase()}`]
       const stored = db.stored?.find((m) => m.name?.toLowerCase() === name.toLowerCase())
-      const macro: Macro = { ...DEFAULTS, ...stored, name, description: config && config.description !== 'G-Code macro' ? config.description : undefined, gcode: config?.gcode }
+      const macro: Macro = { ...DEFAULTS, ...stored, name, description: config && config.description !== 'G-Code macro' ? config.description : undefined, gcode: config?.gcode, user: !!own }
       if (!categories.some((c) => c.id === macro.categoryId)) macro.categoryId = UNCATEGORIZED
       return macro
     })

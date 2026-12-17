@@ -698,3 +698,29 @@ After QIDI's Box code pauses a print for a tangled spool, Valve Oil UI's runout 
 #### Scenario: Another slot loaded during the pause
 - **WHEN** the operator loads 1B from the Box card during the pause
 - **THEN** Resume says the print carries on from 1B
+
+### Requirement: Operators add their own macros
+Valve Oil UI SHALL let the operator add, edit, and delete their own Klipper macros, built from steps that show the G-code they send, or written as G-code with Jinja as in a `[gcode_macro]` section. A pasted `[gcode_macro]` section SHALL become the macro with its name, description, variables, and G-code. Leaving the editor with unsaved changes SHALL ask first.
+
+#### Scenario: A macro built from steps
+- **WHEN** an operator builds a macro from steps that runs each axis end to end and saves it
+- **THEN** it can be run from Control and Home at once, and opening it again shows the same steps
+
+#### Scenario: A macro the operator already has
+- **WHEN** an operator pastes a `[gcode_macro]` section with variables and parameters into a new macro and saves it
+- **THEN** it runs as it did in printer.cfg, and its parameters are offered on its button
+
+#### Scenario: Leaving with unsaved changes
+- **WHEN** an operator leaves the editor with changes not saved
+- **THEN** Valve Oil UI asks first, and staying keeps the changes
+
+### Requirement: The operator's macros load live and stay out of prints
+The operator's macros SHALL be kept in `vo-user-macros.cfg` in the config folder, in Klipper config syntax, which installs and updates keep, and SHALL load without a Klipper restart. A macro Klipper can't load SHALL be left out with its error shown, and SHALL NOT stop Klipper or the other macros from loading. A name that is already a printer command SHALL NOT be taken. The macros SHALL be left out of Control and Home while a print runs or is paused.
+
+#### Scenario: A macro with an error
+- **WHEN** an operator saves a macro whose Jinja doesn't compile, or Klipper restarts with one in the file
+- **THEN** Klipper starts and loads the other macros, and Control and the editor show the macro's error until it's fixed
+
+#### Scenario: During a print
+- **WHEN** a print is running or paused
+- **THEN** the operator's macros, New macro, and saving are not offered
