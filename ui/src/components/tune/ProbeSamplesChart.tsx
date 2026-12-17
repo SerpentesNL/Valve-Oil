@@ -1,6 +1,6 @@
 import { sampleScale } from './calibrate'
 import { useWidth } from './common'
-import { signed } from './chart'
+import { AxisText, signed } from './chart'
 import { t } from '../../i18n'
 
 const HEIGHT = 260
@@ -38,9 +38,9 @@ export function ProbeSamplesChart({ points }: { points: number[] }) {
         {yTicks.map((v) => (
           <g key={v}>
             {v !== 0 && <line x1={LEFT} x2={LEFT + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />}
-            <text x={LEFT - 8} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText x={LEFT - 8} y={sy(v) + 4} textAnchor="end">
               {t('tune.calibrate.axis_um', { v: sign(v) })}
-            </text>
+            </AxisText>
           </g>
         ))}
         <line x1={LEFT} x2={LEFT + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="6 5" />
@@ -57,9 +57,9 @@ export function ProbeSamplesChart({ points }: { points: number[] }) {
           )
         })}
         {xTicks.map((i) => (
-          <text key={i} x={sx(i)} y={HEIGHT - 8} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={i} x={sx(i)} y={HEIGHT - 8} textAnchor="middle">
             {i + 1}
-          </text>
+          </AxisText>
         ))}
       </svg>
     </div>

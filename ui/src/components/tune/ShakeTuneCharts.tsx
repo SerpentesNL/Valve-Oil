@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
-import { Legend, Tip, TipRow, beside, fmtValue, niceStep, pointerX } from './chart'
+import { AxisText, Legend, Tip, TipRow, beside, fmtValue, niceStep, pointerX } from './chart'
 import { t } from '../../i18n'
 
 const LEFT = 52
@@ -131,22 +131,22 @@ export function LineChart({
         {yTicks.map((v) => (
           <g key={`y${v}`}>
             <line x1={LEFT} x2={LEFT + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <text x={LEFT - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+            <AxisText x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
               {fmtValue(v)}
-            </text>
+            </AxisText>
           </g>
         ))}
         {hasRight &&
           [0, rhi / 2, rhi].map((v) => (
-            <text key={`r${v}`} x={LEFT + plotW + 6} y={sr(v) + 4} fontSize={11} fill="var(--ink-3)">
+            <AxisText key={`r${v}`} x={LEFT + plotW + 6} y={sr(v) + 4}>
               {fmtValue(v)}
-            </text>
+            </AxisText>
           ))}
         <line x1={LEFT} x2={LEFT + plotW} y1={TOP + plotH} y2={TOP + plotH} stroke="var(--line-strong)" />
         {xTicks.map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle">
             {xLabel(v)}
-          </text>
+          </AxisText>
         ))}
         {hlines.map((h, i) => (
           <g key={`h${i}`}>
@@ -339,14 +339,14 @@ export function Heatmap({
       <canvas ref={canvas} className="absolute" style={{ left: LEFT, top: TOP, width: plotW, height: plotH, imageRendering: 'pixelated' }} />
       <svg width={width} height={height} className="absolute inset-0 block">
         {ticks(y0, y1, plotH).map((v) => (
-          <text key={`y${v}`} x={LEFT - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`y${v}`} x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
             {yLabel(v)}
-          </text>
+          </AxisText>
         ))}
         {ticks(x0, x1, plotW).map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle">
             {xLabel(v)}
-          </text>
+          </AxisText>
         ))}
       </svg>
     </div>
@@ -468,13 +468,13 @@ export function TraceChart({ t: time, lines, height = 120 }: { t: number[]; line
       <svg width={width} height={height} className="block">
         <line x1={LEFT} x2={LEFT + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--line-strong)" />
         {[lo, hi].map((v) => (
-          <text key={v} x={LEFT - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={v} x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
             {fmtValue(v)}
-          </text>
+          </AxisText>
         ))}
-        <text x={LEFT + plotW} y={TOP + plotH + 15} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+        <AxisText x={LEFT + plotW} y={TOP + plotH + 15} textAnchor="end">
           {t('tune.shaketune.seconds', { value: xHi.toFixed(1) })}
-        </text>
+        </AxisText>
         {lines.map((l, k) => (
           <polyline key={l.name} points={drawn.points[k]} fill="none" stroke={l.color} strokeWidth={1.3} />
         ))}

@@ -5,7 +5,7 @@ import { RotateCcw } from 'lucide-react'
 import { Segmented } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
-import { Tip, signed } from './chart'
+import { AxisText, Tip, signed } from './chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
 import { dragTurn, fitCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
@@ -381,21 +381,21 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
           onPointerLeave={() => setHover(null)}
         >
           {land.speeds.map((s, i) => (
-            <text key={s} x={left - 6} y={sy(i) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText key={s} x={left - 6} y={sy(i) + 4} textAnchor="end">
               {fmtSpeed(s)}
-            </text>
+            </AxisText>
           ))}
           {ticks.map((f) => (
-            <text key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle">
               {f}
-            </text>
+            </AxisText>
           ))}
-          <text x={left + plotW} y={height - 3} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText x={left + plotW} y={height - 3} textAnchor="end">
             {t('tune.phase.axis_hz')}
-          </text>
-          <text x={2} y={height - 3} fontSize={11} fill="var(--ink-3)">
+          </AxisText>
+          <AxisText x={2} y={height - 3}>
             {t('tune.phase.axis_mms')}
-          </text>
+          </AxisText>
           {harmonics.map((h) => {
             const pts = land.speeds.map((s, i) => [harmonicHz(h, s, periodMm), i] as const).filter(([f]) => f >= land.freqs[0] && f <= land.freqs[nf - 1])
             if (pts.length < 2) return null

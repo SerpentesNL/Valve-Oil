@@ -1,6 +1,6 @@
-// What the Tune charts share: the series colours, round axis steps, value formatting, legends, and the readout under
-// the pointer.
-import type { CSSProperties, ReactNode } from 'react'
+// What the Tune charts share: the series colours, round axis steps, value formatting, axis labels, legends, and the
+// readout under the pointer.
+import type { CSSProperties, ReactNode, SVGProps } from 'react'
 
 export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-7)', 'var(--series-8)', 'var(--series-9)']
 
@@ -26,6 +26,9 @@ export const signed = (v: number, digits: number) => `${v > 0 ? '+' : v < 0 ? 'â
 
 /** The pointer's x across the chart it moves over. */
 export const pointerX = (e: { clientX: number; currentTarget: Element }) => e.clientX - e.currentTarget.getBoundingClientRect().left
+
+/** An axis's tick or title, in the charts' small grey figures. */
+export const AxisText = (props: SVGProps<SVGTextElement>) => <text fontSize={11} fill="var(--ink-3)" className="num" {...props} />
 
 /** A chart's readout under the pointer. `wrap` lets its lines wrap. */
 export function Tip({ style, wrap, children }: { style: CSSProperties; wrap?: boolean; children: ReactNode }) {

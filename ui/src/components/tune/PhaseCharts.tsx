@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { SERIES, Tip, beside, fmtValue, niceStep, pointerX, signed } from './chart'
+import { AxisText, SERIES, Tip, beside, fmtValue, niceStep, pointerX, signed } from './chart'
 import { useTween } from './phase-anim'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
@@ -273,27 +273,27 @@ export function XYChart({
         {yTicks.map((v) => (
           <g key={`y${v}`}>
             <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <text x={L - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText x={L - 6} y={sy(v) + 4} textAnchor="end">
               {yFmt(v)}
-            </text>
+            </AxisText>
           </g>
         ))}
         {zeroLine && lo < 0 && hi > 0 && <line x1={L} x2={L + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--line-strong)" />}
         <line x1={L} x2={L + plotW} y1={T + plotH} y2={T + plotH} stroke="var(--line-strong)" />
         {xTicks.map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={T + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={`x${v}`} x={sx(v)} y={T + plotH + 15} textAnchor="middle">
             {xFmt(v)}
-          </text>
+          </AxisText>
         ))}
         {xTitle && (
-          <text x={L + plotW} y={height - 3} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText x={L + plotW} y={height - 3} textAnchor="end">
             {xTitle}
-          </text>
+          </AxisText>
         )}
         {yTitle && (
-          <text x={4} y={11} fontSize={11} fill="var(--ink-3)">
+          <AxisText x={4} y={11}>
             {yTitle}
-          </text>
+          </AxisText>
         )}
         {gapPath && <path d={gapPath} fill={gap!.color} fillOpacity={0.14} />}
         {vlines.map((l, i) =>
@@ -408,22 +408,22 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
         {ticks.map((v) => (
           <g key={v}>
             <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke={v === 0 ? 'var(--line-strong)' : 'var(--line)'} />
-            <text x={L - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText x={L - 6} y={sy(v) + 4} textAnchor="end">
               {fmtValue(v)}
-            </text>
+            </AxisText>
           </g>
         ))}
         {speeds.map((s, i) => (slot < 34 && i % 2 ? null : (
-          <text key={s} x={L + slot * i + slot / 2} y={T + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={s} x={L + slot * i + slot / 2} y={T + plotH + 15} textAnchor="middle">
             {speedFmt(s)}
-          </text>
+          </AxisText>
         )))}
-        <text x={L + plotW} y={height - 3} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+        <AxisText x={L + plotW} y={height - 3} textAnchor="end">
           {t('tune.phase.axis_motor_speed')}
-        </text>
-        <text x={4} y={11} fontSize={11} fill="var(--ink-3)">
+        </AxisText>
+        <AxisText x={4} y={11}>
           %
-        </text>
+        </AxisText>
         {groups.map((g, gi) =>
           g.bars.map((b, i) =>
             b.change == null ? null : (
@@ -554,20 +554,20 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
           {t('tune.phase.after')}
         </text>
         {map.rows.map((r, i) => (
-          <text key={i} x={HL - 8} y={top + i * ch + ch / 2 + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={i} x={HL - 8} y={top + i * ch + ch / 2 + 4} textAnchor="end">
             H{r.h} {r.dir > 0 ? '+' : '−'}
-          </text>
+          </AxisText>
         ))}
         {map.speeds.map((s, i) =>
           cw > 26 || i % 2 === 0 ? (
-            <text key={s} x={HL + i * cw + cw / 2} y={top + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText key={s} x={HL + i * cw + cw / 2} y={top + plotH + 15} textAnchor="middle">
               {fmtSpeed(s)}
-            </text>
+            </AxisText>
           ) : null,
         )}
-        <text x={HL + plotW} y={height - 2} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+        <AxisText x={HL + plotW} y={height - 2} textAnchor="end">
           {t('tune.phase.axis_motor_speed')}
-        </text>
+        </AxisText>
         <g>{layers.before}</g>
         <g clipPath={`url(#${id})`}>{layers.after}</g>
         {layers.dots}

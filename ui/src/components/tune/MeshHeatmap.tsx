@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
-import { Tip, signed } from './chart'
+import { AxisText, Tip, signed } from './chart'
 import { t } from '../../i18n'
 
 /**
@@ -64,14 +64,14 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
           )
         })}
         {ticks(bed.minX, bed.maxX).map((x) => (
-          <text key={`x${x}`} x={sx(x)} y={padT + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`x${x}`} x={sx(x)} y={padT + plotH + 15} textAnchor="middle">
             {Math.round(x)}
-          </text>
+          </AxisText>
         ))}
         {ticks(bed.minY, bed.maxY).map((y) => (
-          <text key={`y${y}`} x={ox - 6} y={sy(y) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`y${y}`} x={ox - 6} y={sy(y) + 4} textAnchor="end">
             {Math.round(y)}
-          </text>
+          </AxisText>
         ))}
         {grid.z.map((row, r) =>
           row.map((z, c) => {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useWidth } from './common'
-import { Legend, Tip, TipRow, beside, niceStep, pointerX } from './chart'
+import { AxisText, Legend, Tip, TipRow, beside, niceStep, pointerX } from './chart'
 import { t } from '../../i18n'
 
 export type BedSoakChartPoint = { x: number; y: number; name?: string }
@@ -124,16 +124,16 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
           {yTicks.map((y) => (
             <g key={`y${y}`}>
               <line x1={LEFT} x2={LEFT + plotW} y1={sy(y)} y2={sy(y)} stroke="var(--line)" />
-              <text x={LEFT - 6} y={sy(y) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+              <AxisText x={LEFT - 6} y={sy(y) + 4} textAnchor="end">
                 {fmtTick(y)}
-              </text>
+              </AxisText>
             </g>
           ))}
           <line x1={LEFT} x2={LEFT + plotW} y1={top + plotH} y2={top + plotH} stroke="var(--line-strong)" />
           {xTicks.map((x) => (
-            <text key={`x${x}`} x={sx(x)} y={top + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+            <AxisText key={`x${x}`} x={sx(x)} y={top + plotH + 15} textAnchor="middle">
               {x === 0 ? t('common.time.minutes', { m: 0 }) : fmtTick(x)}
-            </text>
+            </AxisText>
           ))}
           {references.map((r, i) => (
             <g key={`r${i}`}>
