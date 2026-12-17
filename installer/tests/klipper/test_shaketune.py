@@ -885,11 +885,13 @@ class LiveStreamTest(unittest.TestCase):
                 printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
                 stock = printer.chip.stock
                 self.assertGreaterEqual(len(stock), 9)
+                # A batch the socket can't take is dropped, so each datagram is checked against its own batch.
                 received = receiver.read()
-                self.assertEqual(len(received), len(stock))
-                for i, (raw, msg) in enumerate(zip(received, stock)):
+                self.assertGreaterEqual(len(received), 9)
+                for raw in received:
                     got = parse_datagram(raw)
-                    self.assertEqual(raw, datagram(i, got["freq"], 3, 1, got["phase"], msg["data"]))
+                    msg = stock[got["sequence"]]
+                    self.assertEqual(raw, datagram(got["sequence"], got["freq"], 3, 1, got["phase"], msg["data"]))
                 self.assertFalse(any(dict.__contains__(msg, "data") for msg in printer.chip.batches))
                 self.assertTrue(parse_capture(printer.captures[0])[2])
 
