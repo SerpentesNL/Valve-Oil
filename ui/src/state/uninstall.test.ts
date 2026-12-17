@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fakeStorage } from './test-moonraker'
+import { stubPage } from './test-page'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const job = (state: string, extra: Record<string, unknown> = {}) => ({
@@ -17,17 +17,12 @@ const status = (jobBody: unknown) => ({ schema: 1, busy: false, job: jobBody, un
 
 /** A page that has started an uninstall, on a printer whose web server answers as `answer` says. */
 async function pageUninstalling(answer: (url: string) => Response | Promise<Response>) {
-  vi.resetModules()
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', fakeStorage())
-  vi.stubGlobal('sessionStorage', fakeStorage())
-  vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
   const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input)
     if (url.endsWith('/uninstall')) return json({ job: job('running') }, 202)
     return answer(url)
   })
-  vi.stubGlobal('fetch', fetchMock)
+  stubPage(fetchMock)
   const { valveOil } = await import('./valve-oil')
   const { parseVoStatus } = await import('../qidi/vo-status')
   const mod = await import('./uninstall')

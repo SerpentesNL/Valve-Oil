@@ -1,6 +1,6 @@
 // How often each screen asks Valve Oil's status service, counted on a page with fake timers.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fakeStorage } from './test-moonraker'
+import { stubPage } from './test-page'
 
 const clock = { hours: 24, follows_zone: true, country: 'DE', zone_hours: 24 }
 
@@ -25,20 +25,14 @@ function statusBody(extra: Record<string, unknown> = {}) {
 }
 
 async function page(options: { clock404?: boolean } = {}) {
-  vi.resetModules()
   const listeners: Record<string, (() => void)[]> = {}
   const doc = {
     hidden: false,
     addEventListener: (type: string, fn: () => void) => void (listeners[type] ??= []).push(fn),
     removeEventListener: (type: string, fn: () => void) => void (listeners[type] = (listeners[type] ?? []).filter((f) => f !== fn)),
   }
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', fakeStorage())
-  vi.stubGlobal('sessionStorage', fakeStorage())
-  vi.stubGlobal('document', doc)
   const asked: string[] = []
-  vi.stubGlobal(
-    'fetch',
+  stubPage(
     vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
       const path = new URL(url).pathname.replace('/vo-status/api', '')
       asked.push(`${init.method ?? 'GET'} ${path}`)
@@ -46,6 +40,7 @@ async function page(options: { clock404?: boolean } = {}) {
       const body = path === '/clock' ? { clock } : statusBody()
       return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }),
+    { document: doc },
   )
   const { printer } = await import('./printer')
   printer.set((s) => ({ ...s, conn: 'open', klippy: 'ready', status: { print_stats: { state: 'standby' } } }))
