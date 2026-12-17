@@ -1,4 +1,5 @@
-//! The printer's Wi-Fi from the status service (`GET api/wifi`, `POST api/wifi-scan`, `POST api/wifi-join`), read as
+//! The printer's Wi-Fi from the status service (`GET api/wifi`, `POST api/wifi-scan`, `POST api/wifi-join`,
+//! `POST api/wifi-power`), read as
 //! VO UI's `components/settings/wifi.ts` reads it: a body it doesn't understand is no answer, and a network without a
 //! name is left out.
 
@@ -44,6 +45,8 @@ pub struct Join {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Wifi {
     pub adapter: bool,
+    /// QIDI's Wi-Fi switch: None without an adapter, when it couldn't be read, or from an older service.
+    pub enabled: Option<bool>,
     pub wifi: Link,
     pub ethernet: Link,
     /// `idle`, `scanning`, `done`, or `failed`.
@@ -93,6 +96,7 @@ pub fn parse(v: &Value) -> Option<Wifi> {
     let join = &v["join"];
     Some(Wifi {
         adapter,
+        enabled: v["enabled"].as_bool(),
         wifi: link(&v["wifi"]),
         ethernet: link(&v["ethernet"]),
         scan_state: one_of(&scan["state"], &["idle", "scanning", "done", "failed"], "idle"),
@@ -113,6 +117,17 @@ pub fn parse(v: &Value) -> Option<Wifi> {
         scan_allowed: v["scan_allowed"] == Value::Bool(true),
         blocked_by: blockers(&v["blocked_by"]),
     })
+}
+
+/// The printer is on a network over Ethernet.
+pub fn ethernet_connected(w: &Wifi) -> bool {
+    w.ethernet.present && w.ethernet.up && w.ethernet.address.is_some()
+}
+
+/// Whether the Wi-Fi switch shows, as in VO UI. It turns Wi-Fi off only while the printer is on
+/// Ethernet, so it never leaves the network, and turning it on whenever it's off.
+pub fn show_switch(w: &Wifi) -> bool {
+    w.adapter && w.enabled.is_some() && (w.enabled == Some(false) || ethernet_connected(w))
 }
 
 /// Signal bars, 0 to 4, from a level in dBm.
@@ -164,7 +179,7 @@ pub fn password_problem(password: &str, language: Language) -> Option<&'static s
     None
 }
 
-/// Why scanning and joining aren't available, in VO UI's words.
+/// Why Wi-Fi can't be scanned, joined, or turned on or off now, in VO UI's words.
 pub fn blocked_text(blocked_by: &[Blocker], language: Language) -> String {
     blocked_by
         .iter()
@@ -178,31 +193,30 @@ pub fn blocked_text(blocked_by: &[Blocker], language: Language) -> String {
             (Language::Hungarian, "no_wifi_adapter") => "Nincs Wi-Fi-adapter a gépben.".to_string(),
             (Language::English, "no_wifi_adapter") => "This printer has no Wi-Fi adapter.".to_string(),
             (Language::Russian, "no_wifi_adapter") => "В принтере нет адаптера Wi-Fi.".to_string(),
+            (Language::Hungarian, "switch_running") => "A Wi-Fi be- vagy kikapcsolása folyamatban.".to_string(),
+            (Language::English, "switch_running") => "Wi-Fi is being turned on or off.".to_string(),
+            (Language::Russian, "switch_running") => "Wi-Fi включается или выключается.".to_string(),
             (Language::Hungarian, "printing") => {
-                "Nyomtatás folyik vagy szünetel. Wi-Fi-keresés és csatlakozás utána lehetséges.".to_string()
+                "Nyomtatás folyik vagy szünetel. A Wi-Fi a nyomtatás végéig nem módosítható.".to_string()
             }
             (Language::English, "printing") => {
-                "A print is running or paused. Wi-Fi isn't scanned or joined until it finishes.".to_string()
+                "A print is running or paused. Wi-Fi can't be changed until it finishes.".to_string()
             }
             (Language::Russian, "printing") => {
-                "Идёт или приостановлена печать. Поиск сетей и подключение к Wi-Fi будут доступны после её завершения."
-                    .to_string()
+                "Идёт печать или она на паузе. Wi-Fi можно будет изменить после её завершения.".to_string()
             }
             (Language::Hungarian, "printer_state_unknown") => {
-                "A kereséshez és csatlakozáshoz várd meg a Klipper nyomtatási állapotjelzését."
-                    .to_string()
+                "A Wi-Fi módosításához várd meg a Klipper nyomtatási állapotjelzését.".to_string()
             }
             (Language::English, "printer_state_unknown") => {
-                "Klipper hasn't said whether a print is running. Scanning and joining are available once it does."
-                    .to_string()
+                "Klipper hasn't said whether a print is running. Wi-Fi can be changed once it does.".to_string()
             }
             (Language::Russian, "printer_state_unknown") => {
-                "Klipper ещё не сообщил, идёт ли печать. Поиск сетей и подключение станут доступны после получения состояния."
-                    .to_string()
+                "Klipper не сообщил, идёт ли печать. Wi-Fi можно будет изменить, когда он сообщит.".to_string()
             }
-            (Language::Hungarian, _) => format!("A keresés és csatlakozás most nem érhető el. {}.", b.message),
-            (Language::English, _) => format!("Scanning and joining aren't available now: {}.", b.message),
-            (Language::Russian, _) => format!("Поиск сетей и подключение сейчас недоступны: {}.", b.message),
+            (Language::Hungarian, _) => format!("A Wi-Fi most nem módosítható. {}.", b.message),
+            (Language::English, _) => format!("Wi-Fi can't be changed now: {}.", b.message),
+            (Language::Russian, _) => format!("Wi-Fi сейчас нельзя изменить: {}.", b.message),
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -293,6 +307,40 @@ mod tests {
         assert!(!joinable(&w.networks[0]));
         assert!(joinable(&w.networks[1]));
         assert!(parse(&json!({"adapter": true})).is_none());
+        // An older service sends no switch: it isn't shown.
+        assert_eq!(w.enabled, None);
+        assert!(!show_switch(&w));
+    }
+
+    #[test]
+    fn the_switch_turns_wifi_off_only_on_ethernet() {
+        let body = |enabled: Value, ethernet: Value| {
+            parse(&json!({"adapter": true, "enabled": enabled, "ethernet": ethernet, "scan": {"state": "idle"}}))
+                .unwrap()
+        };
+        let cable = json!({"present": true, "up": true, "address": "10.1.2.3"});
+        let none = json!({"present": true, "up": false, "address": null});
+        assert!(show_switch(&body(json!(true), cable.clone())));
+        assert!(!show_switch(&body(json!(true), none.clone())));
+        assert!(!show_switch(&body(json!(true), json!({"present": true, "up": true, "address": null}))));
+        assert!(show_switch(&body(json!(false), none.clone())));
+        assert!(show_switch(&body(json!(false), cable.clone())));
+        assert!(!show_switch(&body(json!(null), cable.clone())));
+        let mut no_adapter = body(json!(false), cable);
+        no_adapter.adapter = false;
+        assert!(!show_switch(&no_adapter));
+    }
+
+    #[test]
+    fn blockers_say_wifi_cant_be_changed() {
+        let b = |code: &str| Blocker { code: code.into(), message: "the reason".into() };
+        assert_eq!(blocked_text(&[b("switch_running")], Language::English), "Wi-Fi is being turned on or off.");
+        assert_eq!(
+            blocked_text(&[b("printing")], Language::English),
+            "A print is running or paused. Wi-Fi can't be changed until it finishes."
+        );
+        assert_eq!(blocked_text(&[b("odd")], Language::English), "Wi-Fi can't be changed now: the reason.");
+        assert_eq!(blocked_text(&[b("odd")], Language::Russian), "Wi-Fi сейчас нельзя изменить: the reason.");
     }
 
     #[test]

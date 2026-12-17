@@ -301,6 +301,8 @@ pub enum Act {
     Page(usize),
     /// Close the last join's outcome.
     DismissJoin,
+    /// Turn Wi-Fi on (true) or off (false).
+    WifiPower(bool),
     Key(Key),
     /// Show or hide the password.
     Eye,
