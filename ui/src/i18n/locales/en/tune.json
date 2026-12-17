@@ -571,6 +571,7 @@
       "off": "The correction is switched off."
     },
     "setup_changed_hint": "A motor's current, microsteps or chopper settings differ from the calibration. Calibrate again to correct it.",
+    "homes_first_note": "Steppers must be homed before this turns on.",
     "calibrate": "Calibrate",
     "verify": "Verify",
     "restore": "Restore previous",

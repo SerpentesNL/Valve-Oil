@@ -80,6 +80,12 @@ export function phaseStatus(raw: Obj | undefined): PhaseStatus {
   }
 }
 
+/**
+ * Whether a motor that's switched on waits for X and Y to be homed. Its angle is read at a home, or when its motor turns
+ * on, so after a Klipper restart it has none until then. Once X and Y are homed, no angle is a fault.
+ */
+export const waitsForHome = (motor: MotorState, homedAxes: string) => motor.why === 'no angle' && !['x', 'y'].every((a) => homedAxes.includes(a))
+
 // ---------------------------------------------------------------- commands
 
 export const PHASE_COMMANDS = {

@@ -3,7 +3,8 @@
 // VO_PHASE_CORRECTION_CALIBRATE and _VERIFY run for about 20 and 30 seconds, publish printer.vo_phase_correction with
 // its progress, rewrite config/vo_phase_correction/progress.json after every point or run as vo-services does, and
 // save a report. The reports and profile are the UI's test fixtures (src/components/tune/fixtures/phase_correction/),
-// whatever the command's parameters. _ENABLE, _DISABLE, _RESTORE, _STOP and _STATUS answer as the module does.
+// whatever the command's parameters. _ENABLE, _DISABLE, _RESTORE, _STOP and _STATUS answer as the module does. A motor
+// that's on has no angle until X and Y are homed, as after a Klipper restart.
 //
 // Pick the state with `--phase-correction <state>`, or switch at runtime with `VO_PHASE_CORRECTION_STATE NAME=<state>`:
 //   ready          calibrated and on, a calibration and a verification report there from the start (the default)
@@ -56,6 +57,7 @@ export function install(fake) {
   const fx = fixtures()
   const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
   const homed = () => ['x', 'y', 'z'].every((a) => (fake.state.status.toolhead?.homed_axes ?? '').includes(a))
+  const xyHomed = () => ['x', 'y'].every((a) => (fake.state.status.toolhead?.homed_axes ?? '').includes(a))
   let status = {}
   let stopping = false
   let state = 'ready'
@@ -68,7 +70,7 @@ export function install(fake) {
   const motors = () =>
     Object.fromEntries(
       MOTORS.map((m) => {
-        const why = !calibrated ? 'not calibrated' : changed.has(m) ? 'setup changed' : !status.enabled ? 'off' : null
+        const why = !calibrated ? 'not calibrated' : changed.has(m) ? 'setup changed' : !status.enabled ? 'off' : !xyHomed() ? 'no angle' : null
         return [m, { corrected: why == null, why }]
       }),
     )
@@ -193,6 +195,13 @@ export function install(fake) {
     VO_PHASE_CORRECTION_STATE: 'Fake Moonraker: switch the phase correction scenario',
   })
   fake.settings({ vo_phase_correction: { steppers: ['stepper_x', 'stepper_y'], calibration_center: [162, 162], calibration_area: [10, 10, 316, 310], calibration_margin: 10, calibration_max_speed: 250, calibration_accel: 4000, harmonics: [1, 2, 4] } })
+
+  // A home reads the angles, and turning the motors off loses them.
+  fake.wrap('printer.gcode.script', async (p, ws, next) => {
+    const result = await next(p, ws)
+    if (calibrated) refresh()
+    return result
+  })
 
   fake.gcode(async (C, p) => {
     switch (C) {
