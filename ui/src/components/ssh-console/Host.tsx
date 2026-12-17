@@ -1,11 +1,12 @@
 // What the app shell mounts once the SSH console has opened on this page: the pop-out window, and the console's
 // questions (a paste of several lines, the box to paste into where the browser can't read the clipboard, and a
 // command that stops the print).
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Minimize2, PanelBottom, PanelRight, ShieldCheck, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { Dialog } from '../ui'
 import { useMedia } from '../../lib/browser'
 import { useStore } from '../../lib/store'
+import { useWindowDrag, WindowButton } from '../system/floating-window'
 import { t } from '../../i18n'
 import { ConsoleSurface } from './Surface'
 import { ConsoleToolbar } from './SshConsole'
@@ -36,13 +37,21 @@ function PopOutWindow() {
   const signedIn = phase === 'attached' || phase === 'locked'
   const box = useRef<HTMLDivElement>(null)
   const phone = useMedia('(max-width: 767px)')
-  const drag = useRef<{ kind: 'move' | 'se' | 'n' | 'w'; x: number; y: number; start: WindowGeometry } | null>(null)
-  const [, setSize] = useState(0)
-  useEffect(() => {
-    const onResize = () => setSize((n) => n + 1)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
+  const handlers = useWindowDrag<'move' | 'se' | 'n' | 'w', WindowGeometry>('.ssh-window', phone, {
+    start: (kind, rect, e) => {
+      // Dragging a docked window by its title floats it under the pointer.
+      const start = kind === 'move' && g.dock !== 'float' ? { ...g, dock: 'float' as const, x: e.clientX - Math.min(rect.width, g.w) / 2, y: e.clientY - 18, w: Math.min(g.w, 780), h: Math.min(g.h, 520) } : { ...g, x: rect.left, y: rect.top, w: rect.width, h: rect.height }
+      if (start.dock !== g.dock) setGeometry(start)
+      return start
+    },
+    move: (kind, start, dx, dy) => {
+      if (kind === 'move') setGeometry({ x: start.x + dx, y: start.y + dy }, false)
+      else if (kind === 'se') setGeometry({ w: Math.max(MIN_W, start.w + dx), h: Math.max(MIN_H, start.h + dy) }, false)
+      else if (kind === 'n') setGeometry({ h: Math.max(MIN_H, start.h - dy) }, false)
+      else setGeometry({ w: Math.max(MIN_W, start.w - dx) }, false)
+    },
+    end: () => setGeometry({}),
+  })
 
   if (g.minimized)
     return (
@@ -66,38 +75,6 @@ function PopOutWindow() {
             height: Math.min(Math.max(g.h, MIN_H), vh - TOP),
           }
 
-  const begin = (kind: 'move' | 'se' | 'n' | 'w') => (e: RPointerEvent) => {
-    if (phone || (kind === 'move' && (e.target as HTMLElement).closest('button'))) return
-    e.preventDefault()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    const rect = (e.currentTarget as HTMLElement).closest('.ssh-window')!.getBoundingClientRect()
-    // Dragging a docked window by its title floats it under the pointer.
-    const start = kind === 'move' && g.dock !== 'float' ? { ...g, dock: 'float' as const, x: e.clientX - Math.min(rect.width, g.w) / 2, y: e.clientY - 18, w: Math.min(g.w, 780), h: Math.min(g.h, 520) } : { ...g, x: rect.left, y: rect.top, w: rect.width, h: rect.height }
-    drag.current = { kind, x: e.clientX, y: e.clientY, start }
-    if (start.dock !== g.dock) setGeometry(start)
-  }
-  const move = (e: RPointerEvent) => {
-    const d = drag.current
-    if (!d) return
-    const dx = e.clientX - d.x
-    const dy = e.clientY - d.y
-    if (d.kind === 'move') setGeometry({ x: d.start.x + dx, y: d.start.y + dy }, false)
-    else if (d.kind === 'se') setGeometry({ w: Math.max(MIN_W, d.start.w + dx), h: Math.max(MIN_H, d.start.h + dy) }, false)
-    else if (d.kind === 'n') setGeometry({ h: Math.max(MIN_H, d.start.h - dy) }, false)
-    else setGeometry({ w: Math.max(MIN_W, d.start.w - dx) }, false)
-  }
-  // The place is stored once, where the drag ends.
-  const end = () => {
-    if (drag.current) setGeometry({})
-    drag.current = null
-  }
-  const handlers = (kind: 'move' | 'se' | 'n' | 'w') => ({ onPointerDown: begin(kind), onPointerMove: move, onPointerUp: end, onPointerCancel: end })
-
-  const iconButton = (label: string, icon: React.ReactNode, onClick: () => void, on = false) => (
-    <button className={`btn btn-sm ${on ? 'tool-on' : 'btn-ghost'}`} title={label} aria-label={label} onClick={onClick}>
-      {icon}
-    </button>
-  )
   const cls = phone ? 'sheet' : g.dock === 'bottom' ? 'docked-bottom' : g.dock === 'right' ? 'docked-right' : ''
   return (
     <div className={`ssh-window ${cls}`} style={phone ? { top: document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? TOP } : style} role="dialog" aria-label={t('system.ssh.title')}>
@@ -116,12 +93,12 @@ function PopOutWindow() {
         <div className="flex-1" />
         {!phone && (
           <>
-            {iconButton(t('system.ssh.window.dock_bottom'), <PanelBottom size={14} />, () => setGeometry({ dock: g.dock === 'bottom' ? 'float' : 'bottom' }), g.dock === 'bottom')}
-            {iconButton(t('system.ssh.window.dock_right'), <PanelRight size={14} />, () => setGeometry({ dock: g.dock === 'right' ? 'float' : 'right' }), g.dock === 'right')}
+            <WindowButton label={t('system.ssh.window.dock_bottom')} icon={<PanelBottom size={14} />} onClick={() => setGeometry({ dock: g.dock === 'bottom' ? 'float' : 'bottom' })} on={g.dock === 'bottom'} />
+            <WindowButton label={t('system.ssh.window.dock_right')} icon={<PanelRight size={14} />} onClick={() => setGeometry({ dock: g.dock === 'right' ? 'float' : 'right' })} on={g.dock === 'right'} />
           </>
         )}
-        {!phone && iconButton(t('system.ssh.window.minimize'), <Minimize2 size={14} />, () => setGeometry({ minimized: true }))}
-        {iconButton(t('system.ssh.window.close'), <X size={14} />, () => setPopped(false))}
+        {!phone && <WindowButton label={t('system.ssh.window.minimize')} icon={<Minimize2 size={14} />} onClick={() => setGeometry({ minimized: true })} />}
+        <WindowButton label={t('system.ssh.window.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
       </div>
       <ConsoleToolbar onFullScreen={() => box.current?.querySelector<HTMLElement>('.ssh-frame')?.requestFullscreen?.()} />
       <div ref={box} className="flex min-h-0 flex-1 flex-col">

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Cable, Cpu, Database, HardDrive, RefreshCw, RotateCcw, Server, Trash2, TriangleAlert, Usb } from 'lucide-react'
+import { Cable, Cpu, Database, HardDrive, RotateCcw, Server, Trash2, TriangleAlert, Usb } from 'lucide-react'
 import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, printer, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { errorText } from '../../lib/browser'
-import { Row, fmtFreq, fmtSize, mcuLabel, timestampName } from './bits'
+import { RefreshButton, Row, fmtFreq, fmtSize, mcuLabel, timestampName } from './bits'
 import { useSystemInfo, type SystemInfo } from './system-info'
 import { UsageCard } from './Usage'
 import { t } from '../../i18n'
@@ -173,9 +173,7 @@ function DiskCard() {
               ))}
             </select>
           )}
-          <button className="iconbtn h-7 w-7" onClick={() => current && load(current, true)} disabled={loading} aria-label={t('system.refresh')} title={t('system.refresh')}>
-            <RefreshCw size={14} className={loading ? 'spin' : ''} />
-          </button>
+          <RefreshButton onClick={() => current && load(current, true)} loading={loading} />
         </span>
       }
     >
@@ -398,9 +396,7 @@ function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }
     <Dialog open={open} onClose={onClose} title={t('system.overview.devices.title')} size="wide">
       <div className="mb-3 flex items-center gap-2">
         <Segmented value={tab} onChange={setTab} options={DEVICE_TABS.map((d) => ({ value: d.value, label: <>{d.value === 'usb' ? 'USB' : t(`system.overview.devices.${d.value}`)}{Array.isArray(found[d.value]) && <span className="chip px-1.5 py-0">{(found[d.value] as Peripheral[]).length}</span>}</> }))} label={t('system.overview.devices.type')} />
-        <button className="iconbtn ml-auto" onClick={() => load(tab)} disabled={loading} aria-label={t('system.refresh')} title={t('system.refresh')}>
-          <RefreshCw size={15} className={loading ? 'spin' : ''} />
-        </button>
+        <RefreshButton onClick={() => load(tab)} loading={loading} className="ml-auto" />
       </div>
       {typeof list === 'string' ? (
         <Empty>{list}</Empty>

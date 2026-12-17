@@ -11,9 +11,14 @@ export function SettingsCard({ title, icon, aside, children, footer }: { title: 
   return (
     <Card title={title} icon={icon} aside={aside}>
       <div className="grid divide-y divide-line">{children}</div>
-      {footer && <div className="mt-3 border-t border-line pt-2.5 text-[12px] text-ink-3">{footer}</div>}
+      {footer && <CardFooter>{footer}</CardFooter>}
     </Card>
   )
+}
+
+/** A line of small print below a card's contents. */
+export function CardFooter({ children }: { children: ReactNode }) {
+  return <div className="mt-3 border-t border-line pt-2.5 text-[12px] text-ink-3">{children}</div>
 }
 
 /** One setting. `wide` gives the control a fixed width beside the text, for fields and steppers. */
@@ -68,6 +73,39 @@ export function WaitingCard({ title, icon, waiting, children }: { title: string;
         {children}
       </div>
     </Card>
+  )
+}
+
+/** Which program runs, such as Klipper or the touchscreen's app, with a spinner while it changes. */
+export function ProgramState({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2 font-semibold">
+      {busy && <Spinner size={14} />}
+      {children}
+    </div>
+  )
+}
+
+/** One of the programs to choose between, as a radio card. `off` keeps it from being chosen. */
+export function ProgramChoice({ name, sub, chosen, off, busy, running, chosenLabel, runningLabel, onChoose, children }: { name: string; sub: string; chosen: boolean; off: boolean; busy: boolean; running: boolean; chosenLabel: string; runningLabel: string; onChoose: () => void; children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={chosen}
+      disabled={off && !chosen}
+      onClick={() => !off && onChoose()}
+      className={`grid content-start gap-1 rounded-xl px-3.5 py-3 text-left disabled:opacity-60 ${chosen ? 'bg-accent-tint shadow-[inset_0_0_0_1px_var(--accent)]' : 'shadow-[inset_0_0_0_1px_var(--line)] hover:bg-hover'}`}
+    >
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className={`font-semibold ${chosen ? 'text-accent-ink' : ''}`}>{name}</span>
+        {busy && <Spinner size={12} />}
+        {chosen && <span className="pill tone-accent py-0.5!">{chosenLabel}</span>}
+        {running && <span className="pill tone-good py-0.5!">{runningLabel}</span>}
+      </span>
+      <span className="text-[12.5px] text-ink-3">{sub}</span>
+      {children}
+    </button>
   )
 }
 
