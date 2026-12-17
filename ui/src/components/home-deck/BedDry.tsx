@@ -7,7 +7,7 @@ import { Loader2, Square, Wind } from 'lucide-react'
 import { CancelButton, Dialog, SectionLabel, Stepper } from '../ui'
 import { FilamentPicker } from '../box/FilamentPicker'
 import { libraryFilament } from '../box/filament-choices'
-import { attempt, toast } from '../toast'
+import { toast } from '../toast'
 import { errorText } from '../../lib/browser'
 import { fmtDuration } from '../../lib/format'
 import { ensureFilamentLists, useBox } from '../../state/box'
@@ -17,6 +17,7 @@ import { BED_DRY_FALLBACK, BED_DRY_STOP, bedDryCommand, bedDryValues, clampDryHo
 import { useBedDry, useBedDryHome, useBedDryLeft } from '../../state/job'
 import { runGcode } from '../../state/printer'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 /** Dry, between prints, on a printer with vo_bed_dry. */
 export function DryButton() {
@@ -173,7 +174,7 @@ export function DryRunning() {
           <div className="num text-[15px] font-semibold">{fmtDuration(left)}</div>
         </div>
       </div>
-      <button className="btn" onClick={() => void attempt(() => runGcode(BED_DRY_STOP))}>
+      <button className="btn" onClick={() => void send(BED_DRY_STOP)}>
         <Square size={13} /> {t('home.dry.stop')}
       </button>
     </div>

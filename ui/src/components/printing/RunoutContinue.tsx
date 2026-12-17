@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { attempt } from '../toast'
-import { runGcode } from '../../state/printer'
 import { slotByIndex, useBox } from '../../state/box'
 import { resumeSlot, retryOffered, type RunoutStatus } from '../../state/runout'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { t } from '../../i18n'
 import { PlayIcon, PrintAlert } from './PrintAlert'
+import { send } from '../control/common'
 
 /**
  * On a print paused because a Box slot or the external spool ran out: what ran out and the sources the printer offers,
@@ -30,7 +29,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
     if (busy) return
     setSent(index)
     try {
-      await attempt(() => runGcode(`VO_RUNOUT_CONTINUE SLOT=${index}`))
+      await send(`VO_RUNOUT_CONTINUE SLOT=${index}`)
     } finally {
       setSent(null)
     }

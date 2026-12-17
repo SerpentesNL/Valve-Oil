@@ -7,10 +7,8 @@ import { useMemo, useState } from 'react'
 import { Nfc } from 'lucide-react'
 import { CancelButton, Dialog, SectionLabel } from '../ui'
 import { Spool } from '../Spool'
-import { attempt } from '../toast'
 import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
-import { runGcode } from '../../state/printer'
 import { useNozzleFilaments } from '../../state/filament-library'
 import { ColorSwatches, FilamentPicker } from './FilamentPicker'
 import { colorLabel, inUseColors, libraryFilament, sameAsSlots, sameColor, slotSaveLines } from './filament-choices'
@@ -38,7 +36,7 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
   const save = async () => {
     if (filament == null || busy) return
     const lines = slotSaveLines(slot.index, { filament, color }, { filament: slot.filamentId, color: slot.color })
-    if (lines.length) await attempt(() => runGcode(lines.join('\n')))
+    if (lines.length) await send(lines.join('\n'))
     onClose()
   }
 

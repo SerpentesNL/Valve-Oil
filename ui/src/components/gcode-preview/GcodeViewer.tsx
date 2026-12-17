@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Minus, Plus, Scan, ScanSearch, Settings2 } from 'lucide-react'
 import { Card, Choices, MenuButton, SectionLabel, Toggle, confirm } from '../ui'
-import { attempt } from '../toast'
-import { runGcode } from '../../state/printer'
 import { excludeObjectGcode } from '../control/gcode'
 import { PreviewCanvas, type PreviewCanvasHandle } from './PreviewCanvas'
 import { usePreviewModel, usePrintFollow } from './hooks'
@@ -13,6 +11,7 @@ import type { FileMeta } from '../../state/files'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import './preview.css'
+import { send } from '../control/common'
 
 type Props = {
   path: string
@@ -120,7 +119,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
 
   const exclude = useCallback(async (name: string) => {
     const ok = await confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('preview.viewer.exclude'), danger: true })
-    if (ok) attempt(() => runGcode(excludeObjectGcode(name)))
+    if (ok) send(excludeObjectGcode(name))
   }, [])
 
   // Fluidd hides a lone part's outline when asked to.

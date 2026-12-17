@@ -1,7 +1,7 @@
 // Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
-import { Card, SectionLabel } from '../ui'
+import { Card, SectionLabel, Swatches } from '../ui'
 import { fmtAgo } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
@@ -135,15 +135,7 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         <Row k={t('spoolman.row.material')}>{f.material || '—'}</Row>
         <Row k={t('spoolman.row.filament')}>{f.name || '—'}</Row>
         <Row k={t('spoolman.row.colors')}>
-          {color ? (
-            <span className="inline-flex items-center gap-1">
-              {color.map((c) => (
-                <span key={c} className="swatch" style={{ background: c }} title={c.toUpperCase()} />
-              ))}
-            </span>
-          ) : (
-            '—'
-          )}
+          {color ? <Swatches colors={color.map((c) => c.toUpperCase())} /> : '—'}
         </Row>
         <Row k={t('spoolman.row.remaining')}>
           <Amount value={fmtWeight(spool.remaining_weight)} of={fmtWeight(spool.initial_weight)} />

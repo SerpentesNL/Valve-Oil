@@ -19,6 +19,7 @@ import { getSpoolman, retrySpoolman, setActiveSpool, setSlotSpool, setSpoolWeigh
 import { SpoolIcon } from './SpoolIcon'
 import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, fmtWeight, materials, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 function Registration() {
   const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' && s.server?.components.includes('spoolman') ? s.status.vo_spoolman : undefined)
@@ -34,7 +35,7 @@ function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
   const save = async (script: string | null) => {
     if (!script || busy) return
     setBusy(true)
-    await attempt(() => runGcode(script))
+    await send(script)
     setBusy(false)
   }
   const label = t('spoolman.select.auto_create')

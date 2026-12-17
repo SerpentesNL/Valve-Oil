@@ -3,10 +3,10 @@
 // are connected; T_MANAGER pauses with QDE_004_027 for a tool mapped to the external spool or past the connected
 // Boxes, so those aren't offered.
 import { Card } from '../ui'
-import { attempt } from '../toast'
 import { boxCommands, useBox, type BoxState, type QidiBoxSlot } from '../../state/box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 /** A slot's label and what it holds. */
 export const slotText = (s: QidiBoxSlot) => `${s.label} · ${s.present ? s.name || t('box.unknown_filament') : t('box.empty')}`
@@ -37,7 +37,7 @@ function BoxToolButtons({ box }: { box: BoxState }) {
           disabled={disabled}
           aria-pressed={active}
           title={slotText(slot)}
-          onClick={() => attempt(() => runGcode(boxCommands.tool(tool)))}
+          onClick={() => send(boxCommands.tool(tool))}
           className={`btn px-1.5! ${active ? 'tool-on disabled:opacity-100!' : ''}`}
         >
           {slot.present && slot.color && <span className="h-3.5 w-3.5 flex-none rounded-full" style={{ background: slot.color, boxShadow: 'inset 0 0 0 1px rgb(128 128 128 / 0.6)' }} />}

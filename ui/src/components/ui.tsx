@@ -301,6 +301,17 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-lg border border-dashed border-line-strong p-5 text-center text-ink-3">{children}</div>
 }
 
+/** A row of color swatches. */
+export function Swatches({ colors }: { colors: string[] }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {colors.map((c, i) => (
+        <i key={i} className="swatch" style={{ background: c }} title={c} />
+      ))}
+    </span>
+  )
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Shared controls in the touchscreen's language. Screens build on these so the whole app looks and behaves alike.
 

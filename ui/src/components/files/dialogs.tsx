@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { ChevronRight, Folder, FolderPlus, House } from 'lucide-react'
-import { CancelButton, Dialog, KV, Loading, prompt } from '../ui'
+import { CancelButton, Dialog, KV, Loading, Swatches, prompt } from '../ui'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { makeDir, thumbnailUrl, useDirectory, useFileMeta, type HistoryJob } from '../../state/files'
 import { alwaysHidden, asList, columnLabel, isVideo, joinPath, validName, type FsEntry } from './fs'
 import { fmtDuration } from '../../lib/format'
-import { Swatches, fmtDate, fmtSize, outcomeText } from './cells'
+import { fmtDate, fmtSize, outcomeText } from './cells'
 import { t } from '../../i18n'
 
 /** Asks for a file or folder name; nothing when it's cancelled or left as `same`, or (with a toast) when it's invalid. */

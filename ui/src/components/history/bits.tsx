@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { FileX, FileText } from 'lucide-react'
 import { thumbnailUrl, type FileMeta } from '../../state/files'
-import { confirm } from '../ui'
+import { Swatches, confirm } from '../ui'
 import { attempt } from '../toast'
 import { deleteJob } from '../../state/history'
 import { displayName } from '../../lib/format'
 import { t } from '../../i18n'
-import { StatusPill, Swatches } from '../files/cells'
+import { StatusPill } from '../files/cells'
 import { cellText, columnColors, fmtDateTime, type Column, type Job } from './logic'
 
 /** A G-code file's slicer thumbnail, or a file icon (crossed out when the file is gone). */

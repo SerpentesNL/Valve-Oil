@@ -4,6 +4,7 @@ import { fmtBytes, fmtDuration } from '../../lib/format'
 import { asList, columnValue, type FsEntry } from './fs'
 import { locale, t } from '../../i18n'
 import { statusLabel, statusTone } from '../history/logic'
+import { Swatches } from '../ui'
 
 /** Sizes up to disk sizes: B, KB, MB, GB. */
 export function fmtSize(n: number): string {
@@ -97,17 +98,6 @@ export function Cell({ entry, column, job }: { entry: FsEntry; column: string; j
 /** A print's status as a colored pill. */
 export function StatusPill({ status, label = statusLabel(status) }: { status: string; label?: string }) {
   return <span className={`pill tone-${statusTone(status)} px-2.5 py-0.5 text-[12px]`}>{label}</span>
-}
-
-/** A row of color swatches. */
-export function Swatches({ colors }: { colors: string[] }) {
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {colors.map((c, i) => (
-        <i key={i} className="swatch" style={{ background: c }} title={c} />
-      ))}
-    </span>
-  )
 }
 
 /** A table header that sorts by its column, with an arrow on the sorted one. */
