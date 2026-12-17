@@ -205,6 +205,17 @@ class PrinterWarningsTest(unittest.TestCase):
         self.assertEqual(self.warnings(calibrated, extra={"box_extras": resolved}), [])
         self.assertEqual(self.warnings(calibrated, extra={"box_extras": _Status({"boxes": [{}]})}), [])
 
+    def test_the_external_spool_is_read_from_qidis_external_adapter(self) -> None:
+        # The controller's extra is its external spool adapter's status, a small part of the controller's, whose
+        # whole status takes about 2 ms on the Max 4.
+        calibrated = {"loaded": True, "unshaped_axes": "", "saved": True}
+        unknown = {"filament_id": "QFX99", "filament_type": "", "max_temp": 0}
+        adapter = _Status({"identity": "external", "filament_info": unknown})
+        controller = _Status({"extra": {"filament_info": unknown}}, extre=adapter)
+        warning, = self.warnings(calibrated, extra={"multi_color_controller": controller})
+        self.assertIn("the external spool", warning["title"])
+        self.assertEqual((adapter.calls, controller.calls), (1, 0))
+
     def test_unsupported_thr_and_mainboard_reports_carry_their_issue_links(self) -> None:
         calibrated = {"loaded": True, "unshaped_axes": "", "saved": True}
         log_dir = temp_path("printer-warnings-")

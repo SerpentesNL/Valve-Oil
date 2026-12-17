@@ -116,7 +116,6 @@
 # it after a runout does. QIDI's resume would otherwise unload it and load the
 # tool's old slot again.
 
-import copy
 import logging
 import os
 import re
@@ -617,15 +616,22 @@ class BoxRunoutContinue:
             stamp = (info.st_mtime_ns, info.st_size)
         except (OSError, TypeError):
             stamp = None
+        boxes, external = self._resolved(eventtime)
+        if isinstance(boxes, list):
+            boxes = [box.get("filament_info") if hasattr(box, "get") else None
+                     for box in boxes]
+        # Text, since QIDI's status may change in place. QIDI's Box status
+        # also holds each Box's temperature, which changes every second, so
+        # the key takes only the slots' filaments from it.
         key = (tuple(self.inlet_filament(n) for n in slots),
                tuple(spare.get("moving", ())), tuple(spare.get("queued", ())),
                tuple(repr(variables.get(name % (n,))) for n in slots
                      for name in ("filament_slot%d", "vendor_slot%d",
                                   "color_slot%d")),
-               tuple(sorted(self.tangled())), stamp, self._resolved(eventtime))
+               tuple(sorted(self.tangled())), stamp, repr(boxes),
+               repr(external))
         if key != self.candidates_key:
-            # A copy, since QIDI's status may change in place.
-            self.candidates_key = copy.deepcopy(key)
+            self.candidates_key = key
             self.candidates = self._backup_candidates(eventtime)
         return self.candidates
 
@@ -773,7 +779,16 @@ class BoxRunoutContinue:
     def _resolved(self, eventtime):
         """QIDI's resolved filaments, 01.01.07.01 on: (the Boxes', the
         external spool's), read once for every slot."""
-        extra = self._status("multi_color_controller", eventtime).get("extra")
+        # The controller's extra is its external spool adapter's status. The
+        # adapter's own is a small part of the controller's, which Klipper
+        # asks for several times a second here.
+        adapter = getattr(self.printer.lookup_object(
+            "multi_color_controller", None), "extre", None)
+        if callable(getattr(adapter, "get_status", None)):
+            extra = adapter.get_status(eventtime)
+        else:
+            extra = self._status("multi_color_controller", eventtime).get(
+                "extra")
         return (self._status("box_extras", eventtime).get("boxes"),
                 extra.get("filament_info") if hasattr(extra, "get") else None)
 
