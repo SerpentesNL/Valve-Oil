@@ -361,7 +361,7 @@ export function install(fake) {
       if (!reachable) return proxyError(503, 'Spoolman server not reachable')
       const method = (p.request_method ?? 'GET').toUpperCase()
       const [path, query = ''] = String(p.path ?? '').split('?')
-      await new Promise((r) => setTimeout(r, 120))
+      await fake.sleep(120)
       if (method === 'PATCH') {
         // Setting the filament left, as Spool selection does: Spoolman takes remaining_weight only when it knows the
         // spool's or its filament's initial weight, and records it as the weight used.

@@ -138,11 +138,7 @@ export function install(fake) {
     }
   }
 
-  const send = (res, code, body) => {
-    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(body))
-    return true
-  }
+  const send = fake.json
   const invalid = (res, detail) => send(res, 400, { error: 'invalid', detail })
   const whole = (v) => Number.isInteger(typeof v === 'string' ? Number(v) : v)
   const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v)
@@ -222,11 +218,5 @@ export function install(fake) {
 
   apply((fake.args.filaments ?? 'migrated').toLowerCase())
 
-  fake.gcode((C, p) => {
-    if (C !== 'VO_FILAMENTS') return false
-    apply((p.NAME ?? 'migrated').toLowerCase())
-    fake.pushConsole(`// Filament library: ${lib.scenario}`)
-    return true
-  })
-  fake.commands({ VO_FILAMENTS: 'Fake: switch the filament library service to a scenario (NAME=migrated|fresh|nothing|absent)' })
+  fake.scenarioCommand('VO_FILAMENTS', 'Fake: switch the filament library service to a scenario (NAME=migrated|fresh|nothing|absent)', 'migrated', (name) => (apply(name), `Filament library: ${lib.scenario}`))
 }

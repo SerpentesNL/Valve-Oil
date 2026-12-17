@@ -11,7 +11,6 @@
 import { readFileSync } from 'node:fs'
 
 const FOLDER = 'vo_shaketune'
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const FIXTURES = new URL('../../src/components/tune/fixtures/shaketune/', import.meta.url)
 const fixture = (tool) => JSON.parse(readFileSync(new URL(`${tool}.json`, FIXTURES), 'utf8'))
 
@@ -37,7 +36,7 @@ const stamp = (d) => {
 }
 
 export function install(fake) {
-  const { set, pushConsole, rpcError } = fake
+  const { set, pushConsole, rpcError, sleep } = fake
   const st = () => fake.state.status
   // tune.mjs's [input_shaper].
   const shapers = { x: { type: 'mzv', freq: 54.2, damping: 0.1 }, y: { type: 'mzv', freq: 41.0, damping: 0.1 } }

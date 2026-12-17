@@ -173,9 +173,8 @@ function tracesFrame(model, time) {
   return buf
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
 export function install(fake) {
+  const { sleep } = fake
   const mode = String(fake.args.accel ?? 'live')
   if (mode === 'absent') return
   const idleSeconds = Number(fake.args['accel-idle'] ?? 600)

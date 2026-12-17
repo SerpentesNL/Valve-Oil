@@ -8,7 +8,6 @@ const SPEED = 20
 const MESH_MIN = [15, 15]
 const MESH_MAX = [375, 375]
 const BED_SOAK_DIR = 'vo_bed_soak'
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const round = (v, d = 6) => Math.round(v * 10 ** d) / 10 ** d
 
 // A seeded random, so the bed looks the same on every start.
@@ -125,7 +124,7 @@ const COMMANDS = {
 }
 
 export function install(fake) {
-  const { set, pushConsole, rpcError } = fake
+  const { set, pushConsole, rpcError, sleep } = fake
   const st = () => fake.state.status
   const homed = () => ['x', 'y', 'z'].every((a) => (st().toolhead?.homed_axes ?? '').includes(a))
   const requireHomed = () => {

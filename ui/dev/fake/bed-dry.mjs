@@ -10,10 +10,9 @@ const PARK = { x: 116, y: 373, z: 330 }
 const CHAMBER_CAP = 65
 
 export function install(fake) {
-  const { state, set, now, rpcError, pushConsole } = fake
+  const { state, set, now, rpcError, pushConsole, sleep } = fake
   const st = () => state.status
   const running = () => st()[OBJECT]?.end_time != null
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   function heat(temp, end) {
     set('heater_bed', { target: temp })

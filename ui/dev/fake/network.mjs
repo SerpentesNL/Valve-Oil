@@ -83,7 +83,7 @@ export function install(fake) {
     }
   }
 
-  const send = (res, code, answer) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(answer))
+  const send = fake.json
 
   let password = 'qiditech'
   let changing = false
@@ -110,7 +110,7 @@ export function install(fake) {
     if (weak) return send(res, 400, { error: weak, code: 'weak_password' })
     if (changing) return send(res, 409, { error: 'A password change is already running.', code: 'password_change_running' })
     changing = true
-    await new Promise((resolve) => setTimeout(resolve, PASSWORD_MS))
+    await fake.sleep(PASSWORD_MS)
     changing = false
     if (request.current !== password) return send(res, 403, { error: 'The current password is wrong.', code: 'wrong_password' })
     if (scenario === 'root-refused') return send(res, 500, { error: ROOT_REFUSED, code: 'failed' })
@@ -187,13 +187,7 @@ export function install(fake) {
     return send(res, 202, answer)
   }
 
-  fake.gcode((C, p) => {
-    if (C !== 'VO_WIFI') return false
-    apply((p.NAME ?? 'wifi').toLowerCase())
-    fake.pushConsole(`// Wi-Fi: ${scenario}`)
-    return true
-  })
-  fake.commands({ VO_WIFI: `Fake: switch the printer's network to a scenario (NAME=${SCENARIOS.join('|')})` })
+  fake.scenarioCommand('VO_WIFI', `Fake: switch the printer's network to a scenario (NAME=${SCENARIOS.join('|')})`, 'wifi', (name) => (apply(name), `Wi-Fi: ${scenario}`))
 
   apply(fake.args.wifi ?? 'wifi')
 }
