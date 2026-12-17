@@ -232,7 +232,8 @@ function Position() {
 }
 
 // ---- calibration tools, manual probe, bed screws ----
-type Tool = { name: string; label?: string; disabled?: boolean; homeFirst?: boolean } | null
+/** `calibration`: it probes, levels, or sets Z, so it waits for a paused print to end too. */
+type Tool = { name: string; label?: string; disabled?: boolean; homeFirst?: boolean; calibration?: boolean } | null
 
 export function useTools(): Tool[] {
   const settings = usePrinter((s) => s.settings)
@@ -242,7 +243,7 @@ export function useTools(): Tool[] {
   return useMemo(() => tools(settings, objects, probing), [settings, objects, probing])
 }
 
-function tools(settings: Record<string, any>, objects: string[], probing: boolean): Tool[] {
+export function tools(settings: Record<string, any>, objects: string[], probing: boolean): Tool[] {
   const macro = (...names: string[]) => names.map((n) => objects.find((o) => o.toLowerCase() === `gcode_macro ${n.toLowerCase()}`)).find(Boolean)?.slice(12)
   const description = (name: string) => {
     const d = settings[`gcode_macro ${name.toLowerCase()}`]?.description
@@ -254,7 +255,7 @@ function tools(settings: Record<string, any>, objects: string[], probing: boolea
   if (clean) tools.push({ name: clean.toUpperCase(), label: clean.toLowerCase() === 'g12' ? `G12 (${description(clean) ?? t('control.tools.clean_nozzle')})` : undefined })
   if (park) tools.push({ name: park.toUpperCase(), label: park.toLowerCase() === 'g27' ? `G27 (${description(park) ?? t('control.tools.park_toolhead')})` : undefined, homeFirst: true })
   if (tools.length) tools.push(null)
-  const calib = (name: string) => tools.push({ name, homeFirst: true, disabled: probing })
+  const calib = (name: string) => tools.push({ name, homeFirst: true, disabled: probing, calibration: true })
   if (settings.bed_screws) calib('BED_SCREWS_ADJUST')
   if (settings.bed_tilt) calib('BED_TILT_CALIBRATE')
   if (settings.delta_calibrate) calib('DELTA_CALIBRATE')
@@ -270,13 +271,17 @@ function tools(settings: Record<string, any>, objects: string[], probing: boolea
   return tools
 }
 
-/** The tools as menu items, all disabled while printing. Tools that need the printer homed home it first. */
+/** Whether a tool waits for the print: every tool while it prints, and a calibration while it's paused too. */
+export const toolLocked = (tool: NonNullable<Tool>, printing: boolean, active: boolean) => printing || (active && !!tool.calibration)
+
+/** The tools as menu items, all disabled while printing, and the calibrations while paused too. Tools that need the printer homed home it first. */
 export function useToolItems() {
   const tools = useTools()
   const homed = usePrinter((s) => s.status.toolhead?.homed_axes === 'xyz')
   const printing = usePrinting()
+  const active = useJobActive()
   const ready = useKlippyReady()
-  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: printing || !ready || tool.disabled } : null))
+  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: toolLocked(tool, printing, active) || !ready || tool.disabled } : null))
 }
 
 /** The Tools menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them. */
