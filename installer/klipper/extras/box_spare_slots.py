@@ -665,7 +665,11 @@ class BoxSpareSlots:
     def _tick_once(self, eventtime):
         hub = None
         try:
-            self._release_done(eventtime, box_busy(self.printer, eventtime))
+            if self.active:
+                # box_busy() reads QIDI's whole Box status, which only the
+                # motors this module holds need.
+                self._release_done(eventtime,
+                                   box_busy(self.printer, eventtime))
             self._update_print(eventtime)
             self._run_ejects(eventtime)
             self._start_moves(eventtime)
