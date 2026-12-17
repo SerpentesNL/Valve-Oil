@@ -1,7 +1,7 @@
 import { type HomeView, type Panel, type Rect, type Size, type ViewName, type WidgetId } from './types'
 
 // Initial spans before the mounted cards can be measured.
-export const WIDGET_ROWS: Record<WidgetId, number> = {
+const WIDGET_ROWS: Record<WidgetId, number> = {
   print: 5, temperatures: 5, camera: 4, filament: 5, toolhead: 7,
   outputs: 4, spoolman: 4, recent: 5, macros: 4, console: 5,
 }
@@ -13,11 +13,10 @@ export const MIN_WIDTH: Record<WidgetId, number> = {
   print: 230, temperatures: 230, camera: 260, filament: 230, toolhead: 263,
   outputs: 230, spoolman: 220, recent: 220, macros: 220, console: 240,
 }
-export const CATALOG = Object.freeze({ ...WIDGET_ROWS })
 const normal = ['camera', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'print', 'recent', 'macros', 'console'] as const
 const compact = ['print', 'temperatures', 'camera', 'filament', 'toolhead', 'outputs', 'spoolman', 'recent', 'tools'] as const
 
-export function templatePanels(name: ViewName): Panel[] {
+function templatePanels(name: ViewName): Panel[] {
   return (name === 'normal' ? normal : compact).map((id) => id === 'tools'
     ? { id, tabs: ['macros', 'console'] }
     : { id, tabs: [id] })
@@ -36,10 +35,7 @@ export function templateRects(name: ViewName, size: Size): Record<string, Rect> 
   }
   if (size === 'phone') {
     let y = 0
-    const order = name === 'normal'
-      ? ['camera', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'print', 'recent', 'macros', 'console']
-      : ['print', 'temperatures', 'camera', 'filament', 'toolhead', 'outputs', 'spoolman', 'recent', 'tools']
-    for (const id of order) y = put(id, 0, y, 1)
+    for (const id of name === 'normal' ? normal : compact) y = put(id, 0, y, 1)
   } else if (name === 'normal' && size === 'desktop') {
     let first = put('camera', 0, 0, 6)
     let second = first

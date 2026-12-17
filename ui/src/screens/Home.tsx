@@ -21,14 +21,12 @@ import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
-import { useHomeEditor } from '../dashboard/home/editor'
+import { useHomeEditor } from '../dashboard/home/editor/useHomeEditor'
 import { setHomeInteraction } from '../lib/home-interaction'
 import { useBox, useBoxBusy } from '../state/box'
 import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
-
-export { RecentFiles } from '../components/home-deck/RecentFiles'
 
 const homeSession = new HomeSession()
 export function HomeScreen() {
