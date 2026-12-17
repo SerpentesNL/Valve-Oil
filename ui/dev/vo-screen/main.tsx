@@ -22,7 +22,7 @@ import {
 import './mockups.css'
 import { accentCss } from '../../src/lib/identity'
 import { Spool as VoSpool } from '../../src/components/Spool'
-import { BoxHeat, BoxHeating, KlipperStopped, SettingsNetwork, SettingsScreen, SettingsUpdates, Standby, WifiJoin, NameEdit } from './system'
+import { BoxHeat, BoxHeating, KlipperStopped, SettingsNetwork, SettingsScreen, SettingsUpdates, Standby, WifiJoin, NameEdit, chosen } from './system'
 import { CancelAsk, Objects, Finished, PrintSetup, PrintStart, Runout, TempsChart, Toggle, Tune } from './flow'
 import { HOME_BOX_FILES } from './home-box-files'
 import { SCREENSAVER } from './screensaver'
@@ -100,7 +100,7 @@ export function Segments<T extends string>({ value, options }: { value: T; optio
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={o.value} className={`h-[38px]! px-4! text-[15px]! ${o.value === value ? 'bg-accent-tint! text-accent-ink! shadow-[inset_0_0_0_1.5px_var(--accent)]!' : ''}`}>
+        <button key={o.value} className={`h-[38px]! px-4! text-[15px]! ${o.value === value ? chosen : ''}`}>
           {o.label}
         </button>
       ))}
@@ -168,10 +168,6 @@ function ControlFrame({ tab, children }: { tab: ControlTab; children: ReactNode 
       {children}
     </Frame>
   )
-}
-
-export function Jog({ children, className = '', primary }: { children: ReactNode; className?: string; primary?: boolean }) {
-  return <button className={`btn ${primary ? 'btn-primary' : ''} h-[72px] w-[72px] flex-col gap-0.5! p-0! text-[13px]! ${className}`}>{children}</button>
 }
 
 function ControlHeat({ keypad }: { keypad?: boolean } = {}) {

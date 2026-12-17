@@ -4,25 +4,13 @@
 // place. Tapping it asks once, then shows the start until the USB installer takes the screen.
 import type { ReactNode } from 'react'
 import { CircleX, HardDrive, LoaderCircle, RefreshCw } from 'lucide-react'
-import { SettingsFrame } from './system'
+import { Row, SettingsFrame } from './system'
 
 function Toggle({ on }: { on: boolean }) {
   return (
     <span className={`relative inline-block h-[32px] w-[56px] rounded-full ${on ? 'bg-accent' : 'bg-inset'}`}>
       <span className={`absolute top-[3px] h-[26px] w-[26px] rounded-full bg-page ${on ? 'left-[27px]' : 'left-[3px]'}`} />
     </span>
-  )
-}
-
-function Row({ name, sub, children, first }: { name: string; sub?: string; children: ReactNode; first?: boolean }) {
-  return (
-    <div className={`flex min-h-[60px] items-center gap-3 px-4 py-1.5 ${first ? '' : 'border-t border-line'}`}>
-      <div className="min-w-0 flex-1">
-        <div className="text-[16px] font-semibold">{name}</div>
-        {sub && <div className="text-[13px] text-ink-3">{sub}</div>}
-      </div>
-      {children}
-    </div>
   )
 }
 
@@ -70,8 +58,8 @@ function Updates({ drive, overlay }: { drive: Drive; overlay?: ReactNode }) {
         <button className="btn h-[52px] px-4! text-[15px]!"><RefreshCw size={18} /> Check now</button>
       </div>
       <div className="card p-0!">
-        <Row first name="Automatic updates" sub="Between 02:00 and 06:00"><Toggle on /></Row>
-        <Row name="Experimental updates"><Toggle on={false} /></Row>
+        <Row tight first name="Automatic updates" sub="Between 02:00 and 06:00"><Toggle on /></Row>
+        <Row tight name="Experimental updates"><Toggle on={false} /></Row>
       </div>
       <UsbCard drive={drive} />
       <button className="btn btn-danger mt-auto h-[52px] text-[15px]!">Uninstall Valve Oil</button>
