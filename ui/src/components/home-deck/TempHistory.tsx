@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '../ui'
 import { TEMP_POINTS, usePrinter, type TempSeries } from '../../state/printer'
 import { useStored } from '../../lib/browser'
-import { bucketPoints, chartRange } from '../temp-chart-points'
+import { bucketPoints, chartRange, linePath, positiveSpan, timeTicks } from '../temp-chart-points'
+import { YGrid } from '../TempChart'
 import { t } from '../../i18n'
 
 /** A line on the chart. Sensors carry the group the card lists them under (Box 1, Printer). */
@@ -258,47 +259,20 @@ function layout(series: ChartSeries[], temps: Record<string, TempSeries>, picked
   const iw = W - pad.l - pad.r
   const ih = H - pad.t - pad.b - gap - PH
 
-  let lo = Infinity
-  let hi = -Infinity
-  for (const d of data)
-    for (const vals of [d.vals, d.targets])
-      for (const v of vals)
-        if (v > 0) {
-          if (v < lo) lo = v
-          if (v > hi) hi = v
-        }
-  if (lo > hi) [lo, hi] = [20, 40]
-  const { bottom, top, step } = chartRange(lo, hi, 4, [2, 5, 10, 20, 25, 50, 100])
+  const { bottom, top, step } = chartRange(...positiveSpan(data.flatMap((d) => [d.vals, d.targets])), 4, [2, 5, 10, 20, 25, 50, 100])
   // Every line ends at "now" on the right; a sample `age` seconds old sits that far back.
   const xAge = (age: number) => pad.l + iw - (age / (win - 1)) * iw
   const yAt = (v: number) => pad.t + ih - ((v - bottom) / (top - bottom)) * ih
   const laneTop = pad.t + ih + gap
   const yPower = (p: number) => laneTop + PH - Math.max(0, Math.min(1, p)) * PH
   const stride = Math.max(1, Math.floor(win / (iw / 2)))
-  const path = (vals: number[], first: number, how: 'mean' | 'last', y: (v: number) => number, zeroIsGap = true) => {
-    let d = ''
-    let on = false
-    for (const p of bucketPoints(vals, first, stride, how, zeroIsGap)) {
-      if (p.v != null) {
-        d += `${on ? 'L' : 'M'}${xAge(vals.length - 1 - p.i).toFixed(1)} ${y(p.v).toFixed(1)}`
-        on = true
-      } else on = false
-    }
-    return d
-  }
-  const minutes = win / 60
-  const ticks = (iw < 340 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => ({ x: pad.l + f * iw, now: f === 1, text: f === 1 ? t('app.chart.now') : t('app.chart.minutes_back', { m: Math.round(minutes * (1 - f)) }) }))
+  const path = (vals: number[], first: number, how: 'mean' | 'last', y: (v: number) => number, zeroIsGap = true) =>
+    linePath(bucketPoints(vals, first, stride, how, zeroIsGap), (i) => xAge(vals.length - 1 - i), y)
+  const ticks = timeTicks(iw < 340 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1], pad.l, iw, win / 60)
   // The picked line goes last, on top of the rest.
   const order = [...data.filter((d) => d.x.obj !== picked), ...data.filter((d) => d.x.obj === picked)]
   const faded = (obj: string) => (picked && obj !== picked ? 0.45 : 1)
-  const gridLines = Array.from({ length: (top - bottom) / step + 1 }, (_, i) => bottom + i * step).map((v) => (
-    <g key={v}>
-      <line x1={pad.l} x2={W - pad.r} y1={yAt(v)} y2={yAt(v)} stroke="var(--line)" />
-      <text x={pad.l - 6} y={yAt(v) + 3.5} textAnchor="end" fontSize={10.5} fill="var(--ink-3)" className="num">
-        {v}°
-      </text>
-    </g>
-  ))
+  const gridLines = <YGrid bottom={bottom} top={top} step={step} left={pad.l} right={W - pad.r} yAt={yAt} />
   const paths = (
     <>
       {order.map((d) => (
