@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:fake": "node dev/fake-moonraker.mjs",
-    "build": "tsc --noEmit && node scripts/check-i18n.mjs && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -b && node scripts/check-i18n.mjs && vite build",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "preview": "vite preview"
   },
@@ -36,6 +36,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "happy-dom": "^21.0.4",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^8.3.7",

@@ -1,6 +1,7 @@
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+// @vitest-environment happy-dom
+import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { button, click, render } from '../../test/dom'
 import type { PrinterState } from '../../state/printer'
 
 const sent = vi.hoisted(() => [] as string[])
@@ -19,7 +20,7 @@ import { deriveBox, slotByIndex } from '../../state/box-model'
 import { SlotPanel, TangledNotice } from './SlotPanel'
 
 // 2A (4) and 2B (5) hold filament at their inlets, and Valve Oil marked 2A Tangled.
-function render(index: number) {
+function panel(index: number) {
   data.printer = {
     conn: 'open', klippy: 'ready', objects: [], console: [], commands: [],
     status: {
@@ -32,43 +33,32 @@ function render(index: number) {
     },
   } as unknown as PrinterState
   const box = deriveBox(data.printer, { database: null, databaseError: false })
-  return renderToStaticMarkup(createElement(SlotPanel, { box, slot: slotByIndex(box, index)! }))
+  return render(createElement(SlotPanel, { box, slot: slotByIndex(box, index)! })).container
 }
 
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').trim()).filter(Boolean)
-
-function findButton(node: ReactNode): ReactElement<{ onClick: () => void; disabled: boolean }> | null {
-  if (!isValidElement(node)) return null
-  if (node.type === 'button') return node as ReactElement<{ onClick: () => void; disabled: boolean }>
-  const children = (node.props as { children?: ReactNode }).children
-  for (const child of Array.isArray(children) ? children : [children]) {
-    const found = findButton(child)
-    if (found) return found
-  }
-  return null
-}
+const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent!.trim()).filter(Boolean)
 
 describe('a Box slot marked Tangled', () => {
   it('says so and what to do, offers Clear Tangled and Eject, and hides Load', () => {
-    const html = render(4)
-    expect(html).toMatch(/>Tangled</)
-    expect(html).toContain('Free its filament, then clear Tangled.')
-    expect(buttons(html)).toContain('Clear Tangled')
-    expect(buttons(html)).toContain('Eject')
-    expect(buttons(html)).not.toContain('Load')
+    const el = panel(4)
+    expect([...el.querySelectorAll('*')].map((e) => e.textContent)).toContain('Tangled')
+    expect(el.textContent).toContain('Free its filament, then clear Tangled.')
+    expect(buttons(el)).toContain('Clear Tangled')
+    expect(buttons(el)).toContain('Eject')
+    expect(buttons(el)).not.toContain('Load')
   })
 
   it('leaves a slot not marked as it was', () => {
-    const html = render(5)
-    expect(html).not.toContain('Clear Tangled')
-    expect(buttons(html)).toEqual(expect.arrayContaining(['Load', 'Eject']))
+    const el = panel(5)
+    expect(el.textContent).not.toContain('Clear Tangled')
+    expect(buttons(el)).toEqual(expect.arrayContaining(['Load', 'Eject']))
   })
 
-  it('clears the mark with VO_BOX_TANGLE_CLEAR, once Klipper is ready', () => {
-    const button = findButton(TangledNotice({ slot: 4, ready: true }))!
-    expect(button.props.disabled).toBe(false)
-    button.props.onClick()
+  it('clears the mark with VO_BOX_TANGLE_CLEAR, once Klipper is ready', async () => {
+    const ready = button(render(createElement(TangledNotice, { slot: 4, ready: true })).container, 'Clear Tangled')!
+    expect(ready.disabled).toBe(false)
+    await click(ready)
     expect(sent).toEqual(['VO_BOX_TANGLE_CLEAR SLOT=4'])
-    expect(findButton(TangledNotice({ slot: 4, ready: false }))!.props.disabled).toBe(true)
+    expect(button(render(createElement(TangledNotice, { slot: 4, ready: false })).container, 'Clear Tangled')!.disabled).toBe(true)
   })
 })
