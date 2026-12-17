@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { Spinner } from '../ui'
-import { useMedia } from '../../lib/browser'
+import { useMedia, useTicking } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { useTheme } from '../../lib/theme'
 import { client } from '../../state/printer'
@@ -150,21 +150,12 @@ function StatePanel() {
   )
 }
 
-function useTick(active: boolean) {
-  const [, setN] = useState(0)
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setN((n) => n + 1), 1000)
-    return () => clearInterval(id)
-  }, [active])
-}
-
 function SignIn() {
   const state = useSession((s) => s.console)
   const [password, setPassword] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const wait = waitLeft(state)
-  useTick(wait > 0)
+  useTicking(wait > 0, 1000)
   useEffect(() => {
     if (state.notice === 'wrong') setPassword('')
     field.current?.focus()
