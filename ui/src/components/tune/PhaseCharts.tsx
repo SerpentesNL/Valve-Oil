@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { SERIES, Tip, beside, fmtValue, niceStep } from './chart'
+import { SERIES, Tip, beside, fmtValue, niceStep, signed } from './chart'
 import { useTween } from './phase-anim'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
@@ -460,9 +460,7 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
 /** A change as a signed percent: −87 %, +3 %. */
 export function fmtPct(change: number, digits = 0) {
   if (!Number.isFinite(change)) return '—'
-  const v = change * 100
-  const r = Number(v.toFixed(digits))
-  return `${r < 0 ? '−' : r > 0 ? '+' : ''}${Math.abs(r).toFixed(digits)} %`
+  return `${signed(Number((change * 100).toFixed(digits)), digits)} %`
 }
 
 /** A displacement in µm with sensible digits. */

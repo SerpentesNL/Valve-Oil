@@ -5,7 +5,7 @@ import { RotateCcw } from 'lucide-react'
 import { Segmented } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
-import { Tip } from './chart'
+import { Tip, signed } from './chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
 import { fitCanvas, orbitProject, seg, shape, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
@@ -423,7 +423,7 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
               {Math.round(land.freqs[hover.j])} Hz · {fmtSpeed(land.speeds[hover.i])} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
-            <b className="num">{cell != null && Number.isFinite(cell) ? `${cell > 0 ? '+' : cell < 0 ? '−' : ''}${Math.abs(cell).toFixed(1)} dB` : t('tune.phase.too_small')}</b>
+            <b className="num">{cell != null && Number.isFinite(cell) ? `${signed(cell, 1)} dB` : t('tune.phase.too_small')}</b>
           </Tip>
         )}
       </div>

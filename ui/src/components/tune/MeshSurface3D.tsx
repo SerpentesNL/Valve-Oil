@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
-import { Tip } from './chart'
+import { Tip, signed } from './chart'
 import { fitCanvas, orbitProject, seg, shape, useWheelZoom, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
@@ -493,6 +493,6 @@ function drawPrinter(
 }
 
 function fmtZ(z: number, unit: 'mm' | 'µm', precise = false) {
-  if (unit === 'µm') return `${z < 0 ? '−' : z > 0 ? '+' : ''}${Math.abs(z * 1000).toFixed(precise ? 1 : 0)} µm`
+  if (unit === 'µm') return `${signed(z * 1000, precise ? 1 : 0)} µm`
   return `${z < 0 ? '−' : ''}${Math.abs(z).toFixed(precise ? 4 : 2)}`
 }

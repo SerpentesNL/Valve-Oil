@@ -21,6 +21,9 @@ export function fmtValue(v: number) {
   return String(Number(v.toFixed(a >= 10 ? 1 : 3))).replace('-', '−')
 }
 
+/** A number with its sign: +3.2, −0.4, 0.0. */
+export const signed = (v: number, digits: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`
+
 /** A chart's readout under the pointer. `wrap` lets its lines wrap. */
 export function Tip({ style, wrap, children }: { style: CSSProperties; wrap?: boolean; children: ReactNode }) {
   return (

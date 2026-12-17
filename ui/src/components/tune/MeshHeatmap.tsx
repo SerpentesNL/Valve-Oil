@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
-import { Tip } from './chart'
+import { Tip, signed } from './chart'
 import { t } from '../../i18n'
 
 /**
@@ -40,7 +40,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
     const k = `${row}:${col}`
     marked.set(k, [...(marked.get(k) ?? []), m.label])
   }
-  const fmt = (z: number) => (unit === 'µm' ? `${z < 0 ? '−' : z > 0 ? '+' : ''}${Math.abs(z * 1000).toFixed(1)}` : `${z < 0 ? '−' : ''}${Math.abs(z).toFixed(3)}`)
+  const fmt = (z: number) => (unit === 'µm' ? signed(z * 1000, 1) : `${z < 0 ? '−' : ''}${Math.abs(z).toFixed(3)}`)
   const ticks = (lo: number, hi: number) => {
     const step = niceStep((hi - lo) / 5 || 1)
     const out: number[] = []
