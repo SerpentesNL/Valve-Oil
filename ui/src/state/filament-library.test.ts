@@ -39,6 +39,8 @@ const fake = {
   gcode: (fn: (typeof commands)[number]) => commands.push(fn),
   commands: () => {},
   pushConsole: () => {},
+  json: (res: ServerResponse, code: number, body: unknown) => (res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body)), true),
+  scenarioCommand: (command: string, _help: string, fallback: string, apply: (name: string) => string) => commands.push((C, p) => C === command && (apply((p.NAME ?? fallback).toLowerCase()), true)),
 }
 const scenario = (name: string) => {
   commands.forEach((c) => c('VO_FILAMENTS', { NAME: name }))
