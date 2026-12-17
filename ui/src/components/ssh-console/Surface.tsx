@@ -268,7 +268,7 @@ function SuggestionRow({ s, typed, on, onPick }: { s: Suggestion; typed: string;
         </span>
         <span className="desc block">{s.entry ? t(`system.ssh.commands.${s.entry.id}` as MessageKey) : t('system.ssh.ac.history')}</span>
       </span>
-      {s.stopsPrint ? <span className="pill tone-warn px-2 py-0.5 text-[11.5px]">{t('system.ssh.ac.stops')}</span> : s.entry ? <span className="chip">{t(`system.ssh.groups.${s.entry.group}` as MessageKey)}</span> : <span className="chip">{t('system.ssh.ac.history')}</span>}
+      {s.stopsPrint ? <span className="pill tone-warn pill-xs">{t('system.ssh.ac.stops')}</span> : s.entry ? <span className="chip">{t(`system.ssh.groups.${s.entry.group}` as MessageKey)}</span> : <span className="chip">{t('system.ssh.ac.history')}</span>}
     </button>
   )
 }

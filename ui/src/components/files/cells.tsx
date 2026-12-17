@@ -95,7 +95,7 @@ export function Cell({ entry, column, job }: { entry: FsEntry; column: string; j
 
 /** A print's status as a colored pill. */
 export function StatusPill({ status, label = statusLabel(status) }: { status: string; label?: string }) {
-  return <span className={`pill tone-${statusTone(status)} px-2.5 py-0.5 text-[12px]`}>{label}</span>
+  return <span className={`pill tone-${statusTone(status)} px-2.5 pill-sm text-[12px]`}>{label}</span>
 }
 
 /** A row of color swatches. */

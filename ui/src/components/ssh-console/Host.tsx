@@ -85,7 +85,7 @@ function PopOutWindow() {
         <SquareTerminal size={15} className="flex-none text-accent-ink" />
         <b className="text-[13px]">{t('system.ssh.title')}</b>
         {signedIn && (
-          <span className="pill tone-good px-2 py-0.5 text-[11.5px]">
+          <span className="pill tone-good pill-xs">
             {/* i18n-ignore: the user the shell runs as */}
             <ShieldCheck size={13} /> qidi
           </span>

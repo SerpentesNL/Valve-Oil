@@ -243,7 +243,7 @@ export function ProfilesCard() {
                   <td>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-semibold">{p.name}</span>
-                      {p.active && <span className="pill tone-accent py-0.5!">{t('tune.mesh.active')}</span>}
+                      {p.active && <span className="pill tone-accent pill-sm">{t('tune.mesh.active')}</span>}
                       {p.adaptive && <span className="chip">{t('tune.mesh.not_saved')}</span>}
                       {p.active && problems.length > 0 && <ProblemChip title={problemTitle}>{problems.length}</ProblemChip>}
                     </div>

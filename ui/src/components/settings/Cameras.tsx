@@ -122,7 +122,7 @@ export function CameraSettings() {
             <div className="min-w-[160px] flex-1">
               <div className="flex flex-wrap items-center gap-2 font-medium">
                 {cam.name}
-                {!cam.enabled && <span className="pill tone-muted py-0.5!">{t('common.off')}</span>}
+                {!cam.enabled && <span className="pill tone-muted pill-sm">{t('common.off')}</span>}
               </div>
               <div className="text-[12.5px] text-ink-3">
                 {serviceLabel(cam.service)} · <span className="code text-[12px]">{cam.stream_url}</span>

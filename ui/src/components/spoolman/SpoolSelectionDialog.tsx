@@ -311,7 +311,7 @@ function SpoolRow({ spool, unit, current, slot, disabled, onClick }: { spool: Sp
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-semibold">{spool.filament_name}</span>
-          {slot != null && <span className={`pill px-2! py-0.5! text-[11px]! ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
+          {slot != null && <span className={`pill pill-xs ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
         </span>
         <span className="block truncate text-[12px] text-ink-3">
           {details.join(' · ')}

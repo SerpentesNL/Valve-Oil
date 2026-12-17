@@ -74,7 +74,7 @@ export function QueueTab() {
       icon={<ListOrdered size={14} />}
       aside={
         <span className="inline-flex items-center gap-1.5">
-          {state && <span className={`pill tone-${STATE_TONE[state]} px-2.5 py-0.5 text-[12px]`}>{t(`history.queue.state.${state}` as MessageKey)}</span>}
+          {state && <span className={`pill tone-${STATE_TONE[state]} px-2.5 pill-sm text-[12px]`}>{t(`history.queue.state.${state}` as MessageKey)}</span>}
           <button className="iconbtn" onClick={() => attempt(loadQueue)} title={t('history.queue.refresh')} aria-label={t('history.queue.refresh')}>
             <RefreshCw size={15} />
           </button>

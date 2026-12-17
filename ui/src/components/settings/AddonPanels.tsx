@@ -79,7 +79,7 @@ function Account({ linked, children }: { linked: boolean; children: ReactNode })
     <KV k={t('settings.addons.panel.account')}>
       {linked ? (
         <span className="inline-flex items-center gap-2">
-          <span className="pill tone-good py-0.5!">{t('settings.addons.panel.linked')}</span>
+          <span className="pill tone-good pill-sm">{t('settings.addons.panel.linked')}</span>
           {children}
         </span>
       ) : (

@@ -222,6 +222,8 @@
   .pm:disabled { opacity: 0.45; }
 
   .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border-radius: 99px; font-weight: 650; font-size: 12.5px; white-space: nowrap; }
+  .pill-sm { padding-top: 2px; padding-bottom: 2px; }
+  .pill-xs { padding: 2px 8px; font-size: 11px; }
   .tone-accent { background: var(--accent-tint); color: var(--accent-ink); }
   .tone-good { background: var(--green-tint); color: var(--green); }
   .tone-warn { background: var(--orange-tint); color: var(--orange); }

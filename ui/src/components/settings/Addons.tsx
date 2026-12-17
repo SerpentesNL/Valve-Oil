@@ -70,7 +70,7 @@ function AddonCard({ addon }: { addon: VoAddon }) {
                 <ExternalLink size={14} />
               </a>
             )}
-            <span className={`pill ${TONE[addon.state]} py-0.5!`}>{stateLabel(addon.state)}</span>
+            <span className={`pill ${TONE[addon.state]} pill-sm`}>{stateLabel(addon.state)}</span>
           </div>
           {addon.description && <div className="mt-1 text-ink-2">{addon.description}</div>}
           {version && <div className="mt-0.5 text-[12.5px] text-ink-3">{version}</div>}

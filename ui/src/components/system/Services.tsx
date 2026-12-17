@@ -142,7 +142,7 @@ function ServiceRow({ name, active, sub, printing, locked }: { name: string; act
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex flex-wrap items-center gap-2">
           <span className="code font-semibold text-ink">{name}</span>
-          <span className={`pill ${serviceTone(active)} py-0.5 text-[11.5px]`}>
+          <span className={`pill ${serviceTone(active)} pill-sm text-[11.5px]`}>
             {active}
             {sub && sub !== active ? ` (${sub})` : ''}
           </span>
@@ -207,7 +207,7 @@ function KlipperCard({ printing }: { printing: boolean }) {
     </button>
   )
   return (
-    <Card title="Klipper" icon={<Zap size={15} />} aside={<span className={`pill ${klippy === 'ready' ? 'tone-good' : klippy === 'startup' ? 'tone-warn' : 'tone-bad'} py-0.5 text-[11.5px]`}>{klippy}</span>}>
+    <Card title="Klipper" icon={<Zap size={15} />} aside={<span className={`pill ${klippy === 'ready' ? 'tone-good' : klippy === 'startup' ? 'tone-warn' : 'tone-bad'} pill-sm text-[11.5px]`}>{klippy}</span>}>
       {klippy !== 'ready' && message && <pre className="code m-0 mb-3 max-h-48 overflow-auto rounded-lg bg-inset p-2.5 whitespace-pre-wrap">{message}</pre>}
       <div className="grid gap-2 sm:grid-cols-2">
         {connected ? (

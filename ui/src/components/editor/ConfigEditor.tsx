@@ -209,7 +209,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
             <b className="truncate text-[14.5px]">{name}</b>
             {changed && <span className="h-2 w-2 flex-none rounded-full bg-accent" title={t('editor.unsaved')} aria-label={t('editor.unsaved')} />}
             {readOnly && (
-              <span className="pill tone-muted flex-none px-2! py-0.5! text-[11.5px]!">
+              <span className="pill tone-muted flex-none pill-xs">
                 <Lock size={11} /> {t('editor.read_only')}
               </span>
             )}

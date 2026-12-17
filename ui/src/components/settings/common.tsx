@@ -100,8 +100,8 @@ export function ProgramChoice({ name, sub, chosen, off, busy, running, chosenLab
       <span className="flex flex-wrap items-center gap-1.5">
         <span className={`font-semibold ${chosen ? 'text-accent-ink' : ''}`}>{name}</span>
         {busy && <Spinner size={12} />}
-        {chosen && <span className="pill tone-accent py-0.5!">{chosenLabel}</span>}
-        {running && <span className="pill tone-good py-0.5!">{runningLabel}</span>}
+        {chosen && <span className="pill tone-accent pill-sm">{chosenLabel}</span>}
+        {running && <span className="pill tone-good pill-sm">{runningLabel}</span>}
       </span>
       <span className="text-[12.5px] text-ink-3">{sub}</span>
       {children}

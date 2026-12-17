@@ -169,7 +169,7 @@ function FindingView({ finding: f }: { finding: FaultFinding }) {
     <article className="grid gap-2 rounded-xl well p-3.5">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <b className="text-[14.5px] text-ink">{f.title}</b>
-        <span className={`pill ${SEVERITY_TONE[f.severity]} py-0.5!`}>{t(`system.diagnostics.check.severity.${f.severity}` as MessageKey)}</span>
+        <span className={`pill ${SEVERITY_TONE[f.severity]} pill-sm`}>{t(`system.diagnostics.check.severity.${f.severity}` as MessageKey)}</span>
       </div>
       <div className="flex flex-wrap gap-x-3 text-[12.5px] text-ink-3">
         {f.count > 0 && <span>{t('system.diagnostics.check.times', { count: f.count })}</span>}

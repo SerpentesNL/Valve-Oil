@@ -533,7 +533,7 @@ function BoardsCard({ view }: { view: VoStatusView }) {
                   <div className="font-medium">{board.name}</div>
                   <div className="text-[12.5px] text-ink-3">{boardFirmwareText(board)}</div>
                 </div>
-                <span className={`pill ${BOARD_TONE[board.badge]} max-w-full flex-none py-0.5! whitespace-normal`}>{t(`updates.boards.badge.${board.badge}`)}</span>
+                <span className={`pill ${BOARD_TONE[board.badge]} max-w-full flex-none pill-sm whitespace-normal`}>{t(`updates.boards.badge.${board.badge}`)}</span>
               </div>
               {(explanation || board.shownDetail) && (
                 <div className="mt-1.5 text-ink-2">
