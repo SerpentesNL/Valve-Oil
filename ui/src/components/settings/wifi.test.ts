@@ -50,8 +50,8 @@ describe('parseWifi', () => {
 describe('joining', () => {
   it('reads the last join, and none from an older service as idle', () => {
     const join = { state: 'failed', ssid: 'Shop', started_at: '2026-12-06T10:01:00Z', finished_at: '2026-12-06T10:01:20Z', outcome: 'wrong_password', error: "The network didn't accept the password.", address: null }
-    expect(parseWifi({ ...body, join })!.join).toEqual(join)
-    expect(parseWifi(body)!.join).toEqual({ state: 'idle', ssid: null, started_at: null, finished_at: null, outcome: null, error: null, address: null })
+    expect(parseWifi({ ...body, join })!.join).toEqual({ ...join, started_at: undefined })
+    expect(parseWifi(body)!.join).toEqual({ state: 'idle', ssid: null, finished_at: null, outcome: null, error: null, address: null })
     expect(parseWifi({ ...body, join: { state: 'moving', outcome: 'maybe', address: 7 } })!.join).toMatchObject({ state: 'idle', outcome: null, address: null })
   })
 

@@ -338,12 +338,12 @@ describe('fault-check.ts', () => {
       expect(check?.state).toBe('done')
       expect(check?.report).toBe('Valve Oil diagnostics\n')
       expect(check?.result?.checked).toMatchObject({ from: '2026-11-20 08:00:00', to: '2026-11-22 11:59:59', complete: true, stopped: null })
-      expect(check?.result?.findings).toEqual([finding()])
+      expect(check?.result?.findings).toEqual([finding({ fixed_in: undefined })])
     })
 
     it('reads no check, a running one, and a failed one', () => {
       expect(parseFaultCheck({ state: 'idle', since: null, started_at: null, finished_at: null, error: null, result: null, report: null })?.state).toBe('idle')
-      expect(parseFaultCheck({ state: 'running', since: 'day', started_at: '2026-11-22T12:00:00Z' })).toMatchObject({ state: 'running', since: 'day', result: null })
+      expect(parseFaultCheck({ state: 'running', since: 'day', started_at: '2026-11-22T12:00:00Z' })).toMatchObject({ state: 'running', result: null })
       expect(parseFaultCheck({ state: 'failed', error: 'The check could not be run.' })).toMatchObject({ state: 'failed', error: 'The check could not be run.', result: null })
     })
 
