@@ -5,6 +5,7 @@
 
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { t } from '../../i18n'
+import { prettyName } from '../../lib/format'
 
 export type HeaterConfig = { min_temp?: number; max_temp?: number; target_min_temp?: number; target_max_temp?: number; control?: string }
 
@@ -67,4 +68,12 @@ export const heaterGcode = (obj: string, target: number) => gcode`SET_HEATER_TEM
 export function boxHeaterNumber(obj: string): number | null {
   const m = /^heater_generic heater_box(\d+)$/.exec(obj)
   return m ? Number(m[1]) : null
+}
+
+/** A heater's name as people know it: Nozzle, Bed, Chamber, Box 1 (or `boxLabel`'s name for a Box heater). */
+export function heaterLabel(obj: string, boxLabel = (n: number) => t('app.heaters.box', { n })) {
+  if (obj === 'extruder') return t('app.heaters.nozzle')
+  if (obj === 'heater_bed') return t('app.heaters.bed')
+  const n = boxHeaterNumber(obj)
+  return n != null ? boxLabel(n) : prettyName(obj)
 }

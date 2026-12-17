@@ -1,6 +1,7 @@
 import { Fan, Lightbulb, ToggleRight } from 'lucide-react'
 import { Card, Empty, Toggle } from '../ui'
-import { ColorInput, Note, Slider, objectLabel, pickObjects, send } from './common'
+import { ColorInput, Note, Slider, pickObjects, send } from './common'
+import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { polarCoolerOffered } from '../../state/print-choice'
@@ -22,7 +23,7 @@ export const isPwmPin = (obj: string, cfg?: Record<string, unknown>) => nameOf(o
 export function fanLabel(obj: string) {
   if (obj === 'fan') return t('control.outputs.fan_names.part_fan')
   const key = QIDI_FAN_NAMES[nameOf(obj)]
-  return key ? t(key) : objectLabel(obj)
+  return key ? t(key) : prettyName(obj)
 }
 
 // QIDI's fan names, as Valve Oil's touchscreen labels the ones it shows.
@@ -163,7 +164,7 @@ export function PinRow({ obj }: { obj: string }) {
   const pwm = isPwmPin(obj, cfg)
   const controllable = !cfg.static_value
   const set = (v: number) => send(gcode`SET_PIN PIN=${encodeGcodeParamValue(name)} VALUE=${v}`)
-  const label = objectLabel(obj)
+  const label = prettyName(obj)
   if (pwm)
     return (
       <div className="grid gap-0.5">
@@ -257,7 +258,7 @@ export function LedRow({ obj }: { obj: string }) {
     <div className="grid gap-2">
       <div className="flex items-center gap-2">
         <span className="h-4 w-4 flex-none rounded-full shadow-[0_0_0_1px_var(--line-strong)]" style={{ background: on ? `rgb(${r * 255} ${g * 255} ${b * 255})` : 'transparent' }} />
-        <span className="min-w-0 flex-1 truncate font-semibold">{objectLabel(obj)}</span>
+        <span className="min-w-0 flex-1 truncate font-semibold">{prettyName(obj)}</span>
         <button className="btn btn-sm" disabled={!on} onClick={() => sendColor({ r: 0, g: 0, b: 0, w: 0 })}>
           {t('common.off')}
         </button>
@@ -266,7 +267,7 @@ export function LedRow({ obj }: { obj: string }) {
         <>
           <div className="flex flex-wrap items-center gap-1.5">
             {SWATCHES.map((s) => (
-              <button key={s} type="button" className={`led-swatch ${on && hex === hueHex(s) ? 'on' : ''}`} style={{ background: s }} onClick={() => pick(s)} aria-label={t('control.outputs.set_color', { name: objectLabel(obj), color: s })} title={s} />
+              <button key={s} type="button" className={`led-swatch ${on && hex === hueHex(s) ? 'on' : ''}`} style={{ background: s }} onClick={() => pick(s)} aria-label={t('control.outputs.set_color', { name: prettyName(obj), color: s })} title={s} />
             ))}
             <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
               {t('control.outputs.custom')}
@@ -275,14 +276,14 @@ export function LedRow({ obj }: { obj: string }) {
           </div>
           <div className="grid gap-0.5">
             <span className="section-label">{t('control.outputs.brightness')}</span>
-            <Slider label={t('control.outputs.brightness_named', { name: objectLabel(obj) })} value={Math.round(brightness * 100)} onCommit={setBrightness} format={percentOrOff} />
+            <Slider label={t('control.outputs.brightness_named', { name: prettyName(obj) })} value={Math.round(brightness * 100)} onCommit={setBrightness} format={percentOrOff} />
           </div>
         </>
       )}
       {hasW && (
         <div className="grid gap-0.5">
           <span className="section-label">{t('control.outputs.white')}</span>
-          <Slider label={t('control.outputs.white_named', { name: objectLabel(obj) })} value={Math.round(w * 100)} onCommit={(pct) => sendColor({ ...color, w: pct / 100 })} format={percentOrOff} />
+          <Slider label={t('control.outputs.white_named', { name: prettyName(obj) })} value={Math.round(w * 100)} onCommit={(pct) => sendColor({ ...color, w: pct / 100 })} format={percentOrOff} />
         </div>
       )}
     </div>

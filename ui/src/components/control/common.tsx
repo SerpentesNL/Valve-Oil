@@ -274,19 +274,6 @@ export function NumberInput({
   )
 }
 
-/**
- * A Klipper object's name in sentence case: "temperature_sensor Chamber_Thermal_Protection_Sensor" reads "Chamber
- * thermal protection sensor", and all-caps words such as MCU stay as they are.
- */
-export function objectLabel(obj: string) {
-  const name = obj.includes(' ') ? obj.slice(obj.indexOf(' ') + 1) : obj
-  return name
-    .split(/[_\s]+/)
-    .filter(Boolean)
-    .map((w, i) => (w.length > 1 && w === w.toUpperCase() ? w : i === 0 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()))
-    .join(' ')
-}
-
 /** A short note under a control: why it's disabled, or what it does. */
 export function Note({ children, tone }: { children: ReactNode; tone?: 'warn' | 'info' }) {
   return <div className={`text-[12.5px] ${tone === 'warn' ? 'text-warn' : tone === 'info' ? 'text-info' : 'text-ink-3'}`}>{children}</div>

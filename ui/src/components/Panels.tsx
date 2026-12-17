@@ -2,7 +2,8 @@ import { Activity, ChevronRight } from 'lucide-react'
 import { href } from '../lib/router'
 import { usePrinter } from '../state/printer'
 import { useGcodesDisk } from '../state/files'
-import { fmtDuration, prettyName } from '../lib/format'
+import { fmtDuration, mcuLabel, prettyName } from '../lib/format'
+import { pickObjects } from './control/common'
 import { usePopup } from '../lib/browser'
 import { KV } from './ui'
 import { t } from '../i18n'
@@ -22,15 +23,8 @@ type Level = 'ok' | 'warn' | 'bad'
 const level = (v: number, [warn, bad]: readonly [number, number]): Level => (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok')
 
 // The MCUs and the sensors the popup lists, worked out once per Klipper object list rather than on every update.
-const mcuCache = new WeakMap<string[], string[]>()
-const sensorCache = new WeakMap<string[], string[]>()
-function cached(cache: WeakMap<string[], string[]>, objects: string[], keep: (o: string) => boolean) {
-  let list = cache.get(objects)
-  if (!list) cache.set(objects, (list = objects.filter(keep)))
-  return list
-}
-const mcuObjects = (objects: string[]) => cached(mcuCache, objects, (o) => o === 'mcu' || o.startsWith('mcu '))
-const sensorObjects = (objects: string[]) => cached(sensorCache, objects, (o) => o.startsWith('temperature_sensor ') && !/chamber|heater_temp/i.test(o))
+const mcuObjects = (objects: string[]) => pickObjects(objects, 'mcus', (all) => all.filter((o) => o === 'mcu' || o.startsWith('mcu ')))
+const sensorObjects = (objects: string[]) => pickObjects(objects, 'health sensors', (all) => all.filter((o) => o.startsWith('temperature_sensor ') && !/chamber|heater_temp/i.test(o)))
 
 /** The worst of the health readings, for the top bar's health button. */
 function useHealthLevel(): Level {
@@ -86,7 +80,7 @@ function Health() {
   }))
   const sensorTemps = usePrinter((s) => sensorObjects(s.objects).flatMap((o) => [o, (s.status[o]?.temperature as number | undefined) ?? null]))
   const mcus: { name: string; awake: number }[] = []
-  for (let i = 0; i < mcuLoads.length; i += 2) mcus.push({ name: mcuName(mcuLoads[i] as string), awake: mcuLoads[i + 1] as number })
+  for (let i = 0; i < mcuLoads.length; i += 2) mcus.push({ name: mcuLabel(mcuLoads[i] as string), awake: mcuLoads[i + 1] as number })
   const sensors: { name: string; t: number | undefined }[] = []
   for (let i = 0; i < sensorTemps.length; i += 2) sensors.push({ name: prettyName(sensorTemps[i] as string), t: (sensorTemps[i + 1] as number | null) ?? undefined })
   const disk = useDisk()
@@ -120,14 +114,6 @@ function Health() {
       )}
     </section>
   )
-}
-
-/** Short names for Klipper's MCUs, shown after "MCU load": the mainboard, the toolhead board, and each Box. */
-function mcuName(obj: string) {
-  if (obj === 'mcu') return t('app.health.mainboard')
-  const n = obj.slice(4)
-  const box = /^mcu_box(\d+)$/i.exec(n)
-  return box ? t('app.heaters.box', { n: box[1] }) : n.toUpperCase() === n ? n : prettyName(obj)
 }
 
 /** A percentage with a small bar; the bar turns orange or red past the thresholds. */

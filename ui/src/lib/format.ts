@@ -41,10 +41,23 @@ export function displayName(path: string): string {
   return base.replace(/\.gcode(\.3mf)?$/i, '')
 }
 
-/** Sensible title case for Klipper object names: "heater_generic chamber" -> "Chamber". */
+/** A Klipper object's name in sentence case, keeping words in capitals: "heater_generic chamber" -> "Chamber". */
 export function prettyName(obj: string): string {
   const name = obj.includes(' ') ? obj.slice(obj.indexOf(' ') + 1) : obj
   // QIDI's chamber heater and sensor, named in the language shown like the nozzle and bed.
   if (name.toLowerCase() === 'chamber') return t('common.chamber')
-  return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return name
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w, i) => (w.length > 1 && w === w.toUpperCase() ? w : i === 0 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()))
+    .join(' ')
+}
+
+/** A Klipper mcu object's name for people: mcu → Mainboard, mcu THR → THR, mcu mcu_box1 → Box 1. */
+export function mcuLabel(obj: string) {
+  if (obj === 'mcu') return t('app.health.mainboard')
+  const n = obj.slice(4)
+  const box = /^mcu_box(\d+)$/i.exec(n)
+  if (box) return t('app.heaters.box', { n: box[1] })
+  return n.toUpperCase() === n ? n : prettyName(obj)
 }

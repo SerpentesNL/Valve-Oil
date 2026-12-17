@@ -69,7 +69,6 @@
     }
   },
   "mcu": {
-    "mainboard": "Mainboard",
     "title": "{{name}} MCU",
     "info_title": "{{name}} MCU information",
     "details": "Details",

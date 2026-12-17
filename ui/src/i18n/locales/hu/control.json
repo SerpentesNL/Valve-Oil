@@ -109,8 +109,6 @@
     "unretract_speed": "Visszatöltés sebessége"
   },
   "temps": {
-    "nozzle": "Fúvóka",
-    "bed": "Asztal",
     "box_heater": "Box {{n}} fűtése",
     "presets": "Profilok",
     "no_presets": "Még nincs előbeállítás. A Beállításokban adhatsz hozzá.",

@@ -109,8 +109,6 @@
     "unretract_speed": "Velocidad al recuperar"
   },
   "temps": {
-    "nozzle": "Boquilla",
-    "bed": "Cama",
     "box_heater": "Calentador del Box {{n}}",
     "presets": "Preajustes",
     "no_presets": "Aún no hay preajustes. Añádelos en Ajustes.",

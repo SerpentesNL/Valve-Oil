@@ -69,7 +69,6 @@
     }
   },
   "mcu": {
-    "mainboard": "Alaplap",
     "title": "{{name}} MCU",
     "info_title": "{{name}} MCU adatai",
     "details": "Részletek",

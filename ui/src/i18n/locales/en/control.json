@@ -109,8 +109,6 @@
     "unretract_speed": "Unretract speed"
   },
   "temps": {
-    "nozzle": "Nozzle",
-    "bed": "Bed",
     "box_heater": "Box {{n}} heater",
     "presets": "Presets",
     "no_presets": "No presets yet. Add them in Settings.",

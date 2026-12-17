@@ -69,7 +69,6 @@
     }
   },
   "mcu": {
-    "mainboard": "Placa base",
     "title": "MCU {{name}}",
     "info_title": "Información de la MCU {{name}}",
     "details": "Detalles",

@@ -3,7 +3,6 @@ import { Download, Eye, RefreshCw } from 'lucide-react'
 import { KV } from '../ui'
 import { client } from '../../state/printer'
 import { errorText } from '../../lib/browser'
-import { prettyName } from '../../lib/format'
 import { t } from '../../i18n'
 
 /** A label and value row; rows with no value are left out. */
@@ -58,15 +57,6 @@ export function RefreshButton({ onClick, loading, className = 'h-7 w-7' }: { onC
       <RefreshCw size={14} className={loading ? 'spin' : ''} />
     </button>
   )
-}
-
-/** A Klipper mcu object's name for people: mcu → Mainboard, mcu THR → THR, mcu mcu_box1 → Box 1. */
-export function mcuLabel(obj: string) {
-  if (obj === 'mcu') return t('system.mcu.mainboard')
-  const n = obj.slice(4)
-  const box = /^mcu_box(\d+)$/i.exec(n)
-  if (box) return `Box ${box[1]}`
-  return n.toUpperCase() === n ? n : prettyName(obj)
 }
 
 export function fmtSize(bytes: number | null | undefined) {

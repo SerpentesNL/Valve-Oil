@@ -1,6 +1,7 @@
 import { Gauge, ScanLine, Undo2 } from 'lucide-react'
 import { Card, Empty, Stepper, Toggle } from '../ui'
-import { ResetButton, Note, objectLabel, send } from './common'
+import { ResetButton, Note, send } from './common'
+import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
@@ -80,7 +81,7 @@ export function RunoutCard() {
 function RunoutRow({ obj }: { obj: string }) {
   const st = usePrinter((s) => s.status[obj] ?? {})
   const name = obj.trim().split(/\s+/).pop() ?? obj
-  const label = objectLabel(obj)
+  const label = prettyName(obj)
   const set = (on: boolean) => {
     const lines = [`SET_FILAMENT_SENSOR SENSOR=${encodeGcodeParamValue(name)} ENABLE=${+on}`]
     // Older Klipper doesn't sync the runout state with the width sensor.

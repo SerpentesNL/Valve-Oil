@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDown, Ellipsis, Fan, Flame, Snowflake, Thermometer } from 'lucide-react'
 import { CancelButton, Card, Dialog, Empty, Field, MenuButton } from '../ui'
 import { TempChart } from '../TempChart'
-import { Note, objectLabel, pickObjects, send } from './common'
+import { Note, pickObjects, send } from './common'
+import { prettyName } from '../../lib/format'
 import { isActive, useJobActive, usePrinting } from '../../state/job'
 import { TargetStepper, startTarget } from './TargetStepper'
-import { boxHeaterNumber, heaterGcode, heaterParam, targetError, targetRange, type HeaterConfig } from './heaters'
+import { boxHeaterNumber, heaterGcode, heaterLabel, heaterParam, targetError, targetRange, type HeaterConfig } from './heaters'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { attempt } from '../toast'
 import { printer, useHasCommand, usePrinter } from '../../state/printer'
@@ -17,48 +18,42 @@ import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { useCoolDownAction } from './use-cool-down'
 
-/** A heater's name as people know it: Nozzle, Bed, Chamber, Box 1 heater. */
-export function heaterLabel(obj: string) {
-  if (obj === 'extruder') return t('control.temps.nozzle')
-  if (obj === 'heater_bed') return t('control.temps.bed')
-  const box = boxHeaterNumber(obj)
-  if (box != null) return t('control.temps.box_heater', { n: box })
-  return objectLabel(obj)
-}
+const heaterName = (obj: string) => heaterLabel(obj, (n) => t('control.temps.box_heater', { n }))
 
 /** Temperature history, independent of heater controls. */
 export function TemperatureChartCard() {
   return <div className="h-[300px]"><TempChart className="h-full" /></div>
 }
 
-/** Presets and Cool down, beside the tabs. */
-export function TempsActions() {
+/** Presets and Cool down, beside the temperatures. Home hides Presets while filament dries on the bed, and puts its Dry button between. */
+export function TempsActions({ presets: showPresets = true, children }: { presets?: boolean; children?: ReactNode }) {
   const [presets] = usePresets()
   const coolDown = useCoolDownAction()
   return (
     <>
-      {presets.length ? (
+      {!showPresets ? null : presets.length ? (
         <MenuButton
-          className="btn btn-sm"
+          className="btn btn-sm px-2! py-0.5! text-[11.5px]"
           label={t('control.temps.presets')}
           button={
             <>
-              <Flame size={13} /> {t('control.temps.presets')} <ChevronDown size={13} />
+              {t('control.temps.presets')} <ChevronDown size={12} />
             </>
           }
           items={presets.map((p) => ({ label: p.name, onSelect: () => void attempt(() => applyPreset(p)) }))}
         />
       ) : (
-        <button type="button" className="btn btn-sm" aria-label={`${t('control.temps.presets')}: ${t('control.temps.no_presets')}`} onClick={() => navigate('settings', 'presets')}>
-          <Flame size={13} /> {t('control.temps.presets')}
+        <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" aria-label={`${t('control.temps.presets')}: ${t('control.temps.no_presets')}`} onClick={() => navigate('settings', 'presets')}>
+          {t('control.temps.presets')}
         </button>
       )}
+      {children}
       <button
         type="button"
-        className="btn btn-sm"
+        className="btn btn-sm px-2! py-0.5! text-[11.5px]"
         onClick={coolDown}
       >
-        <Snowflake size={13} /> {t('control.temps.cool_down')}
+        <Snowflake size={12} /> {t('control.temps.cool_down')}
       </button>
     </>
   )
@@ -104,7 +99,7 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
   const temp = st.temperature as number | undefined
   const power = (st.power as number | undefined) ?? 0
   const range = targetRange(cfg, boxLimit, target)
-  const label = heaterLabel(obj)
+  const label = heaterName(obj)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)_auto]">
       <div className="min-w-0">
@@ -152,7 +147,7 @@ function CalibrateDialog({ obj, kind, onClose }: { obj: string; kind: 'pid' | 'm
   const error = target.trim() === '' || !(value > 0) ? t('control.temps.target_positive') : targetError(value, range)
   const bp = breakpoints.trim() === '' ? null : Number(breakpoints)
   const bpError = bp != null && !(bp > 0) ? t('control.temps.breakpoints_error') : null
-  const name = heaterLabel(obj)
+  const name = heaterName(obj)
   const command = kind === 'pid' ? 'PID_CALIBRATE' : 'MPC_CALIBRATE'
   const run = () => {
     if (error || bpError || isActive(printer.get().status.print_stats?.state)) return
@@ -211,7 +206,7 @@ export function TemperatureFanRow({ obj }: { obj: string }) {
   const st = usePrinter((s) => s.status[obj] ?? {})
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
   const target = (st.target as number | undefined) ?? 0
-  const label = objectLabel(obj)
+  const label = prettyName(obj)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(150px,190px)] items-center gap-3 py-1.5">
       <div className="min-w-0">
@@ -249,7 +244,7 @@ function SensorRow({ obj }: { obj: string }) {
   const hi = st.measured_max_temp as number | undefined
   return (
     <div className="row-k">
-      <span className="k truncate">{objectLabel(obj)}</span>
+      <span className="k truncate">{prettyName(obj)}</span>
       <span className="v">
         {temp != null ? `${temp.toFixed(1)} °C` : '—'}
         {lo != null && hi != null && <span className="ml-2 text-[11.5px] font-medium text-ink-3">{`${lo.toFixed(0)}–${hi.toFixed(0)}`}</span>}
