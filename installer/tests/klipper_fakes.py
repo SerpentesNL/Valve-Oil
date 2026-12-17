@@ -3,15 +3,42 @@ same in every test. Printers, toolheads, and G-code commands differ by what each
 their tests."""
 from __future__ import annotations
 
+import importlib.util
+import sys
+import types
+
 from installer.tests.helpers import REPO_ROOT, load_source
 
 EXTRAS_ROOT = REPO_ROOT / "installer/klipper/extras"
+KLIPPY = REPO_ROOT / "klipper/klippy"
 NEVER = 9999999999999999.
 
 
 def load_extra(name: str, module_name: str | None = None, *, stand_ins: dict | None = None):
     """Import Valve Oil's Klipper module installer/klipper/extras/<name>.py, as vo_<name> unless named."""
     return load_source(module_name or f"vo_{name}", EXTRAS_ROOT / f"{name}.py", stand_ins=stand_ins)
+
+
+def load_vo_klippy(module_name: str):
+    """Valve Oil's Klipper tree's vo_klippy.py, with the tree's chelper package, whose FFI opens vo_klippy.so. That
+    package stays imported as vo_test_chelper, so its prepared declarations (_chelper_cdef.py) load when first asked
+    for. Needs cffi."""
+    chelper = sys.modules.get("vo_test_chelper")
+    if chelper is None:
+        spec = importlib.util.spec_from_file_location("vo_test_chelper", KLIPPY / "chelper/__init__.py",
+                                                      submodule_search_locations=[str(KLIPPY / "chelper")])
+        chelper = importlib.util.module_from_spec(spec)
+        sys.modules["vo_test_chelper"] = chelper
+        spec.loader.exec_module(chelper)
+    return load_source(module_name, KLIPPY / "vo_klippy.py", stand_ins={"chelper": chelper})
+
+
+def vo_klippy_without_library(module_name: str = "vo_test_vo_klippy_absent", loaded=None):
+    """vo_klippy.py on a Klipper without vo_klippy.so, or with `loaded` as its (ffi, lib): get_lib() gives it, and
+    generate_test uses it."""
+    module = load_source(module_name, KLIPPY / "vo_klippy.py", stand_ins={"chelper": types.ModuleType("chelper")})
+    module.get_lib = lambda: loaded
+    return module
 
 
 class CommandError(Exception):

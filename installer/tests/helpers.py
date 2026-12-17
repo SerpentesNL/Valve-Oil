@@ -440,9 +440,10 @@ def with_moonraker_speedups(manifest):
 
 
 def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool = True):
-    """Valve Oil's Klipper as a few small files, with its C helper library, QIDI's compiled modules for `firmware` as
-    small stand-ins under the system root's ~/klipper, and QIDI's klipper.service (unless `unit` is False). Returns the
-    manifest pinned to those modules, and a context manager that points the installer at the small tree."""
+    """Valve Oil's Klipper as a few small files, with its C helper library and vo_klippy.so, QIDI's compiled modules
+    for `firmware` as small stand-ins under the system root's ~/klipper, and QIDI's klipper.service (unless `unit` is
+    False). Returns the manifest pinned to those modules, and a context manager that points the installer at the small
+    tree."""
     from unittest import mock
 
     from installer.runtime import klipper_tree
@@ -464,6 +465,8 @@ def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool 
         (source / relative).write_text(text, encoding="utf-8")
     library = source.parent / "c_helper.so"
     library.write_bytes(b"\x7fELF Valve Oil c_helper")
+    vo_klippy = source.parent / "vo_klippy.so"
+    vo_klippy.write_bytes(b"\x7fELF Valve Oil vo_klippy")
     qidi = system_root / klipper_tree.QIDI_KLIPPY.lstrip("/")
     pins = {}
     for relative in ("extras/box_stepper.so", "extras/cs1237.cpython-39-aarch64-linux-gnu.so"):
@@ -491,6 +494,7 @@ def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool 
         klipper_tree, TREE_SOURCE=source, CHELPER_PAYLOAD=library,
         CHELPER_SHA256=hashlib.sha256(library.read_bytes()).hexdigest(),
         CHELPER_SOURCES_SHA256=klipper_tree.chelper_sources_sha256(source),
+        VO_KLIPPY_PAYLOAD=vo_klippy, VO_KLIPPY_SHA256=hashlib.sha256(vo_klippy.read_bytes()).hexdigest(),
     )
     return pinned, patch
 

@@ -346,6 +346,24 @@ class TestProgressTest(unittest.TestCase):
         self.assertIsNone(self.progress(printer).during(test["end"] + 1., test["end"] + 2.))
         self.assertIsNone(self.progress(printer).during(90., 99.))
 
+    def test_a_test_along_a_direction_is_named_by_its_axis(self) -> None:
+        # Shake&Tune passes directions, which Klipper names axis=x,y,z.
+        class DirectionAxis:
+            def __init__(self, vib_dir):
+                self.vib_dir = vib_dir
+
+            def get_dir(self):
+                return self.vib_dir
+
+            def get_name(self):
+                return "axis=%.3f,%.3f,%.3f" % self.vib_dir
+
+        name = resonance_sweep.TestProgress._axis_name
+        self.assertEqual(name(DirectionAxis((1., 0., 0.))), "x")
+        self.assertEqual(name(DirectionAxis((0., -1., 0.))), "y")
+        self.assertIsNone(name(DirectionAxis((0.707107, 0.707107, 0.))))
+        self.assertEqual(name(TestAxis("y")), "y")
+
     def test_tracking_leaves_the_moves_unchanged(self) -> None:
         plain, tracked = Printer(), Printer(toolhead=LookaheadToolHead())
         self.run_test(plain, FREQ_END=20)

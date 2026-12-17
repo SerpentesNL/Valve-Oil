@@ -3,7 +3,8 @@
 # Copyright (C) 2020-2023  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import logging, threading, struct
+import logging, threading, struct, array
+import chelper, vo_klippy
 
 # This "bulk sensor" module facilitates the processing of sensor chip
 # measurements that do not require the host to respond with low
@@ -220,6 +221,9 @@ class FixedFreqReader:
         self.last_sequence = self.max_query_duration = 0
         self.last_overflows = 0
         self.bulk_queue = self.oid = self.query_status_cmd = None
+        # Valve Oil: native mode (see NativeBulkRing)
+        self.unpack_fmt = unpack_fmt
+        self.native = None
     def setup_query_command(self, msgformat, oid, cq):
         # Lookup sensor query command (that responds with sensor_bulk_status)
         self.oid = oid
@@ -227,9 +231,23 @@ class FixedFreqReader:
             msgformat, "sensor_bulk_status oid=%c clock=%u query_ticks=%u"
             " next_sequence=%hu buffered=%u possible_overflows=%hu",
             oid=oid, cq=cq)
+        # Valve Oil: vo_klippy.so takes the sensor_bulk_data messages on the
+        # serial thread when it can, and they never reach Python
+        if self.unpack_fmt == NATIVE_UNPACK_FMT:
+            self.native = NativeBulkRing.create(self.mcu, oid)
+            if self.native is not None:
+                return
         # Read sensor_bulk_data messages and store in a queue
         self.bulk_queue = BulkDataQueue(self.mcu, oid=oid)
+    # Valve Oil: whether pull_samples_native() can be used
+    def is_native(self):
+        return self.native is not None
     def get_last_overflows(self):
+        # Valve Oil: messages the ring dropped, for want of room or as
+        # malformed, are lost samples as the chip's own overflows are, so
+        # clients that warn about overflows warn about them too
+        if self.native is not None:
+            return self.last_overflows + self.native.dropped
         return self.last_overflows
     def _clear_duration_filter(self):
         self.max_query_duration = 1 << 31
@@ -237,14 +255,20 @@ class FixedFreqReader:
         self.last_sequence = 0
         self.last_overflows = 0
         # Clear local queue (clear any stale samples from previous session)
-        self.bulk_queue.clear_queue()
+        if self.native is not None:
+            self.native.clear()
+        else:
+            self.bulk_queue.clear_queue()
         # Set initial clock
         self._clear_duration_filter()
         self._update_clock(is_reset=True)
         self._clear_duration_filter()
     def note_end(self):
         # Clear local queue (free no longer needed memory)
-        self.bulk_queue.clear_queue()
+        if self.native is not None:
+            self.native.clear()
+        else:
+            self.bulk_queue.clear_queue()
     def _update_clock(self, is_reset=False):
         params = self.query_status_cmd.send([self.oid])
         mcu_clock = self.mcu.clock32_to_clock64(params['clock'])
@@ -273,6 +297,11 @@ class FixedFreqReader:
             self.clock_sync.update(avg_mcu_clock, chip_clock)
     # Convert sensor_bulk_data responses into list of samples
     def pull_samples(self):
+        # Valve Oil: the same samples, decoded by vo_klippy.so
+        if self.native is not None:
+            samples = self.pull_samples_native(IDENTITY_AXES_MAP, False)
+            return [(t, int(x), int(y), int(z))
+                    for t, x, y, z in struct.iter_unpack("dddd", samples)]
         # Query MCU for sample timing and update clock synchronization
         self._update_clock()
         # Pull sensor_bulk_data messages from local queue
@@ -302,3 +331,174 @@ class FixedFreqReader:
         self.clock_sync.set_last_chip_clock(seq * samples_per_block + i)
         del samples[count:]
         return samples
+
+    # Valve Oil: native mode's pull_samples(). Returns an array('d') of
+    # time, x, y, z for each sample, with each axis taken and scaled as
+    # axes_map gives it (a chip's (index, scale) per axis) and, with
+    # round6, everything rounded as round(v, 6) rounds it.
+    def pull_samples_native(self, axes_map, round6=True):
+        self._update_clock()
+        native = self.native
+        pending = native.pending()
+        native.note_drops()
+        if not pending:
+            return array.array("d")
+        time_base, chip_base, inv_freq = self.clock_sync.get_time_translation()
+        samples, last_chip_clock = native.decode(
+            pending, self.last_sequence, self.samples_per_block,
+            self.bytes_per_sample, time_base, chip_base, inv_freq,
+            axes_map, round6)
+        if last_chip_clock is not None:
+            self.clock_sync.set_last_chip_clock(last_chip_clock)
+        return samples
+
+
+######################################################################
+# Valve Oil: sensor_bulk_data decoded by vo_klippy.so
+######################################################################
+
+# In Python, the serial thread wakes and parses each sensor_bulk_data
+# message (about 200 a second from an LIS2DW at 1600 Hz), and then
+# pull_samples() unpacks each sample. On the Max 4 that took about 0.2 of a
+# core while an accelerometer streamed, all of it holding the GIL. Here the
+# serial thread hands those messages to vo_klippy.so's ring without waking
+# Python, and one call a batch decodes them.
+
+NATIVE_UNPACK_FMT = "<hhh"
+# Room for about 20 s of an LIS2DW at 1600 Hz (200 messages a second)
+NATIVE_RING_SLOTS = 4096
+IDENTITY_AXES_MAP = ((0, 1.), (1, 1.), (2, 1.))
+# Rings whose fastsink was never freed, kept for the life of the process
+UNFREED_RINGS = []
+
+class NativeBulkRing:
+    def __init__(self, mcu, oid, sq, prefix):
+        self.mcu = mcu
+        self.oid = oid
+        self.ffi, self.lib = vo_klippy.get_lib()
+        self.ffi_main, self.ffi_lib = chelper.get_ffi()
+        ffi, lib = self.ffi, self.lib
+        nbytes = lib.vo_bulk_ring_bytes(NATIVE_RING_SLOTS)
+        # uint64_t for 8-byte alignment
+        self.ring = ffi.new("uint64_t[]", (nbytes + 7) // 8)
+        res = lib.vo_bulk_ring_init(self.ring, nbytes, NATIVE_RING_SLOTS,
+                                    len(prefix))
+        if res != 0:
+            raise ValueError("vo_bulk_ring_init returned %d" % (res,))
+        self.args = ffi.new("struct vo_bulk_decode_args *")
+        self.result = ffi.new("struct vo_bulk_decode_result *")
+        self.out = None
+        self.out_samples = 0
+        self.dropped = 0
+        self.dropped_base = lib.vo_bulk_ring_dropped(self.ring)
+        # The callback and its ring cross from vo_klippy's FFI to
+        # chelper's as addresses. Every object they point into stays
+        # referenced here until free() has unregistered them.
+        ffi_main, ffi_lib = self.ffi_main, self.ffi_lib
+        self.sink = ffi_main.cast("fastsink_cb", int(ffi.cast(
+            "uintptr_t", lib.vo_bulk_ring_sink)))
+        self.ctx = ffi_main.cast("void *", int(ffi.cast("uintptr_t",
+                                                        self.ring)))
+        self.prefix = ffi_main.new("uint8_t[]", bytes(prefix))
+        # The mcu's own klippy:disconnect handler, registered first, has
+        # already stopped the serial thread when this one runs. Holding the
+        # serialqueue keeps it from being freed before free().
+        self.fastsink = None
+        mcu.get_printer().register_event_handler("klippy:disconnect",
+                                                 self.free)
+        self.sq = sq
+        self.fastsink = ffi_lib.serialqueue_add_fastsink(
+            sq, self.prefix, len(prefix), self.sink, self.ctx)
+        if self.fastsink == ffi_main.NULL:
+            self.fastsink = self.sq = None
+            raise ValueError("serialqueue_add_fastsink failed")
+    # A NativeBulkRing for the sensor's sensor_bulk_data, or None when
+    # the Python path has to read them
+    @classmethod
+    def create(cls, mcu, oid):
+        if vo_klippy.get_lib() is None:
+            return None
+        try:
+            serial = mcu._serial
+            sq = serial.get_serialqueue()
+            if sq is None:
+                return None
+            ffi_main, ffi_lib = chelper.get_ffi()
+            if not hasattr(ffi_lib, "serialqueue_add_fastsink"):
+                logging.info("bulk_sensor: c_helper.so has no fastsink;"
+                             " using the Python path")
+                return None
+            # The message block's bytes after its header: the response's
+            # id, then the oid
+            resp = serial.get_msgparser().lookup_command(SENSOR_BULK_FMT)
+            prefix = list(resp.msgid_bytes)
+            resp.name_to_type['oid'].encode(prefix, oid)
+            native = cls(mcu, oid, sq, prefix)
+        except Exception:
+            logging.exception("bulk_sensor: can't decode mcu '%s' oid %d"
+                              " natively; using the Python path",
+                              mcu.get_name(), oid)
+            return None
+        logging.info("bulk_sensor: mcu '%s' oid %d decoded by vo_klippy",
+                     mcu.get_name(), oid)
+        return native
+    def free(self):
+        if self.fastsink is None:
+            return
+        self.ffi_lib.serialqueue_free_fastsink(self.sq, self.fastsink)
+        self.fastsink = self.sq = None
+    def __del__(self):
+        # When an earlier klippy:disconnect handler fails, free() never
+        # runs, and the serial thread may still write to the ring after a
+        # restart drops this object
+        if getattr(self, "fastsink", None) is not None:
+            UNFREED_RINGS.append(self.ring)
+    def clear(self):
+        self.lib.vo_bulk_ring_clear(self.ring)
+        self.dropped = 0
+        self.dropped_base = self.lib.vo_bulk_ring_dropped(self.ring)
+    def pending(self):
+        return self.lib.vo_bulk_ring_pending(self.ring)
+    def note_drops(self):
+        dropped = self.lib.vo_bulk_ring_dropped(self.ring) - self.dropped_base
+        if dropped > self.dropped:
+            logging.warning("bulk_sensor: mcu '%s' oid %d: %d messages"
+                            " dropped because the ring was full or they"
+                            " were malformed",
+                            self.mcu.get_name(), self.oid,
+                            dropped - self.dropped)
+            self.dropped = dropped
+    # Decodes up to pending messages. Returns the samples and the last
+    # sample's chip clock, None when nothing was decoded.
+    def decode(self, pending, last_sequence, samples_per_block,
+               bytes_per_sample, time_base, chip_base, inv_freq,
+               axes_map, round6):
+        ffi, lib = self.ffi, self.lib
+        want = pending * samples_per_block
+        if want > self.out_samples:
+            self.out_samples = max(want, 2 * self.out_samples)
+            self.out = ffi.new("double[]", 4 * self.out_samples)
+        a = self.args
+        a.last_sequence = last_sequence
+        a.samples_per_block = samples_per_block
+        a.bytes_per_sample = bytes_per_sample
+        a.time_base = time_base
+        a.chip_base = chip_base
+        a.inv_freq = inv_freq
+        for i, (index, scale) in enumerate(axes_map):
+            a.axis_index[i] = index
+            a.axis_scale[i] = scale
+        a.round6 = 1 if round6 else 0
+        r = self.result
+        res = lib.vo_bulk_decode(self.ring, a, self.out, self.out_samples, r)
+        samples = array.array("d")
+        if res < 0:
+            logging.error("bulk_sensor: mcu '%s' oid %d: vo_bulk_decode"
+                          " returned %d; dropping its messages",
+                          self.mcu.get_name(), self.oid, res)
+            lib.vo_bulk_ring_clear(self.ring)
+            return samples, None
+        if not r.frames:
+            return samples, None
+        samples.frombytes(ffi.buffer(self.out, 32 * r.samples))
+        return samples, r.last_chip_clock

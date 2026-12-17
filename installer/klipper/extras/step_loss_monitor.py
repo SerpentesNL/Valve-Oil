@@ -494,9 +494,9 @@ class StepLossMonitor:
                  for name in STEPPERS if self.slipped.get(name)]
         if not slips:
             return None
-        return ("Since X and Y were last homed, %s slipped: the toolhead is no"
-                " longer where Klipper thinks it is. Home X and Y before moving"
-                " it again." % (" and ".join(slips),))
+        return ("Since X and Y were last homed, %s slipped, so the toolhead is"
+                " no longer where Klipper thinks it is. Home X and Y before"
+                " moving it again." % (" and ".join(slips),))
 
     def _context(self, first_over, until):
         """What held Klipper in the CONTEXT_WINDOW before the slip was first
@@ -564,9 +564,9 @@ class StepLossMonitor:
                 last_within=None):
         printing = self._printing(eventtime)
         self.message = self._summary()
-        event = ("The stepper_%s motor slipped %s: the toolhead is no longer"
-                 " where Klipper thinks it is. Home X and Y before moving it"
-                 " again." % (name, self._size(name, cycles)))
+        event = ("The stepper_%s motor slipped %s, so the toolhead is no"
+                 " longer where Klipper thinks it is. Home X and Y before"
+                 " moving it again." % (name, self._size(name, cycles)))
         if first_over is None:
             first_over = eventtime
         context = self._context(first_over, eventtime)

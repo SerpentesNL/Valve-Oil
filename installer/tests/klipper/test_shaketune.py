@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 from installer.tests.helpers import REPO_ROOT, load_source, temp_path
-from installer.tests.klipper_fakes import CommandError, Reactor, load_extra
+from installer.tests.klipper_fakes import CommandError, Reactor, load_extra, vo_klippy_without_library
 
 shaketune = load_extra("shaketune")
 
@@ -30,7 +30,9 @@ def _klipper_executor():
     package = types.ModuleType("extras")
     package.__path__ = []
     module = load_source("extras.resonance_tester", REPO_ROOT / "klipper/klippy/extras/resonance_tester.py",
-                         stand_ins={"extras": package, "extras.shaper_calibrate": types.ModuleType("shaper_calibrate")})
+                         stand_ins={"extras": package, "extras.shaper_calibrate": types.ModuleType("shaper_calibrate"),
+                                    "chelper": types.ModuleType("chelper"), "toolhead": types.ModuleType("toolhead"),
+                                    "vo_klippy": vo_klippy_without_library()})
     return module.ResonanceTestExecutor
 
 
@@ -973,6 +975,24 @@ class LiveStreamTest(unittest.TestCase):
                 self.assertEqual(swept, sorted(swept))
                 self.assertTrue(all(math.isnan(d["freq"]) for d in datagrams if d["phase"] == ""))
                 self.assertEqual({d["phase"] for d in datagrams} - {"", "X"}, set())
+
+    def test_a_finished_test_lets_go_of_its_sequence(self) -> None:
+        """Only the live view reads the phases, and a sweep's sequence is the largest thing Klipper keeps."""
+        for klipper, bulk in KLIPPERS:
+            with self.subTest(klipper=klipper):
+                printer = self.printer(klipper, bulk)
+                printer.run("AXES_SHAPER_CALIBRATION", AXIS="x", FREQ_START=5, FREQ_END=12)
+                self.assertEqual(printer.module.timeline, [])
+
+    def test_a_frequency_is_the_entrys_its_time_falls_in(self) -> None:
+        seq = [(.125, 5., 5.), (.25, -5., 6.), (.25, 5., 7.), (.375, 5., 8.)]
+        phase = shaketune.Phase("X", 2., seq=seq, offset=.5)
+        for tau, freq in ((0., 5.), (.125, 5.), (.1875, 6.), (.25, 6.), (.3125, 8.), (.375, 8.)):
+            with self.subTest(tau=tau):
+                self.assertEqual(phase.freq_at(2.5 + tau), freq)
+        for tau in (-.0625, .4375):
+            with self.subTest(tau=tau):
+                self.assertTrue(math.isnan(phase.freq_at(2.5 + tau)))
 
     def test_stepped_tools_show_their_step(self) -> None:
         cases = (("CREATE_VIBRATIONS_PROFILE", {"MIN_SPEED": 20, "MAX_SPEED": 30, "SPEED_INCREMENT": 5},

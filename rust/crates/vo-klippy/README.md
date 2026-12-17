@@ -1,0 +1,98 @@
+# vo-klippy
+
+`vo_klippy.so` is a library Valve Oil's Klipper loads with cffi. It decodes the accelerometer's `sensor_bulk_data`
+messages, which Python did at about 0.2 of a core on a Max 4 streaming the LIS2DW at 1600 Hz. It also plans the
+resonance test's moves, which took Klippy's one core through the toolhead's lookahead on a Max 4 until the boards ran
+out of steps.
+
+Klipper's serial thread hands each matching message block to `vo_bulk_ring_sink`, which keeps its sequence and data in
+a ring in memory Klippy allocates (`vo_bulk_ring_bytes`, `vo_bulk_ring_init`). The message never reaches Python. Once
+a batch, Klippy's main thread calls `vo_bulk_decode`, which turns the waiting frames into (time, x, y, z) doubles as
+`FixedFreqReader.pull_samples` and `LIS2DW._convert_samples` do, with the same bits, and returns the last chip clock
+for the clock sync. `vo_bulk_ring_clear` drops what waits, and `vo_bulk_ring_pending` and `vo_bulk_ring_dropped` count
+frames waiting and frames lost to a full ring or a malformed block. `src/lib.rs` documents the C interface and the
+ring's memory ordering.
+
+The library uses only `core`, so it calls nothing from the C library of the Python process that loads it, and it
+allocates nothing. Its release build is `no_std`. A call with a bad pointer or argument returns an error instead of
+panicking. Python's `round(v, 6)` is reproduced bit for bit (`src/round.rs`), with a fast path and an exact one for
+values near a tie. `core` has no square root, so the sweep takes it from the CPU's `fsqrt` on aarch64 and works it out
+from integers elsewhere, both the IEEE result Python's `math.sqrt` gives.
+
+## Resonance sweep
+
+`ResonanceTestExecutor.run_test` sends each entry of the test sequence through the toolhead as one move, or two when
+the direction changes, about 48,000 of them for a sweep to 135 Hz. The `vo_sweep_` functions (`src/sweep.rs`) plan the
+same moves and call `trapq_append` with the arguments `_process_lookahead` would, so Klippy runs Python once per whole
+hertz instead of once per move.
+
+```c
+typedef void (*vo_trapq_append_fn)(void *tq, double print_time,
+    double accel_t, double cruise_t, double decel_t,
+    double start_pos_x, double start_pos_y, double start_pos_z,
+    double axes_r_x, double axes_r_y, double axes_r_z,
+    double start_v, double cruise_v, double accel);
+struct vo_sweep_args {
+    const double *seq;     /* 3*count doubles: next_t, accel, freq per entry */
+    uint32_t count;
+    double start_pos[3];   /* at rest */
+    double dir[3];         /* TestAxis.get_dir() */
+    double end_accel;      /* the final stop's, stock's old_max_accel */
+};
+struct vo_sweep_bounds { double min_pos[3], max_pos[3], max_v, max_accel, test_accel; };
+struct vo_sweep_out {
+    double end_time, end_pos[3], end_v, freq;
+    int32_t new_hz, done;
+};
+size_t vo_sweep_bytes(void);
+int32_t vo_sweep_init(void *state, size_t bytes, const struct vo_sweep_args *a,
+                      struct vo_sweep_bounds *bounds);
+int32_t vo_sweep_append(void *state, void *tq, vo_trapq_append_fn append,
+                        double print_time, double max_duration, struct vo_sweep_out *out);
+int32_t vo_sweep_stop(void *state, void *tq, vo_trapq_append_fn append,
+                      double print_time, double accel, struct vo_sweep_out *out);
+struct vo_sweep_gen {
+    double freq_start, freq_end, accel_per_hz, hz_per_sec;
+    double sweeping_accel, sweeping_period;   /* period 0 for the vibrations alone */
+};
+int64_t vo_sweep_generate(const struct vo_sweep_gen *gen, double *out, uint64_t capacity);
+```
+
+- `vo_sweep_init` checks the arguments and plans the whole test without appending, for its bounds. These cover every
+  commanded position, the largest cruise speed, and the largest acceleration of a segment that accelerates or
+  decelerates, final stop included. `test_accel` is the largest |accel| of any entry, which leaves the final stop
+  out as stock `run_test`'s `max_accel` does. The state keeps `seq`, which the caller keeps until the sweep is done.
+- `vo_sweep_append` appends from the next entry, starting at `print_time`. It returns after the entry that crosses a
+  whole hertz (`new_hz`, where stock calls `on_frequency`), once the span appended reaches `max_duration`, or once the
+  final stop is appended (`done`). `end_pos` is the toolhead's commanded position and `end_v` the signed velocity
+  along `dir`.
+- `vo_sweep_stop` decelerates from where the last append left off to rest at `accel`, and ends the sweep.
+- `vo_sweep_generate` makes the test sequence itself, the doubles `SweepingVibrationsTestGenerator.gen_test` makes,
+  bit for bit. It writes at most `capacity` entries and returns how many the whole test has, so a first call with no
+  `out` counts them. Klippy keeps the sequence as one array of doubles, about 0.9 MB for a sweep to 135 Hz, where
+  Python's list of tuples took about 5 MB and 0.1 s of a Max 4's core to build.
+
+Each move is the trapezoid the lookahead settles on for these moves, from the entry's start speed to its end speed at
+its acceleration, with `Move.set_junction`'s times. The plan keeps stock's quirks. A move under 1e-9 mm is dropped and
+the toolhead's position stays where it was, an entry at rest with no acceleration is a dwell, and a dwell never marks a
+whole hertz.
+
+The calls return 0 or a negative code, and append nothing on an error.
+
+| Code | Meaning |
+|---|---|
+| -1 | A null or misaligned pointer, a null `tq`, or a null `append` |
+| -2 | `bytes` below `vo_sweep_bytes()` |
+| -3 | A `count` of 0, or one too large to address |
+| -4 | An entry that isn't finite, or a `next_t` below 0 or below the entry before |
+| -5 | A start position that isn't finite, or a direction that isn't finite or is zero |
+| -6 | An `end_accel`, or a stop's `accel`, that isn't finite and above 0 |
+| -7 | A plan whose times, positions, or speeds overflow |
+| -8 | A state `vo_sweep_init` didn't set up, or last refused |
+| -9 | A `print_time` that isn't finite, or a `max_duration` that is NaN |
+
+## Tests
+
+`cargo test -p vo-klippy` in `rust/` runs its tests, which feed it blocks encoded as Klipper encodes them and compare
+its output with Python's semantics and with results taken from CPython. The sweep's tests replay
+`SweepingVibrationsTestGenerator`'s sequences against `run_test`'s loop written out plainly.
