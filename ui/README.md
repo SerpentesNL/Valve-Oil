@@ -145,7 +145,7 @@ To add a language, copy `src/i18n/locales/en/` to the language's code, translate
 
 ```sh
 npm run typecheck
-npm run lint      # React's hooks rules, from eslint.config.js
+npm run lint      # React's hooks rules and no `any`, from eslint.config.js
 npm test          # the logic ported from the Fluidd fork, with its tests, and the UI's own parsing, calculations, and printer commands
 npm run build     # also runs the lint and scripts/check-i18n.mjs
 ```
