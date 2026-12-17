@@ -149,12 +149,14 @@ pub fn password_problem(password: &str, language: Language) -> Option<&'static s
     let n = password.chars().count();
     if !(8..=63).contains(&n) {
         return Some(match language {
+            Language::Hungarian => "A Wi-Fi-jelszó 8–63 karakter lehet.",
             Language::English => "A Wi-Fi password has 8 to 63 characters.",
             Language::Russian => "Пароль Wi-Fi должен содержать от 8 до 63 символов.",
         });
     }
     if !password.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
         return Some(match language {
+            Language::Hungarian => "A jelszó ékezet nélküli betűket, számokat, szóközt és jeleket tartalmazhat.",
             Language::English => "A Wi-Fi password has only letters without accents, digits, spaces, and symbols.",
             Language::Russian => "Пароль Wi-Fi может содержать только латинские буквы, цифры, пробелы и символы.",
         });
@@ -167,17 +169,27 @@ pub fn blocked_text(blocked_by: &[Blocker], language: Language) -> String {
     blocked_by
         .iter()
         .map(|b| match (language, b.code.as_str()) {
+            (Language::Hungarian, "scan_running") => "Keresés folyamatban.".to_string(),
             (Language::English, "scan_running") => "A scan is running.".to_string(),
             (Language::Russian, "scan_running") => "Идёт поиск сетей.".to_string(),
+            (Language::Hungarian, "join_running") => "Kapcsolódás folyamatban.".to_string(),
             (Language::English, "join_running") => "A network is being joined.".to_string(),
             (Language::Russian, "join_running") => "Выполняется подключение к сети.".to_string(),
+            (Language::Hungarian, "no_wifi_adapter") => "Nincs Wi-Fi-adapter a gépben.".to_string(),
             (Language::English, "no_wifi_adapter") => "This printer has no Wi-Fi adapter.".to_string(),
             (Language::Russian, "no_wifi_adapter") => "В принтере нет адаптера Wi-Fi.".to_string(),
+            (Language::Hungarian, "printing") => {
+                "Nyomtatás folyik vagy szünetel. Wi-Fi-keresés és csatlakozás utána lehetséges.".to_string()
+            }
             (Language::English, "printing") => {
                 "A print is running or paused. Wi-Fi isn't scanned or joined until it finishes.".to_string()
             }
             (Language::Russian, "printing") => {
                 "Идёт или приостановлена печать. Поиск сетей и подключение к Wi-Fi будут доступны после её завершения."
+                    .to_string()
+            }
+            (Language::Hungarian, "printer_state_unknown") => {
+                "A kereséshez és csatlakozáshoz várd meg a Klipper nyomtatási állapotjelzését."
                     .to_string()
             }
             (Language::English, "printer_state_unknown") => {
@@ -188,6 +200,7 @@ pub fn blocked_text(blocked_by: &[Blocker], language: Language) -> String {
                 "Klipper ещё не сообщил, идёт ли печать. Поиск сетей и подключение станут доступны после получения состояния."
                     .to_string()
             }
+            (Language::Hungarian, _) => format!("A keresés és csatlakozás most nem érhető el. {}.", b.message),
             (Language::English, _) => format!("Scanning and joining aren't available now: {}.", b.message),
             (Language::Russian, _) => format!("Поиск сетей и подключение сейчас недоступны: {}.", b.message),
         })
@@ -200,34 +213,51 @@ pub fn join_outcome(j: &Join, language: Language) -> (String, bool) {
     let ssid = j.ssid.as_deref().unwrap_or("");
     if j.state == "joined" {
         return match (language, &j.address) {
+            (Language::Hungarian, Some(a)) => (format!("Csatlakozva · {ssid}. A gép címe {a}."), true),
             (Language::English, Some(a)) => (format!("Joined {ssid}. The printer's address there is {a}."), true),
             (Language::Russian, Some(a)) => (format!("Подключено к {ssid}. Адрес принтера в этой сети: {a}."), true),
+            (Language::Hungarian, None) => (format!("Kapcsolódva · {ssid}."), true),
             (Language::English, None) => (format!("Joined {ssid}."), true),
             (Language::Russian, None) => (format!("Подключено к {ssid}."), true),
         };
     }
     let text = match (language, j.outcome.as_deref()) {
+        (Language::Hungarian, Some("wrong_password")) => {
+            format!("A(z) {ssid} nem fogadta el a jelszót. A korábbi hálózat maradt.")
+        }
         (Language::English, Some("wrong_password")) => {
             format!("{ssid} didn't accept the password. The printer stayed on its network.")
         }
         (Language::Russian, Some("wrong_password")) => {
             format!("Сеть {ssid} не приняла пароль. Принтер остался в прежней сети.")
         }
+        (Language::Hungarian, Some("not_found")) => {
+            format!("A(z) {ssid} nem található. A korábbi hálózat maradt.")
+        }
         (Language::English, Some("not_found")) => {
             format!("The printer couldn't find {ssid}. It stayed on its network.")
         }
         (Language::Russian, Some("not_found")) => format!("Принтер не нашёл сеть {ssid} и остался в прежней сети."),
+        (Language::Hungarian, Some("timed_out")) => {
+            format!("A(z) {ssid} csatlakozási ideje lejárt. A korábbi hálózat maradt.")
+        }
         (Language::English, Some("timed_out")) => {
             format!("The printer didn't connect to {ssid} in time. It stayed on its network.")
         }
         (Language::Russian, Some("timed_out")) => {
             format!("Принтер не успел подключиться к {ssid} и остался в прежней сети.")
         }
+        (Language::Hungarian, Some("no_address")) => {
+            format!("A(z) {ssid} nem adott IP-címet. A korábbi hálózat maradt.")
+        }
         (Language::English, Some("no_address")) => {
             format!("{ssid} didn't give the printer an address. It stayed on its network.")
         }
         (Language::Russian, Some("no_address")) => {
             format!("Сеть {ssid} не выдала принтеру адрес. Принтер остался в прежней сети.")
+        }
+        (Language::Hungarian, _) => {
+            format!("Sikertelen kapcsolódás ({ssid}). {}", j.error.as_deref().unwrap_or("")).trim_end().to_string()
         }
         (Language::English, _) => {
             format!("{ssid} wasn't joined. {}", j.error.as_deref().unwrap_or("")).trim_end().to_string()

@@ -149,6 +149,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
         }
         if !up.step_label.is_empty() {
             text += &match s.language() {
+                crate::data::i18n::Language::Hungarian => format!(". Itt állt le · {}.", up.step_label),
                 crate::data::i18n::Language::English => format!(". It stopped at: {}.", up.step_label),
                 crate::data::i18n::Language::Russian => {
                     format!(". Остановлено на этапе: {}.", vo_status::progress_step(&up.step_label, s.language()))
@@ -183,6 +184,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
                 ui.tr("The check for updates didn't finish.").to_string()
             } else {
                 match s.language() {
+                    crate::data::i18n::Language::Hungarian => format!("A frissítéskeresés félbeszakadt. {f}"),
                     crate::data::i18n::Language::English => format!("The check for updates didn't finish: {f}"),
                     crate::data::i18n::Language::Russian => format!("Проверка обновлений не завершена: {f}"),
                 }
@@ -198,6 +200,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
             ui.tr("The last check for updates failed.").to_string()
         } else {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("A legutóbbi keresés sikertelen. {m}"),
                 crate::data::i18n::Language::English => format!("The last check for updates failed: {m}"),
                 crate::data::i18n::Language::Russian => {
                     format!("Последняя проверка обновлений завершилась ошибкой: {m}")
@@ -208,6 +211,9 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
     }
     if let Some(target) = st.target_firmware.as_ref().filter(|tf| Some(*tf) != st.firmware.as_ref()) {
         let text = match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Ez a Valve Oil kiadás a QIDI firmware-t is frissíti erre · {target}.")
+            }
             crate::data::i18n::Language::English => {
                 format!("This Valve Oil release updates the QIDI firmware to {target}.")
             }
@@ -250,6 +256,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
             ui.tr("Dev build").to_string()
         } else {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Fejlesztői verzió {dev}"),
                 crate::data::i18n::Language::English => format!("Dev build {dev}"),
                 crate::data::i18n::Language::Russian => format!("Версия для разработки {dev}"),
             }
@@ -262,12 +269,16 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
     let head = ui.tr(head);
     let line = if checking {
         match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{head} · frissítéskeresés…"),
             crate::data::i18n::Language::English => format!("{head} · checking for updates…"),
             crate::data::i18n::Language::Russian => format!("{head} · проверка обновлений…"),
         }
     } else {
         match st.checked_at {
             Some(at) => match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!("{head} · ellenőrizve {}", format::ago(at, s.now, s.language()))
+                }
                 crate::data::i18n::Language::English => {
                     format!("{head} · checked {}", format::ago(at, s.now, s.language()))
                 }
@@ -462,8 +473,10 @@ fn usb_sheet(ui: &mut Ui<Action>, s: &State, job: &vo_status::Job) {
     }
     let release = s.system.updates.status.as_ref().and_then(|st| st.usb_drive.as_ref()).map(|d| d.release.clone());
     let line = match (s.language(), release.filter(|r| !r.is_empty())) {
+        (crate::data::i18n::Language::Hungarian, Some(r)) => format!("Valve Oil {r} másolása a meghajtóról…"),
         (crate::data::i18n::Language::English, Some(r)) => format!("Copying Valve Oil {r} from the drive…"),
         (crate::data::i18n::Language::Russian, Some(r)) => format!("Копирование Valve Oil {r} с накопителя…"),
+        (crate::data::i18n::Language::Hungarian, None) => "Valve Oil másolása a meghajtóról…".to_string(),
         (crate::data::i18n::Language::English, None) => "Copying Valve Oil from the drive…".to_string(),
         (crate::data::i18n::Language::Russian, None) => "Копирование Valve Oil с накопителя…".to_string(),
     };
@@ -494,6 +507,7 @@ fn toggles_card(ui: &mut Ui<Action>, at: Rect, u: &Updates) -> Rect {
         }
     };
     let window = st.window.map(|w| match ui.locale() {
+        crate::data::i18n::Language::Hungarian => format!("{:02}:00 és {:02}:00 között", w.start, w.end),
         crate::data::i18n::Language::English => format!("Between {:02}:00 and {:02}:00", w.start, w.end),
         crate::data::i18n::Language::Russian => format!("С {:02}:00 до {:02}:00", w.start, w.end),
     });
@@ -553,6 +567,7 @@ fn progress_card(ui: &mut Ui<Action>, r: Rect, p: &Progress, now: f64, language:
     let mut right_w: f32 = 0.0;
     if p.index > 0 {
         let step = match language {
+            crate::data::i18n::Language::Hungarian => format!("{}/{}. lépés", p.index, p.steps.len()),
             crate::data::i18n::Language::English => format!("Step {} of {}", p.index, p.steps.len()),
             crate::data::i18n::Language::Russian => format!("Шаг {} из {}", p.index, p.steps.len()),
         };

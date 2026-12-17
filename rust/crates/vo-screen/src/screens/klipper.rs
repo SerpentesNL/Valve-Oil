@@ -140,12 +140,14 @@ pub fn draw(ui: &mut Ui<Action>, s: &State) {
             .map(|p| {
                 let name = crate::data::vo_status::progress_step(&p.steps[p.index - 1], s.language());
                 match s.language() {
+                    crate::data::i18n::Language::Hungarian => format!("{}/{}. lépés · {name}", p.index, p.steps.len()),
                     crate::data::i18n::Language::English => format!("Step {} of {}: {name}", p.index, p.steps.len()),
                     crate::data::i18n::Language::Russian => format!("Шаг {} из {}: {name}", p.index, p.steps.len()),
                 }
             });
         let text = match step {
             Some(step) => match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("A Valve Oil frissül. {step}"),
                 crate::data::i18n::Language::English => format!("Valve Oil is updating. {step}"),
                 crate::data::i18n::Language::Russian => format!("Valve Oil обновляется. {step}"),
             },

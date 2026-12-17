@@ -406,7 +406,11 @@ mod tests {
 
     #[test]
     fn screen_language_round_trips_through_the_saved_value() {
-        for language in [crate::data::i18n::Language::Russian, crate::data::i18n::Language::English] {
+        for language in [
+            crate::data::i18n::Language::Hungarian,
+            crate::data::i18n::Language::Russian,
+            crate::data::i18n::Language::English,
+        ] {
             let call = screen_language(language);
             assert_eq!(call.method, "server.database.post_item");
             assert_eq!(call.params["namespace"], "valve_oil_ui");

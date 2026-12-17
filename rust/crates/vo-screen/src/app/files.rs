@@ -267,6 +267,7 @@ impl App {
             // Started: Home shows the print, as VO UI goes home and says what it started.
             let name = crate::data::format::display_name(&self.files.start_file);
             let text = match self.state.language() {
+                crate::data::i18n::Language::Hungarian => format!("Nyomtatás · {name}"),
                 crate::data::i18n::Language::English => format!("Printing {name}"),
                 crate::data::i18n::Language::Russian => format!("Печать: {name}"),
             };

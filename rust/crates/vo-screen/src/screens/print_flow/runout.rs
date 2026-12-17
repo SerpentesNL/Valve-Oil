@@ -132,11 +132,13 @@ impl Runout {
         let slot = qbox::slot_label(self.resume_slot);
         if self.resume_slot != self.slot {
             return Some(match language {
+                Language::Hungarian => format!("Folytatás innen: {slot}."),
                 Language::English => format!("Resume carries on from {slot}."),
                 Language::Russian => format!("«Продолжить» продолжит печать с {slot}."),
             });
         }
         self.tangled.then(|| match language {
+            Language::Hungarian => format!("Szabadítsd ki a szálat ({slot}), majd folytasd."),
             Language::English => format!("Free {slot}'s filament, then Resume carries on from it."),
             Language::Russian => format!("Освободите филамент {slot}, и «Продолжить» продолжит печать с него."),
         })
@@ -153,6 +155,12 @@ fn none_offered(r: &Runout, language: crate::data::i18n::Language) -> String {
     // After a Box slot runout the external spool may still be offered below.
     if !r.external() && r.choices.contains(&EXTERNAL_SLOT) {
         return match (language, r.family.as_str()) {
+            (crate::data::i18n::Language::Hungarian, "") => {
+                "Egyik Box-helyen sincs szál. Tölts be egy tekercset a Boxba, vagy folytasd a külső tekercsről.".into()
+            }
+            (crate::data::i18n::Language::Hungarian, family) => {
+                format!("Egyik betöltött helyen sincs {family}. Tölts be egy tekercset a Boxba, vagy folytasd a külső tekercsről.")
+            }
             (crate::data::i18n::Language::Russian, "") => {
                 "Ни в одном слоте Box нет филамента. Вставьте катушку в Box или продолжите с внешней катушки.".into()
             }
@@ -170,6 +178,18 @@ fn none_offered(r: &Runout, language: crate::data::i18n::Language) -> String {
         };
     }
     match (language, r.external(), r.family.as_str()) {
+        (crate::data::i18n::Language::Hungarian, true, "") => {
+            "Egyik Box-helyen sincs szál. Töltsd be a külső tekercset, majd folytasd.".into()
+        }
+        (crate::data::i18n::Language::Hungarian, true, family) => {
+            format!("Egyik Box-helyen sincs {family}. Töltsd be a külső tekercset, majd folytasd.")
+        }
+        (crate::data::i18n::Language::Hungarian, false, "") => {
+            "Egyik Box-helyen sincs szál. A folytatáshoz tölts be egy tekercset.".into()
+        }
+        (crate::data::i18n::Language::Hungarian, false, family) => {
+            format!("Egyik betöltött helyen sincs {family}. A folytatáshoz tölts be egy tekercset.")
+        }
         (crate::data::i18n::Language::Russian, true, "") => {
             "Ни в одном слоте Box нет филамента. Загрузите внешнюю катушку и продолжите.".into()
         }
@@ -272,6 +292,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         } else {
             let slot = qbox::slot_label(r.slot);
             match s.language() {
+                Language::Hungarian => format!("{slot} újra"),
                 Language::English => format!("Try {slot} again"),
                 Language::Russian => format!("Повторить попытку с {slot}"),
             }
@@ -320,6 +341,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let area = if r.tangled && !slots.is_empty() {
         let (area, note) = area.split_bottom(lh(14.0), 6.0);
         let text = match s.language() {
+            Language::Hungarian => format!("Folytatás előtt visszahúzza a szálat innen: {}.", qbox::slot_label(r.slot)),
             Language::English => format!("Continuing unloads {} first.", qbox::slot_label(r.slot)),
             Language::Russian => format!("Перед продолжением {} будет выгружен.", qbox::slot_label(r.slot)),
         };
@@ -340,6 +362,12 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     // A tangle's hint says what happened and how to go on, in as many lines as it takes.
     let tangle_hint = (r.tangled && !r.family.is_empty() && message.is_empty() && !slots.is_empty()).then(|| {
         let text = match s.language() {
+            Language::Hungarian => {
+                format!(
+                    "A tekercs elakadhatott vagy összegabalyodhatott. Folytasd bármilyen színű {} szállal.",
+                    r.family
+                )
+            }
             Language::English => {
                 format!("Its spool may be tangled or stuck. Continue from a {} slot in any color.", r.family)
             }

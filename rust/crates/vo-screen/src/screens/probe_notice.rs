@@ -72,6 +72,13 @@ pub fn paragraphs(n: &Notice, language: crate::data::i18n::Language) -> Vec<Stri
     let mut out = Vec::with_capacity(3);
     if let (Some(from), Some(to), Some(adjust)) = (n.from, n.to, n.adjust) {
         out.push(match language {
+            crate::data::i18n::Language::Hungarian => {
+                let way = if adjust > 0.0 { "közelebb" } else { "távolabb" };
+                format!(
+                    "A Valve Oil visszaállította a szonda gyári Z-eltolását ({} mm). Eddig {} mm volt. Az első réteg így {} mm-rel {way} kerül az asztalhoz képest.",
+                    mm(to), mm(from), mm(adjust.abs()),
+                )
+            }
             crate::data::i18n::Language::English => {
                 let way = if adjust > 0.0 { "closer to" } else { "farther from" };
                 format!(
@@ -89,6 +96,9 @@ pub fn paragraphs(n: &Notice, language: crate::data::i18n::Language) -> Vec<Stri
         });
     }
     let mut how = match language {
+        crate::data::i18n::Language::Hungarian => {
+            "Mostantól csak a nyomtatási Z-eltolást állítsd. A gép megőrzi a nyomtatások között.".to_string()
+        }
         crate::data::i18n::Language::English => {
             "From now on, set the Z offset only with the print Z offset, which the printer saves between prints."
                 .to_string()
@@ -100,6 +110,9 @@ pub fn paragraphs(n: &Notice, language: crate::data::i18n::Language) -> Vec<Stri
     };
     if let Some(adjust) = n.adjust {
         match language {
+            crate::data::i18n::Language::Hungarian => {
+                how.push_str(&format!(" A korábbi nyomtatáshoz módosítsd ennyivel · {} mm.", signed(adjust)));
+            }
             crate::data::i18n::Language::English => {
                 how.push_str(&format!(" To print as before, change it by {} mm.", signed(adjust)));
             }

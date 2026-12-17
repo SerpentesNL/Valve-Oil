@@ -543,6 +543,9 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
             let release = u.status.as_ref().and_then(|st| st.usb_drive.as_ref()).map(|d| d.release.clone());
             let release = release.unwrap_or_default();
             let body = match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!("Valve Oil {release} a meghajtóról. A Telepítés megérintéséig semmi nem változik.")
+                }
                 crate::data::i18n::Language::English => {
                     format!("Valve Oil {release} from the drive. Nothing changes until you tap Install.")
                 }

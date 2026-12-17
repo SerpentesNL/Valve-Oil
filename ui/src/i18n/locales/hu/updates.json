@@ -1,0 +1,276 @@
+{
+  "title": "Frissítések",
+  "refresh": "Frissítés",
+  "unavailable": "A Valve Oil frissítési állapota ezen a gépen nem érhető el.",
+  "loading": "Valve Oil állapotának lekérése…",
+  "reconnecting": "Várakozás a nyomtatóra. Frissítés közben újraindulnak a szolgáltatások, ezért ez várható. Az oldal magától újracsatlakozik.",
+  "reconnecting_long_one": "A gép {{count}} perce nem válaszol. Ne kapcsold ki! Nézd meg a kijelzőn, mit végez.",
+  "reconnecting_long_other": "A gép {{count}} perce nem válaszol. Ne kapcsold ki! Nézd meg a kijelzőn, mit végez.",
+  "dont_power_off": "A befejezésig ne kapcsold ki a gépet!",
+  "card": {
+    "source_changed": "A következő ellenőrzés fejlesztői kiadást keres. A Frissítés most a legújabbat telepíti.",
+    "experimental": "Kísérleti frissítések fogadása",
+    "experimental_sub": "Fejlesztői kiadások telepítése. Kikapcsoláskor a jelenlegi változat marad, amíg legalább ilyen új stabil kiadás nem érkezik.",
+    "leaving_dev": "Ez a fejlesztői változat marad, amíg legalább ilyen új stabil kiadás nem érkezik.",
+    "experimental_error": "A kísérleti frissítések módosítása sikertelen: {{error}}",
+    "installed_build": "Telepített változat: {{build}}",
+    "available_build": "Elérhető változat: {{build}}",
+    "updating": "Frissítés",
+    "waiting": "Telepítésre vár",
+    "up_to_date": "Naprakész",
+    "release": "Valve Oil-kiadás",
+    "unknown": "Ismeretlen",
+    "dev_build": "Fejlesztői verzió",
+    "dev_build_commit": "Fejlesztői változat {{commit}}",
+    "qidi_firmware": "QIDI firmware",
+    "target_firmware": "Ez a Valve Oil-kiadás erre frissíti: {{version}}",
+    "auto": "Automatikus frissítések",
+    "auto_sub": "Új Valve Oil-kiadások, QIDI firmware és vezérlőfirmware automatikus telepítése üresjáratban.",
+    "auto_error": "Az automatikus frissítés módosítása sikertelen: {{error}}",
+    "nothing_waiting": "Nincs függő feladat.",
+    "update_now": "Frissítés most",
+    "continue": "Frissítés folytatása",
+    "update_now_blocked": "Az azonnali frissítés nem indult el. {{reasons}}",
+    "update_now_error": "A frissítés nem indítható: {{error}}",
+    "check_failed": "A legutóbbi frissítéskeresés sikertelen.",
+    "check_failed_message": "Az utolsó frissítéskeresés sikertelen: {{message}}",
+    "report": "Hiba bejelentése",
+    "report_sub": "Letölti a Klipper, a Moonraker és a Valve Oil naplóit tartalmazó csomagot, majd megnyitja a GitHub hibabejelentőjét, ahol csatolhatod.",
+    "open_issue": "Hibajegy nyitása",
+    "support_error": "A diagnosztikai csomag letöltése sikertelen: {{error}}",
+    "last_checked": "Legutóbbi frissítéskeresés: {{time}}",
+    "checking": "Ellenőrzés…",
+    "check_now": "Ellenőrzés",
+    "checking_now": "Frissítések keresése…",
+    "never_checked": "Még nem kerestünk frissítést",
+    "check_now_failed": "A frissítéskeresés félbeszakadt.",
+    "check_now_failed_message": "A frissítéskeresés félbeszakadt: {{message}}",
+    "check_now_blocked": "Az ellenőrzés nem indult el. {{reasons}}",
+    "check_now_error": "Az ellenőrzés nem indítható: {{error}}"
+  },
+  "window": {
+    "title": "Frissítési időszak",
+    "hours": "Automatikus frissítés csak ebben az időszakban indulhat.",
+    "any_hour": "Automatikus frissítés bármely órában indulhat.",
+    "timezone": {
+      "printer": "A nyomtató időzónája szerint ({{timezone}}).",
+      "this_browser": "Az időpontok a böngésző időzónája szerint értendők ({{timezone}})."
+    },
+    "change_timezone": "Módosítás",
+    "any_time": "Bármikor",
+    "set_hours": "Időszak beállítása",
+    "start_hour": "Kezdőóra",
+    "to": "–",
+    "end_hour": "Záróóra",
+    "invalid": "Válassz eltérő kezdő- és záróórát.",
+    "error": "A frissítési időszak nem módosítható: {{error}}"
+  },
+  "waiting": {
+    "reinstall": "A Valve Oilt újra kell telepíteni, mert fájljai hiányoznak vagy megváltoztak.",
+    "release_new": "Új Valve Oil kiadás",
+    "release_current": "Valve Oil {{version}} (telepítve: {{current}})",
+    "firmware": "QIDI firmware {{version}}",
+    "firmware_current": "QIDI firmware {{version}} (telepítve: {{current}})",
+    "firmware_new": "QIDI firmware-frissítés",
+    "board": "Új firmware ehhez: {{name}}",
+    "board_unnamed": "Új vezérlőpanel-firmware"
+  },
+  "notice": {
+    "auto_off": "Frissítés várakozik. Az automatikus frissítés ki van kapcsolva. Válaszd a Frissítés most gombot vagy futtasd a Valve Oil telepítőjét.",
+    "auto_off_reinstall": "A Valve Oilt újra kell telepíteni. Az automatikus frissítés ki van kapcsolva. Válaszd a Frissítés most gombot vagy futtasd a telepítőt.",
+    "blocked": "Az automatikus frissítés be van kapcsolva, de a telepítés még nem történt meg: {{reasons}}.",
+    "blocked_reinstall": "Az automatikus frissítés be van kapcsolva, de a Valve Oil újratelepítése még várat magára: {{reasons}}.",
+    "window": "A gép üresjáratban automatikusan telepíti a frissítést a frissítési időszakban ({{window}}).",
+    "window_reinstall": "A gép üresjáratban automatikusan újratelepíti a Valve Oilt a frissítési időszakban ({{window}}).",
+    "next_check": "A gép üresjáratban a következő ellenőrzéskor automatikusan telepíti a frissítést.",
+    "next_check_at": "A gép üresjáratban a következő ellenőrzéskor, kb. ekkor telepíti a frissítést: {{time}}.",
+    "next_check_reinstall": "A gép üresjáratban a következő ellenőrzéskor automatikusan újratelepíti a Valve Oilt.",
+    "next_check_reinstall_at": "A gép üresjáratban a következő ellenőrzéskor, kb. ekkor telepíti újra a Valve Oilt: {{time}}.",
+    "firmware_busy": "Telepítés közben a nyomtató nem használható."
+  },
+  "confirm": {
+    "continue": "Folytatod a megszakadt QIDI firmware-frissítést? A gép a befejezésig nem használható. Ez hosszabb idő is lehet, közben az oldal átmenetileg elveszíti a kapcsolatot. A frissítés végéig ne kapcsold ki a gépet!",
+    "finish": "Befejezed a megszakadt frissítést? A gép addig nem használható. Ez hosszabb idő is lehet, közben az oldal átmenetileg elveszíti a kapcsolatot. A frissítés végéig ne kapcsold ki a gépet!",
+    "firmware": "Telepíted az összes várakozó frissítést a QIDI és a vezérlők firmware-ével együtt? A gép addig nem használható. Ez hosszabb idő is lehet, közben az oldal átmenetileg elveszíti a kapcsolatot. A frissítés végéig ne kapcsold ki a gépet!",
+    "reinstall": "Újratelepíted most a Valve Oil {{version}} verzióját? Egyes fájlok hiányoznak vagy megváltoztak. A Klipper újraindul, ezért a gép pár percig nem használható.",
+    "install_version": "Telepíted most a Valve Oil {{version}} verzióját? A Klipper újraindul, ezért a gép pár percig nem használható.",
+    "install_latest": "Telepíted a legfrissebb Valve Oilt? A Klipper újraindul, a gép néhány percig nem használható."
+  },
+  "blocked": {
+    "none": "Most nem érhető el.",
+    "other": "Most nem érhető el: {{message}}.",
+    "code": {
+      "run_in_progress": "A folyamatban lévő frissítés után érhető el.",
+      "installer_busy": "A Valve Oil frissítést keres vagy telepít. Várd meg a végét.",
+      "check_running": "A Valve Oil frissítést keres. Várd meg a végét.",
+      "printing": "Nyomtatás folyik vagy szünetel. Várd meg a végét.",
+      "heaters_on": "Aktív a fűtés. Az összes fűtés leállítása után érhető el.",
+      "printer_state_unknown": "A Klipper még nem jelezte, hogy szabad-e a gép. Várj a készenlétre.",
+      "installer_missing": "Hiányzik a telepítő. A Frissítés most gombhoz telepítsd újra a Valve Oilt."
+    }
+  },
+  "progress": {
+    "running": {
+      "update_now": "Frissítés…",
+      "automatic": "Automatikus frissítés…",
+      "install": "Fut a Valve Oil telepítője…",
+      "other": "Frissítés…"
+    },
+    "result": {
+      "succeeded": {
+        "update_now": "Frissítés kész",
+        "automatic": "Automatikus frissítés kész",
+        "install": "A Valve Oil telepítője végzett",
+        "other": "Frissítés kész"
+      },
+      "failed": {
+        "update_now": "Sikertelen frissítés",
+        "automatic": "Sikertelen automatikus frissítés",
+        "install": "A Valve Oil telepítő hibát jelzett",
+        "other": "Sikertelen frissítés"
+      },
+      "interrupted": {
+        "update_now": "A frissítés félbeszakadt",
+        "automatic": "Az automatikus frissítés félbeszakadt",
+        "install": "A Valve Oil telepítése félbeszakadt",
+        "other": "A frissítés félbeszakadt"
+      }
+    },
+    "starting": "Frissítés indítása…",
+    "resumed": "Folytatás a legutóbbi megszakítástól.",
+    "firmware_failed": "A QIDI firmware frissítése félbeszakadt",
+    "stopped_at": "Itt állt meg: {{step}}.",
+    "finish_hint": "Befejezéshez válaszd a Frissítés most gombot vagy futtasd a Valve Oil telepítőjét.",
+    "continue_hint": "Folytatáshoz válaszd a Frissítés most gombot vagy futtasd a Valve Oil telepítőjét.",
+    "show_log": "Napló megjelenítése",
+    "hide_log": "Napló elrejtése"
+  },
+  "boards": {
+    "title": "Vezérlőlapok",
+    "mainboard": "Alaplap",
+    "closed_loop": "Zárt hurkú meghajtók",
+    "firmware": "Firmware {{version}}",
+    "firmware_unread": "Firmware nincs kiolvasva",
+    "build": {
+      "patched": "Valve Oil-változat",
+      "qidi": "QIDI-változat",
+      "stock": "QIDI-változat",
+      "superseded": "Korábbi Valve Oil-változat"
+    },
+    "badge": {
+      "current": "Naprakész",
+      "needs_image": "Frissítés vár",
+      "after_firmware": "Várakozás a QIDI firmware-re",
+      "unrecognized_firmware": "Ismeretlen firmware",
+      "unrecognized_bootloader": "Még nem támogatott",
+      "held": "QIDI firmware maradt",
+      "touchscreen": "Frissítés az érintőkijelzőről",
+      "unknown": "Nincs ellenőrizve"
+    },
+    "note": {
+      "unrecognized_bootloader": "A Valve Oil még nem ismeri a vezérlő rendszerbetöltőjét, ezért sem a vezérlőt, sem a QIDI firmware-t nem frissíti. Nyiss hibajegyet a későbbi támogatáshoz.",
+      "unrecognized_bootloader_box": "A Valve Oil még nem ismeri a Box rendszerbetöltőjét, ezért ezt a Boxot kihagyja, a gép többi részét frissíti. Nyiss hibajegyet a későbbi támogatáshoz.",
+      "unrecognized_firmware": "A vezérlőn ismeretlen firmware fut, ezért a Valve Oil változatlanul hagyja. Nyiss hibajegyet a későbbi támogatáshoz.",
+      "unknown": "A Valve Oil még nem tudta kiolvasni a vezérlő firmware-ét.",
+      "held_box": "Ez a Box visszakapta a QIDI firmware-ét. A következő Valve Oil-kiadás telepítéséig így marad.",
+      "held_closed_loop": "A Valve Oil változatlanul hagyta a zárt hurkú motorvezérlőket. Frissítsd őket a kijelző firmware-lapján.",
+      "held": "A Valve Oil ezt a vezérlőfirmware-t változatlanul hagyja.",
+      "after_firmware": "A Valve Oil ugyanebben a frissítésben, közvetlenül a QIDI firmware után frissíti a vezérlőt.",
+      "after_firmware_version": "A Valve Oil ugyanebben a frissítésben, közvetlenül a QIDI {{version}} firmware után frissíti a vezérlőt."
+    },
+    "support": {
+      "title": "Támogatási hibajegy nyitása ehhez: {{name}}",
+      "step_open": "Nyisd meg a hibajegyet. Az űrlapon már szerepel a gép, a QIDI firmware és a(z) {{name}} jelentése.",
+      "step_origin": "Írd le, honnan származik a(z) {{name}} firmware-e. A géppel érkezett, külön vetted, vagy a QIDI küldte csereként?",
+      "step_report": "Ha a jelentés túl hosszú a hivatkozáshoz, töltsd le és csatold.",
+      "open": "Hiba bejelentése",
+      "download": "Jelentés letöltése"
+    },
+    "report": "Vezérlőlap bejelentése"
+  },
+  "install": {
+    "origin": {
+      "ssh": "SSH-ról indítva",
+      "usb": "USB-ről indítva",
+      "automatic": "Automatikusan indult",
+      "firmware_update": "Folytatás a QIDI firmware-frissítés után"
+    },
+    "origin_short": {
+      "ssh": "SSH-n keresztül",
+      "usb": "USB-meghajtóról",
+      "automatic": "automatikus frissítéssel",
+      "firmware_update": "a QIDI firmware frissítése után"
+    },
+    "installer": "Valve Oil telepítő",
+    "updating_title": "Valve Oil frissítése erről: {{from}}, erre: {{to}}",
+    "reinstalling_title": "Valve Oil újratelepítése",
+    "reinstalling_version_title": "Valve Oil {{version}} újratelepítése",
+    "installing_title": "Valve Oil telepítése",
+    "installing_version_title": "Valve Oil {{version}} telepítése",
+    "step": "{{n}} / {{total}} lépés",
+    "step_named": "{{n}} / {{total}} lépés: {{step}}",
+    "checking": "Nyomtató ellenőrzése",
+    "interrupted_title": "A telepítés félbeszakadt",
+    "failed_title": "A telepítés nem fejeződött be",
+    "ran": "Futási idő: {{time}}",
+    "dont_turn_off": "Ne kapcsold ki a nyomtatót! A Klipper és a Moonraker telepítés közben újraindul, így a kapcsolat rövid időre megszakadhat.",
+    "interrupted_body": "A telepítő idő előtt leállt, például az SSH-kapcsolat megszakadása miatt. Futtasd újra a befejezéshez.",
+    "failed_body": "A naplóban megtalálod a hiba okát és a nyomtató állapotát.",
+    "view_log": "Napló megtekintése"
+  },
+  "logs": {
+    "title": "Telepítőnaplók",
+    "none": "Még nincs telepítőnapló. Minden telepítés, frissítés, eltávolítás és visszaállítás ide ment egyet.",
+    "running": "Fut",
+    "kept": "A telepítő a tíz legújabb naplót őrzi meg. Hibabejelentéskor csatold a hibás futás naplóját.",
+    "kind": {
+      "install": "Telepítés",
+      "usb": "USB-telepítés",
+      "uninstall": "Eltávolítás",
+      "restore_backup": "Mentés visszaállítása"
+    },
+    "last_succeeded": "Legutóbbi telepítés: {{version}}{{how}}{{at}}.",
+    "last_handed_off": "A legutóbbi telepítés{{how}}{{at}} a QIDI firmware frissítésével folytatódott.",
+    "last_stopped": "A legutóbbi telepítés{{how}}{{at}} leállt.",
+    "last_stopped_at": "A legutóbbi telepítés{{how}}{{at}} itt állt le: {{step}}."
+  },
+  "status": {
+    "run_in_progress": "másik frissítés fut",
+    "printing": "nyomtatás fut vagy szünetel",
+    "invalid_response": "Érvénytelen válasz",
+    "not_connected": "Nincs kapcsolat a nyomtatóval"
+  },
+  "uninstall": {
+    "title": "Valve Oil eltávolítása",
+    "sub": "Visszaállítja a QIDI Fluidd-, Klipper- és Moonraker-fájljait, valamint a kijelző alkalmazását, és eltávolítja a Valve Oil webes felületét. A firmware verziója megmarad.",
+    "button": "Eltávolítás",
+    "confirm": "Eltávolítod a Valve Oilt? Visszaállnak a QIDI eredeti Fluidd-, Klipper- és Moonraker-fájljai és a kijelző alkalmazása, így a QIDI-frissítések ismét elérhetők lesznek. Eltűnik a Valve Oil felülete, ez az oldal is, és kikapcsol az automatikus frissítés. A fejpanelre (THR), az alaplapra és a Valve Oil firmware-ét futtató USB-s Boxokra visszakerül a QIDI firmware. A gép QIDI firmware-verziója változatlan. A Klipper és a Moonraker többször újraindul. A gép akár tíz percig nem használható. A végéig ne kapcsold ki!",
+    "undo_optimizations": "Rendszeroptimalizálás visszavonása is",
+    "undo_optimizations_sub": "Visszaállítja a QIDI lapozási, processzor-, tárhely- és csomagforrás-beállításait és a letiltott szolgáltatásokat. Szükség esetén a gép eltávolítás után újraindul.",
+    "running_title": "Valve Oil eltávolítása",
+    "running_body": "Ne kapcsold ki a gépet! Az eltávolítás alatt a Klipper és a Moonraker újraindul, így a kapcsolat rövid időre megszakadhat.",
+    "done_title": "Valve Oil eltávolítva",
+    "done_body": "A Valve Oil felülete lekerült a gépről, az oldal itt leáll. Az eltávolítás magától befejeződik. Ha a rendszeroptimalizálások visszavonása igényli, a nyomtató újraindul. A gép címén a Fluidd érhető el, a naplói között az eltávolítás naplójával.",
+    "open_fluidd": "Fluidd megnyitása",
+    "failed_title": "Az eltávolítás félbeszakadt",
+    "failed_body": "A Frissítések lap Telepítőnaplók részén megtalálod a hiba okát és a nyomtató állapotát.",
+    "error": "Az eltávolítás nem indítható: {{error}}",
+    "blocked_now": "Az eltávolítás nem indult el. {{reasons}}",
+    "blocked": {
+      "firmware_update_pending": "A QIDI frissítése félbeszakadt. Előbb fejezd be a Frissítés most gombbal.",
+      "installer_missing": "Hiányzik a Valve Oil telepítője. Távolítsd el SSH-n keresztül."
+    }
+  },
+  "report": {
+    "title": "Hiba bejelentése",
+    "needed": "A hibabejelentéshez szükséges a diagnosztikai csomag. Nélküle a legtöbb hiba nem vizsgálható ki.",
+    "downloading": "Diagnosztikai csomag letöltése…",
+    "saved": "A böngésző letöltési mappájába mentve: {{name}}.",
+    "open_step": "Nyisd meg a GitHub-hibajegyet. A nyomtató adatai már ki vannak töltve.",
+    "attach": "Beküldés előtt húzd a ZIP-et a <b>Logs and files</b> mezőbe.",
+    "reminder": "A csomag csatolásáig automatikus emlékeztető érkezik.",
+    "again": "Újbóli letöltés",
+    "retry": "Újra",
+    "open": "Hibajegy megnyitása a GitHubon"
+  }
+}
