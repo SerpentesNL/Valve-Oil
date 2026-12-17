@@ -5,7 +5,7 @@ import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHome
 import { usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, usePrinter } from '../../state/printer'
-import { createStore, useStore } from '../../lib/store'
+import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { confirmAndSaveConfig } from '../save-config'
@@ -30,7 +30,7 @@ export function useZUp(): 1 | -1 {
 // Kept for the session, so switching tabs doesn't reset them.
 const prefs = createStore({ step: 10, eLength: 10, eSpeed: 5, gcodeCoords: false })
 const usePrefs = () => useStore(prefs, (s) => s)
-const setPref = (p: Partial<ReturnType<typeof prefs.get>>) => prefs.set((s) => ({ ...s, ...p }))
+const setPref = patcher(prefs)
 
 export function useClientMacro() {
   return usePrinter((s) => (s.objects.includes('gcode_macro _CLIENT_LINEAR_MOVE') ? '_CLIENT_LINEAR_MOVE' : null))
