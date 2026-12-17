@@ -59,13 +59,12 @@ Each step that would end a print asks Klipper again right before it runs. Those 
 
 | What | Change | Restarts |
 |---|---|---|
-| `~/vo-klipper` | Valve Oil's Klipper, with a copy of QIDI's compiled modules checked against the copy reviewed for the printer's firmware. When QIDI's modules don't match, it isn't installed. A `~/vo-klipper` the installer didn't create is left alone. Each update replaces it, so [add your own modules](klipper.md#modules-you-added-to-klipper) to QIDI's `~/klipper/klippy/extras` instead. | Klipper, when Valve Oil's Klipper is chosen and changed |
-| `/usr/local/lib/vo_klipper_launch.py` and `/etc/systemd/system/klipper.service.d/vo-klipper.conf` | Starts Valve Oil's Klipper when it's chosen and everything [checks out](klipper.md#if-it-doesnt-start), and QIDI's otherwise. It writes what it chose, and why, to `~/printer_data/.vo_klipper_status.json`. | None |
-| `~/printer_data/.vo_klipper.json` | Which Klipper runs, set by the switch in Valve Oil UI or `VO_KLIPPER`. Without it, QIDI's Klipper runs. | Klipper, on each switch |
-| `~/printer_data/.vo_klipper_ready.json` and `.vo_klipper_hold.json` | Valve Oil's Klipper writes the first once it's ready, so the launcher knows it started. An installer run writes the second to start QIDI's Klipper while Valve Oil's isn't ready, since the run may be what repairs it. | None |
+| `~/vo-klipper` | Valve Oil's Klipper, with a copy of QIDI's compiled modules checked against the copy reviewed for the printer's firmware. When QIDI's modules don't match, nothing is installed. A `~/vo-klipper` the installer didn't create is left alone, and the install refuses. Each update replaces it, so [add your own modules](klipper.md#modules-you-added-to-klipper) to QIDI's `~/klipper/klippy/extras` instead. | Klipper, when Valve Oil's Klipper changed |
+| `/usr/local/lib/vo_klipper_launch.py` and `/etc/systemd/system/klipper.service.d/vo-klipper.conf` | Starts Valve Oil's Klipper with QIDI's arguments. It writes what [changed](klipper.md#if-it-doesnt-match-what-was-installed) since Valve Oil's Klipper was installed to `~/printer_data/.vo_klipper_status.json`. | None |
+| `~/printer_data/.vo_klipper_ready.json` | Valve Oil's Klipper writes it once it's ready, so an install can tell a Klipper that keeps failing to start. An install removes `.vo_klipper.json` and `.vo_klipper_hold.json`, which earlier releases wrote to choose QIDI's Klipper. | None |
 | `~/printer_data/logs/vo_klipper_modules.json` | Written only when QIDI's compiled modules don't match the reviewed copy, with a prefilled support issue link, for you to attach to that issue. | None |
-| `klippy/extras/vo_user_macros.py` and `vo-macros/user_macros.cfg` | Loads [your own macros](valve-oil-ui.md#your-own-macros) from `vo-user-macros.cfg` in the config folder, which the installer doesn't change, and the `VO_USER_MACROS_RELOAD` command, in both Klippers. | Klipper |
-| `klippy/extras/vo_klipper.py` and `vo-macros/klipper.cfg` | The `VO_KLIPPER` command, in both Klippers. | Klipper |
+| `klippy/extras/vo_user_macros.py` and `vo-macros/user_macros.cfg` | Loads [your own macros](valve-oil-ui.md#your-own-macros) from `vo-user-macros.cfg` in the config folder, which the installer doesn't change, and the `VO_USER_MACROS_RELOAD` command. | Klipper |
+| `klippy/extras/vo_klipper.py` and `vo-macros/klipper.cfg` | The `VO_KLIPPER` command. | Klipper |
 
 ## Fluidd and the web server
 

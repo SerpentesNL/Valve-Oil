@@ -12,7 +12,7 @@ use vo_common::pyjson;
 
 use super::body::{FIRMWARE_MANIFEST, ISSUE_URL_PREFIX};
 use super::jobs::{diagnostics_report, LOGS, STATE_DIR};
-use super::klipper::{CHOICE_FILE, STATUS_FILE_KLIPPER};
+use super::klipper::STATUS_FILE_KLIPPER;
 use super::live::quote;
 use super::settings::{install_source, STATE_FILE};
 use super::util::{host, log, plain_file, read_json, text, MAX_STATUS_BYTES};
@@ -180,24 +180,7 @@ pub fn printer_details(status: &Value) -> String {
     // Logs' local times are in this zone, and change zone where it was set.
     lines.push(format!("Time zone: {}", super::time_zone::current()));
     lines.push(super::clock::details(&status["clock"]));
-    let klipper = &status["klipper"];
-    let name = |value: &Value| match value.as_str() {
-        Some("valve_oil") => "Valve Oil's",
-        Some("qidi") => "QIDI's",
-        _ => "unknown",
-    };
-    let mut line = format!(
-        "Klipper: {} running, {} selected",
-        name(&klipper["running"]),
-        name(&klipper["selected"])
-    );
-    let version = klipper["version"].as_str();
-    if !is_truthy(&klipper["available"]) {
-        line.push_str("; Valve Oil's Klipper not available");
-    } else if let Some(version) = version.filter(|version| plain(version)) {
-        line.push_str(&format!("; Valve Oil's Klipper {version}"));
-    }
-    lines.push(line);
+    lines.push(klipper_line(&status["klipper"]));
     match fs::read_to_string(host("/proc/swaps")) {
         Ok(swaps) => lines.push(format!("zram: {}", if swaps.contains("zram") { "on" } else { "off" })),
         Err(_) => lines.push("zram: unknown".into()),
@@ -205,15 +188,19 @@ pub fn printer_details(status: &Value) -> String {
     lines.join("\n")
 }
 
-fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64() != Some(0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(map) => !map.is_empty(),
+/// Valve Oil's Klipper version, and the problem its launcher recorded at the last start when there is one. Without a
+/// record of either, Valve Oil's launcher hasn't started Klipper, so QIDI's runs: before an install, or after uninstall.
+fn klipper_line(klipper: &Value) -> String {
+    let mut line = match klipper["version"].as_str() {
+        Some(version) if plain(version) => format!("Klipper: Valve Oil's {version}"),
+        Some(_) => "Klipper: Valve Oil's, version unknown".to_string(),
+        None if klipper["problem"].is_null() => return "Klipper: QIDI's".to_string(),
+        None => "Klipper: Valve Oil's, version unknown".to_string(),
+    };
+    if let Some(problem) = klipper["problem"].as_str() {
+        line.push_str(&format!("; {problem}"));
     }
+    line
 }
 
 fn kernel_release() -> String {
@@ -334,7 +321,6 @@ fn files() -> Vec<(String, PathBuf)> {
             host(FIRMWARE_UPDATE_RESULT),
         ),
         ("valve-oil/RELEASE_METADATA.yaml".into(), host(RELEASE_METADATA)),
-        ("valve-oil/klipper-choice.json".into(), host(CHOICE_FILE)),
         ("valve-oil/klipper-launch.json".into(), host(STATUS_FILE_KLIPPER)),
         ("valve-oil/time-zone.json".into(), host(super::time_zone::RECORD_FILE)),
         ("valve-oil/clock.json".into(), host(super::clock::RECORD_FILE)),
@@ -724,6 +710,27 @@ mod tests {
         assert_eq!(age_text(7000), "116 minutes");
         assert_eq!(age_text(2 * 86_400 - 1), "47 hours");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_klipper_line_gives_the_version_and_the_launchers_problem() {
+        assert_eq!(
+            klipper_line(&json!({"version": "v0.13.0-vo.1", "problem": null})),
+            "Klipper: Valve Oil's v0.13.0-vo.1"
+        );
+        assert_eq!(
+            klipper_line(&json!({"version": "v0.13.0-vo.1",
+                                 "problem": "QIDI's firmware changed since Valve Oil's Klipper was installed."})),
+            "Klipper: Valve Oil's v0.13.0-vo.1; QIDI's firmware changed since Valve Oil's Klipper was installed."
+        );
+        assert_eq!(
+            klipper_line(&json!({"version": null, "problem": "Valve Oil's Klipper files are missing."})),
+            "Klipper: Valve Oil's, version unknown; Valve Oil's Klipper files are missing."
+        );
+        assert_eq!(
+            klipper_line(&json!({"version": null, "problem": null})),
+            "Klipper: QIDI's"
+        );
     }
 
     #[test]

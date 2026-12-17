@@ -819,7 +819,7 @@ GUARDED_FILE_PATCHES = {
         restart_optional=True,
     ),
     # The launcher goes before the drop-in that runs it, so restoration removes the drop-in first. Neither restarts
-    # Klipper: until the operator chooses Valve Oil's Klipper, the launcher starts QIDI's command unchanged.
+    # Klipper: the tree they start is installed in the same transaction, and the install restarts Klipper when it ends.
     klipper_tree.LAUNCHER_OPERATION: _GuardedFilePatch(
         label="launcher for Valve Oil's Klipper",
         file=lambda spec: klipper_tree.LAUNCHER_FILE,
@@ -894,15 +894,21 @@ def maybe_apply_system_optimizations(
     urlopen=urllib.request.urlopen,
     applied: Callable[[], None] = lambda: None,
     restart_units: tuple[str, ...] = (),
+    before_commit: Callable[[], None] | None = None,
 ) -> InstalledState:
     """Apply the host changes of an install or update and record them in its installed state. `applied` runs as soon as
     the host transaction has committed, before anything else can fail. `restart_units` are Valve Oil units the install
-    changed the data of, restarted with the host changes when present."""
+    changed the data of, restarted with the host changes when present. `before_commit` runs once the host changes are
+    made and before they commit; when it raises, they are put back (apply_system_optimizations)."""
     spec = manifest.system_optimizations
     if spec is None:
+        if before_commit is not None:
+            before_commit()
         return state
     ledger = _ledger_with_policy(state.system_ledger, _policy())
     if not _system_root_allowed(paths=paths, environ=environ):
+        if before_commit is not None:
+            before_commit()
         reporter.debug(event="system_optimizations.skipped", reason="non-default-system-root")
         updated = _replace_system_ledger(state, ledger)
         write_installed_state(state_path, updated)
@@ -930,6 +936,7 @@ def maybe_apply_system_optimizations(
         urlopen=urlopen,
         restart_units=restart_units,
         commit=commit,
+        before_commit=before_commit,
     )
     updated = _replace_system_ledger(state, ledger)
     keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
@@ -1412,8 +1419,7 @@ def _restore_static_build(operation_id: str, preimage: dict[str, Any], *, root: 
         raise SystemOptimizationRecoveryError(exc.message) from exc
 
 
-KLIPPER_MODULES_CHANGED = ("QIDI's Klipper modules on this printer aren't the ones Valve Oil's Klipper was checked "
-                           "with; Klipper stays QIDI's.")
+KLIPPER_MODULES_CHANGED = "QIDI's Klipper modules on this printer aren't the ones Valve Oil's Klipper was checked with."
 # A QIDI file name as it may go into an issue link; any other name is left out of the link and kept in the report.
 _LINKABLE_MODULE = re.compile(r"^[A-Za-z0-9._/+-]{1,120}$")
 
@@ -1470,9 +1476,47 @@ def _publish_klipper_modules_report(paths: RuntimePaths, spec: SystemOptimizatio
                   + url)
 
 
-def _choose_valve_oil_klipper_by_default(paths: RuntimePaths, reporter) -> None:
-    if klipper_tree.choose_by_default(paths.printer_data_root):
-        reporter.line(messages.VALVE_OIL_KLIPPER_DEFAULT)
+def _drop_klipper_choice(paths: RuntimePaths, reporter) -> None:
+    """Valve Oil's Klipper is the only Klipper once it is installed: the choice an earlier release saved goes."""
+    if klipper_tree.drop_choice(paths.printer_data_root) == "qidi":
+        reporter.line(messages.QIDI_KLIPPER_CHOICE_DROPPED)
+
+
+# What keeps an install from installing Valve Oil's Klipper (klipper_tree_refusal).
+TREE_REFUSAL_PACKAGE = "package"
+TREE_REFUSAL_FIRMWARE = "firmware"  # firmware with no module list, which a QIDI firmware update may move on from
+TREE_REFUSAL_MODULES = "modules"
+TREE_REFUSAL_FOREIGN = "foreign"
+TREE_REFUSAL_UNIT = "unit"
+
+
+def klipper_tree_refusal(paths: RuntimePaths, manifest: Manifest, environ: dict[str, str], reporter, *,
+                         publish: bool = True) -> tuple[str, str] | None:
+    """What keeps an install or update from installing Valve Oil's Klipper here, as (one of the TREE_REFUSAL_ codes,
+    why), or None. Valve Oil's Klipper is the only Klipper an installed printer runs, so the install refuses before it
+    changes anything. Where QIDI's compiled modules differ, the modules report and its issue link come first (publish),
+    as the install's tree step gave them."""
+    spec = manifest.system_optimizations
+    if spec is None or not _system_root_allowed(paths=paths, environ=environ):
+        return None
+    root = _system_root(environ)
+    try:
+        state, tree, why = _klipper_tree_plan(paths, spec, root, manifest)
+    except InstallerError as exc:
+        return TREE_REFUSAL_PACKAGE, getattr(exc, "message", str(exc))
+    if publish:
+        _publish_klipper_modules_report(paths, spec, root, manifest, why, tree, reporter)
+    if state == "missing":
+        return TREE_REFUSAL_PACKAGE, why
+    if why == KLIPPER_MODULES_CHANGED:
+        return TREE_REFUSAL_MODULES, why
+    if why:
+        return TREE_REFUSAL_FIRMWARE, why
+    if state == klipper_tree.FOREIGN:
+        return TREE_REFUSAL_FOREIGN, f"{klipper_tree.TREE_ROOT} exists and isn't Valve Oil's Klipper. Move it away first."
+    if not _klipper_unit_recognized(root):
+        return TREE_REFUSAL_UNIT, klipper_tree.UNIT_UNRECOGNIZED
+    return None
 
 
 def _klipper_tree_plan(paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path,
@@ -1481,15 +1525,15 @@ def _klipper_tree_plan(paths: RuntimePaths, spec: SystemOptimizationsSpec, root:
     installed here ("missing" or "unsupported"), why. Raises KlipperTreeError on a package that can't make the tree."""
     source = klipper_tree.TREE_SOURCE
     if not (source / "klippy" / "klippy.py").is_file():
-        return "missing", None, "The package has no Valve Oil's Klipper; Klipper stays QIDI's."
+        return "missing", None, "The package has no Valve Oil's Klipper."
     found = detect_supported_firmware_best_effort(paths.firmware_manifest_path, manifest)
     if found is None:
-        return "unsupported", None, "Valve Oil's Klipper needs a QIDI firmware Valve Oil supports; Klipper stays QIDI's."
+        return "unsupported", None, "Valve Oil's Klipper needs a QIDI firmware Valve Oil supports."
     printer, firmware = found
     pins = spec.klipper_tree.modules_for(firmware)
     if pins is None:
         return "unsupported", None, (f"Valve Oil's Klipper isn't checked with QIDI's Klipper modules of firmware "
-                                     f"{printer.soc_version(firmware)} yet; Klipper stays QIDI's.")
+                                     f"{printer.soc_version(firmware)} yet.")
     destination = _map_path(root, klipper_tree.TREE_ROOT)
     _reject_parent_symlink_path(destination, root=root)
     qidi_klippy = _map_path(root, klipper_tree.QIDI_KLIPPY)
@@ -2580,6 +2624,7 @@ def apply_system_optimizations(
     urlopen=urllib.request.urlopen,
     restart_units: tuple[str, ...] = (),
     commit: Callable[[dict[str, Any]], None] = lambda ledger: None,
+    before_commit: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Apply the package's host changes. block_qidi_updates decides whether a reviewed touchscreen app is patched to
     refuse QIDI firmware packages and hide QIDI's online update, or keeps only the firmware-version notice fix. Valve
@@ -2588,7 +2633,9 @@ def apply_system_optimizations(
     The host journal names every change this transaction made until `commit` has saved the ledger returned, so a power
     cut before then rolls the whole transaction back at the next run (_recover_pending_host_journal), and one after it
     finds the ledger saved and only clears the journal. `commit` writes the ledger durably, or raises, which rolls the
-    transaction back."""
+    transaction back. `before_commit` runs with every change made and the services restarted, before the ledger is
+    saved; when it raises, the transaction rolls back too, as for an install restarting a Klipper that wasn't running
+    normally on what it installed (runner._restart_halted_klipper)."""
     root = _system_root(environ)
     sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
@@ -2926,10 +2973,10 @@ def apply_system_optimizations(
                 if why:
                     reporter.line(why)
                 elif state == klipper_tree.FOREIGN:
-                    reporter.line(f"{klipper_tree.TREE_ROOT} already exists and was preserved; Klipper stays QIDI's.")
+                    reporter.line(f"{klipper_tree.TREE_ROOT} already exists and was preserved.")
                 _publish_klipper_modules_report(paths, spec, root, manifest, why, tree, reporter)
                 if state == klipper_tree.CURRENT:
-                    _choose_valve_oil_klipper_by_default(paths, reporter)
+                    _drop_klipper_choice(paths, reporter)
                 if state in {"missing", "unsupported", klipper_tree.FOREIGN, klipper_tree.CURRENT}:
                     if state == klipper_tree.CURRENT and operation_id in restore_preimages:
                         continue
@@ -2982,9 +3029,9 @@ def apply_system_optimizations(
                 staging.rename(destination)
                 if klipper_tree.state(destination, tree) != klipper_tree.CURRENT:
                     raise SystemOptimizationError("Valve Oil's Klipper failed postflight.")
-                _choose_valve_oil_klipper_by_default(paths, reporter)
-                # An install restarts Klipper when it ends; a reconcile starts the new tree now, if it is the one chosen.
-                if source == "auto_update_reconcile" and klipper_tree.choice(paths.printer_data_root) == "valve_oil":
+                _drop_klipper_choice(paths, reporter)
+                # An install restarts Klipper when it ends; a reconcile starts the new tree now.
+                if source == "auto_update_reconcile":
                     restarts.request(KLIPPER_SERVICE)
                 actions.append(
                     _action_record(
@@ -3428,6 +3475,8 @@ def apply_system_optimizations(
             _write_host_journal(paths, operation_id=last_id, transaction_id=transaction_id, phase="apply",
                                 preimage=current_preimages[last_id], preimages=current_preimages,
                                 ledger_sha256=_ledger_digest(result))
+        if before_commit is not None:
+            before_commit()
         commit(result)
     except BaseException as exc:
         file_digest.end()

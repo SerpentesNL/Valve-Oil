@@ -99,7 +99,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 [Valve Oil UI →](docs/valve-oil-ui.md)
 
 ### Newer Klipper
-- Upstream Klipper v0.14 with QIDI's changes, installed beside QIDI's Klipper and run in its place, with a switch back to QIDI's at any time.
+- Upstream Klipper v0.14 with QIDI's changes, run in place of QIDI's Klipper, which uninstalling puts back.
 - Klipper modules you add, such as TMC autotune or LED effects, go in QIDI's `~/klipper/klippy/extras` and load in either Klipper. [How to add them →](docs/klipper.md#modules-you-added-to-klipper)
 
 [Valve Oil's Klipper →](docs/klipper.md)

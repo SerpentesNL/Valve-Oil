@@ -17,6 +17,7 @@ from installer.runtime.state_file import load_installed_state
 from installer.runtime.system_optimizations import SYSTEM_ROOT_ENV
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (
+    without_klipper_tree_refusal,
     REPO_ROOT,
     build_env,
     copy_base_runtime,
@@ -70,6 +71,7 @@ class LoginHeaderTests(unittest.TestCase):
             self.assertLessEqual(len(visible), 80)
 
 
+@without_klipper_tree_refusal
 class LoginHeaderInstallTests(unittest.TestCase):
     def _host_context(self):
         printer_root = copy_base_runtime(homing_patched=True)

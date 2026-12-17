@@ -95,10 +95,6 @@
       "label": "Jelszó",
       "sub": "A nyomtató qidi jelszava"
     },
-    "klipper": {
-      "label": "Klipper",
-      "sub": "QIDI vagy Valve Oil Klipper"
-    },
     "about": {
       "label": "Névjegy",
       "sub": "Verziók"
@@ -297,6 +293,7 @@
     "dev_build": "Fejlesztői verzió",
     "dev_build_n": "Fejlesztői kiadás {{n}}",
     "qidi_firmware": "QIDI firmware",
+    "qidi_klipper": "QIDI Klipper",
     "host_name": "Gépnév",
     "updates": "Valve Oil-frissítések",
     "github": "Valve Oil a GitHubon",
@@ -511,59 +508,6 @@
       "not_encoded": "A böngésző nem tudta elkészíteni a képet."
     },
     "display_failed": "A VO-kijelző beállításának mentése sikertelen: {{error}}"
-  },
-  "klipper": {
-    "title": "Klipper",
-    "loading": "A futó Klipper-változat lekérdezése…",
-    "unavailable": "A Valve Oil állapotszolgáltatása nem válaszol, így a futó Klipper-változat ismeretlen.",
-    "not_reported": "Ez a változat nem jelzi, melyik Klipper fut. A kiválasztáshoz frissítsd a Valve Oilt.",
-    "name": {
-      "qidi": "QIDI Klipper",
-      "valve_oil": "Valve Oil Klipper"
-    },
-    "state": {
-      "off": "Kikapcsolva, a QIDI Klipper fut.",
-      "on": "Bekapcsolva, a Valve Oil Klipper fut.",
-      "fallback": "A Valve Oil Klipper van kiválasztva, de a QIDI Klipper fut.",
-      "leaving": "A QIDI Klipper van kiválasztva. Újraindításig a Valve Oil Klipper fut.",
-      "starting_qidi": "Újraindítás a QIDI Klipperrel…",
-      "starting_valve_oil": "Újraindítás a Valve Oil Klipperrel…"
-    },
-    "fallback_reason": "Ok: {{reason}}",
-    "fallback_no_reason": "A nyomtató nem közölte az okát.",
-    "try_again": "Valve Oil Klipper újrapróbálása",
-    "chosen": "Kiválasztva",
-    "running": "Fut",
-    "version": "Verzió {{version}}",
-    "not_installed": "Nincs telepítve ezen a nyomtatón.",
-    "unavailable_reason": "Nem érhető el: {{reason}}.",
-    "blocked": {
-      "none": "Most nem lehet váltani.",
-      "other": "Most nem lehet váltani: {{message}}.",
-      "code": {
-        "printing": "Nyomtatás fut vagy szünetel. Válts a befejezése után.",
-        "printer_state_unknown": "A nyomtatás állapota ismeretlen. Próbáld újra később.",
-        "run_in_progress": "A Valve Oil frissít. A befejezése után válts.",
-        "installer_busy": "A Valve Oil frissítést keres vagy telepít. Várd meg a végét.",
-        "firmware_update_pending": "Előbb fejezd be a QIDI firmware frissítését a Valve Oil Frissítések oldalán."
-      }
-    },
-    "switch_failed": "A Klipper-váltás sikertelen: {{error}}",
-    "confirm": {
-      "button": "Klipper újraindítása",
-      "qidi": {
-        "title": "A QIDI Klipper fusson?",
-        "body": "A QIDI Klipperrel indul újra. A nyomtató kb. egy percig nem használható."
-      },
-      "valve_oil": {
-        "title": "A Valve Oil Klipper fusson?",
-        "body": "A Valve Oil Klipperrel indul újra. A gép kb. egy percig nem használható. Sikertelen induláskor a QIDI Klipper indul el. Itt vagy a VO_KLIPPER USE=QIDI paranccsal válthatsz vissza."
-      },
-      "retry": {
-        "title": "Újrapróbálod a Valve Oil Klippert?",
-        "body": "Újraindul és ismét megpróbálja elindítani a Valve Oil Klippert. A gép kb. egy percig nem használható."
-      }
-    }
   },
   "network": {
     "title": "Hálózat",

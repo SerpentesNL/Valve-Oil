@@ -1325,7 +1325,8 @@ system_optimizations:
   # needs QIDI's compiled modules, which the installer copies from the printer's ~/klipper/klippy only on firmware
   # listed here, and only while the printer's set is exactly this one: these paths under klippy/ (QIDI's
   # chelper/c_helper.so aside), with these sizes and sha256s, from QIDI's packages as the Qidi-*-Defaults
-  # repositories hold them. Valve Oil's Klipper isn't installed on any other firmware, and Klipper stays QIDI's.
+  # repositories hold them. Valve Oil's Klipper is the only Klipper an installed printer runs, so on any other firmware,
+  # or with any other set, nothing is installed.
   klipper_tree:
     qidi_modules:
       # Max 4 01.01.07.01

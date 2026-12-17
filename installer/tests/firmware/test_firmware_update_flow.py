@@ -841,20 +841,15 @@ class FirmwareUpdateTests(unittest.TestCase):
         # The result was reported to the session that started it.
         self.assertIsNone(firmware_update.report_or_attach(paths=printer.paths, reporter=printer.reporter, environ={}))
 
-    def test_valve_oils_klipper_is_started_again_once_the_update_no_longer_holds_it(self):
-        # Valve Oil's launcher starts QIDI's Klipper while the update's record exists, and the install's own restart
-        # comes before the record goes, so a printer whose operator chose Valve Oil's Klipper was left on QIDI's
-        # after an automatic update (Max 4 01.01.07.01 to 01.01.07.02, 2026-11-25).
-        for selected, code, restarts in (("valve_oil", "firmware_update_pending", 1), ("qidi", "not_selected", 0),
-                                         ("valve_oil", "selected", 0)):
-            with self.subTest(selected=selected, code=code):
-                printer = Printer()
-                (printer.paths.printer_data_root / klipper_tree.STATUS_FILE).write_text(json.dumps(
-                    {"selected": selected, "code": code, "running": "qidi" if code != "selected" else "valve_oil"}))
-                self.assertEqual(printer.start().state, firmware_update.SUCCEEDED, printer.output.getvalue())
-                self.assertEqual(printer.events.count(("klipper-service-restart",)), restarts)
-                if restarts:
-                    self.assertFalse(firmware_update.record_path(printer.paths).exists())
+    def test_the_update_leaves_klipper_to_the_installs_own_restart(self):
+        # Valve Oil's launcher runs Valve Oil's Klipper whatever the update's record says, so the update no longer
+        # restarts Klipper once the record goes, as it did while the launcher started QIDI's Klipper during an update.
+        printer = Printer()
+        (printer.paths.printer_data_root / klipper_tree.STATUS_FILE).write_text(json.dumps(
+            {"running": "valve_oil", "launch_id": "a", "attempts": 1, "problem": None, "problem_code": None}))
+        self.assertEqual(printer.start().state, firmware_update.SUCCEEDED, printer.output.getvalue())
+        self.assertEqual(printer.events.count(("klipper-service-restart",)), 0)
+        self.assertFalse(firmware_update.record_path(printer.paths).exists())
 
     def test_the_closed_loop_step_is_announced_only_when_the_package_changes_the_drivers(self):
         # 01.01.06.05 to 01.01.07.01 changes the drivers, so the step says what it does.

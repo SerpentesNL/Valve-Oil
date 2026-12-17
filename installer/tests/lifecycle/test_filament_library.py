@@ -33,6 +33,7 @@ from installer.runtime.system_optimizations import SYSTEM_ROOT_ENV
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.gcode_flow.qidi import MaterialDatabaseJosn
 from installer.tests.helpers import (
+    without_klipper_tree_refusal,
     REPO_ROOT,
     build_env,
     fake_host_run,
@@ -563,6 +564,7 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(printer.operator()[own_id][1], "Tuba PETG")
 
 
+@without_klipper_tree_refusal
 class InstallRunTests(unittest.TestCase):
     """Through ./install.sh and uninstall on a Max 4 01.01.07.02."""
 

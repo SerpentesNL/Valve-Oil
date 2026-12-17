@@ -31,6 +31,7 @@ from installer.runtime.runner import run_install
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (REPO_ROOT, FakeKlipperSocket, build_env, copy_base_runtime, fake_host_run,
                                      fake_system_root, fake_vo_screen, moonraker_urlopen, snapshot_tree, temp_path,
+                                     without_klipper_tree_refusal,
                                      touchscreen_may_start)
 from installer.tests.host.commands import unit_enabled
 
@@ -574,6 +575,7 @@ class UnitTests(unittest.TestCase):
         self.assertIn("chgrp video", unit)
 
 
+@without_klipper_tree_refusal
 class LifecycleTests(unittest.TestCase):
     """Install, update, and uninstall on a printer's host, with the VO screen's package in the bundle."""
 

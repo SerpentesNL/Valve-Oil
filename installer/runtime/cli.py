@@ -31,8 +31,8 @@ from .box_enablement import maybe_reconcile_tool_slots_after_box_count_change
 from .backup import BackupArchiveError
 from .compatibility import CompatibilityValidationError, load_supported_upgrade_sources, validate_manifest_compatibility
 from .demo import resolve_demo_tui_delay_seconds, run_demo
-from .errors import (ActivePrintError, InstallerError, KlipperNotReadyError, LockAcquisitionError, OperationCancelled,
-                     PrinterStateError, RecoveryRequiredError, UnsupportedFirmwareError)
+from .errors import (ActivePrintError, InstallerError, KlipperNotReadyError, KlipperTreeRefusedError, LockAcquisitionError,
+                     OperationCancelled, PrinterStateError, RecoveryRequiredError, UnsupportedFirmwareError)
 from .host_reboot import (
     HostRebootError,
     maybe_schedule_recommended_reboot,
@@ -54,6 +54,8 @@ from .runner import block_qidi_package_updates, ensure_klipper_ready_for_new_ins
 from .safety import ensure_no_recovery_sentinel
 from .state_file import StateValidationError
 from .system_optimizations import (
+    TREE_REFUSAL_FIRMWARE,
+    klipper_tree_refusal,
     maybe_reconcile_system_optimizations,
     recover_pending_system_optimization,
     verify_rockchip_postflight,
@@ -718,6 +720,13 @@ def _install(args, *, paths, manifest, reporter, env, input_stream, in_firmware_
     if not in_firmware_update and not existing_installation(paths, manifest):
         # Before the touchscreen is taken or a board is read: a new install needs a printer that works as it is.
         ensure_klipper_ready_for_new_install(paths)
+    if not in_firmware_update:
+        # Before the touchscreen is taken or a board is read: Valve Oil's Klipper is the only Klipper an installed printer
+        # runs, so nothing is installed where it can't be. Firmware without its modules checked may still move on to
+        # firmware with them through the QIDI firmware update, and run_install refuses it if the update doesn't start.
+        refusal = klipper_tree_refusal(paths, manifest, env, reporter, publish=not args.dry_run)
+        if refusal is not None and refusal[0] != TREE_REFUSAL_FIRMWARE:
+            raise KlipperTreeRefusedError(refusal[1])
     if front_end is not None:
         screen = nullcontext(front_end.hold)
     elif args.dry_run:
