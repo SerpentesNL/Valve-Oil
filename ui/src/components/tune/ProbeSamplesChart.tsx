@@ -1,5 +1,6 @@
 import { sampleScale } from './calibrate'
 import { useWidth } from './common'
+import { AxisText, signed } from './chart'
 import { t } from '../../i18n'
 
 const HEIGHT = 260
@@ -29,10 +30,7 @@ export function ProbeSamplesChart({ points }: { points: number[] }) {
   // Sample numbers along the bottom, at least 36 px apart, always the first and the last.
   const every = Math.max(1, Math.ceil(36 / (plotW / Math.max(1, points.length - 1))))
   const xTicks = points.map((_, i) => i).filter((i) => i === 0 || i === points.length - 1 || (i % every === 0 && points.length - 1 - i >= every / 2))
-  const signed = (v: number, digits = 0) => {
-    const r = Number(v.toFixed(digits))
-    return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(digits)}`
-  }
+  const sign = (v: number, digits = 0) => signed(Number(v.toFixed(digits)), digits)
   return (
     <div ref={wrap} className="min-w-0 rounded-xl bg-field" style={{ height: HEIGHT, boxShadow: '0 0 0 1px var(--line)' }}>
       <svg width={width} height={HEIGHT} className="block" role="img" aria-label={t('tune.calibrate.samples_chart')}>
@@ -40,9 +38,9 @@ export function ProbeSamplesChart({ points }: { points: number[] }) {
         {yTicks.map((v) => (
           <g key={v}>
             {v !== 0 && <line x1={LEFT} x2={LEFT + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />}
-            <text x={LEFT - 8} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
-              {t('tune.calibrate.axis_um', { v: signed(v) })}
-            </text>
+            <AxisText x={LEFT - 8} y={sy(v) + 4} textAnchor="end">
+              {t('tune.calibrate.axis_um', { v: sign(v) })}
+            </AxisText>
           </g>
         ))}
         <line x1={LEFT} x2={LEFT + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="6 5" />
@@ -54,14 +52,14 @@ export function ProbeSamplesChart({ points }: { points: number[] }) {
           const edge = v === lo || v === hi
           return (
             <circle key={i} cx={sx(i)} cy={sy(v)} r={edge ? 5.5 : 4.5} fill={edge ? 'var(--accent)' : 'var(--ink)'} stroke="var(--field)" strokeWidth={1.5}>
-              <title>{t('tune.calibrate.sample_tip', { n: i + 1, off: signed(v, 1) })}</title>
+              <title>{t('tune.calibrate.sample_tip', { n: i + 1, off: sign(v, 1) })}</title>
             </circle>
           )
         })}
         {xTicks.map((i) => (
-          <text key={i} x={sx(i)} y={HEIGHT - 8} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={i} x={sx(i)} y={HEIGHT - 8} textAnchor="middle">
             {i + 1}
-          </text>
+          </AxisText>
         ))}
       </svg>
     </div>

@@ -21,7 +21,7 @@ export function browserLiveEnv(): LiveEnv {
   }
 }
 
-export type TapResult = { state: TapState; peaks: LivePeak[]; at: number }
+export type TapResult = { state: TapState; peaks: LivePeak[] }
 
 export type LiveAccel = {
   data: LiveData
@@ -29,7 +29,6 @@ export type LiveAccel = {
   reason: string | null
   peaks: LivePeak[]
   tap: TapResult | null
-  connected: boolean
   sendTap(): boolean
   resume(): boolean
   hold(axis: 'x' | 'y', freq: number): boolean
@@ -65,7 +64,7 @@ export function useLiveAccel(
       frame: (f) => (f.type === 'spectrum' ? data.pushSpectrum(f) : data.pushTraces(f, performance.now())),
       text: (f) => {
         if (f.type === 'peaks') setPeaks((p) => (samePeaks(p, f.peaks) ? p : f.peaks))
-        else if (f.type === 'tap') setTap({ state: f.state, peaks: f.peaks, at: Date.now() })
+        else if (f.type === 'tap') setTap({ state: f.state, peaks: f.peaks })
       },
       state: (s, r) => {
         setState(s)
@@ -99,10 +98,9 @@ export function useLiveAccel(
     reason,
     peaks,
     tap,
-    connected: state === 'streaming',
     sendTap: () => {
       const ok = !!conn.current?.send(tapMessage())
-      if (ok) setTap({ state: 'armed', peaks: [], at: Date.now() })
+      if (ok) setTap({ state: 'armed', peaks: [] })
       return ok
     },
     resume: () => !!conn.current?.resume(),

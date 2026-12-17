@@ -5,17 +5,17 @@ import { ChevronDown, Hand, Play, Square, X } from 'lucide-react'
 import { Choices, confirm, Spinner } from '../../ui'
 import { send } from '../../control/common'
 import { usePrinter } from '../../../state/printer'
-import { fmtDateTime } from '../bed-soak-format'
-import { axesMapCommand, beltsCommand, compactAxesMap, shaperCommand, sweepParams, vibrationsCommand, vibrationsSpeedCount, type ResultEntry, type ResultRun, type ShakeTuneStatus } from '../shaketune'
+import { axesMapCommand, beltsCommand, compactAxesMap, shaperCommand, sweepParams, vibrationsCommand, vibrationsSpeedCount, type ResultRun, type ShakeTuneStatus } from '../shaketune'
 import type { LiveAccel } from './useLiveAccel'
 import type { FrameLoop } from './frame-loop'
 import { Meters } from './Meters'
 import { type HoldBlock, type MotionTool } from './motion-tools'
 import type { RunPlan, RunProgress } from './run-progress'
 import { useResults } from './results'
-import { runAxes } from './ResultScreen'
+import { ResultRow, runAxes } from './ResultScreen'
 import { toolName } from './ToolRail'
 import { HelpTip, type HelpTopic } from '../HelpTip'
+import { Stat } from '../common'
 import type { LivePeak } from './live-protocol'
 import { t, type MessageKey } from '../../../i18n'
 
@@ -47,6 +47,16 @@ const Head = ({ tool }: { tool: MotionTool }) => (
   </h3>
 )
 const Sep = () => <div className="sep" />
+
+/** A confirm's body before a tool moves the printer: empty the bed first, then what the tool does. */
+export function MovesBody({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid gap-2">
+      <p className="m-0 font-semibold text-ink">{t('motion.tool_options.confirm_empty')}</p>
+      {children}
+    </div>
+  )
+}
 
 // ---------------------------------------------------------------- live
 
@@ -110,14 +120,9 @@ export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { 
               </button>
             )}
           </div>
-          {tap.state === 'armed' && (
+          {tapping && (
             <div className="tone-accent flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold">
-              <Spinner size={14} /> {t('motion.live.tap_armed')}
-            </div>
-          )}
-          {tap.state === 'recording' && (
-            <div className="tone-accent flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold">
-              <Spinner size={14} /> {t('motion.live.tap_recording')}
+              <Spinner size={14} /> {t(tap.state === 'armed' ? 'motion.live.tap_armed' : 'motion.live.tap_recording')}
             </div>
           )}
           {tap.state === 'none' && <div className="text-[12.5px] text-ink-3">{t('motion.live.tap_none')}</div>}
@@ -286,10 +291,9 @@ export function ToolInspector({
     const ok = await confirm({
       title: t('motion.tool_options.confirm_title', { tool: toolName(tool) }),
       body: (
-        <div className="grid gap-2">
-          <p className="m-0 font-semibold text-ink">{t('motion.tool_options.confirm_empty')}</p>
+        <MovesBody>
           <p className="m-0">{homed ? moves(tool, o) : t('tune.shaketune.homes_first', { moves: moves(tool, o) })}</p>
-        </div>
+        </MovesBody>
       ),
       confirm: tool === 'input_shaper' ? t('motion.tool_options.calibrate') : t('motion.tool_options.run'),
     })
@@ -391,11 +395,8 @@ function Saved({ tool }: { tool: ToolId }) {
       <>
         <Sep />
         <Label>{t('motion.saved.title')}</Label>
-        <div className="tile">
-          {/* i18n-ignore: Klipper's option name */}
-          <span className="section-label">axes_map</span>
-          <span className="v num">{map}</span>
-        </div>
+        {/* i18n-ignore: Klipper's option name */}
+        <Stat label="axes_map" value={map} />
       </>
     )
   }
@@ -413,29 +414,13 @@ function RunList({ tool, runs, shown, onOpen }: { tool: ToolId; runs: ResultRun[
       ) : runs.length ? (
         <div className="grid gap-1">
           {runs.map((r) => (
-            <button key={r.key} type="button" className={`motion-result-row ${shown === r.key ? 'on' : ''}`} onClick={() => onOpen(r.entries[0].path)}>
-              <span className="num">{fmtDateTime(r.time / 1000)}</span>
-              {runAxes(r) && <small>{runAxes(r)}</small>}
-            </button>
+            <ResultRow key={r.key} on={shown === r.key} time={r.time} note={runAxes(r)} onClick={() => onOpen(r.entries[0].path)} />
           ))}
         </div>
       ) : (
         <div className="text-[12.5px] text-ink-3">{t('tune.shaketune.no_results')}</div>
       )}
     </>
-  )
-}
-
-function ResultRows({ entries, opened, onOpen }: { entries: ResultEntry[]; opened: string | null; onOpen: (path: string) => void }) {
-  return (
-    <div className="grid gap-1">
-      {entries.map((e) => (
-        <button key={e.path} type="button" className={`motion-result-row ${opened === e.path ? 'on' : ''}`} onClick={() => onOpen(e.path)}>
-          <span className="num">{fmtDateTime(e.time / 1000)}</span>
-          {e.label && <small>{e.label}</small>}
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -450,7 +435,11 @@ function ExcitationResults({ opened, onOpen }: { opened: string | null; onOpen: 
     <>
       <Sep />
       <Label>{t('tune.shaketune.tool.static_freq')}</Label>
-      <ResultRows entries={entries} opened={opened} onOpen={onOpen} />
+      <div className="grid gap-1">
+        {entries.map((e) => (
+          <ResultRow key={e.path} on={opened === e.path} time={e.time} note={e.label} onClick={() => onOpen(e.path)} />
+        ))}
+      </div>
     </>
   )
 }

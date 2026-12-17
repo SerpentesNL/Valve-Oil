@@ -4,9 +4,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
+import { AxisText, Legend, Tip, TipRow, beside, fmtValue, niceStep, pointerX } from './chart'
 import { t } from '../../i18n'
-
-export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-7)', 'var(--series-8)', 'var(--series-9)']
 
 const LEFT = 52
 const RIGHT = 14
@@ -14,21 +13,12 @@ const RIGHT_AXIS = 50
 const BOTTOM = 24
 const TOP = 8
 
-export function niceStep(raw: number) {
-  if (!(raw > 0)) return 1
-  const p = 10 ** Math.floor(Math.log10(raw))
-  const n = raw / p
-  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p
-}
-
-/** A tick or value: plain for ordinary numbers, scientific for spectra's large powers. */
-export function fmtValue(v: number) {
-  if (!Number.isFinite(v)) return '—'
-  const a = Math.abs(v)
-  if (a === 0) return '0'
-  if (a >= 1e5 || a < 1e-3) return v.toExponential(1).replace('e+', 'e').replace('-', '−')
-  if (a >= 100) return String(Math.round(v)).replace('-', '−')
-  return String(Number(v.toFixed(a >= 10 ? 1 : 3))).replace('-', '−')
+/** Ticks every round step from lo to hi, about one per 60 pixels of `px`. */
+function ticks(lo: number, hi: number, px: number) {
+  const step = niceStep((hi - lo) / Math.max(2, Math.floor(px / 60)))
+  const out: number[] = []
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 1000) / 1000)
+  return out
 }
 
 export type LineSeries = {
@@ -53,16 +43,7 @@ export function ChartFrame({ title, legend, unit, children, aside }: { title: st
     <div className="min-w-0">
       <div className="mb-1 flex flex-wrap items-baseline gap-x-3">
         <span className="text-[13px] font-semibold">{title}</span>
-        {legend && legend.length > 1 && (
-          <span className="inline-flex flex-wrap gap-x-3 text-[12px] text-ink-2">
-            {legend.map((s) => (
-              <span key={s.name} className="whitespace-nowrap">
-                <i className="mr-1.5 inline-block h-0.5 w-3 rounded-sm align-middle" style={{ background: s.dash ? `repeating-linear-gradient(90deg, ${s.color} 0 3px, transparent 3px 5px)` : s.color }} />
-                {s.name}
-              </span>
-            ))}
-          </span>
-        )}
+        {legend && legend.length > 1 && <Legend items={legend} />}
         <span className="flex-1" />
         {aside}
         {unit && <span className="text-[12px] text-ink-3">{unit}</span>}
@@ -124,9 +105,7 @@ export function LineChart({
     for (const s of series) if (s.right) for (let i = 0; i < s.y.length; i++) if (inRange(i) && Number.isFinite(s.y[i]) && s.y[i] > rhi) rhi = s.y[i]
     rhi = rhi <= 1.0001 ? 1 : rhi * 1.07
     const sr = (v: number) => TOP + plotH - Math.min(1, Math.max(0, v / rhi)) * plotH
-    const xStep = niceStep((xHi - xLo) / Math.max(2, Math.floor(plotW / 60)))
-    const xTicks: number[] = []
-    for (let v = Math.ceil(xLo / xStep) * xStep; v <= xHi + 1e-9; v += xStep) xTicks.push(Math.round(v * 1000) / 1000)
+    const xTicks = ticks(xLo, xHi, plotW)
     const yTicks: number[] = []
     for (let v = 0; v <= hi + 1e-9; v += yStep) yTicks.push(v)
 
@@ -152,22 +131,22 @@ export function LineChart({
         {yTicks.map((v) => (
           <g key={`y${v}`}>
             <line x1={LEFT} x2={LEFT + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <text x={LEFT - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+            <AxisText x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
               {fmtValue(v)}
-            </text>
+            </AxisText>
           </g>
         ))}
         {hasRight &&
           [0, rhi / 2, rhi].map((v) => (
-            <text key={`r${v}`} x={LEFT + plotW + 6} y={sr(v) + 4} fontSize={11} fill="var(--ink-3)">
+            <AxisText key={`r${v}`} x={LEFT + plotW + 6} y={sr(v) + 4}>
               {fmtValue(v)}
-            </text>
+            </AxisText>
           ))}
         <line x1={LEFT} x2={LEFT + plotW} y1={TOP + plotH} y2={TOP + plotH} stroke="var(--line-strong)" />
         {xTicks.map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle">
             {xLabel(v)}
-          </text>
+          </AxisText>
         ))}
         {hlines.map((h, i) => (
           <g key={`h${i}`}>
@@ -236,8 +215,7 @@ export function LineChart({
         height={height}
         className="block"
         onPointerMove={(e) => {
-          const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-          const px = e.clientX - r.left
+          const px = pointerX(e)
           setHover(px >= LEFT && px <= LEFT + plotW ? xLo + ((px - LEFT) / plotW) * (xHi - xLo) : null)
         }}
         onPointerLeave={() => setHover(null)}
@@ -246,21 +224,16 @@ export function LineChart({
         {hi_ != null && <line x1={sx(x[hi_])} x2={sx(x[hi_])} y1={TOP} y2={TOP + plotH} stroke="var(--ink-2)" strokeOpacity={0.6} />}
       </svg>
       {hi_ != null && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap"
-          style={{ left: sx(x[hi_]) > width / 2 ? undefined : sx(x[hi_]) + 12, right: sx(x[hi_]) > width / 2 ? width - sx(x[hi_]) + 12 : undefined, top: TOP, boxShadow: 'var(--shadow-overlay)' }}
-        >
+        <Tip style={{ ...beside(sx(x[hi_]), width), top: TOP }}>
           <div className="mb-0.5 text-ink-3">{xLabel(x[hi_])}</div>
           {series.map((s) =>
             Number.isFinite(s.y[hi_]) ? (
-              <div key={s.name} className="flex items-center gap-1.5">
-                <i className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />
-                <b className="num">{fmtValue(s.y[hi_])}</b>
-                <span className="text-ink-3">{s.name}</span>
-              </div>
+              <TipRow key={s.name} color={s.color} value={fmtValue(s.y[hi_])}>
+                {s.name}
+              </TipRow>
             ) : null,
           )}
-        </div>
+        </Tip>
       )}
     </div>
   )
@@ -320,9 +293,6 @@ export function Heatmap({
   yLabel,
   height = 220,
   xMax,
-  yMax,
-  log = true,
-  overlay,
 }: {
   matrix: number[][]
   cols: number[]
@@ -331,16 +301,13 @@ export function Heatmap({
   yLabel: (v: number) => string
   height?: number
   xMax?: number
-  yMax?: number
-  log?: boolean
-  overlay?: (sx: (v: number) => number, sy: (v: number) => number) => ReactNode
 }) {
   const [wrap, width] = useWidth<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const plotW = Math.max(100, width - LEFT - RIGHT)
   const plotH = height - TOP - BOTTOM
-  // Rows and columns beyond the axis's limit are left out.
-  const rowCount = yMax != null ? rows.filter((v) => v <= yMax).length : rows.length
+  // Columns beyond the axis's limit are left out.
+  const rowCount = rows.length
   const colCount = xMax != null ? cols.filter((v) => v <= xMax).length : cols.length
   useEffect(() => {
     const c = canvas.current
@@ -349,7 +316,7 @@ export function Heatmap({
     c.height = rowCount
     const ctx = c.getContext('2d')
     if (!ctx) return
-    const scale = log ? logScale(matrix) : linearScale(matrix)
+    const scale = logScale(matrix)
     const img = ctx.createImageData(colCount, rowCount)
     for (let r = 0; r < rowCount; r++) {
       for (let col = 0; col < colCount; col++) {
@@ -360,43 +327,30 @@ export function Heatmap({
       }
     }
     ctx.putImageData(img, 0, 0)
-  }, [matrix, rowCount, colCount, log])
+  }, [matrix, rowCount, colCount])
   const x0 = cols[0] ?? 0
   const x1 = cols[colCount - 1] ?? 1
   const y0 = rows[0] ?? 0
   const y1 = rows[rowCount - 1] ?? 1
   const sx = (v: number) => LEFT + ((v - x0) / (x1 - x0 || 1)) * plotW
   const sy = (v: number) => TOP + plotH - ((v - y0) / (y1 - y0 || 1)) * plotH
-  const ticks = (lo: number, hi: number, px: number) => {
-    const step = niceStep((hi - lo) / Math.max(2, Math.floor(px / 60)))
-    const out: number[] = []
-    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 1000) / 1000)
-    return out
-  }
   return (
     <div ref={wrap} className="relative" style={{ height }}>
       <canvas ref={canvas} className="absolute" style={{ left: LEFT, top: TOP, width: plotW, height: plotH, imageRendering: 'pixelated' }} />
       <svg width={width} height={height} className="absolute inset-0 block">
         {ticks(y0, y1, plotH).map((v) => (
-          <text key={`y${v}`} x={LEFT - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`y${v}`} x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
             {yLabel(v)}
-          </text>
+          </AxisText>
         ))}
         {ticks(x0, x1, plotW).map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle">
             {xLabel(v)}
-          </text>
+          </AxisText>
         ))}
-        {overlay?.(sx, sy)}
       </svg>
     </div>
   )
-}
-
-function linearScale(m: number[][]) {
-  let max = 0
-  for (const row of m) for (const v of row) if (Number.isFinite(v) && v > max) max = v
-  return (v: number) => (max > 0 ? v / max : 0)
 }
 
 // ---------------------------------------------------------------- polar
@@ -514,13 +468,13 @@ export function TraceChart({ t: time, lines, height = 120 }: { t: number[]; line
       <svg width={width} height={height} className="block">
         <line x1={LEFT} x2={LEFT + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--line-strong)" />
         {[lo, hi].map((v) => (
-          <text key={v} x={LEFT - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText key={v} x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
             {fmtValue(v)}
-          </text>
+          </AxisText>
         ))}
-        <text x={LEFT + plotW} y={TOP + plotH + 15} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+        <AxisText x={LEFT + plotW} y={TOP + plotH + 15} textAnchor="end">
           {t('tune.shaketune.seconds', { value: xHi.toFixed(1) })}
-        </text>
+        </AxisText>
         {lines.map((l, k) => (
           <polyline key={l.name} points={drawn.points[k]} fill="none" stroke={l.color} strokeWidth={1.3} />
         ))}

@@ -4,15 +4,14 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { fmtValue, niceStep } from './ShakeTuneCharts'
+import { AxisText, SERIES, Tip, beside, fmtValue, niceStep, pointerX, signed } from './chart'
 import { useTween } from './phase-anim'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
 
 export const BEFORE = 'var(--series-2)'
 export const AFTER = 'var(--series-1)'
-export const HARMONIC_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-7)', 'var(--series-8)', 'var(--series-9)']
-export const harmonicColor = (harmonics: number[], h: number) => HARMONIC_COLORS[Math.max(0, harmonics.indexOf(h)) % HARMONIC_COLORS.length]
+export const harmonicColor = (harmonics: number[], h: number) => SERIES[Math.max(0, harmonics.indexOf(h)) % SERIES.length]
 export const DASH = '6 4'
 export const DOT = '1.5 3.5'
 
@@ -274,27 +273,27 @@ export function XYChart({
         {yTicks.map((v) => (
           <g key={`y${v}`}>
             <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <text x={L - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText x={L - 6} y={sy(v) + 4} textAnchor="end">
               {yFmt(v)}
-            </text>
+            </AxisText>
           </g>
         ))}
         {zeroLine && lo < 0 && hi > 0 && <line x1={L} x2={L + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--line-strong)" />}
         <line x1={L} x2={L + plotW} y1={T + plotH} y2={T + plotH} stroke="var(--line-strong)" />
         {xTicks.map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={T + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={`x${v}`} x={sx(v)} y={T + plotH + 15} textAnchor="middle">
             {xFmt(v)}
-          </text>
+          </AxisText>
         ))}
         {xTitle && (
-          <text x={L + plotW} y={height - 3} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+          <AxisText x={L + plotW} y={height - 3} textAnchor="end">
             {xTitle}
-          </text>
+          </AxisText>
         )}
         {yTitle && (
-          <text x={4} y={11} fontSize={11} fill="var(--ink-3)">
+          <AxisText x={4} y={11}>
             {yTitle}
-          </text>
+          </AxisText>
         )}
         {gapPath && <path d={gapPath} fill={gap!.color} fillOpacity={0.14} />}
         {vlines.map((l, i) =>
@@ -343,8 +342,7 @@ export function XYChart({
         role="img"
         aria-label={label}
         onPointerMove={(e) => {
-          const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-          const px = e.clientX - r.left
+          const px = pointerX(e)
           setHover(px >= L - 4 && px <= L + plotW + 4 ? px : null)
         }}
         onPointerLeave={() => setHover(null)}
@@ -353,10 +351,7 @@ export function XYChart({
         {hoverX != null && <line x1={sx(hoverX)} x2={sx(hoverX)} y1={T} y2={T + plotH} stroke="var(--ink-2)" strokeOpacity={0.5} />}
       </svg>
       {hoverX != null && readout.length > 0 && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap"
-          style={{ left: sx(hoverX) > width / 2 ? undefined : sx(hoverX) + 12, right: sx(hoverX) > width / 2 ? width - sx(hoverX) + 12 : undefined, top: T, boxShadow: 'var(--shadow-overlay)' }}
-        >
+        <Tip style={{ ...beside(sx(hoverX), width), top: T }}>
           <div className="mb-0.5 text-ink-3">{xFmt(hoverX)}</div>
           {readout.map(({ s, v }) => (
             <div key={s.name} className="flex items-center gap-1.5">
@@ -367,7 +362,7 @@ export function XYChart({
               <span className="text-ink-3">{s.name}</span>
             </div>
           ))}
-        </div>
+        </Tip>
       )}
     </div>
   )
@@ -413,22 +408,22 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
         {ticks.map((v) => (
           <g key={v}>
             <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke={v === 0 ? 'var(--line-strong)' : 'var(--line)'} />
-            <text x={L - 6} y={sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText x={L - 6} y={sy(v) + 4} textAnchor="end">
               {fmtValue(v)}
-            </text>
+            </AxisText>
           </g>
         ))}
         {speeds.map((s, i) => (slot < 34 && i % 2 ? null : (
-          <text key={s} x={L + slot * i + slot / 2} y={T + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={s} x={L + slot * i + slot / 2} y={T + plotH + 15} textAnchor="middle">
             {speedFmt(s)}
-          </text>
+          </AxisText>
         )))}
-        <text x={L + plotW} y={height - 3} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+        <AxisText x={L + plotW} y={height - 3} textAnchor="end">
           {t('tune.phase.axis_motor_speed')}
-        </text>
-        <text x={4} y={11} fontSize={11} fill="var(--ink-3)">
+        </AxisText>
+        <AxisText x={4} y={11}>
           %
-        </text>
+        </AxisText>
         {groups.map((g, gi) =>
           g.bars.map((b, i) =>
             b.change == null ? null : (
@@ -448,17 +443,14 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
         )}
       </svg>
       {h && hover && h.change != null && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap"
-          style={{ left: bx(hover.i, hover.g) > width / 2 ? undefined : Math.max(0, bx(hover.i, hover.g) - 20), right: bx(hover.i, hover.g) > width / 2 ? Math.max(0, width - bx(hover.i, hover.g) - bw - 20) : undefined, top: 0, boxShadow: 'var(--shadow-overlay)' }}
-        >
+        <Tip style={{ left: bx(hover.i, hover.g) > width / 2 ? undefined : Math.max(0, bx(hover.i, hover.g) - 20), right: bx(hover.i, hover.g) > width / 2 ? Math.max(0, width - bx(hover.i, hover.g) - bw - 20) : undefined, top: 0 }}>
           <div className="text-ink-3">
             {groups[hover.g].name} · {speedFmt(h.speed)} {t('tune.phase.unit_mms')}
           </div>
           <b className="num">{fmtPct(h.change / 100)}</b>
           {h.ci && <span className="ml-1.5 text-ink-3">{t('tune.phase.ci_range', { lo: fmtPct(h.ci[0] / 100), hi: fmtPct(h.ci[1] / 100) })}</span>}
           {h.faded && <div className="text-ink-3">{t('tune.phase.ci_unsure')}</div>}
-        </div>
+        </Tip>
       )}
     </div>
   )
@@ -467,9 +459,7 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
 /** A change as a signed percent: −87 %, +3 %. */
 export function fmtPct(change: number, digits = 0) {
   if (!Number.isFinite(change)) return '—'
-  const v = change * 100
-  const r = Number(v.toFixed(digits))
-  return `${r < 0 ? '−' : r > 0 ? '+' : ''}${Math.abs(r).toFixed(digits)} %`
+  return `${signed(Number((change * 100).toFixed(digits)), digits)} %`
 }
 
 /** A displacement in µm with sensible digits. */
@@ -506,8 +496,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
   const pos = wipe ?? 1 - 0.5 * intro
   const wx = HL + pos * plotW
   const move = (e: PointerEvent<SVGElement>) => {
-    const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-    setWipe(Math.min(1, Math.max(0, (e.clientX - r.left - HL) / plotW)))
+    setWipe(Math.min(1, Math.max(0, (pointerX(e) - HL) / plotW)))
   }
   const key = (e: KeyboardEvent) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -565,20 +554,20 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
           {t('tune.phase.after')}
         </text>
         {map.rows.map((r, i) => (
-          <text key={i} x={HL - 8} y={top + i * ch + ch / 2 + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText key={i} x={HL - 8} y={top + i * ch + ch / 2 + 4} textAnchor="end">
             H{r.h} {r.dir > 0 ? '+' : '−'}
-          </text>
+          </AxisText>
         ))}
         {map.speeds.map((s, i) =>
           cw > 26 || i % 2 === 0 ? (
-            <text key={s} x={HL + i * cw + cw / 2} y={top + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+            <AxisText key={s} x={HL + i * cw + cw / 2} y={top + plotH + 15} textAnchor="middle">
               {fmtSpeed(s)}
-            </text>
+            </AxisText>
           ) : null,
         )}
-        <text x={HL + plotW} y={height - 2} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+        <AxisText x={HL + plotW} y={height - 2} textAnchor="end">
           {t('tune.phase.axis_motor_speed')}
-        </text>
+        </AxisText>
         <g>{layers.before}</g>
         <g clipPath={`url(#${id})`}>{layers.after}</g>
         {layers.dots}
@@ -599,10 +588,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
         </g>
       </svg>
       {hc && hover && (
-        <div
-          className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap"
-          style={{ left: Math.min(width - 210, HL + hover.c * cw + cw + 6), top: Math.max(0, top + hover.r * ch - 10), boxShadow: 'var(--shadow-overlay)' }}
-        >
+        <Tip style={{ left: Math.min(width - 210, HL + hover.c * cw + cw + 6), top: Math.max(0, top + hover.r * ch - 10) }}>
           <div className="text-ink-3">
             H{map.rows[hover.r].h} {map.rows[hover.r].dir > 0 ? '+' : '−'} · {fmtSpeed(map.speeds[hover.c])} {t('tune.phase.unit_mms')}
           </div>
@@ -610,7 +596,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
             <b className="num">{fmtUm(hc.before)}</b> <span className="text-ink-3">{t('tune.phase.before')}</span> → <b className="num">{fmtUm(hc.after)}</b> <span className="text-ink-3">{t('tune.phase.after')}</span> <span className="text-ink-3">{'µm' /* i18n-ignore: a unit */}</span>
           </div>
           {!hc.ok && hc.why && <div className="text-ink-3">{t('tune.phase.kept_none', { why: whyText(hc.why) })}</div>}
-        </div>
+        </Tip>
       )}
     </div>
   )

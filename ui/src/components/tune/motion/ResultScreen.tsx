@@ -45,6 +45,16 @@ export function runAxes(run: ResultRun): string {
   return run.entries[0].label ?? ''
 }
 
+/** A past result in a tool's list: its time, then a note. */
+export function ResultRow({ on, time, note, label, onClick }: { on: boolean; time: number; note: string | null; label?: string; onClick: () => void }) {
+  return (
+    <button type="button" className={`motion-result-row ${on ? 'on' : ''}`} aria-label={label} onClick={onClick}>
+      <span className="num">{fmtDateTime(time / 1000)}</span>
+      {note && <small>{note}</small>}
+    </button>
+  )
+}
+
 function RunActions({ run, onDeleted }: { run: ResultRun; onDeleted: () => void }) {
   const remove = async () => {
     const names = run.entries.map((e) => e.filename).join(', ')

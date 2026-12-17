@@ -40,7 +40,7 @@ export const BedSoakRunCharts = memo(function BedSoakRunCharts({ run, temps, mil
       color: 'var(--ink-2)',
       markers: true,
       format: (v) => t('tune.soak.per_min', { value: v.toFixed(1) }),
-      data: used.filter((m) => m.speed != null).map((m) => ({ x: m.time / 60, y: (m.speed ?? 0) * 1000, name: bedSoakMeshName(m.index) })),
+      data: used.filter((m) => m.speed != null).map((m) => point(m.time, m.speed, m.index)),
     },
   ]
 

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Segmented } from '../ui'
 import { useWidth } from './common'
+import { AxisText } from './chart'
 import { AFTER, BEFORE, Caption, DASH, fmtPct, fmtSpeed, fmtUm } from './PhaseCharts'
 import { afterDelay, prefersReducedMotion, useTween } from './phase-anim'
 import { countUp, niceDown, ringPoints, toolheadTrace, type Headline, type Ring } from './phase-math'
@@ -126,9 +127,9 @@ export function MotorRing({ ring, size = 260 }: { ring: Ring; size?: number }) {
         <text x={c} y={c - 6} textAnchor="middle" fontSize={24} fontWeight={700} fill="var(--ink)">
           {tt > 0.5 ? t('tune.phase.after') : t('tune.phase.before')}
         </text>
-        <text x={c} y={c + 13} textAnchor="middle" fontSize={11} fill="var(--ink-3)" className="num">
+        <AxisText x={c} y={c + 13} textAnchor="middle">
           {fmtSpeed(ring.speed)} {t('tune.phase.unit_mms')}
-        </text>
+        </AxisText>
         <text x={c} y={c + 28} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--ink-2)" className="num">
           {t('tune.phase.ring_factor', { factor: ring.factor.toLocaleString('en-US') })}
         </text>
@@ -224,9 +225,9 @@ export function ToolheadTrace({ off, on, speed, periodMm, cycles = 3, offLabel, 
             {/* i18n-ignore: a unit */}
             {'µm'}
           </text>
-          <text x={left + plotW} y={height - 4} textAnchor="end" fontSize={11} fill="var(--ink-3)" className="num">
+          <AxisText x={left + plotW} y={height - 4} textAnchor="end">
             {t('tune.phase.trace_time', { ms: ms < 10 ? ms.toFixed(1) : Math.round(ms), cycles })}
-          </text>
+          </AxisText>
         </svg>
       </div>
       <div className="flex items-start gap-2">

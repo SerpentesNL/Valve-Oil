@@ -7,6 +7,7 @@
 // [key, value] pairs (openspec/changes/archive/2026-12-06-add-shaketune/design.md, rust/vo-services/src/shaketune/README.md).
 // Everything here reads missing or misshapen fields as absent, so a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
+import { isObj, num, nums, pair, sessionTime, strings, type Json, type Obj } from './json'
 
 export const SHAKETUNE_ROOT = 'config'
 export const SHAKETUNE_FOLDER = 'vo_shaketune'
@@ -14,15 +15,6 @@ export const SHAKETUNE_FOLDER = 'vo_shaketune'
 export type ShakeTuneTool = 'input_shaper' | 'belts' | 'vibrations' | 'axes_map' | 'static_freq'
 
 export const SHAKETUNE_TOOLS: readonly ShakeTuneTool[] = ['input_shaper', 'belts', 'vibrations', 'axes_map', 'static_freq']
-
-/** Upstream's command for each tool, which Valve Oil keeps. */
-export const SHAKETUNE_COMMANDS: Record<ShakeTuneTool, string> = {
-  input_shaper: 'AXES_SHAPER_CALIBRATION',
-  belts: 'COMPARE_BELTS_RESPONSES',
-  vibrations: 'CREATE_VIBRATIONS_PROFILE',
-  axes_map: 'AXES_MAP_CALIBRATION',
-  static_freq: 'EXCITATE_AXIS_AT_FREQ',
-}
 
 export const isShakeTuneTool = (v: unknown): v is ShakeTuneTool => typeof v === 'string' && (SHAKETUNE_TOOLS as readonly string[]).includes(v)
 
@@ -151,7 +143,6 @@ export const staticCommand = (o: StaticOptions) =>
 /** Holds one frequency on X or Y until vo-status stops renewing it (LEASE=1); its frequency then follows the live socket. */
 export const holdCommand = (axis: 'x' | 'y', freq: number) => `VO_SHAKETUNE_HOLD AXIS=${axis.toUpperCase()}${gcode` FREQUENCY=${Math.round(freq * 10) / 10}`} LEASE=1`
 
-/** Sets a shaper for the session and stores it for Save config. */
 /** Uses a shaper on one axis; `save` also saves it to printer.cfg without restarting Klipper. */
 export const applyShaperCommand = (axis: string, type: string, freq: number, damping?: number | null, save = false) =>
   `VO_SHAKETUNE_APPLY AXIS=${axis.toUpperCase()} SHAPER=${type.toLowerCase()}${gcode` FREQ=${Math.round(freq * 10) / 10}`}${damping != null && Number.isFinite(damping) && damping > 0 ? gcode` DAMPING=${Math.round(damping * 1000) / 1000}` : ''}${save ? ' SAVE=1' : ''}`
@@ -164,11 +155,8 @@ export const vibrationsSpeedCount = (o: Pick<VibrationsOptions, 'minSpeed' | 'ma
 
 /** A result file's name, read into its time and label: 20261206-213000.json or 20261206-213000-X.json. */
 export function parseResultFilename(filename: string): { time: number | null; label: string | null } {
-  const m = /^(\d{4})(\d{2})(\d{2})[-_](\d{2})(\d{2})(\d{2})(?:[-_](.+?))?\.json$/.exec(filename)
-  if (!m) return { time: null, label: null }
-  const [, y, mo, d, h, mi, s, label] = m
-  const time = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)).getTime()
-  return { time: Number.isFinite(time) ? time : null, label: label ?? null }
+  const m = /^(\d{8}[-_]\d{6})(?:[-_](.+?))?\.json$/.exec(filename)
+  return m ? { time: sessionTime(m[1]), label: m[2] ?? null } : { time: null, label: null }
 }
 
 export type ResultEntry = { tool: ShakeTuneTool; filename: string; path: string; modified: number; time: number; label: string | null }
@@ -230,21 +218,8 @@ export function resultRuns(entries: ResultEntry[]): ResultRun[] {
 
 // ---------------------------------------------------------------- reading helpers
 
-type Json = unknown
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Obj = Record<string, any>
-
-const isObj = (v: Json): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
-const num = (v: Json): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const str = (v: Json): string | null => (typeof v === 'string' ? v : null)
-/** An array of numbers; null where an entry isn't a finite number. */
-const nums = (v: Json): number[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'number' && Number.isFinite(x) ? x : NaN)) : [])
 const matrix = (v: Json): number[][] => (Array.isArray(v) && v.every(Array.isArray) ? v.map(nums) : [])
-const pair = (v: Json): [number, number] | null => {
-  const p = nums(v)
-  return p.length === 2 && p.every(Number.isFinite) ? [p[0], p[1]] : null
-}
-const strings = (v: Json): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
 /** A dict keyed by numbers, written as [key, value] pairs, or as an object. */
 function pairs(v: Json): [number, Json][] {

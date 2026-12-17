@@ -553,7 +553,6 @@
   "phase": {
     "title": "Fáziskorrekció",
     "about": "A gyorsulásmérővel megméri az X- és Y-motorok elektromos cikluson belüli egyenetlenségét, majd a lépések időzítésével ellensúlyozza.",
-    "confirm_empty": "Előbb ürítsd le az asztalt. Távolíts el minden nyomatot és laza tárgyat.",
     "empty_bed": "Kalibrálás előtt ürítsd le az asztalt. A fej gyorsan és hangosan mozog.",
     "not_loaded": "Ebben a Klipperben nincs betöltve a fáziskorrekció.",
     "unavailable": "A nyomtatón nem érhető el fáziskorrekció.",
@@ -618,7 +617,6 @@
     "motor": "Motor",
     "no_motors": "A jelentésben nincs megjeleníthető motor.",
     "no_summary": "A motor egyik mérési pontjához sem maradt korrekció.",
-    "console_output": "Konzol kimenete",
     "estimate": "Becslés",
     "exact": "Pontos",
     "before": "Előtte",

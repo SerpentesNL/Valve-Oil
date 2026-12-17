@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useWidth } from './common'
+import { AxisText, Legend, Tip, TipRow, beside, niceStep, pointerX } from './chart'
 import { t } from '../../i18n'
 
 export type BedSoakChartPoint = { x: number; y: number; name?: string }
@@ -103,16 +104,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="text-[13px] font-semibold">{title}</span>
         {note && <span className="text-[12px] text-ink-3">{note}</span>}
-        {series.length > 1 && (
-          <span className="inline-flex flex-wrap gap-x-3 text-[12px] text-ink-2">
-            {series.map((s) => (
-              <span key={s.name} className="whitespace-nowrap">
-                <i className="mr-1.5 inline-block h-0.5 w-3 rounded-sm align-middle" style={{ background: s.color }} />
-                {s.name}
-              </span>
-            ))}
-          </span>
-        )}
+        {series.length > 1 && <Legend items={series} />}
         <span className="flex-1" />
         <span className="text-[12px] text-ink-3">{unit}</span>
       </div>
@@ -122,8 +114,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
           height={chartH}
           className="block"
           onPointerMove={(e) => {
-            const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-            const px = e.clientX - r.left
+            const px = pointerX(e)
             setPointerIn(true)
             onHover(px >= LEFT && px <= LEFT + plotW ? xMin + ((px - LEFT) / plotW) * (xMax - xMin) : null)
           }}
@@ -133,16 +124,16 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
           {yTicks.map((y) => (
             <g key={`y${y}`}>
               <line x1={LEFT} x2={LEFT + plotW} y1={sy(y)} y2={sy(y)} stroke="var(--line)" />
-              <text x={LEFT - 6} y={sy(y) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
+              <AxisText x={LEFT - 6} y={sy(y) + 4} textAnchor="end">
                 {fmtTick(y)}
-              </text>
+              </AxisText>
             </g>
           ))}
           <line x1={LEFT} x2={LEFT + plotW} y1={top + plotH} y2={top + plotH} stroke="var(--line-strong)" />
           {xTicks.map((x) => (
-            <text key={`x${x}`} x={sx(x)} y={top + plotH + 15} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+            <AxisText key={`x${x}`} x={sx(x)} y={top + plotH + 15} textAnchor="middle">
               {x === 0 ? t('common.time.minutes', { m: 0 }) : fmtTick(x)}
-            </text>
+            </AxisText>
           ))}
           {references.map((r, i) => (
             <g key={`r${i}`}>
@@ -188,36 +179,22 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
             })}
         </svg>
         {hx != null && pointerIn && (
-          <div
-            className="pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug whitespace-nowrap"
-            style={{ left: sx(hx) > width / 2 ? undefined : sx(hx) + 12, right: sx(hx) > width / 2 ? width - sx(hx) + 12 : undefined, top: top, boxShadow: 'var(--shadow-overlay)' }}
-          >
+          <Tip style={{ ...beside(sx(hx), width), top }}>
             <div className="mb-0.5 text-ink-3">{timeLabel(hx)}</div>
             {series.map((s) => {
               const p = nearest(s, hx)
               return p ? (
-                <div key={s.name} className="flex items-center gap-1.5">
-                  <i className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />
-                  <b className="num">{s.format(p.y)}</b>
-                  <span className="text-ink-3">
-                    {s.name}
-                    {p.name ? ` · ${p.name}` : ''}
-                  </span>
-                </div>
+                <TipRow key={s.name} color={s.color} value={s.format(p.y)}>
+                  {s.name}
+                  {p.name ? ` · ${p.name}` : ''}
+                </TipRow>
               ) : null
             })}
-          </div>
+          </Tip>
         )}
       </div>
     </div>
   )
-}
-
-function niceStep(raw: number) {
-  if (!(raw > 0)) return 1
-  const p = 10 ** Math.floor(Math.log10(raw))
-  const n = raw / p
-  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p
 }
 
 function fmtTick(v: number) {

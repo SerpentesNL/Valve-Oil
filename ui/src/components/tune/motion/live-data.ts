@@ -41,8 +41,6 @@ export function responsePlane(phase: string, holdAxis: 'x' | 'y' | null): Plane 
 
 export class LiveData {
   spectrum: SpectrumFrame | null = null
-  /** Spectrum frames taken, which renderers compare to see a new one. */
-  version = 0
   /** The drawn spectrum, log10 of power, easing towards the newest frame. */
   shown: Record<Plane, Float32Array> = { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), sum: new Float32Array(0) }
   /** The highest of the sum's levels since peak hold was reset, as log10 of power. */
@@ -101,7 +99,6 @@ export class LiveData {
     const sum = this.target.sum
     for (let i = 0; i < n; i++) if (sum[i] > this.hold[i]) this.hold[i] = sum[i]
     this.spectrum = f
-    this.version++
     const slot = this.rowCount % WATERFALL_ROWS
     let row = this.rows[slot]
     if (!row || row.length !== n) row = this.rows[slot] = new Uint16Array(n)
