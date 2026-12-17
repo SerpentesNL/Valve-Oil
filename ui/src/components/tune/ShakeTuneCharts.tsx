@@ -4,7 +4,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
-import { AxisText, Legend, Tip, TipRow, beside, fmtValue, niceStep, pointerX } from './chart'
+import { Legend, TipRow, fmtValue, niceStep } from './chart'
+import { AxisText, beside, pointerX } from '../chart'
+import { ChartTip } from '../ui'
 import { t } from '../../i18n'
 
 const LEFT = 52
@@ -224,7 +226,7 @@ export function LineChart({
         {hi_ != null && <line x1={sx(x[hi_])} x2={sx(x[hi_])} y1={TOP} y2={TOP + plotH} stroke="var(--ink-2)" strokeOpacity={0.6} />}
       </svg>
       {hi_ != null && (
-        <Tip style={{ ...beside(sx(x[hi_]), width), top: TOP }}>
+        <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(x[hi_]), width), top: TOP }}>
           <div className="mb-0.5 text-ink-3">{xLabel(x[hi_])}</div>
           {series.map((s) =>
             Number.isFinite(s.y[hi_]) ? (
@@ -233,7 +235,7 @@ export function LineChart({
               </TipRow>
             ) : null,
           )}
-        </Tip>
+        </ChartTip>
       )}
     </div>
   )

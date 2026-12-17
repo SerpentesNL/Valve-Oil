@@ -1,7 +1,9 @@
 import { memo, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
-import { AxisText, Tip, signed } from './chart'
+import { signed } from './chart'
+import { AxisText } from '../chart'
+import { ChartTip } from '../ui'
 import { t } from '../../i18n'
 
 /**
@@ -100,7 +102,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
         })}
       </svg>
       {hover && hz != null && (
-        <Tip wrap style={{ left: Math.min(sx(hx) + cw / 2 + 6, width - 200), top: Math.max(0, sy(hy) - 30) }}>
+        <ChartTip style={{ left: Math.min(sx(hx) + cw / 2 + 6, width - 200), top: Math.max(0, sy(hy) - 30) }}>
           {marked.get(`${hover.row}:${hover.col}`)?.map((l) => (
             <div key={l} className="mb-0.5 font-semibold text-warn">
               {l}
@@ -112,7 +114,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
           <div className="num font-bold">
             Z {fmt(hz)} {unit}
           </div>
-        </Tip>
+        </ChartTip>
       )}
     </div>
   )
