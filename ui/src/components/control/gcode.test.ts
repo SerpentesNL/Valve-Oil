@@ -165,12 +165,12 @@ describe('numbers sent to Klipper', () => {
   })
 
   it('that Klipper would misread are found, in G-code words and in parameters', () => {
-    for (const script of ['G1 X1e-7 F7800', '_CLIENT_LINEAR_MOVE X=1E-7 F=7800', 'SET_VELOCITY_LIMIT VELOCITY=1e+21',
+    for (const script of ['G1 X1e-7 F7800', '_CLIENT_LINEAR_MOVE X=1E-7 F=7800', 'VO_BOX_RFID_WRITE SLOT=1e-7 FILAMENT=1 COLORS=00E676', 'SET_VELOCITY_LIMIT VELOCITY=1e+21',
       `SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${NaN}`, `M104 S${Infinity}`, 'G90\nG1 Z-5e-7']) {
       expect(misreadGcodeNumber(script), script).not.toBeNull()
     }
     for (const script of ['G1 X0.000001 F7800', 'M117 Done in 1e5 seconds', 'RESPOND MSG="1e-7"', 'BED_MESH_PROFILE LOAD=default',
-      'SET_GCODE_OFFSET Z_ADJUST=+0.01 MOVE=1', 'EXCLUDE_OBJECT NAME="PART;1E5"']) {
+      'SET_GCODE_OFFSET Z_ADJUST=+0.01 MOVE=1', 'EXCLUDE_OBJECT NAME="PART;1E5"', 'VO_BOX_RFID_WRITE SLOT=1 FILAMENT=1 COLORS=00E676']) {
       expect(misreadGcodeNumber(script), script).toBeNull()
     }
   })
