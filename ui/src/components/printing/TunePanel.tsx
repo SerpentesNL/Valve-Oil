@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowDownToLine, Droplet, Fan, Gauge, Spline } from 'lucide-react'
-import { Choices, Dialog, Stepper } from '../ui'
+import { ArrowDownToLine, Droplet, Fan, Gauge, Moon, Spline } from 'lucide-react'
+import { Choices, Dialog, Notice, Stepper } from '../ui'
 import { send, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { fanLabel } from '../control/Outputs'
 import { useKlippyReady, usePrinter } from '../../state/printer'
@@ -9,6 +9,7 @@ import { t, type MessageKey } from '../../i18n'
 
 // The in-print Tune panel, as the touchscreen's Tune screen: speed, flow, pressure advance (where Klipper reports it),
 // and Z offset, then the part, aux, and exhaust fans, each as − value +. Heater targets are on Home's Temperatures card.
+// Quiet hours slow the moves themselves and leave M220 alone, so the speed tile still shows the operator's own factor.
 
 const Z_STEPS = [0.005, 0.01, 0.05]
 
@@ -31,9 +32,15 @@ export function TuneDialog({ onClose }: { onClose: () => void }) {
     const qidi = QIDI_FANS.filter((f) => s.objects.includes(f.obj))
     return qidi.length ? qidi : s.objects.includes('fan') ? PART_FAN_ONLY : NO_FANS
   })
+  const quietSpeed = usePrinter((s) => (s.status.vo_quiet_hours?.slowing === true ? Number(s.status.vo_quiet_hours.speed) : null))
   return (
     <Dialog open onClose={onClose} title={t('home.tune.title')} size="wide">
       <div className="grid gap-3">
+        {quietSpeed != null && Number.isFinite(quietSpeed) && (
+          <Notice tone="info" icon={<Moon size={15} />}>
+            {t('home.tune.quiet_hours', { speed: quietSpeed })}
+          </Notice>
+        )}
         <div className={`grid gap-2.5 ${hasPa ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
           <PercentTile factor="speed_factor" icon={<Gauge size={14} />} label={t('common.speed')} command="M220" step={5} min={10} max={500} />
           <PercentTile factor="extrude_factor" icon={<Droplet size={14} />} label={t('home.tune.flow')} command="M221" step={1} min={50} max={200} />

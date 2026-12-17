@@ -2,14 +2,18 @@
 //! Tune panel as − value + rows. Speed, flow, pressure advance where Klipper reports it, and Z offset on the left with
 //! the Z offset steps under them; the fans the printer has and the polar cooler's switch where it is offered, then
 //! Objects and Pause at layer when the print offers them, on the right. Heater targets are on the heaters' chart.
+//! While quiet hours slow the print, a notice across the top says so. Quiet hours scale the moves themselves and leave
+//! `M220` alone, so Speed still shows and sends the operator's own factor.
 
 use super::super::frame::CONTENT;
 use super::Z_STEPS;
 use super::{next, objects, pause_layer, shown, value_text, Knob, PrintAction, PrintView};
 use crate::data::commands::print::tune_fans;
 use crate::data::control::polar_cooler;
+use crate::data::i18n::Language;
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
+use crate::gfx::icons::Icon;
 use crate::gfx::text::{baseline, TextStyle};
 use crate::ui::frame::Ui;
 use crate::ui::step::{Ring, Step};
@@ -21,10 +25,57 @@ use super::super::Action;
 const GAP: f32 = 12.0;
 const ROW: f32 = 64.0;
 
+/// Valve Oil's quiet hours module.
+pub const QUIET_HOURS: &str = "vo_quiet_hours";
+
+/// The speed quiet hours slow the print to in %, while they slow it.
+pub fn quiet_speed(s: &State) -> Option<f64> {
+    let p = &s.printer;
+    let slowing = p.get(QUIET_HOURS, "slowing").as_bool() == Some(true);
+    p.num(QUIET_HOURS, "speed").filter(|v| slowing && v.is_finite())
+}
+
+/// VO UI's `home.tune.quiet_hours`.
+fn quiet_text(language: Language, speed: f64) -> String {
+    let speed = crate::data::gcode::number(speed);
+    match language {
+        Language::English => format!("Quiet hours slow this print to {speed}%."),
+        Language::Hungarian => format!("A csendes órák {speed}%-ra lassítják ezt a nyomtatást."),
+        Language::Russian => format!("Тихие часы замедляют эту печать до {speed}%."),
+    }
+}
+
+/// VO UI's `Notice` in its info tone across the top of `area`, with the moon. Returns its height.
+fn quiet_notice(ui: &mut Ui<Action>, area: Rect, text: &str) -> f32 {
+    let t = ui.theme;
+    let (tint, accent_ink, ink) = (t.accent_tint, t.accent_ink, t.ink);
+    let style = TextStyle::new(15.0, 400);
+    let lines = widgets::wrap(ui, text, &style, area.w - 24.0 - 16.0 - 10.0, 2);
+    let h = lines.len() as f32 * lh(15.0) + 20.0;
+    ui.push(Step::Box { r: Rect::new(area.x, area.y, area.w, h), radius: 8.0, fill: tint, ring: None });
+    let x = area.x + 12.0;
+    ui.push(Step::Icon {
+        icon: Icon::Moon,
+        x,
+        y: area.y + 10.0 + (lh(15.0) - 16.0) / 2.0,
+        size: 16.0,
+        color: accent_ink,
+    });
+    for (i, l) in lines.iter().enumerate() {
+        widgets::text(ui, x + 16.0 + 10.0, area.y + 10.0 + i as f32 * lh(15.0), lh(15.0), l, style, ink);
+    }
+    h
+}
+
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let p = &s.printer;
-    let col = (CONTENT.w - GAP) / 2.0;
-    let (left, right) = CONTENT.split_left(col, GAP);
+    let mut area = CONTENT;
+    if let Some(speed) = quiet_speed(s) {
+        let h = quiet_notice(ui, area, &quiet_text(s.language(), speed));
+        area = Rect::new(area.x, area.y + h + GAP, area.w, area.h - h - GAP);
+    }
+    let col = (area.w - GAP) / 2.0;
+    let (left, right) = area.split_left(col, GAP);
 
     // Speed, flow, pressure advance, and Z offset, with the Z steps under them.
     let z_step = Z_STEPS[view.z_step.min(Z_STEPS.len() - 1)];
@@ -211,6 +262,22 @@ mod tests {
         let (s, v) = crate::fixture::load(&path).unwrap();
         let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
         build(&s, &look, &v, &Fonts::new(), None).hits.into_iter().map(|(_, a)| a).collect()
+    }
+
+    #[test]
+    fn quiet_hours_notice_only_while_they_slow_the_print() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tune-quiet-hours.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        assert_eq!(quiet_speed(&s), Some(75.0));
+        assert_eq!(quiet_text(Language::English, 75.0), "Quiet hours slow this print to 75%.");
+        s.printer.merge(&json!({QUIET_HOURS: {"slowing": false}}));
+        assert_eq!(quiet_speed(&s), None, "active between prints, or not slowing");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tune.json");
+        let (s, _) = crate::fixture::load(&path).unwrap();
+        assert_eq!(quiet_speed(&s), None, "no module");
+        let mut p = crate::data::printer::Printer::default();
+        p.set_objects(&json!({"objects": [QUIET_HOURS]}));
+        assert_eq!(p.subscription()["objects"][QUIET_HOURS], json!(["slowing", "speed"]));
     }
 
     #[test]

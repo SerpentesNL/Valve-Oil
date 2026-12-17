@@ -154,6 +154,8 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     // The tag write under way, not each reader's last poll.
     ("vo_box_rfid", &["job"]),
     ("vo_load_alert", &["pause"]),
+    // Tune's notice while quiet hours slow the print, not whether they're active between prints.
+    (crate::screens::print_flow::tune::QUIET_HOURS, &["slowing", "speed"]),
     // Whether a Box step's flow recovery is wiping the nozzle ("Purging").
     ("vo_box_flow_recovery", &["wiping"]),
     // The slots a print uses and the slots being moved, not the slots waiting their turn.

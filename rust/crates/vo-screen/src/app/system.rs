@@ -389,13 +389,15 @@ impl App {
                 || settings.ask.is_some()
                 || settings.time_zone.is_some()
                 || settings.timelapse.is_some()
-                || settings.choose.is_some())
+                || settings.choose.is_some()
+                || settings.quiet_hours.is_some())
         {
             self.view.settings.edit = None;
             self.view.settings.ask = None;
             self.view.settings.time_zone = None;
             self.view.settings.timelapse = None;
             self.view.settings.choose = None;
+            self.view.settings.quiet_hours = None;
             self.state.system.time_zone.error.clear();
         }
         if self.view.tab != Tab::Settings {
@@ -796,7 +798,7 @@ impl App {
         let ui =
             crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());
         let max = if printer {
-            settings::printer::max_scroll(&ui, &self.state)
+            settings::printer::max_scroll(&ui, &self.state, local.quiet_hours)
         } else {
             settings::screen::max_scroll(&ui, &self.state)
         };
@@ -880,6 +882,7 @@ impl App {
                 local.timelapse = None;
                 local.choose = None;
                 local.mesh_keypad = None;
+                local.quiet_hours = None;
                 local.bed_screws.open = false;
             }
             Act::TimeZone => {
@@ -971,6 +974,28 @@ impl App {
             Act::BoxRunout(mode) => {
                 if self.state.printer.ready() {
                     self.send(commands::box_runout(mode));
+                }
+            }
+            Act::QuietSwitch(name, on) => {
+                if self.state.printer.ready() {
+                    self.send(commands::vo_switch(name, on));
+                }
+            }
+            Act::QuietStep(n, up) => {
+                let next = n.step(n.read(&self.state.printer), up);
+                if let Some(v) = next.filter(|_| self.state.printer.ready()) {
+                    self.send(commands::vo_number(n.variable(), v));
+                }
+            }
+            Act::QuietHour(end, hour) => {
+                local.choose = None;
+                let saved = settings::printer::quiet_window(&self.state.printer);
+                let mut hours = local.quiet_hours.unwrap_or(saved);
+                hours[end.min(1)] = hour.min(23);
+                // Equal hours make no window, so they stay here, unsaved, until one changes, as VO UI keeps them.
+                local.quiet_hours = (hours[0] == hours[1]).then_some(hours);
+                if hours[0] != hours[1] && hours != saved && self.state.printer.ready() {
+                    self.send(commands::quiet_hours_window(hours));
                 }
             }
             Act::MeshOpen(field, axis) => {
@@ -2114,6 +2139,42 @@ mod tests {
         app.settings_act(Act::PolarCoolerAttached(true));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Pause));
         assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6, "nothing while Klipper isn't ready");
+    }
+
+    #[test]
+    fn quiet_hours_are_saved_with_klipper_ready_and_equal_hours_wait_unsaved() {
+        use settings::printer::QuietNumber;
+        let mut app = app("tests/fixtures/settings-printer-quiet-hours.json");
+        let sent = |app: &App| asked(app, |r| matches!(r, Req::Action));
+        app.state.printer.klippy = Klippy::Shutdown;
+        app.settings_act(Act::QuietSwitch("vo_quiet_hours", false));
+        app.settings_act(Act::QuietStep(QuietNumber::Speed, true));
+        app.settings_act(Act::QuietHour(0, 21));
+        assert_eq!(sent(&app), 0, "nothing while Klipper isn't ready");
+        app.state.printer.klippy = Klippy::Ready;
+        app.settings_act(Act::QuietSwitch("vo_quiet_hours", false));
+        app.settings_act(Act::QuietStep(QuietNumber::Speed, true));
+        app.settings_act(Act::QuietStep(QuietNumber::Exhaust, false));
+        assert_eq!(sent(&app), 3);
+        // The fixture saves 23 to 7. A start of 7 is no window: kept, shown, and not saved.
+        app.settings_act(Act::Choose(Some(settings::Choose::QuietHour(0))));
+        app.settings_act(Act::QuietHour(0, 7));
+        assert_eq!(app.view.settings.choose, None);
+        assert_eq!(app.view.settings.quiet_hours, Some([7, 7]));
+        assert_eq!(sent(&app), 3);
+        // An end of 9 makes it one: both hours go together.
+        app.settings_act(Act::QuietHour(1, 9));
+        assert_eq!(app.view.settings.quiet_hours, None);
+        assert_eq!(sent(&app), 4);
+        // Picking the saved hours again sends nothing.
+        app.settings_act(Act::QuietHour(0, 23));
+        assert_eq!(sent(&app), 4);
+        // Leaving the pane drops hours picked equal.
+        app.settings_act(Act::QuietHour(1, 23));
+        assert_eq!(app.view.settings.quiet_hours, Some([23, 23]));
+        app.settings_act(Act::Pane(settings::Pane::Screen));
+        assert_eq!(app.view.settings.quiet_hours, None);
+        assert_eq!(sent(&app), 4);
     }
 
     #[test]
