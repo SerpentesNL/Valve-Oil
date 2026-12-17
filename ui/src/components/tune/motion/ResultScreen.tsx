@@ -2,7 +2,7 @@
 // Input shaper leads with what the printer uses and lets each axis switch between the run's recommended shapers.
 import { memo, useState } from 'react'
 import { Check, CircleCheck, Download, Info, Trash2, TriangleAlert } from 'lucide-react'
-import { confirm, Loading, Segmented, Spinner, Notice } from '../../ui'
+import { Loading, Segmented, Spinner, Notice, confirmDelete } from '../../ui'
 import { attempt } from '../../toast'
 import { send } from '../../control/common'
 import { useObject } from '../../../state/printer'
@@ -57,7 +57,7 @@ export function ResultRow({ on, time, note, label, onClick }: { on: boolean; tim
 function RunActions({ run, onDeleted }: { run: ResultRun; onDeleted: () => void }) {
   const remove = async () => {
     const names = run.entries.map((e) => e.filename).join(', ')
-    if (await confirm({ title: t('tune.shaketune.delete_title'), body: t('tune.shaketune.delete_body', { name: names }), confirm: t('common.delete'), danger: true })) {
+    if (await confirmDelete(t('tune.shaketune.delete_title'), t('tune.shaketune.delete_body', { name: names }))) {
       await attempt(async () => {
         for (const e of run.entries) await deleteResult(e.path)
       })

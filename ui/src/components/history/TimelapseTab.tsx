@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Archive, Download, Ellipsis, Film, Image as ImageIcon, Pencil, Play, Settings2, Trash2, Video } from 'lucide-react'
-import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirm } from '../ui'
+import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirmDelete } from '../ui'
 import { href } from '../../lib/router'
 import { saveUrl } from '../../lib/browser'
 import { attempt, toast } from '../toast'
@@ -302,7 +302,7 @@ const download = (path: string) => saveUrl(fileUrl(path), path.split('/').pop() 
 
 async function remove(item: TimelapseItem) {
   const paired = item.kind === 'video' && item.poster ? item.poster : null
-  const ok = await confirm({ title: t('history.timelapse.delete_title'), body: t(paired ? 'history.timelapse.delete_body_paired' : 'history.timelapse.delete_body', { file: item.file.path }), confirm: t('common.delete'), danger: true })
+  const ok = await confirmDelete(t('history.timelapse.delete_title'), t(paired ? 'history.timelapse.delete_body_paired' : 'history.timelapse.delete_body', { file: item.file.path }))
   if (!ok) return false
   await attempt(async () => {
     await client.call('server.files.delete_file', { path: `timelapse/${item.file.path}` })

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, Ellipsis, Fan, Flame, Snowflake, Thermometer } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Field, MenuButton } from '../ui'
+import { CancelButton, Card, Dialog, Empty, Field, MenuButton, KV } from '../ui'
 import { TempChart } from '../TempChart'
 import { Note, objectLabel, pickObjects, send } from './common'
 import { isActive, useJobActive, usePrinting } from '../../state/job'
@@ -248,12 +248,9 @@ function SensorRow({ obj }: { obj: string }) {
   const lo = st.measured_min_temp as number | undefined
   const hi = st.measured_max_temp as number | undefined
   return (
-    <div className="row-k">
-      <span className="k truncate">{objectLabel(obj)}</span>
-      <span className="v">
-        {temp != null ? `${temp.toFixed(1)} °C` : '—'}
-        {lo != null && hi != null && <span className="ml-2 text-[11.5px] font-medium text-ink-3">{`${lo.toFixed(0)}–${hi.toFixed(0)}`}</span>}
-      </span>
-    </div>
+    <KV k={objectLabel(obj)} kClassName="truncate">
+      {temp != null ? `${temp.toFixed(1)} °C` : '—'}
+      {lo != null && hi != null && <span className="ml-2 text-[11.5px] font-medium text-ink-3">{`${lo.toFixed(0)}–${hi.toFixed(0)}`}</span>}
+    </KV>
   )
 }

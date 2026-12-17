@@ -2,7 +2,7 @@
 // Restore, the live progress of a running measurement, the reports in config/vo_phase_correction/, and How it works.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, Lightbulb, Play, RotateCcw, ScanLine, Square, Trash2, Waves } from 'lucide-react'
-import { Loading, Spinner, Toggle, confirm, Notice } from '../../ui'
+import { Loading, Spinner, Toggle, confirm, Notice, confirmDelete } from '../../ui'
 import { attempt } from '../../toast'
 import { client, useObject, usePrinter } from '../../../state/printer'
 import { useHomedAxes } from '../../control/common'
@@ -457,7 +457,7 @@ function ReportList({ entries, shown, onOpen }: { entries: ReportEntry[]; shown:
 
 function ReportActions({ entry, onDeleted }: { entry: ReportEntry; onDeleted: () => void }) {
   const remove = async () => {
-    if (await confirm({ title: t('tune.phase.delete_title'), body: t('tune.phase.delete_body', { name: entry.filename }), confirm: t('common.delete'), danger: true })) {
+    if (await confirmDelete(t('tune.phase.delete_title'), t('tune.phase.delete_body', { name: entry.filename }))) {
       if (await attempt(async () => (await deleteReport(entry.path), true))) onDeleted()
     }
   }

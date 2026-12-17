@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Download, FolderOpen, Trash2, TriangleAlert } from 'lucide-react'
-import { confirm } from '../ui'
+import { confirmDelete } from '../ui'
 import { attempt } from '../toast'
 import { client } from '../../state/printer'
 import { BED_SOAK_FOLDER, BED_SOAK_ROOT, BedSoakColors, BedSoakRunColors, bedSoakMilestones, bedSoakProblemPoints, type BedSoakRun } from '../../qidi/vo-bed-soak'
@@ -117,7 +117,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
   })
 
   const remove = async (filename: string) => {
-    if (await confirm({ title: t('tune.soak.delete_title'), body: t('tune.soak.delete_body', { name: filename }), confirm: t('common.delete'), danger: true })) {
+    if (await confirmDelete(t('tune.soak.delete_title'), t('tune.soak.delete_body', { name: filename }))) {
       await attempt(() => deleteRun(filename))
       onDeleted()
     }

@@ -36,7 +36,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { Card, Empty, Segmented, SortHeader, Spinner, confirm } from '../ui'
+import { Card, Empty, Segmented, SortHeader, Spinner, confirm, confirmDelete } from '../ui'
 import { attempt, toast } from '../toast'
 import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -232,12 +232,10 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const remove = async (list: FsEntry[]) => {
     list = writable(list)
     if (!list.length) return
-    const ok = await confirm({
-      title: list.length === 1 ? t('files.browser.delete_title_named', { name: list[0].name }) : t('files.browser.delete_title_items', { count: list.length }),
-      body: list.some((e) => e.kind === 'dir') ? t('files.browser.delete_body_folders') : t('files.browser.delete_body'),
-      confirm: t('common.delete'),
-      danger: true,
-    })
+    const ok = await confirmDelete(
+      list.length === 1 ? t('files.browser.delete_title_named', { name: list[0].name }) : t('files.browser.delete_title_items', { count: list.length }),
+      list.some((e) => e.kind === 'dir') ? t('files.browser.delete_body_folders') : t('files.browser.delete_body'),
+    )
     if (!ok) return
     // Every item leaves the list at once, though Moonraker deletes them one at a time.
     const show = hideDeleted(root, list)

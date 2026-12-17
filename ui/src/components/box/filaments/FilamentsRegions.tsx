@@ -5,7 +5,7 @@
 // printer, can be imported.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Download, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from 'lucide-react'
-import { Card, confirm, Empty, Loading, Notice } from '../../ui'
+import { Card, confirm, Empty, Loading, Notice, confirmDelete } from '../../ui'
 import { toast } from '../../toast'
 import { errorText, saveBlob, useMedia } from '../../../lib/browser'
 import { qidiBoxSlotLabel } from '../../../qidi/qidi-box'
@@ -109,7 +109,7 @@ export function useFilamentsRegions() {
   const remove = async (f: VoFilament) => {
     const inUse = (slots: number[]) => toast(t('box.filaments.in_use', { name: f.name, slots: slotList(slots) }), 'error')
     if (f.inUse.length) return inUse(f.inUse)
-    const ok = await confirm({ title: t('box.filaments.delete_title'), body: t('box.filaments.delete_body', { name: f.name }), confirm: t('common.delete'), danger: true })
+    const ok = await confirmDelete(t('box.filaments.delete_title'), t('box.filaments.delete_body', { name: f.name }))
     if (!ok) return
     try {
       await deleteFilament(f)

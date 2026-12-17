@@ -8,7 +8,7 @@ import { displayName } from '../../lib/format'
 import { saveBlob, useMedia } from '../../lib/browser'
 import { csvHeader, exportValue, filterJobs, fmtDateTime, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
-import { Cell, Thumb, confirmDelete } from './bits'
+import { Cell, Thumb, askDeleteJob } from './bits'
 import { StatusPill } from '../files/cells'
 import { JobDialog } from './JobDialog'
 import { t } from '../../i18n'
@@ -179,7 +179,7 @@ export function JobsCard() {
                           label={t('history.jobs.job_actions')}
                           items={[
                             { label: t('history.jobs.details'), onSelect: () => setOpen(j.job_id) },
-                            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => confirmDelete(j) },
+                            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => askDeleteJob(j) },
                           ]}
                         />
                       </td>

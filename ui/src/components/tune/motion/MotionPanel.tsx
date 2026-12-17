@@ -2,7 +2,7 @@
 // accelerometer on Live and while a tool runs, and otherwise the picked tool's opened run. Tune's Motion tab renders it.
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Trash2, X } from 'lucide-react'
-import { confirm, Loading, Spinner, Notice } from '../../ui'
+import { confirm, Loading, Spinner, Notice, confirmDelete } from '../../ui'
 import { attempt } from '../../toast'
 import { send } from '../../control/common'
 import { useObject, usePrinter } from '../../../state/printer'
@@ -289,7 +289,7 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
   const filename = path.split('/').pop() ?? path
   const { time, label } = parseResultFilename(filename)
   const remove = async () => {
-    if (await confirm({ title: t('tune.shaketune.delete_title'), body: t('tune.shaketune.delete_body', { name: filename }), confirm: t('common.delete'), danger: true })) {
+    if (await confirmDelete(t('tune.shaketune.delete_title'), t('tune.shaketune.delete_body', { name: filename }))) {
       await attempt(() => deleteResult(path))
       onClose()
     }

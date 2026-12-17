@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FileX, FileText } from 'lucide-react'
 import { thumbnailUrl, type FileMeta } from '../../state/files'
-import { confirm } from '../ui'
+import { confirmDelete } from '../ui'
 import { attempt } from '../toast'
 import { deleteJob } from '../../state/history'
 import { displayName } from '../../lib/format'
@@ -20,8 +20,8 @@ export function Thumb({ filename, meta, size = 40, exists = true, className = ''
   )
 }
 
-export async function confirmDelete(j: Job) {
-  if (await confirm({ title: t('history.job.delete_title'), body: t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time) }), confirm: t('common.delete'), danger: true })) await attempt(() => deleteJob(j.job_id))
+export async function askDeleteJob(j: Job) {
+  if (await confirmDelete(t('history.job.delete_title'), t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time) }))) await attempt(() => deleteJob(j.job_id))
 }
 
 /** A history table cell: status as a pill, colors as swatches, the rest as text. */

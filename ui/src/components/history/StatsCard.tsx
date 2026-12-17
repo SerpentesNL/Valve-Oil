@@ -1,5 +1,5 @@
 import { ChartColumn, Settings2, Trash2 } from 'lucide-react'
-import { Card, MenuButton, confirm } from '../ui'
+import { Card, MenuButton, confirm, KV } from '../ui'
 import { attempt } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { resetTotals, useHistoryState } from '../../state/history'
@@ -93,15 +93,18 @@ function OutcomeCard({ jobs, allLoaded }: { jobs: Job[]; allLoaded: boolean }) {
           </svg>
           <div className="mt-3 grid gap-0">
             {parts.map((p) => (
-              <div key={p.group} className="row-k">
-                <span className="k flex items-center gap-2">
-                  <i className="swatch" style={{ background: GROUP_COLOR[p.group] }} />
-                  {p.label}
-                </span>
-                <span className="v">
-                  {p.count} <span className="font-medium text-ink-3">· {Math.round((p.count / total) * 100)}%</span>
-                </span>
-              </div>
+              <KV
+                key={p.group}
+                kClassName="flex items-center gap-2"
+                k={
+                  <>
+                    <i className="swatch" style={{ background: GROUP_COLOR[p.group] }} />
+                    {p.label}
+                  </>
+                }
+              >
+                {p.count} <span className="font-medium text-ink-3">· {Math.round((p.count / total) * 100)}%</span>
+              </KV>
             ))}
           </div>
         </>

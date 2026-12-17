@@ -576,6 +576,8 @@ function ask(a: Ask) {
 }
 /** Asks before doing something; resolves true when confirmed. */
 export const confirm = (a: Omit<Ask, 'input'>) => ask(a) as Promise<boolean>
+/** Asks before deleting something, with a red Delete. */
+export const confirmDelete = (title: ReactNode, body: ReactNode) => confirm({ title, body, confirm: t('common.delete'), danger: true })
 /** Asks for a line of text; resolves null when cancelled. */
 export const prompt = (a: Omit<Ask, 'input'> & { input: Ask['input'] }) => ask(a) as Promise<string | null>
 

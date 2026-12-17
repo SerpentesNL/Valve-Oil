@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Cable, Cpu, Database, HardDrive, RotateCcw, Server, Trash2, TriangleAlert, Usb } from 'lucide-react'
-import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm, Notice } from '../ui'
+import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm, Notice, confirmDelete } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, printer, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -212,7 +212,7 @@ function DatabaseCard() {
     run(`r:${name}`, () => client.call('server.database.restore', { filename: name }), t('system.overview.database.restored'))
   }
   const remove = async (name: string) => {
-    if (!(await confirm({ title: t('system.overview.database.delete_title'), body: name, confirm: t('common.delete'), danger: true }))) return
+    if (!(await confirmDelete(t('system.overview.database.delete_title'), name))) return
     run(`d:${name}`, () => client.call('server.database.delete_backup', { filename: name }), t('system.overview.database.deleted'))
   }
   return (

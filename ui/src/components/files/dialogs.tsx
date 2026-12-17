@@ -158,10 +158,9 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
           <summary className="section-label cursor-pointer">{t('files.info.all_metadata')}</summary>
           <div className="mt-2 rounded-xl bg-inset px-3 py-1 shadow-[inset_0_0_0_1px_var(--line)]">
             {rest.map((k) => (
-              <div key={k} className="row-k">
-                <span className="k code">{k}</span>
-                <span className="v code max-w-[60vw] break-all text-[12px] font-normal">{metaText(k, meta?.[k])}</span>
-              </div>
+              <KV key={k} k={k} kClassName="code" vClassName="code max-w-[60vw] break-all text-[12px] font-normal">
+                {metaText(k, meta?.[k])}
+              </KV>
             ))}
           </div>
         </details>
