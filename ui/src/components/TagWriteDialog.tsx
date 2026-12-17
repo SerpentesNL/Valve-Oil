@@ -5,11 +5,9 @@ import { CircleAlert, CircleCheck, Hand, LoaderCircle, Plus, RotateCcw, X } from
 import { Choices, Dialog, Notice } from './ui'
 import { Spool } from './Spool'
 import { toast } from './toast'
-import { useStore } from '../lib/store'
-import { boxCommands, filamentLists, tagSets, useTagFormat, type BoxState, type QidiBoxSlot, type TagFormat } from '../state/box'
+import { boxCommands, tagSets, useTagFormat, type BoxState, type QidiBoxSlot, type TagFormat } from '../state/box'
 import { printer, runGcode, usePrinter } from '../state/printer'
-import { useNozzleLimit } from '../state/filament-library'
-import { withinNozzle } from '../state/filament-library-model'
+import { useNozzleFilaments } from '../state/filament-library'
 import { ColorSwatches, FilamentPicker } from './box/FilamentPicker'
 import { colorLabel, inUseColors, libraryFilament } from './box/filament-choices'
 import { BoxScene } from './box/BoxScene'
@@ -52,10 +50,8 @@ function refusal(layout: string, reason?: string, code?: string) {
 const BOLD = { b: (x: ReactNode) => <b>{x}</b> }
 
 export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
-  const lists = useStore(filamentLists, (l) => l)
   // Tags offer only what this printer's nozzle can print.
-  const maxTemp = useNozzleLimit()
-  const database = useMemo(() => withinNozzle(lists.database ?? [], maxTemp), [lists.database, maxTemp])
+  const database = useNozzleFilaments()
   const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
   const job = usePrinter((s) => s.status.vo_box_rfid?.job as TagJob | undefined)
 

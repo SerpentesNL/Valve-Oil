@@ -2,18 +2,17 @@
 // the running dry on Home's print card. The dialog picks a filament from the library, which fills in its drying
 // temperature and time, asks for an empty bed, waits while VO_BED_DRY homes and moves the bed down, then says to put the
 // spools on the bed. The VO screen's Dry does the same, with the same wording.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Square, Wind } from 'lucide-react'
 import { CancelButton, Dialog, SectionLabel, Stepper } from '../ui'
 import { FilamentPicker } from '../box/FilamentPicker'
 import { libraryFilament } from '../box/filament-choices'
 import { attempt, toast } from '../toast'
-import { useStore } from '../../lib/store'
 import { errorText } from '../../lib/browser'
 import { fmtDuration } from '../../lib/format'
-import { ensureFilamentLists, filamentLists, useBox } from '../../state/box'
-import { useNozzleLimit } from '../../state/filament-library'
-import { BED_DRY_HOURS, BED_DRY_TEMP, withinNozzle } from '../../state/filament-library-model'
+import { ensureFilamentLists, useBox } from '../../state/box'
+import { useNozzleFilaments } from '../../state/filament-library'
+import { BED_DRY_HOURS, BED_DRY_TEMP } from '../../state/filament-library-model'
 import { BED_DRY_FALLBACK, BED_DRY_STOP, bedDryCommand, bedDryValues, clampDryHours, clampDryTemp, defaultDryFilament, nextDryStep, toolheadFilamentId, type DryEvent, type DryStep } from '../../state/bed-dry'
 import { useBedDry, useBedDryHome, useBedDryLeft } from '../../state/job'
 import { runGcode } from '../../state/printer'
@@ -37,9 +36,7 @@ export function DryButton() {
 }
 
 function DryDialog({ onClose }: { onClose: () => void }) {
-  const lists = useStore(filamentLists, (l) => l)
-  const maxTemp = useNozzleLimit()
-  const database = useMemo(() => withinNozzle(lists.database ?? [], maxTemp), [lists.database, maxTemp])
+  const database = useNozzleFilaments()
   const box = useBox()
   const toolhead = toolheadFilamentId(box)
   const running = useBedDry() != null

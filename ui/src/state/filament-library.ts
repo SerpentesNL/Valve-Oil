@@ -1,6 +1,7 @@
 // Valve Oil's filament library (filament-library-model.ts), from the filament service the printer's nginx serves at
 // /vo-filaments/api. Two stores: the Box pickers' filaments, read from the service's QIDI shape, and the whole library
 // for the Filaments page. A change saved on the page updates both, so every picker offers it at once.
+import { useMemo } from 'react'
 import { createStore, patcher, useStore } from '../lib/store'
 import { onKlippyReady, printer, serviceOrigin, usePrinter, type PrinterState } from './printer'
 import type { Lists } from './box-model'
@@ -12,6 +13,7 @@ import {
   voFilamentsApiBase,
   voFilamentsRequest,
   VoFilamentsError,
+  withinNozzle,
   type VoFilament,
   type VoFilamentEntry,
   type VoLibrary,
@@ -143,3 +145,10 @@ export function nozzleLimit(s: PrinterState) {
 }
 
 export const useNozzleLimit = () => usePrinter(nozzleLimit)
+
+/** The Box pickers' filaments that this printer's nozzle can print. */
+export function useNozzleFilaments() {
+  const database = useStore(filamentLists, (l) => l.database)
+  const maxTemp = useNozzleLimit()
+  return useMemo(() => withinNozzle(database ?? [], maxTemp), [database, maxTemp])
+}

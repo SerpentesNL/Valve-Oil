@@ -11,8 +11,7 @@ import { attempt } from '../toast'
 import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
 import { runGcode } from '../../state/printer'
-import { useNozzleLimit } from '../../state/filament-library'
-import { withinNozzle } from '../../state/filament-library-model'
+import { useNozzleFilaments } from '../../state/filament-library'
 import { ColorSwatches, FilamentPicker } from './FilamentPicker'
 import { colorLabel, inUseColors, libraryFilament, sameAsSlots, sameColor, slotSaveLines } from './filament-choices'
 import { send } from '../control/common'
@@ -21,8 +20,7 @@ import { t } from '../../i18n'
 export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
   const lists = useStore(filamentLists, (l) => l)
   const database = useMemo(() => lists.database ?? [], [lists.database])
-  const maxTemp = useNozzleLimit()
-  const pickable = useMemo(() => withinNozzle(database, maxTemp), [database, maxTemp])
+  const pickable = useNozzleFilaments()
   const [filament, setFilament] = useState<string | null>(() => libraryFilament(database, slot.filamentId)?.id ?? null)
   const [color, setColor] = useState<string | null>(slot.color)
 
