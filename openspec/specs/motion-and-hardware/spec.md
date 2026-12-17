@@ -382,7 +382,7 @@ The saved variable `vo_motors_off_minutes` SHALL be `0`, `5` (the default), `10`
 - **THEN** the motors turn off after 5 minutes, and Valve Oil UI and the VO screen show 5 minutes
 
 ### Requirement: Max 4 hotend fan pin
-On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_fan_pin` choose the hotend fan's toolhead board pin, `THR:PA15` (QIDI's) or `THR:PB10`, in any letter case, taking effect when Klipper next starts. Without the variable `printer.cfg`'s pin SHALL be used as written, and `THR:PB10` there SHALL be saved as the variable once Klipper is ready. Any other value SHALL be ignored with a `klippy.log` warning. The fan's tachometer and QIDI's speed check SHALL be unchanged. Valve Oil UI SHALL show the setting on the Max 4 only.
+On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_fan_pin` choose the hotend fan's toolhead board pin, `THR:PA15` (QIDI's) or `THR:PB10`, in any letter case, taking effect when Klipper next starts. Without the variable `printer.cfg`'s pin SHALL be used as written, and `THR:PB10` there SHALL be saved as the variable once Klipper is ready. Any other value SHALL be ignored with a `klippy.log` warning. Valve Oil UI SHALL show the setting on the Max 4 only.
 
 #### Scenario: Fan wired to PB10
 - **WHEN** `vo_hotend_fan_pin` is `thr:pb10` and Klipper starts
