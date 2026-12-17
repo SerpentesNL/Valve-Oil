@@ -57,7 +57,7 @@ const EMPTY = new Set<string>()
  * Scrollback that follows new lines until you scroll away from them, then offers a way back. Flipped puts the
  * newest line at the top, as Fluidd's Flip layout does.
  */
-export function ConsoleOutput({ entries, known, search, flip = false, showTime = true, empty, className = '', style }: { entries: ConsoleEntry[]; known: Set<string>; search?: string; flip?: boolean; showTime?: boolean; empty?: string; className?: string; style?: React.CSSProperties }) {
+export function ConsoleOutput({ entries, known, search, flip = false, showTime = true, empty, className = '' }: { entries: ConsoleEntry[]; known: Set<string>; search?: string; flip?: boolean; showTime?: boolean; empty?: string; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [paused, setPaused] = useState(false)
   const pausedRef = useRef(false)
@@ -88,7 +88,7 @@ export function ConsoleOutput({ entries, known, search, flip = false, showTime =
   }
 
   return (
-    <div className={`relative min-h-0 ${className}`} style={style}>
+    <div className={`relative min-h-0 ${className}`}>
       <div ref={box} onScroll={onScroll} className="console-out h-full overflow-auto rounded-lg bg-inset px-2 py-2 font-mono text-[12px] leading-[1.55] shadow-[inset_0_0_0_1px_var(--line)]" role="log" aria-live="off">
         {ordered.length === 0 && <div className="px-1 text-ink-3">{empty ?? t('console.empty')}</div>}
         {ordered.map((e) => (

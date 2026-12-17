@@ -83,10 +83,8 @@ function usePermissions(root: string, path: string): string | undefined {
   return found?.key === key ? found.permissions : undefined
 }
 
-type Props = { root: string; path: string; onClose: () => void }
-
 /** The editor as a screen: full screen on phones, a tall card on larger screens. */
-export function ConfigEditor(props: Props) {
+export function ConfigEditor({ root, path, onClose }: { root: string; path: string; onClose: () => void }) {
   // On larger screens the card fills the window below wherever it starts (banners above it come and go).
   const box = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState<number | undefined>()
@@ -98,25 +96,6 @@ export function ConfigEditor(props: Props) {
     window.addEventListener('resize', fit)
     return () => (ro.disconnect(), window.removeEventListener('resize', fit))
   }, [])
-  return (
-    <div ref={box} style={{ ['--editor-h' as string]: height ? `${height}px` : undefined }} className="fixed inset-0 z-[45] flex flex-col bg-canvas md:static md:z-auto md:h-[var(--editor-h,calc(100dvh-120px))] md:overflow-hidden md:rounded-[14px] md:bg-surface md:shadow-[var(--shadow-card)]">
-      <EditorBody {...props} route />
-    </div>
-  )
-}
-
-/** The editor over the current screen, for file browsers without an editor route. */
-export function EditorDialog(props: Props) {
-  return (
-    <div className="dialog-backdrop p-0! md:p-4!">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-surface md:h-[calc(100dvh-32px)] md:max-w-[1280px] md:rounded-2xl" style={{ boxShadow: 'var(--shadow-overlay)' }} role="dialog" aria-modal="true">
-        <EditorBody {...props} />
-      </div>
-    </div>
-  )
-}
-
-function EditorBody({ root, path, onClose, route }: Props & { route?: boolean }) {
   const key = `${root}/${path}`
   const name = baseName(path)
   const permissions = usePermissions(root, path)
@@ -140,7 +119,7 @@ function EditorBody({ root, path, onClose, route }: Props & { route?: boolean })
     setChanged(on)
     if (on) {
       dirty.add(key)
-      if (route) guard = { key, hash: location.hash }
+      guard = { key, hash: location.hash }
     } else {
       dirty.delete(key)
       drafts.delete(key)
@@ -219,15 +198,8 @@ function EditorBody({ root, path, onClose, route }: Props & { route?: boolean })
     onClose()
   }
 
-  useEffect(() => {
-    if (route) return
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.cm-search') && close()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  })
-
   return (
-    <>
+    <div ref={box} style={{ ['--editor-h' as string]: height ? `${height}px` : undefined }} className="fixed inset-0 z-[45] flex flex-col bg-canvas md:static md:z-auto md:h-[var(--editor-h,calc(100dvh-120px))] md:overflow-hidden md:rounded-[14px] md:bg-surface md:shadow-[var(--shadow-card)]">
       <div className="flex flex-none items-center gap-1.5 border-b border-line bg-surface px-2 py-2 md:px-3">
         <button className="iconbtn" onClick={close} aria-label={t('common.close')} title={t('common.close')}>
           <ArrowLeft size={18} />
@@ -280,6 +252,6 @@ function EditorBody({ root, path, onClose, route }: Props & { route?: boolean })
         {state === 'loading' && <Loading className="absolute inset-0" size={22} />}
         {state === 'error' && <div className="absolute inset-0 grid place-items-center p-6 text-center text-ink-2">{error}</div>}
       </div>
-    </>
+    </div>
   )
 }

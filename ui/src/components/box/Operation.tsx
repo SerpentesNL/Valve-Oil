@@ -16,6 +16,11 @@ export function Operation({ box }: { box: BoxState }) {
     setPending(false)
   }
   const bad = box.flowPaused && !box.waitingForFilament
+  const stop = (
+    <button className="btn btn-sm" disabled={!ready || pending} onClick={() => send(boxCommands.stop())}>
+      <Square size={12} /> {t('box.operation.stop')}
+    </button>
+  )
   return (
     <div className={`rounded-[14px] px-4 py-3 ${bad ? 'tone-bad' : 'tone-accent'}`} style={{ boxShadow: `inset 0 0 0 1px ${bad ? 'var(--crimson)' : 'color-mix(in srgb, var(--accent) 50%, transparent)'}` }}>
       {box.waitingForFilament ? (
@@ -24,11 +29,7 @@ export function Operation({ box }: { box: BoxState }) {
           <div className="min-w-0 flex-1">
             <div className="font-bold text-ink">{t('box.operation.waiting_filament')}</div>
             <div className="text-ink-2">{t('box.operation.waiting_filament_hint')}</div>
-            <div className="mt-2.5">
-              <button className="btn btn-sm" disabled={!ready || pending} onClick={() => send(boxCommands.stop())}>
-                <Square size={12} /> {t('box.operation.stop')}
-              </button>
-            </div>
+            <div className="mt-2.5">{stop}</div>
           </div>
         </div>
       ) : bad ? (
@@ -46,9 +47,7 @@ export function Operation({ box }: { box: BoxState }) {
               <button className="btn btn-sm btn-primary" disabled={!ready || pending} onClick={() => send(boxCommands.retry())}>
                 <RefreshCw size={13} /> {t('common.retry')}
               </button>
-              <button className="btn btn-sm" disabled={!ready || pending} onClick={() => send(boxCommands.stop())}>
-                <Square size={12} /> {t('box.operation.stop')}
-              </button>
+              {stop}
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, ChevronDown, Gauge, House, Move as MoveIcon, Pipette, Snowflake, Wrench } from 'lucide-react'
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
-import { NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
+import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, usePrinter } from '../../state/printer'
@@ -35,7 +35,6 @@ const setPref = (p: Partial<ReturnType<typeof prefs.get>>) => prefs.set((s) => (
 export function useClientMacro() {
   return usePrinter((s) => (s.objects.includes('gcode_macro _CLIENT_LINEAR_MOVE') ? '_CLIENT_LINEAR_MOVE' : null))
 }
-
 
 /** Whether any stepper is powered. Printers without stepper_enable status count as on. */
 export function useSteppersOn() {
@@ -477,9 +476,9 @@ export function SpeedFlowCard() {
             <span className="section-label flex justify-between">
               {label}
               {value !== 100 && (
-                <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" onClick={() => send(`${command} S100`)}>
+                <ResetButton onClick={() => send(`${command} S100`)}>
                   {t('control.speed_flow.reset')}
-                </button>
+                </ResetButton>
               )}
             </span>
             <Stepper label={label} value={value} step={step} min={1} max={max} unit="%" onChange={(v) => send(gcode`${command} S${Math.round(v)}`)} />

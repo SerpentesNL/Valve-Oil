@@ -1,4 +1,5 @@
 import { gcodeMacroParams, getParamNameForRawGcodeCommand } from './gcode'
+import { uuid } from '../../lib/browser'
 
 // Fluidd's macro settings, read and written in the `fluidd` database namespace under `macros` with Fluidd's shapes
 // (src/store/macros in Fluidd), so categories, aliases, colors, and visibility are the same in both UIs.
@@ -106,13 +107,4 @@ export function macroParams(macro: Pick<Macro, 'name' | 'gcode'>): { name: strin
   const out: { name: string; value: string }[] = []
   for (const p of gcodeMacroParams(macro.gcode)) if (!p.name.startsWith('_') && !out.some((o) => o.name === p.name)) out.push(p)
   return out
-}
-
-// crypto.randomUUID needs a secure context, and the printer is usually reached over plain http.
-function uuid() {
-  const b = crypto.getRandomValues(new Uint8Array(16))
-  b[6] = (b[6] & 0x0f) | 0x40
-  b[8] = (b[8] & 0x3f) | 0x80
-  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }

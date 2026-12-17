@@ -137,7 +137,6 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
       <div className="gp-view" tabIndex={0} onKeyDown={onKey} aria-label={t('preview.viewer.view_label')}>
         <PreviewCanvas
           ref={view}
-          className="absolute inset-0"
           data={data}
           layers={layers}
           bounds={bounds}
