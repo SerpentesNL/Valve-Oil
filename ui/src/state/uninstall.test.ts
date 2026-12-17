@@ -1,13 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-
-function fakeStorage() {
-  const values = new Map<string, string>()
-  return {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, String(value)),
-    removeItem: (key: string) => void values.delete(key),
-  }
-}
+import { fakeStorage } from './test-moonraker'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const job = (state: string, extra: Record<string, unknown> = {}) => ({

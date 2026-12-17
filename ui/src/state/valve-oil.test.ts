@@ -1,17 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Status } from './printer'
+import { fakeStorage } from './test-moonraker'
 
 const UPDATING_KEY = 'vo-status.updating-since'
-
-function fakeStorage(entries: Record<string, string> = {}) {
-  const values = new Map(Object.entries(entries))
-  return {
-    values,
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, String(value)),
-    removeItem: (key: string) => void values.delete(key),
-  }
-}
 
 function statusResponse(busy: boolean) {
   return new Response(

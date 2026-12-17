@@ -1,6 +1,6 @@
 // A stand-in for ./printer's Moonraker client, for tests of the file and history reads: it counts requests,
 // answers them from `fake.answer` (or holds them for the test to answer), and sends notifications and connection
-// changes as Moonraker and the socket would. Tests mock ./printer with `printerMock`.
+// changes as Moonraker and the socket would. Tests mock ./printer with `printerMock`. Also a stand-in for browser storage.
 import { RpcError } from '../moonraker/client'
 
 type Handler = (params: unknown[]) => void
@@ -40,6 +40,17 @@ export function reconnect() {
   fake.state = 'open'
   fake.printer.conn = 'open'
   for (const fn of fake.stateFns) fn('open')
+}
+
+/** localStorage or sessionStorage in memory, starting with `entries`. */
+export function fakeStorage(entries: Record<string, string> = {}) {
+  const values = new Map(Object.entries(entries))
+  return {
+    values,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, String(value)),
+    removeItem: (key: string) => void values.delete(key),
+  }
 }
 
 export const notFound = (what: string) => new RpcError(404, `Metadata not available for <${what}>`)

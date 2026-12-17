@@ -1,5 +1,6 @@
 // How often each screen asks Valve Oil's status service, counted on a page with fake timers.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { fakeStorage } from './test-moonraker'
 
 const clock = { hours: 24, follows_zone: true, country: 'DE', zone_hours: 24 }
 
@@ -31,13 +32,9 @@ async function page(options: { clock404?: boolean } = {}) {
     addEventListener: (type: string, fn: () => void) => void (listeners[type] ??= []).push(fn),
     removeEventListener: (type: string, fn: () => void) => void (listeners[type] = (listeners[type] ?? []).filter((f) => f !== fn)),
   }
-  const memory = () => {
-    const values = new Map<string, string>()
-    return { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v), removeItem: (k: string) => void values.delete(k) }
-  }
   vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', memory())
-  vi.stubGlobal('sessionStorage', memory())
+  vi.stubGlobal('localStorage', fakeStorage())
+  vi.stubGlobal('sessionStorage', fakeStorage())
   vi.stubGlobal('document', doc)
   const asked: string[] = []
   vi.stubGlobal(
