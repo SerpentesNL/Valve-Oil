@@ -33,10 +33,6 @@ export function Card({ title, icon, aside, help, children, className = '', fold 
 }
 
 /**
- * A button that runs its action only after being held, for actions that are hard to undo.
- * Works with mouse, touch, and keyboard (hold Space or Enter).
- */
-/**
  * A finished hold often changes what's under the pointer, as Cancel turning into Print again, and letting go would
  * click that. Drops the click that comes with the pointer's release.
  */
@@ -53,11 +49,13 @@ function swallowReleaseClick() {
   window.addEventListener('pointercancel', done, true)
 }
 
+const HOLD_MS = 1200
 /**
- * A button that acts when held for `holdMs`. With `onTap`, letting go before then (a tap or click, or Enter or Space)
- * calls it instead, for a confirm dialog, so a press that doesn't know about holding still does something.
+ * A button that acts when held for HOLD_MS, for actions that are hard to undo, with mouse, touch, or Space or Enter.
+ * With `onTap`, letting go before then (a tap or click, or Enter or Space) calls it instead, for a confirm dialog, so a
+ * press that doesn't know about holding still does something.
  */
-export function HoldButton({ onHold, onTap, children, holdMs = 1200, className = '', disabled }: { onHold: () => void; onTap?: () => void; children: ReactNode; holdMs?: number; className?: string; disabled?: boolean }) {
+export function HoldButton({ onHold, onTap, children, className = '', disabled }: { onHold: () => void; onTap?: () => void; children: ReactNode; className?: string; disabled?: boolean }) {
   const [holding, setHolding] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const start = (pointer: boolean) => {
@@ -68,7 +66,7 @@ export function HoldButton({ onHold, onTap, children, holdMs = 1200, className =
       setHolding(false)
       if (pointer) swallowReleaseClick()
       onHold()
-    }, holdMs)
+    }, HOLD_MS)
   }
   const stop = () => {
     if (timer.current) clearTimeout(timer.current)
@@ -87,7 +85,7 @@ export function HoldButton({ onHold, onTap, children, holdMs = 1200, className =
       type="button"
       disabled={disabled}
       className={`btn hold btn-danger ${holding ? 'holding' : ''} ${className}`}
-      style={{ ['--hold-ms' as string]: `${holdMs}ms` }}
+      style={{ ['--hold-ms' as string]: `${HOLD_MS}ms` }}
       onPointerDown={() => start(true)}
       onPointerUp={release}
       onPointerLeave={stop}
@@ -230,9 +228,9 @@ export function Notice({ tone, icon, onClose, children, className = '' }: { tone
 }
 
 /** A key and its value on one line, as Fluidd's status labels. */
-export function KV({ k, children, className = '', vClassName = '' }: { k: ReactNode; children: ReactNode; className?: string; vClassName?: string }) {
+export function KV({ k, children, vClassName = '' }: { k: ReactNode; children: ReactNode; vClassName?: string }) {
   return (
-    <div className={`row-k ${className}`}>
+    <div className="row-k">
       <span className="k">{k}</span>
       <span className={`v ${vClassName}`}>{children}</span>
     </div>

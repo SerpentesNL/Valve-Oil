@@ -145,7 +145,7 @@ export function TempActions() {
 
 // ---- macros ----
 /** Home's folding macros card, by category. */
-export function MacrosDeck({ className = '', hideTitle = false }: { className?: string; hideTitle?: boolean }) {
+export function MacrosDeck({ hideTitle = false }: { hideTitle?: boolean }) {
   const { db, loaded } = useMacrosDb()
   const macros = useMacros(db)
   const groups = macroGroups(macros, db)
@@ -155,7 +155,7 @@ export function MacrosDeck({ className = '', hideTitle = false }: { className?: 
   const expanded = hideTitle || unfolded
   const Heading = hideTitle ? 'div' : 'h3'
   return (
-    <section className={`card ${expanded ? 'grow' : 'folded'} ${className}`}>
+    <section className={`card ${expanded ? 'grow' : 'folded'}`}>
       <Heading className="card-title">
         {!hideTitle && <FoldTitle open={unfolded} onToggle={toggle}>
           <Zap size={14} /> {t('control.screen.tab_macros')}

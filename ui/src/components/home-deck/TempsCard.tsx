@@ -67,7 +67,7 @@ function useSensorGroups() {
   return groups
 }
 
-export function TempsCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
+export function TempsCard({ grouped = false }: { grouped?: boolean }) {
   const heaters = usePrinter((s) => heaterObjects(s.objects))
   const groups = useSensorGroups()
   const [chart, setChart] = useState<{ picked: string | null } | null>(null)
@@ -79,7 +79,7 @@ export function TempsCard({ className = '', grouped = false }: { className?: str
   ]
   const chartGroups: ChartGroup[] = groups.map((g) => ({ label: g.label, note: g.humidity != null ? t('home.temps.humidity_note', { pct: g.humidity }) : undefined }))
   return (
-    <section className={`card tc ${open ? '' : 'folded'} ${className}`}>
+    <section className={`card tc ${open ? '' : 'folded'}`}>
       <h3 className="card-title">
         {!grouped && <PhoneFoldTitle fold={fold}>
           <Flame size={14} /> {t('control.screen.tab_temps')}

@@ -24,7 +24,7 @@ const E_LENGTHS = [5, 10, 25, 50]
 
 const sign = (v: number, d: number) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 
-export function ToolheadCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
+export function ToolheadCard({ grouped = false }: { grouped?: boolean }) {
   const homed = useHomedAxes()
   const printing = usePrinting()
   const ctx = printing ? 'printing' : 'idle'
@@ -35,7 +35,7 @@ export function ToolheadCard({ className = '', grouped = false }: { className?: 
   // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
   const { move } = useBedDryHome()
   return (
-    <section className={`card th ${open ? '' : 'folded'} ${className}`}>
+    <section className={`card th ${open ? '' : 'folded'}`}>
       <h3 className="card-title">
         {!grouped && <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>}
         {open && (
@@ -118,11 +118,7 @@ function Fold({ id, ctx, title, icon, def, locked, summary, children }: { id: st
 // ---- Move ----
 function MoveSummary() {
   const [mode] = useMode()
-  return (
-    <>
-      {t('home.toolhead.move_summary', { mode: t(MODES[mode].labelKey), small: MODES[mode].small, big: MODES[mode].big })}
-    </>
-  )
+  return <>{t('home.toolhead.move_summary', { mode: t(MODES[mode].labelKey), small: MODES[mode].small, big: MODES[mode].big })}</>
 }
 
 function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFree: (on: boolean) => void }) {

@@ -12,13 +12,13 @@ const RECENT_ROWS_KEY = 'vo-home-recent-rows'
 // A FileRow's height; the list is capped at 340 px in the narrower layouts.
 const RECENT_ROW_PX = 52
 
-export function RecentFiles({ jobs, className = '', limit = 20, hideTitle = false }: { jobs: HistoryJob[] | null; className?: string; limit?: 5 | 10 | 20; hideTitle?: boolean }) {
+export function RecentFiles({ jobs, limit = 20, hideTitle = false }: { jobs: HistoryJob[] | null; limit?: 5 | 10 | 20; hideTitle?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const fold = usePhoneFold('recent')
   const expanded = hideTitle || fold.open
   const Heading = hideTitle ? 'div' : 'h3'
   return (
-    <section className={expanded ? `card grow ${className}` : 'card folded'}>
+    <section className={expanded ? 'card grow' : 'card folded'}>
       <Heading className="card-title">
         {!hideTitle && (
           <PhoneFoldTitle fold={fold}>

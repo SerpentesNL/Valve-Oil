@@ -10,9 +10,9 @@ export const widgetLabel = (id: WidgetId) => t(`home.editor.widgets.${id}` as Me
 export const panelLabel = (tabs: WidgetId[]) => new Intl.ListFormat(locale(), { style: 'short', type: 'conjunction' }).format(tabs.map(widgetLabel))
 const viewLabel = (c: HomeEditorController) => t(`home.editor.${c.session.active}` as MessageKey)
 
-function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, disabled = false, className = '' }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; disabled?: boolean; className?: string }) {
+function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, disabled = false }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; disabled?: boolean }) {
   const name = label ?? (compact && typeof children === 'string' ? children : undefined)
-  return <button type="button" disabled={disabled} className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''} ${className}`}
+  return <button type="button" disabled={disabled} className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''}`}
     onClick={onClick} title={name} aria-label={name}>
     {icon}{children && <span className="home-editor-button-text">{children}</span>}
   </button>

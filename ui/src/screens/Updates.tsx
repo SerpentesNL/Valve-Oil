@@ -58,13 +58,7 @@ import { t, type MessageKey } from '../i18n'
 /** A time later today as just the time, and one on another day with its date. */
 const fmtSoon = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? fmtTime(ms) : fmtDateTime(ms))
 
-function DontPowerOff() {
-  return <>{t('updates.dont_power_off')}</>
-}
-/** "Don't turn the printer off until it finishes.", looked up as it's shown. */
-export const DONT_POWER_OFF = <DontPowerOff />
-
-export function reconnectText(s: ValveOilState) {
+function reconnectText(s: ValveOilState) {
   const minutes = reconnectingLongMinutes(s)
   return minutes != null ? t('updates.reconnecting_long', { count: minutes }) : t('updates.reconnecting')
 }
@@ -192,7 +186,7 @@ export function UpdatesScreen() {
             {reconnecting(s) ? <LoaderCircle size={16} className="spin mt-0.5 flex-none" /> : <Info size={16} className="mt-0.5 flex-none text-ink-3" />}
             <span>{reconnecting(s) ? reconnectText(s) : s.unavailable ? t('updates.unavailable') : t('updates.loading')}</span>
           </div>
-          {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{DONT_POWER_OFF}</div>}
+          {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{t('updates.dont_power_off')}</div>}
         </Card>
       ) },
       steps: { kind: 'region', render: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} /> },
@@ -490,7 +484,7 @@ function UpdateProgress({ update, recoveryRequired }: { update: VoUpdateView; re
             <span />
           </div>
           {update.resumed && <div className="text-[12px] text-ink-3">{t('updates.progress.resumed')}</div>}
-          <div className="font-medium text-warn">{DONT_POWER_OFF}</div>
+          <div className="font-medium text-warn">{t('updates.dont_power_off')}</div>
         </RunningBox>
       ) : (
         <Notice tone={update.state === 'succeeded' ? 'good' : update.state === 'interrupted' ? 'warn' : 'bad'} onClose={() => dismissUpdate(update.id)}>
