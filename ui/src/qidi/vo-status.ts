@@ -17,6 +17,7 @@
 // Valve Oil UI: the few texts this file writes itself, rather than passing on the printer's, are looked up with t()
 // when they're used. The service's own text (messages, step labels) is English and is shown as it arrives.
 import { t } from '../i18n'
+import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
 
 export type VoPendingKind = 'release' | 'firmware' | 'board'
 
@@ -1312,77 +1313,18 @@ export class VoStatusRequestError extends Error {
   }
 }
 
-export interface VoStatusRequestOptions {
-  method?: 'GET' | 'POST';
-  token?: string | null;
-  signal?: AbortSignal;
-  /** A POST's JSON body, such as {"enabled": true} or {"window": {"start": 2, "end": 5}}. */
-  body?: Record<string, unknown>;
-}
+export type VoStatusRequestOptions = ServiceRequestOptions
 
 /**
  * Calls the status API and returns its JSON body. Throws VoStatusRequestError with the server's error text, and the
  * reasons it lists, on an error status, and with status 0 when the printer can't be reached or doesn't answer with JSON.
  * POSTs carry the header and body the service requires of them.
  */
-export const voStatusRequest = async (base: string, path: string, options: VoStatusRequestOptions = {}): Promise<unknown> => {
-  const method = options.method ?? 'GET'
-  const headers: Record<string, string> = {
-    Accept: 'application/json'
-  }
-
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`
-  }
-
-  if (method === 'POST') {
-    headers['X-Valve-Oil'] = 'status'
-    headers['Content-Type'] = 'application/json'
-  }
-
-  let response: Response
-
-  try {
-    response = await fetch(`${base}${path}`, {
-      method,
-      headers,
-      body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal: options.signal
-    })
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') {
-      throw e
-    }
-
-    throw new VoStatusRequestError(0, e instanceof Error ? e.message : String(e))
-  }
-
-  let body: unknown = null
-
-  try {
-    body = await response.json()
-  } catch {
-    body = null
-  }
-
-  if (!response.ok) {
-    const error = isRecord(body) ? text(body.error) : ''
-
-    throw new VoStatusRequestError(
-      response.status,
-      error || `${response.status} ${response.statusText}`.trim(),
-      isRecord(body) ? parseBlockers(body.blocked_by) : []
-    )
-  }
-
-  if (body === null) {
-    throw new VoStatusRequestError(0, t('updates.status.invalid_response'))
-  }
-
-  return body
-}
+export const voStatusRequest = (base: string, path: string, options: VoStatusRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'status', {
+  unreachable: (message) => new VoStatusRequestError(0, message),
+  refused: (response, body) => new VoStatusRequestError(response.status, text(body?.error) || statusLine(response), body ? parseBlockers(body.blocked_by) : []),
+  invalid: () => new VoStatusRequestError(0, t('updates.status.invalid_response'))
+}, options)
 
 /** The support bundle's file name, as the printer names it, or a name of the same shape. */
 const supportBundleName = (disposition: string | null): string => {

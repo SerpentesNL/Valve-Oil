@@ -7,6 +7,7 @@
 // Fluidd's Moonraker access token when there is one.
 
 import { t } from '../i18n'
+import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
 
 export type VoAddonState = 'not_installed' | 'installed' | 'update_available' | 'foreign'
 
@@ -413,70 +414,15 @@ export class VoAddonsRequestError extends Error {
   }
 }
 
-export interface VoAddonsRequestOptions {
-  method?: 'GET' | 'POST';
-  token?: string | null;
-  signal?: AbortSignal;
-  /** A POST's JSON body, such as the server for a relink. */
-  body?: Record<string, unknown>;
-}
+export type VoAddonsRequestOptions = ServiceRequestOptions
 
 /**
  * Calls the add-ons API and returns its JSON body. Throws VoAddonsRequestError with the server's
  * error text on an error status, and with status 0 when the printer can't be reached or doesn't answer
  * with JSON. POSTs carry the header and body the service requires of them.
  */
-export const voAddonsRequest = async (base: string, path: string, options: VoAddonsRequestOptions = {}): Promise<unknown> => {
-  const method = options.method ?? 'GET'
-  const headers: Record<string, string> = {
-    Accept: 'application/json'
-  }
-
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`
-  }
-
-  if (method === 'POST') {
-    headers['X-Valve-Oil'] = 'addons'
-    headers['Content-Type'] = 'application/json'
-  }
-
-  let response: Response
-
-  try {
-    response = await fetch(`${base}${path}`, {
-      method,
-      headers,
-      body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal: options.signal
-    })
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') {
-      throw e
-    }
-
-    throw new VoAddonsRequestError(0, e instanceof Error ? e.message : String(e))
-  }
-
-  let body: unknown = null
-
-  try {
-    body = await response.json()
-  } catch {
-    body = null
-  }
-
-  if (!response.ok) {
-    const error = isRecord(body) ? text(body.error) : ''
-
-    throw new VoAddonsRequestError(response.status, error || `${response.status} ${response.statusText}`.trim())
-  }
-
-  if (body === null) {
-    throw new VoAddonsRequestError(0, t('settings.addons.invalid_response'))
-  }
-
-  return body
-}
+export const voAddonsRequest = (base: string, path: string, options: VoAddonsRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'addons', {
+  unreachable: (message) => new VoAddonsRequestError(0, message),
+  refused: (response, body) => new VoAddonsRequestError(response.status, text(body?.error) || statusLine(response)),
+  invalid: () => new VoAddonsRequestError(0, t('settings.addons.invalid_response'))
+}, options)

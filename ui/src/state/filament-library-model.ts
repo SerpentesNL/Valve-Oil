@@ -7,6 +7,7 @@
 
 import { parseQidiFilamentDatabase, qidiBoxSlotNumber, type QidiFilament } from '../qidi/qidi-box'
 import { isRecord, strings, text } from '../lib/json'
+import { serviceRequest, statusLine } from '../lib/service-request'
 
 export type VoFilamentOrigin = 'valve_oil' | 'edited' | 'own' | 'retired'
 
@@ -394,47 +395,12 @@ export class VoFilamentsError extends Error {
  * status, and with status 0 when the printer can't be reached or doesn't answer with JSON. POSTs carry the header the
  * service requires of them.
  */
-export const voFilamentsRequest = async (base: string, path: string, options: { method?: 'GET' | 'POST', body?: Record<string, unknown> } = {}): Promise<unknown> => {
-  const method = options.method ?? 'GET'
-  const headers: Record<string, string> = { Accept: 'application/json' }
-
-  if (method === 'POST') {
-    headers['X-Valve-Oil'] = 'filaments'
-    headers['Content-Type'] = 'application/json'
-  }
-
-  let response: Response
-
-  try {
-    response = await fetch(`${base}${path}`, {
-      method,
-      headers,
-      body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
-      cache: 'no-store',
-      credentials: 'same-origin'
-    })
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e
-
-    throw new VoFilamentsError(0, 'unreachable', e instanceof Error ? e.message : String(e))
-  }
-
-  let body: unknown = null
-
-  try {
-    body = await response.json()
-  } catch {
-    body = null
-  }
-
-  if (!response.ok) {
-    const error = isRecord(body) ? text(body.error) : ''
-    const detail = isRecord(body) ? text(body.detail) : ''
-    const slots = isRecord(body) ? strings(body.slots).map(qidiBoxSlotNumber).filter((n): n is number => n != null) : []
-
-    throw new VoFilamentsError(response.status, error, detail || error || `${response.status} ${response.statusText}`.trim(), slots)
-  }
-  if (body === null) throw new VoFilamentsError(0, 'invalid_response', `${response.status}`)
-
-  return body
-}
+export const voFilamentsRequest = (base: string, path: string, options: { method?: 'GET' | 'POST', body?: Record<string, unknown> } = {}): Promise<unknown> => serviceRequest(base, path, 'filaments', {
+  unreachable: (message) => new VoFilamentsError(0, 'unreachable', message),
+  refused: (response, body) => {
+    const error = text(body?.error)
+    const slots = body ? strings(body.slots).map(qidiBoxSlotNumber).filter((n): n is number => n != null) : []
+    return new VoFilamentsError(response.status, error, text(body?.detail) || error || statusLine(response), slots)
+  },
+  invalid: (response) => new VoFilamentsError(0, 'invalid_response', `${response.status}`)
+}, options)
