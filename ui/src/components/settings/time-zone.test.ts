@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { parseTimeZone, zoneClock, zoneGroups, zoneLabel } from './time-zone'
 
 describe('parseTimeZone', () => {
-  it('reads the zone, where it came from, and the zones', () => {
+  it('reads the zone and the zones', () => {
     expect(parseTimeZone({ zone: 'America/Chicago', source: 'lookup', zones: ['America/Chicago', 7, '', 'Etc/UTC'] })).toEqual({
       zone: 'America/Chicago',
-      source: 'lookup',
       zones: ['America/Chicago', 'Etc/UTC'],
     })
-    expect(parseTimeZone({ zone: 'Etc/UTC', source: 'guess', zones: [] })?.source).toBeNull()
   })
 
   it('is no answer without a zone or a list', () => {

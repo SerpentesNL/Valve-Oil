@@ -7,7 +7,7 @@ import { useJobActive } from '../../state/job'
 import { href } from '../../lib/router'
 import { errorText } from '../../lib/browser'
 import { fmtAgo } from '../../lib/format'
-import { fmtSize, LogButtons, useLogFiles, type LogFile } from './bits'
+import { fmtSize, LogButtons, RefreshButton, useLogFiles, type LogFile } from './bits'
 import { hasMore, readEarlier, readNew, readTail, shownBytes, type LogTail } from './log-tail'
 import { onPageShown, pageHidden, useDebounced } from '../visibility'
 import { locale, t } from '../../i18n'
@@ -34,9 +34,7 @@ export function Logs() {
             <button className="btn btn-ghost btn-sm" onClick={() => setRollover(true)} title={t('system.logs.rollover_hint')}>
               {t('system.logs.rollover_logs')}
             </button>
-            <button className="iconbtn h-7 w-7" onClick={load} disabled={loading} aria-label={t('system.refresh')} title={t('system.refresh')}>
-              <RefreshCw size={14} className={loading ? 'spin' : ''} />
-            </button>
+            <RefreshButton onClick={load} loading={loading} />
           </span>
         }
       >

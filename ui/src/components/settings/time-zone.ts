@@ -5,21 +5,14 @@
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
 
-/** Where the printer's zone came from, while it's still the zone Valve Oil set: the install's lookup of the printer's
- * internet address, a browser's zone saved with an update window, or a pick in Valve Oil UI, on the VO screen, or with
- * `auto-update.sh --timezone`. */
-export type TimeZoneSource = 'lookup' | 'browser' | 'operator'
-
 export interface TimeZoneStatus {
   /** The printer's IANA zone, Etc/UTC when it has none. */
   zone: string
-  source: TimeZoneSource | null
   /** Every zone the printer knows. */
   zones: string[]
 }
 
 export const UTC_ZONE = 'Etc/UTC'
-const SOURCES: TimeZoneSource[] = ['lookup', 'browser', 'operator']
 const UTC_NAMES = ['Etc/UTC', 'UTC']
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -29,7 +22,6 @@ export function parseTimeZone(value: unknown): TimeZoneStatus | null {
   if (!isRecord(value) || typeof value.zone !== 'string' || value.zone === '' || !Array.isArray(value.zones)) return null
   return {
     zone: value.zone,
-    source: SOURCES.includes(value.source as TimeZoneSource) ? (value.source as TimeZoneSource) : null,
     zones: value.zones.filter((z): z is string => typeof z === 'string' && z !== ''),
   }
 }

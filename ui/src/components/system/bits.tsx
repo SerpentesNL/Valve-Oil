@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { Download, Eye } from 'lucide-react'
+import { Download, Eye, RefreshCw } from 'lucide-react'
 import { KV } from '../ui'
 import { client } from '../../state/printer'
 import { errorText } from '../../lib/browser'
@@ -48,6 +48,15 @@ export function LogButtons({ file, onView, className }: { file: LogFile; onView:
         <Download size={15} />
       </a>
     </>
+  )
+}
+
+/** An icon button that reads something again, its arrows turning while it does. */
+export function RefreshButton({ onClick, loading, className = 'h-7 w-7' }: { onClick: () => void; loading: boolean; className?: string }) {
+  return (
+    <button className={`iconbtn ${className}`} onClick={onClick} disabled={loading} aria-label={t('system.refresh')} title={t('system.refresh')}>
+      <RefreshCw size={14} className={loading ? 'spin' : ''} />
+    </button>
   )
 }
 

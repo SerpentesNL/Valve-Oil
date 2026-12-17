@@ -29,8 +29,6 @@ export interface WifiNetwork {
 
 export interface WifiScan {
   state: WifiScanState
-  started_at: string | null
-  finished_at: string | null
   error: string | null
   current: Omit<WifiNetwork, 'current'> | null
   networks: WifiNetwork[]
@@ -39,7 +37,6 @@ export interface WifiScan {
 export interface WifiJoin {
   state: WifiJoinState
   ssid: string | null
-  started_at: string | null
   finished_at: string | null
   outcome: WifiJoinOutcome | null
   /** The printer's reason, in English, when the join failed. */
@@ -101,7 +98,6 @@ const parseJoin = (value: unknown): WifiJoin => {
   return {
     state: JOIN_STATES.includes(join.state as WifiJoinState) ? (join.state as WifiJoinState) : 'idle',
     ssid: optionalText(join.ssid),
-    started_at: optionalText(join.started_at),
     finished_at: optionalText(join.finished_at),
     outcome: JOIN_OUTCOMES.includes(join.outcome as WifiJoinOutcome) ? (join.outcome as WifiJoinOutcome) : null,
     error: optionalText(join.error),
@@ -120,8 +116,6 @@ export function parseWifi(value: unknown): WifiStatus | null {
     ethernet: parseLink(value.ethernet),
     scan: {
       state: SCAN_STATES.includes(scan.state as WifiScanState) ? (scan.state as WifiScanState) : 'idle',
-      started_at: optionalText(scan.started_at),
-      finished_at: optionalText(scan.finished_at),
       error: optionalText(scan.error),
       current: current && { ssid: current.ssid, frequency: current.frequency, signal: current.signal, security: current.security },
       networks: Array.isArray(scan.networks) ? scan.networks.map(parseNetwork).filter((n): n is WifiNetwork => n != null) : [],

@@ -329,9 +329,6 @@
       "connecting": "Conectando…",
       "offline": "Sin conexión"
     },
-    "select_to_copy": "Selecciona para copiar",
-    "paste_keys": "<k>Ctrl</k> <k>Shift</k> <k>V</k> pegar",
-    "paste_keys_mac": "<k>⌘</k> <k>V</k> pegar",
     "sign_in": {
       "title": "Inicia sesión en la impresora",
       "locked_title": "Bloqueada",

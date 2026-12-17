@@ -4,6 +4,7 @@ import { CancelButton, Dialog, Segmented, Spinner, Toggle, confirm } from '../ui
 import { attempt } from '../toast'
 import { collectorPrinter, defaultMetric, deleteCard, evalCollectors, saveCard, type ChartAxis, type DiagnosticsCardConfig, type Metric } from './diagnostics-store'
 import { StateExplorer } from './StateExplorer'
+import { ColorInput } from '../settings/common'
 import { t } from '../../i18n'
 
 type Tab = 'card' | 'left' | 'right'
@@ -185,10 +186,10 @@ function MetricEditor({ metric, unit, onChange }: { metric: Metric; unit: string
           <input className="field" value={metric.name} onChange={(e) => onChange({ ...metric, name: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.line_color')}>
-          <input type="color" className="h-[34px] w-14 cursor-pointer rounded-lg border-0 bg-transparent p-0" value={metric.style.lineColor} onChange={(e) => style({ lineColor: e.target.value })} />
+          <ColorInput value={metric.style.lineColor} onChange={(e) => style({ lineColor: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.fill_color')}>
-          <input type="color" className="h-[34px] w-14 cursor-pointer rounded-lg border-0 bg-transparent p-0" value={metric.style.fillColor ?? metric.style.lineColor} onChange={(e) => style({ fillColor: e.target.value })} />
+          <ColorInput value={metric.style.fillColor ?? metric.style.lineColor} onChange={(e) => style({ fillColor: e.target.value })} />
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

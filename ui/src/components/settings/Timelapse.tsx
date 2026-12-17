@@ -30,9 +30,7 @@ export function TimelapseSettingsSection() {
       const ev = p[0] as { action?: string } & TimelapseSettings
       if (ev?.action === 'newsetting') setS((cur) => (cur ? { ...cur, ...ev, action: undefined } : cur))
     })
-    return () => {
-      off()
-    }
+    return () => void off()
   }, [open])
 
   if (failed) return <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>{<div className="text-ink-2">{t('settings.timelapse.read_failed')}</div>}</SettingsCard>

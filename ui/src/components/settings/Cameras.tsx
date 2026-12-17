@@ -72,9 +72,7 @@ export function useWebcams(): Webcam[] | null {
       const list = (p[0] as { webcams?: Webcam[] } | undefined)?.webcams
       if (Array.isArray(list)) setCams(list)
     })
-    return () => {
-      off()
-    }
+    return () => void off()
   }, [open])
   return cams
 }

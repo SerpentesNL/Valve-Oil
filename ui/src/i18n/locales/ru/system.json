@@ -339,9 +339,6 @@
       "connecting": "Подключение…",
       "offline": "Не подключено"
     },
-    "select_to_copy": "Выделите, чтобы скопировать",
-    "paste_keys": "<k>Ctrl</k> <k>Shift</k> <k>V</k> вставить",
-    "paste_keys_mac": "<k>⌘</k> <k>V</k> вставить",
     "sign_in": {
       "title": "Вход на принтер",
       "locked_title": "Заблокировано",

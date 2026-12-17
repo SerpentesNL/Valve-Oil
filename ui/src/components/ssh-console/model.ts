@@ -122,8 +122,7 @@ export function mergeHistory(history: string[], ran: string[], limit = 1000): st
 
 /** A paste's lines, without the line break at its end; one line pastes without asking. */
 export function pasteLines(text: string): string[] {
-  const lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n')
-  return lines
+  return text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n')
 }
 
 /** The lines of a paste that stop a print, by index. */
