@@ -1,6 +1,6 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-bed-soak.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the fork's Klipper status types for vo_bed_soak
-// (src/typings/klipper.d.ts) added at the end. Keep behavior in step with the fork.
+// (src/typings/klipper.d.ts) added at the end. Valve Oil UI is now its source.
 /**
  * Run files of Valve Oil's bed soak test (vo_bed_soak).
  *

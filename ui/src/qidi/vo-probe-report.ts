@@ -1,6 +1,6 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-probe-report.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the fork's Klipper status types for vo_probe_report
-// (src/typings/klipper.d.ts). Keep behavior in step with the fork.
+// (src/typings/klipper.d.ts). Valve Oil UI is now its source.
 
 export interface VoProbeReportPoint {
   x: number;

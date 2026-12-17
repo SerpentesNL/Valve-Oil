@@ -1,7 +1,6 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-addons.ts at
-// github.com/thelegendtubaguy/fluidd qidi@6405679. Unchanged from the fork but for the one message it writes itself,
-// translated here; keep it in step. Valve Oil UI passes its Moonraker's origin as apiUrl, and no token, as it has no
-// Moonraker login.
+// github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source. Valve Oil UI passes its Moonraker's
+// origin as apiUrl, and no token, as it has no Moonraker login.
 //
 // Client for Valve Oil's add-ons service (vo-addons), which the nginx serving Fluidd on the printer
 // exposes at /vo-addons/api. nginx authorizes each request through Moonraker, so requests carry
