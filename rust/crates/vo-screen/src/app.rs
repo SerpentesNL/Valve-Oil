@@ -70,7 +70,7 @@ pub enum Event {
     Touch(Touch, Instant),
     Thumb(String, Option<Decoded>),
     /// The filament library's copy and its modified time: None when it couldn't be read or isn't JSON.
-    FilamentDb(Option<Vec<crate::data::filaments::Filament>>, Option<std::time::SystemTime>),
+    FilamentDb(crate::data::filaments::LibraryRead, Option<std::time::SystemTime>),
     /// A line from the control file (`VO_SCREEN_CONTROL`), for measuring: `tap X Y`, or `standby`.
     Control(String),
     /// A Files picture decoded.
@@ -713,10 +713,10 @@ impl App {
                 }
             }
             Event::Files(decoded) => self.files_done(decoded),
-            Event::FilamentDb(db, modified) => {
+            Event::FilamentDb(read, modified) => {
                 self.loading.remove("filament-db");
                 self.library_read = modified;
-                self.state.set_filament_db(db);
+                self.state.filament_library_read(read);
                 self.dry_library_read();
                 self.dirty = true;
             }
@@ -1830,10 +1830,9 @@ impl App {
             .stack_size(256 * 1024)
             .spawn(move || {
                 // Streamed from the file: a few fields of each filament are kept.
-                let file = std::fs::File::open(paths::host(crate::data::filaments::DATABASE_PATH)).ok();
-                let modified = file.as_ref().and_then(|f| f.metadata().ok()).and_then(|m| m.modified().ok());
-                let db = file.and_then(crate::data::filaments::read_database);
-                let _ = tx.send(Event::FilamentDb(db, modified));
+                let path = paths::host(crate::data::filaments::DATABASE_PATH);
+                let (read, modified) = crate::data::filaments::read_library(&path);
+                let _ = tx.send(Event::FilamentDb(read, modified));
             })
             .ok();
     }

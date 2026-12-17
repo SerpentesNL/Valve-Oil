@@ -284,7 +284,7 @@ mod tests {
         app.act(Action::Dry(Act::Open));
         let d = app.view.dry.as_ref().unwrap();
         assert_eq!((d.filament.as_deref(), d.temp, d.hours), (None, 50.0, 12.0));
-        app.handle(Event::FilamentDb(db, None));
+        app.handle(Event::FilamentDb(crate::data::filaments::LibraryRead::Filaments(db.unwrap()), None));
         let d = app.view.dry.as_ref().unwrap();
         assert_eq!((d.filament.as_deref(), d.temp, d.hours), (Some("QFG03"), 65.0, 12.0));
     }
