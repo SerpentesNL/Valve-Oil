@@ -42,7 +42,8 @@ import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
-import { Cell, SortHeader, fmtDate, fmtSize } from './cells'
+import { Cell, SortHeader, fmtDate } from './cells'
+import { fmtSize } from '../../lib/format'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,

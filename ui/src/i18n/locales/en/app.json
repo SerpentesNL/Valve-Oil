@@ -98,7 +98,6 @@
     "snooze_week": "in 7 days"
   },
   "units": {
-    "m": "{{n}} m",
     "g": "{{n}} g",
     "gb": "{{n}} GB"
   },

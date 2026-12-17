@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import { href } from '../../lib/router'
-import { fmtBytes } from '../../lib/format'
+import { fmtSize } from '../../lib/format'
 import { useFileMeta, useGcodesFile } from '../../state/files'
 import { usePrinter } from '../../state/printer'
 import { isActive } from '../../state/job'
@@ -77,7 +77,7 @@ export function LivePreview({ className }: { className: string }) {
         <div className="absolute inset-0 grid place-items-center p-4 text-center">
           {big && !asked && !file ? (
             <div className="grid justify-items-center gap-2">
-              <span className="text-[12.5px] text-ink-3">{t('preview.live.file_size', { size: fmtBytes(meta!.size!) })}</span>
+              <span className="text-[12.5px] text-ink-3">{t('preview.live.file_size', { size: fmtSize(meta!.size!) })}</span>
               <button className="btn btn-sm" onClick={() => setAsked(true)}>
                 {t('preview.load.load')}
               </button>

@@ -3,11 +3,11 @@ import { Archive, Download, Ellipsis, Film, Image as ImageIcon, Pencil, Play, Se
 import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirm } from '../ui'
 import { href } from '../../lib/router'
 import { saveUrl } from '../../lib/browser'
-import { fmtDateTime } from '../../lib/format'
+import { fmtDateTime, fmtSize } from '../../lib/format'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { postTimelapseSettings, renderTimelapse, saveTimelapseFrames, useTimelapse, useTimelapseFiles } from '../../state/history'
-import { fmtSize, frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
+import { frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
 import { usePageVisible } from '../visibility'
 import { t } from '../../i18n'
 

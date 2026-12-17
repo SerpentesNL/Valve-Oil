@@ -1,4 +1,4 @@
-import { fmtBytes } from '../../lib/format'
+import { fmtSize } from '../../lib/format'
 import { cancelGcode, loadGcode, type PreviewFile } from './loader'
 import { t, type MessageKey } from '../../i18n'
 
@@ -21,7 +21,7 @@ export function LoadState({ file, size, modified, compact }: { file: PreviewFile
         </div>
         {!compact && (
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[12.5px] text-ink-3 num">{total ? t('preview.load.progress', { done: fmtBytes(done), total: fmtBytes(total) }) : ''}</span>
+            <span className="text-[12.5px] text-ink-3 num">{total ? t('preview.load.progress', { done: fmtSize(done), total: fmtSize(total) }) : ''}</span>
             {file && (
               <button className="btn btn-sm" onClick={() => cancelGcode(file.path)}>
                 {t('common.cancel')}
@@ -35,7 +35,7 @@ export function LoadState({ file, size, modified, compact }: { file: PreviewFile
   if (file.phase === 'large')
     return (
       <div className="grid max-w-[340px] justify-items-center gap-3 text-center">
-        <div className="text-ink-2">{t('preview.load.gcode_size', { size: fmtBytes(file.gcodeSize ?? 0) })}</div>
+        <div className="text-ink-2">{t('preview.load.gcode_size', { size: fmtSize(file.gcodeSize ?? 0) })}</div>
         <button className="btn btn-sm btn-primary" onClick={load}>
           {t('preview.load.load')}
         </button>

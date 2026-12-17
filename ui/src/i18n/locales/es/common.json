@@ -32,10 +32,5 @@
     "hours_ago": "hace {{h}} h",
     "days_ago_one": "hace {{count}} día",
     "days_ago_other": "hace {{count}} días"
-  },
-  "bytes": {
-    "b": "{{n}} B",
-    "kb": "{{n}} KB",
-    "mb": "{{n}} MB"
   }
 }

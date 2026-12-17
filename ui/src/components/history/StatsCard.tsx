@@ -3,7 +3,8 @@ import { Card, MenuButton, confirm } from '../ui'
 import { attempt } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { resetTotals, useHistoryState } from '../../state/history'
-import { fmtLength, fmtSpan, rollup, statusBreakdown, type Job, type StatusGroup } from './logic'
+import { fmtSpan, rollup, statusBreakdown, type Job, type StatusGroup } from './logic'
+import { fmtLength } from '../../lib/format'
 import { t } from '../../i18n'
 
 const GROUP_COLOR: Record<StatusGroup, string> = { completed: 'var(--green)', cancelled: 'var(--ink-3)', failed: 'var(--red)', in_progress: 'var(--blue)' }

@@ -20,10 +20,30 @@ export const fmtDateTime = (ms: number) => new Date(ms).toLocaleString(locale(),
 /** A time from epoch milliseconds, in the locale's short time. */
 export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { timeStyle: 'short' })
 
-export function fmtBytes(n: number): string {
-  if (n < 1024) return t('common.bytes.b', { n })
-  if (n < 1024 ** 2) return t('common.bytes.kb', { n: (n / 1024).toFixed(0) })
-  return t('common.bytes.mb', { n: (n / 1024 ** 2).toFixed(1) })
+/** A file or disk size: bytes, whole KB, then MB and GB to one decimal. */
+export function fmtSize(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+}
+
+const trim = (n: number, digits: number) => String(Number(n.toFixed(digits)))
+
+/** Millimetres, as Fluidd's getReadableLengthString: mm, then m, then km when asked. */
+export function fmtLength(mm: number | null | undefined, km = false): string {
+  if (mm == null || !isFinite(mm)) return '—'
+  if (km && Math.abs(mm) >= 1e6) return `${trim(mm / 1e6, 2)} km`
+  if (Math.abs(mm) >= 1000) return `${trim(mm / 1000, 2)} m`
+  return `${trim(mm, 1)} mm`
+}
+
+/** Grams, then kilograms. */
+export function fmtWeight(g: number | null | undefined): string {
+  if (g == null || !isFinite(g)) return '—'
+  if (Math.abs(g) >= 1000) return `${trim(g / 1000, 2)} kg`
+  return `${trim(g, 1)} g`
 }
 
 export function fmtAgo(epochSeconds: number): string {

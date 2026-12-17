@@ -1,14 +1,11 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { HistoryJob } from '../../state/files'
-import { fmtBytes, fmtDuration } from '../../lib/format'
+import { fmtDuration, fmtSize } from '../../lib/format'
 import { asList, columnValue, type FsEntry } from './fs'
 import { locale, t } from '../../i18n'
 import { statusLabel, statusTone } from '../history/logic'
 
 /** Sizes up to disk sizes: B, KB, MB, GB. */
-export function fmtSize(n: number): string {
-  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : fmtBytes(n)
-}
 
 // Building a formatter costs ten times formatting with one, and a big folder formats thousands of dates.
 const formatters = new Map<string, Intl.DateTimeFormat>()

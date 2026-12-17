@@ -2,13 +2,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
 import { Card, SectionLabel } from '../ui'
-import { fmtAgo } from '../../lib/format'
+import { fmtAgo, fmtWeight } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
 import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
-import { assignmentKey, fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
+import { assignmentKey, fmtLength, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
 import { t } from '../../i18n'
 import { usePhoneFold } from '../home-deck/fold'
 
@@ -201,7 +201,7 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
           {newTag ? t('spoolman.new_spool_hint') : sentence([slot === QIDI_BOX_EXTERNAL_SLOT ? t('box.external_spool') : null, loaded ? t('spoolman.loaded') : null, spoolId != null ? `#${spoolId}` : null])}
         </span>
       </span>
-      {spool && <span className="num flex-none text-[12.5px] font-semibold">{fmtWeight(spool.remaining_weight, 0)}</span>}
+      {spool && <span className="num flex-none text-[12.5px] font-semibold">{fmtWeight(Math.round(spool.remaining_weight ?? NaN))}</span>}
     </button>
   )
 }

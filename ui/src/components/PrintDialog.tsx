@@ -9,7 +9,7 @@ import { deleteItem, fetchMeta, thumbnailUrl, type FileMeta } from '../state/fil
 import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourcesOk, type PrintSources } from '../state/print-sources'
 import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxFileMetadata } from '../qidi/qidi-box'
-import { displayName, fmtBytes, fmtDuration, fmtAgo } from '../lib/format'
+import { displayName, fmtSize, fmtDuration, fmtAgo } from '../lib/format'
 import { useBedDryHome, useJobActive } from '../state/job'
 import { t } from '../i18n'
 
@@ -147,7 +147,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
             {meta?.filament_weight_total != null && <span className="chip">{t('app.units.g', { n: Math.round(meta.filament_weight_total) })}</span>}
           </div>
           <div className="text-ink-3">
-            {[meta?.slicer, meta?.size != null ? fmtBytes(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
+            {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
           </div>
           {busy && <div className="text-warn">{t('app.print.busy')}</div>}
           {!printStart && <div className="text-warn">{t('app.print.drying')}</div>}
