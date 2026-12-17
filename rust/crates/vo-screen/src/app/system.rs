@@ -54,7 +54,6 @@ pub enum Call {
     UpdateNow,
     AutoUpdate,
     Uninstall,
-    Screen,
     UsbInstall,
     Wifi,
     WifiScan,
@@ -226,12 +225,11 @@ pub fn warm_views() -> Vec<View> {
 
 /// The status-service request a confirmed question sends, as VO UI sends it: Update now (`state/valve-oil.ts`
 /// `updateNow`), Uninstall (`state/uninstall.ts` `startUninstall`, keeping the OS optimizations unless they're to be
-/// undone), and the touchscreen switch (`switchScreen`, said to come from the screen).
+/// undone), and the USB installer's start.
 pub fn answer(ask: &Ask, undo_os: bool) -> (Call, &'static str, Value) {
     match ask {
         Ask::UpdateNow => (Call::UpdateNow, "update-now", json!({})),
         Ask::Uninstall => (Call::Uninstall, "uninstall", json!({ "keep_system_optimizations": !undo_os })),
-        Ask::Screen(app) => (Call::Screen, "screen", json!({ "use": app, "source": "screen" })),
         Ask::UsbInstall(zip) => (Call::UsbInstall, "usb-install", json!({ "zip": zip })),
     }
 }
@@ -256,7 +254,7 @@ impl App {
     fn status_call(&mut self, call: Call, route: &'static str, body: Option<Value>) {
         // A change lets go of the reads of what it changes that are on their way; the next read asks again.
         match call {
-            Call::CheckNow | Call::UpdateNow | Call::AutoUpdate | Call::Uninstall | Call::Screen | Call::UsbInstall => {
+            Call::CheckNow | Call::UpdateNow | Call::AutoUpdate | Call::Uninstall | Call::UsbInstall => {
                 self.stop_status_read()
             }
             // The status carries the clock's format too.
@@ -795,12 +793,12 @@ impl App {
             return;
         }
         let Some(base) = local.pane_drag_from else { return };
-        let ui =
-            crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());
         let max = if printer {
+            let ui =
+                crate::ui::frame::Ui::new(&self.renderer.fonts, &self.look.theme, None).language(self.state.language());
             settings::printer::max_scroll(&ui, &self.state, local.quiet_hours)
         } else {
-            settings::screen::max_scroll(&ui, &self.state)
+            settings::screen::max_scroll()
         };
         self.dirty |= scroll::pixels(&mut local.pane_scroll, base, from.1, to.1, max);
     }
@@ -1068,11 +1066,6 @@ impl App {
                 self.send(commands::screensaver(saver));
                 self.saver_load(false);
             }
-            Act::ScreenApp(app) => {
-                if !self.state.system.updates.screen_disabled() {
-                    local.ask = Some(Ask::Screen(app));
-                }
-            }
             Act::EditName => {
                 let keys = Keys::new(&self.state.identity.name, TEXT_LIMIT);
                 local.edit = Some(Edit { what: Editing::Name, keys, show: false, message: String::new() });
@@ -1195,7 +1188,6 @@ impl App {
                 let allowed = match &ask {
                     Ask::UpdateNow => !u.update_now_disabled(),
                     Ask::Uninstall => !u.uninstall_disabled(),
-                    Ask::Screen(_) => !u.screen_disabled(),
                     Ask::UsbInstall(_) => !u.usb_disabled(),
                 };
                 if !allowed {
@@ -1205,11 +1197,6 @@ impl App {
                     Ask::UpdateNow => u.update_now_pending = true,
                     Ask::Uninstall => u.uninstall_pending = true,
                     Ask::UsbInstall(_) => u.usb_pending = true,
-                    Ask::Screen(app) => {
-                        u.screen_request = Some(app.clone());
-                        u.screen_error.clear();
-                        u.screen_blocked_by.clear();
-                    }
                 }
                 let (call, route, body) = answer(&ask, undo);
                 self.status_call(call, route, Some(body));
@@ -1452,19 +1439,6 @@ impl App {
                         };
                         u.blocked_by.clear();
                     }
-                }
-                self.poll_status();
-            }
-            Call::Screen => {
-                let u = &mut self.state.system.updates;
-                u.screen_request = None;
-                if answered {
-                    let job = r.result.as_ref().ok().and_then(|a| parse_job(&a.body["job"]));
-                    if let (Some(job), Some(st)) = (job, u.status.as_mut()) {
-                        st.job = Some(job);
-                    }
-                } else {
-                    (u.screen_error, u.screen_blocked_by) = refusal(&r.result);
                 }
                 self.poll_status();
             }
@@ -1749,10 +1723,6 @@ mod tests {
         assert_eq!(answer(&Ask::UpdateNow, true), (Call::UpdateNow, "update-now", json!({})));
         assert_eq!(answer(&Ask::Uninstall, true).2, json!({"keep_system_optimizations": false}));
         assert_eq!(answer(&Ask::Uninstall, false).2, json!({"keep_system_optimizations": true}));
-        assert_eq!(
-            answer(&Ask::Screen("qidi".into()), true),
-            (Call::Screen, "screen", json!({"use": "qidi", "source": "screen"}))
-        );
         assert_eq!(
             answer(&Ask::UsbInstall("QD_MAX4_ValveOil_26.12.11.1.zip".into()), true),
             (Call::UsbInstall, "usb-install", json!({"zip": "QD_MAX4_ValveOil_26.12.11.1.zip"}))
@@ -2052,19 +2022,17 @@ mod tests {
     }
 
     #[test]
-    fn dragging_settings_screen_reaches_its_lower_rows() {
+    fn dragging_settings_screen_leaves_rows_that_fit_in_place() {
         let mut app = app("tests/fixtures/settings-screen.json");
         app.screen_press();
         app.screen_drag((400.0, 300.0), (400.0, 0.0));
-        assert!(app.view.settings.pane_scroll > 0.0);
+        assert_eq!(app.view.settings.pane_scroll, 0.0);
         app.screen_press();
         app.screen_drag((400.0, 300.0), (400.0, 480.0));
         assert_eq!(app.view.settings.pane_scroll, 0.0);
         app.settings_act(Act::EditName);
         app.screen_press();
-        app.screen_drag((400.0, 300.0), (400.0, 0.0));
-        assert_eq!(app.view.settings.pane_scroll, 0.0, "the name keyboard does not scroll hidden settings");
-        assert_eq!(app.view.settings.pane_drag_from, None);
+        assert_eq!(app.view.settings.pane_drag_from, None, "the name keyboard does not scroll hidden settings");
     }
 
     #[test]

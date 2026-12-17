@@ -166,12 +166,6 @@ export function SettingsScreen() {
         <Row tight name="Sleep when idle">
           <div className="flex gap-1.5">{['Never', '5 m', '10 m', '30 m'].map((v) => <Chip key={v} on={v === '10 m'} className="h-[44px]! px-3!">{v}</Chip>)}</div>
         </Row>
-        <Row tight name="Touchscreen app">
-          <div className="seg">
-            <button className={`h-[44px]! px-4! text-[15px]! ${chosen}`}>Valve Oil</button>
-            <button className="h-[44px]! px-4! text-[15px]!">QIDI's app</button>
-          </div>
-        </Row>
       </div>
       <div className="card p-0!">
         <Row tight first name="Printer name">

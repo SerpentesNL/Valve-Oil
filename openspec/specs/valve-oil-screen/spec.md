@@ -26,47 +26,25 @@ VO UI and the VO screen SHALL each set the VO screen's brightness (50% to 100%),
 - **WHEN** an operator resets VO UI's preferences in a browser
 - **THEN** the VO screen's brightness, sleep time, and screensaver stay as they were
 
-### Requirement: One touchscreen app at a time, chosen by the operator
-While Valve Oil is installed, exactly one of QIDI's app and the VO screen SHALL run on the touchscreen, the one the operator chose. The operator SHALL be able to change the choice from the VO screen and from VO UI, and from nowhere else, and the choice SHALL hold across reboots, updates, QIDI firmware updates, and power cuts, except that where the VO screen is not offered an install or update SHALL record QIDI's app. The VO screen SHALL be offered on an 800x480 or 480x272 touchscreen.
-
-#### Scenario: Installed
-- **WHEN** an install finishes without the operator keeping QIDI's app at the install prompt or with `--keep-stock-screen`, and the printer reboots
-- **THEN** the touchscreen shows the VO screen, QIDI's app is on the printer but not running, and VO UI shows the VO screen as chosen
-
-#### Scenario: A touchscreen of another size
-- **WHEN** an install or update finds a touchscreen that is neither 800x480 nor 480x272
-- **THEN** the VO screen is not asked about or installed, QIDI's app is recorded as chosen and stays on the touchscreen, the run says so when the VO screen was chosen or asked for, and a switch to the VO screen is refused with that reason
-
-#### Scenario: Updated from a version without the VO screen
-- **WHEN** a printer with no touchscreen app on record updates to a release with the VO screen, over SSH, with `--yes`, from Update now, or as an automatic update, without `--keep-stock-screen`
-- **THEN** the VO screen is recorded as chosen without asking and takes the touchscreen when the update ends, never while a print is running, paused, or starting, and it falls back to QIDI's app like any other VO screen that can't run
-
-#### Scenario: Switched from either UI
-- **WHEN** an operator switches the touchscreen from the VO screen or from VO UI while no print is running
-- **THEN** the other app takes the touchscreen, only it runs, and it is still the app on the screen after a reboot, a Valve Oil update, an automatic update, and a QIDI firmware update
-
-#### Scenario: Switch refused during a print
-- **WHEN** an operator asks to switch while a print is running, paused, or starting, or while an install, update, or QIDI firmware update is in progress
-- **THEN** the switch is refused with the reason, and the app on the screen keeps running
-
-#### Scenario: The app that isn't chosen is started
-- **WHEN** something starts or restarts the app that isn't chosen, such as Fluidd's service control or a QIDI firmware update
-- **THEN** that app does not start, and the chosen app keeps running on the touchscreen
-
-#### Scenario: Uninstall
-- **WHEN** Valve Oil is uninstalled from SSH, VO UI, or the VO screen
-- **THEN** QIDI's app takes the touchscreen once the uninstall has finished its other work, and no VO screen service remains
-
 ### Requirement: The touchscreen is never left blank
-When the VO screen is chosen but can't run, QIDI's app SHALL take the touchscreen and VO UI SHALL say that the VO screen failed and why; the next boot SHALL try the VO screen again. While Valve Oil updates QIDI firmware or flashes a board, the update's progress screen SHALL own the touchscreen, and the chosen app SHALL return when it finishes.
+When the VO screen can't run, a fallback screen SHALL take the touchscreen until the next boot or until VO UI's Try again starts the VO screen. It SHALL say the VO screen stopped, show its last error, and say to open VO UI at the printer's address or restart the printer. VO UI SHALL say why the VO screen failed and offer Try again only then. During QIDI firmware updates and board flashes the update's progress screen SHALL own the touchscreen, and the screen it replaced SHALL return after.
 
 #### Scenario: The VO screen keeps failing
-- **WHEN** the VO screen is chosen and fails to start repeatedly, or doesn't support the printer's panel
-- **THEN** QIDI's app runs on the touchscreen, the choice stays on the VO screen, and VO UI shows the failure with the VO screen's last error
+- **WHEN** the VO screen fails to start repeatedly, or doesn't support the printer's panel
+- **THEN** the touchscreen shows the fallback screen with the VO screen's last error and VO UI's address, QIDI's app doesn't start, and VO UI shows the failure with the error and Try again
+
+#### Scenario: Try again
+- **WHEN** an operator taps Try again in VO UI while no print is running, paused, or starting
+- **THEN** the VO screen starts again, and the fallback screen comes back if it fails again
+- **AND** during a print, or while an install, update, or QIDI firmware update is in progress, Try again is refused with the reason and the fallback screen stays
+
+#### Scenario: The next boot
+- **WHEN** the printer restarts after the fallback screen took the touchscreen
+- **THEN** the VO screen starts again
 
 #### Scenario: Firmware work
-- **WHEN** Valve Oil installs a QIDI firmware update or flashes a board while the VO screen is on the touchscreen
-- **THEN** the VO screen stops before the progress screen is drawn, takes no touches meanwhile, and starts again when the work ends
+- **WHEN** Valve Oil installs a QIDI firmware update or flashes a board while the VO screen or the fallback screen is on the touchscreen
+- **THEN** it stops before the progress screen is drawn, takes no touches meanwhile, and starts again when the work ends
 
 ### Requirement: Printer functions outside the screen keep working
 With the VO screen on the touchscreen, the functions QIDI's app performs for the printer besides drawing the screen SHALL keep working.
@@ -91,7 +69,7 @@ The VO screen SHALL read and control the printer only through what VO UI uses, S
 - **THEN** the printer gets the same commands as when the preset is applied from VO UI
 
 ### Requirement: System actions go through Valve Oil's status service
-The VO screen SHALL offer Valve Oil updates, update checks, uninstall, the touchscreen switch, Wi-Fi, and the USB installer only through status-service actions, with VO UI's refusals and progress. The VO screen SHALL run no system commands itself and SHALL NOT run as root. Settings SHALL stop asking the status service for Valve Oil's status once the VO screen has gone its sleep time without a touch, whether it slept or a print kept it lit, and SHALL ask again at the next touch.
+The VO screen SHALL offer Valve Oil updates, update checks, uninstall, Wi-Fi, and the USB installer only through status-service actions, with VO UI's refusals and progress. The VO screen SHALL run no system commands itself and SHALL NOT run as root. Settings SHALL stop asking the status service for Valve Oil's status once the VO screen has gone its sleep time without a touch, whether it slept or a print kept it lit, and SHALL ask again at the next touch.
 
 #### Scenario: Update from the VO screen
 - **WHEN** an operator starts a Valve Oil update from the VO screen
@@ -661,6 +639,34 @@ When Klipper's by-hand bed screw helper starts, the VO screen SHALL wake from it
 #### Scenario: Check outlasts the idle time
 - **WHEN** a bed screw check started on the VO screen runs longer than the idle time without a touch
 - **THEN** the screen stays awake until the check ends, and the idle timer resumes after it
+
+### Requirement: The VO screen is the touchscreen app
+While Valve Oil is installed, the VO screen SHALL be the touchscreen app, and QIDI's app SHALL NOT run, whatever starts it. Nothing SHALL offer QIDI's app in its place, and the VO screen SHALL stay across reboots, updates, and power cuts. An install or update SHALL move a printer that kept QIDI's app to the VO screen and say so, and SHALL refuse a touchscreen other than 800x480 or 480x272, upright or turned, before it changes anything.
+
+#### Scenario: Installed
+- **WHEN** an install finishes and the printer reboots
+- **THEN** the touchscreen shows the VO screen, QIDI's app is on the printer but not running, and the install asked nothing about the touchscreen
+
+#### Scenario: A touchscreen of another size
+- **WHEN** an install or update, from SSH, Update now, a USB drive, or an automatic update, finds a touchscreen that is neither 800x480 nor 480x272
+- **THEN** it stops before it reads a board or updates QIDI firmware, says the VO screen can't draw on the touchscreen and gives its size, and changes nothing
+- **AND** a touchscreen whose size can't be read doesn't stop it
+
+#### Scenario: Updated from a release that kept QIDI's app
+- **WHEN** a printer an earlier release left on QIDI's app updates, over SSH, from Update now, from a USB drive, or as an automatic update
+- **THEN** the summary and the run say the VO screen takes the place of QIDI's app, and the VO screen takes the touchscreen when the update ends, never while a print is running, paused, or starting
+
+#### Scenario: QIDI's app is started
+- **WHEN** something starts or restarts QIDI's app, such as Fluidd's service control or a QIDI firmware update
+- **THEN** QIDI's app does not start, and the VO screen or the fallback screen keeps the touchscreen
+
+#### Scenario: Asked to keep QIDI's app
+- **WHEN** an install is run with `--keep-stock-screen`
+- **THEN** it stops before it changes anything and says that uninstalling Valve Oil gives the touchscreen back to QIDI's app
+
+#### Scenario: Uninstall
+- **WHEN** Valve Oil is uninstalled from SSH, VO UI, or the VO screen, with the VO screen or the fallback screen on the touchscreen
+- **THEN** QIDI's app takes the touchscreen once the uninstall has finished its other work, and no VO screen service or fallback screen remains
 
 ### Requirement: Quiet hours on the touchscreen
 Settings → Printer on the VO screen SHALL offer the quiet hours settings VO UI's Settings → Printer offers on the printer, with the hours in the printer's clock format, saved with VO UI's commands. It SHALL refuse a start hour the same as the end hour, as VO UI does. While quiet hours slow a running print, the VO screen's in-print Tune SHALL say so as VO UI does.

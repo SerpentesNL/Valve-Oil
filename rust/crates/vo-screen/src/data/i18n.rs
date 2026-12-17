@@ -84,7 +84,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Sleep when idle" => "Сон при простое",
         "Sleep during prints" => "Сон во время печати",
         "Screensaver" => "Заставка",
-        "Touchscreen app" => "Приложение экрана",
         "Printer name" => "Имя принтера",
         "Accent color" => "Акцентный цвет",
         "Language" => "Язык",
@@ -276,8 +275,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Valve Oil" => "Valve Oil",
         "QIDI firmware" => "Прошивка QIDI",
         "Host name" => "Имя хоста",
-        "VO screen" => "Экран VO",
-        "QIDI's app" => "Приложение QIDI",
         "Printing" => "Печать",
         "Paused" => "Пауза",
         "Starting" => "Запуск",
@@ -377,7 +374,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Wi-Fi" => "Wi‑Fi",
         "No answer" => "Нет ответа",
         "Not available right now." => "Сейчас недоступно.",
-        "Can't switch right now." => "Сейчас нельзя переключить.",
         "No files here" => "Здесь нет файлов",
         "No prints yet" => "Печатей ещё нет",
         "No networks found" => "Сети не найдены",
@@ -541,7 +537,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Automatic updates are on" => "Автообновления включены",
         "Automatic updates are off" => "Автообновления выключены",
         "Check again" => "Проверить снова",
-        "Switch" => "Переключить",
         "A motor slipped" => "Двигатель пропустил шаги",
         "A print is running. Start this one after it finishes." => {
             "Идёт печать. Запустите это задание после её завершения."
@@ -714,19 +709,6 @@ pub fn text(language: Language, source: &str) -> &str {
         "Puts back QIDI's settings for swap, the CPU, storage, package sources, and the services Valve Oil turned off. If that needs a restart, the printer restarts when the uninstall finishes." => {
             "Восстанавливает настройки QIDI для файла подкачки, процессора, накопителя, источников пакетов и отключённых Valve Oil служб. Если потребуется перезапуск, принтер перезапустится после удаления."
         }
-        "Try the VO screen again?" => "Снова запустить экран VO?",
-        "QIDI's app stops and the VO screen starts again. If it stops again, QIDI's app comes back." => {
-            "Приложение QIDI остановится, а экран VO запустится снова. Если он снова остановится, вернётся приложение QIDI."
-        }
-        "Use QIDI's app?" => "Использовать приложение QIDI?",
-        "The touchscreen goes blank for a few seconds while the VO screen stops and QIDI's app starts. You can switch back in Valve Oil UI → Settings → Touchscreen." => {
-            "Экран погаснет на несколько секунд, пока экран VO останавливается и запускается приложение QIDI. Вернуться можно в Valve Oil UI → Настройки → Сенсорный экран."
-        }
-        "Use the VO screen?" => "Использовать экран VO?",
-        "The touchscreen goes blank for a few seconds while QIDI's app stops and the VO screen starts." => {
-            "Экран погаснет на несколько секунд, пока приложение QIDI останавливается и запускается экран VO."
-        }
-        "Switching the touchscreen…" => "Переключение сенсорного экрана…",
         "This printer has no Wi-Fi adapter." => "В принтере нет адаптера Wi-Fi.",
         "This printer's Valve Oil doesn't list networks. Update Valve Oil to see them here." => {
             "Установленная на принтере версия Valve Oil не показывает список сетей. Обновите Valve Oil, чтобы увидеть их здесь."
@@ -854,7 +836,6 @@ fn hungarian(source: &str) -> &str {
         "Sleep when idle" => "Alvás tétlenségkor",
         "Sleep during prints" => "Alvás nyomtatáskor",
         "Screensaver" => "Képernyővédő",
-        "Touchscreen app" => "Kijelzőalkalmazás",
         "Printer name" => "Nyomtató neve",
         "Accent color" => "Kiemelőszín",
         "Language" => "Nyelv",
@@ -1000,8 +981,6 @@ fn hungarian(source: &str) -> &str {
         "Valve Oil" => "Valve Oil",
         "QIDI firmware" => "QIDI firmware",
         "Host name" => "Gépnév",
-        "VO screen" => "VO screen",
-        "QIDI's app" => "QIDI kijelző",
         "Printing" => "Nyomtatás",
         "Paused" => "Szünetel",
         "Starting" => "Indul",
@@ -1100,7 +1079,6 @@ fn hungarian(source: &str) -> &str {
         "Wi-Fi" => "Wi-Fi",
         "No answer" => "Nincs válasz",
         "Not available right now." => "Most nem érhető el.",
-        "Can't switch right now." => "Most nem lehet váltani.",
         "No files here" => "Nincsenek fájlok",
         "No prints yet" => "Még nincs nyomtatás",
         "No networks found" => "Nincs hálózat",
@@ -1261,7 +1239,6 @@ fn hungarian(source: &str) -> &str {
         "Automatic updates are on" => "Automatikus frissítés be",
         "Automatic updates are off" => "Automatikus frissítés ki",
         "Check again" => "Új ellenőrzés",
-        "Switch" => "Váltás",
         "A motor slipped" => "Egy motor lépést vesztett",
         "A print is running. Start this one after it finishes." => "Nyomtatás folyik. Ezt a feladatot utána indítsd.",
         "Choose a Box slot or the external spool for every filament." => "Minden anyaghoz válassz Box-helyet vagy külső tekercset.",
@@ -1384,13 +1361,6 @@ fn hungarian(source: &str) -> &str {
         "Loading Valve Oil's status…" => "Valve Oil állapotának lekérése…",
         "Also undo the OS optimizations" => "Rendszeroptimalizálás visszavonása is",
         "Puts back QIDI's settings for swap, the CPU, storage, package sources, and the services Valve Oil turned off. If that needs a restart, the printer restarts when the uninstall finishes." => "Visszaállítja a QIDI lapozási, processzor-, tárhely- és csomagforrás-beállításait és a letiltott szolgáltatásokat. Szükség esetén a gép eltávolítás után újraindul.",
-        "Try the VO screen again?" => "Újrapróbálod a VO screent?",
-        "QIDI's app stops and the VO screen starts again. If it stops again, QIDI's app comes back." => "A QIDI alkalmazása leáll és a VO screen újraindul. Ha ismét leáll, visszatér a QIDI alkalmazása.",
-        "Use QIDI's app?" => "A QIDI kijelzőjére váltasz?",
-        "The touchscreen goes blank for a few seconds while the VO screen stops and QIDI's app starts. You can switch back in Valve Oil UI → Settings → Touchscreen." => "A kijelző pár másodpercre elsötétül, amíg a VO screen helyett elindul a QIDI alkalmazása. Visszaváltás a Valve Oil UI → Beállítások → Érintőkijelző menüben.",
-        "Use the VO screen?" => "Átváltasz a VO screenre?",
-        "The touchscreen goes blank for a few seconds while QIDI's app stops and the VO screen starts." => "A kijelző pár másodpercre elsötétül, amíg a QIDI alkalmazása helyett elindul a VO screen.",
-        "Switching the touchscreen…" => "Kijelzőváltás…",
         "This printer has no Wi-Fi adapter." => "Nincs Wi-Fi-adapter a gépben.",
         "This printer's Valve Oil doesn't list networks. Update Valve Oil to see them here." => "A hálózatok megjelenítéséhez frissítsd a Valve Oilt.",
         "Looking for networks…" => "Hálózatok keresése…",
@@ -1501,7 +1471,6 @@ fn hungarian(source: &str) -> &str {
         "Older than the installed release" => "Régebbi a telepített verziónál",
         "This drive mixes Valve Oil releases. Empty its QD_Update folder and extract the download again." => "Kevert kiadások a meghajtón. Ürítsd ki a QD_Update mappát, és bontsd ki újra.",
         "Not available now" => "Most nem érhető el",
-        "Can't switch now" => "Most nem lehet váltani",
         "The QIDI firmware update didn't finish" => "A QIDI firmware frissítése félbeszakadt",
         "h" => "ó",
         "of filament" => "filament",

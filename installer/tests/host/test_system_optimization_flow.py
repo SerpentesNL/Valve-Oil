@@ -457,11 +457,11 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertEqual(reconciled["restore_preimages"][qidiclient_firmware_popup.OPERATION], qidiclient_preimage)
             # A later failure in a run that switches the touchscreen app between its forms rolls it back to the form it
             # had, and the next run switches it; QIDI's executable stays the one copy kept for uninstall. QIDI's app is
-            # the one on the screen here, and the VO screen isn't running, so the patch restarts QIDI's app.
-            system_printer_data = system_root / "home/qidi/printer_data"  # where the start checks read the choice
-            system_printer_data.mkdir(parents=True, exist_ok=True)
-            for printer_data in (paths.printer_data_root, system_printer_data):
-                touchscreen.write_choice(printer_data, "qidi", "install")
+            # the one on the screen here, as partway through an install before the VO screen is enabled, so the patch
+            # restarts QIDI's app.
+            enabled = system_root / touchscreen.check_program().ENABLED.lstrip("/")
+            enabled_target = os.readlink(enabled)
+            enabled.unlink()
             host_run(["systemctl", "stop", touchscreen.VO_SCREEN])
             host_run(["systemctl", "start", touchscreen.QIDI_APP])
 
@@ -494,8 +494,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 )
                 self.assertEqual(qidiclient.read_bytes(), after)
                 self.assertEqual(qidiclient_backups(), [Path(qidiclient_preimage["backup_path"])])
-            for printer_data in (paths.printer_data_root, system_printer_data):
-                touchscreen.remove_choice(printer_data)
+            enabled.symlink_to(enabled_target)
             host_run(["systemctl", "stop", touchscreen.QIDI_APP])
             host_run(["systemctl", "start", touchscreen.VO_SCREEN])
             # Runs that change none of them don't recommend another reboot.

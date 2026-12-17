@@ -59,8 +59,6 @@ pub struct Edit {
 pub enum Ask {
     UpdateNow,
     Uninstall,
-    /// Put this app on the touchscreen (`valve_oil` or `qidi`).
-    Screen(String),
     /// Open the USB installer from the drive's package with this name in its QD_Update folder.
     UsbInstall(String),
 }
@@ -172,8 +170,7 @@ impl Local {
             Some("update_now") => Some(Ask::UpdateNow),
             Some("uninstall") => Some(Ask::Uninstall),
             Some("usb_install") => Some(Ask::UsbInstall(String::new())),
-            Some(s) => s.strip_prefix("screen:").map(|app| Ask::Screen(app.to_string())),
-            None => None,
+            _ => None,
         };
         // `time_zone`: `{"region": "America", "top": 20}`.
         let t = &v["time_zone"];
@@ -293,8 +290,6 @@ pub enum Act {
     SaverPicker(bool),
     /// Choose the screensaver.
     Saver(crate::data::system::Saver),
-    /// Ask to put this app on the touchscreen.
-    ScreenApp(String),
     EditName,
     /// One of VO UI's palette colors, by its place in [`screen::PALETTE`].
     Accent(usize),
@@ -540,23 +535,6 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
                 "Uninstall",
                 ButtonKind::Danger,
             )
-        }
-        Ask::Screen(app) => {
-            let selected = u.status.as_ref().and_then(|st| st.screen.as_ref()).map(|sc| sc.selected.clone());
-            let (title, body) = if selected.as_deref() == Some(app.as_str()) {
-                (
-                    "Try the VO screen again?",
-                    "QIDI's app stops and the VO screen starts again. If it stops again, QIDI's app comes back.",
-                )
-            } else if app == "qidi" {
-                ("Use QIDI's app?", "The touchscreen goes blank for a few seconds while the VO screen stops and QIDI's app starts. You can switch back in Valve Oil UI → Settings → Touchscreen.")
-            } else {
-                (
-                    "Use the VO screen?",
-                    "The touchscreen goes blank for a few seconds while QIDI's app stops and the VO screen starts.",
-                )
-            };
-            (ui.tr(title).into(), ui.tr(body).into(), false, "Switch", ButtonKind::Primary)
         }
         Ask::UsbInstall(_) => {
             // The approved mockup's sheet (`usb-confirm`): narrower, Back, and the drive's icon on the action.

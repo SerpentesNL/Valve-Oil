@@ -1,14 +1,12 @@
-//! Settings → Screen (mockups `SettingsScreen` and `settings-screen-saver`): the VO screen's brightness, sleep, and
-//! screensaver, which app owns the touchscreen, and the printer's icon, name, and accent. Brightness, sleep, and the
-//! screensaver are VO UI's Settings → Touchscreen values, the app
-//! switch is its status-service switch, and the name and accent are VO UI's Settings → General ones. The icon is set
-//! in VO UI only.
+//! Settings → Screen (mockups `SettingsScreen` and `settings-screen-saver`): the VO screen's brightness, language,
+//! sleep, and screensaver, and the printer's icon, name, and accent. Brightness, sleep, and the screensaver are VO UI's
+//! Settings → Touchscreen values, and the name and accent are VO UI's Settings → General ones. The icon is set in VO UI
+//! only.
 
 use super::{row, Act, Local};
 use crate::data::i18n::Language;
 use crate::data::state::State;
 use crate::data::system::{BRIGHTNESS_MIN, SLEEP_CHOICES};
-use crate::data::vo_status::screen_blocked_text;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
@@ -17,7 +15,6 @@ use crate::screens::frame::{CONTENT, RAIL};
 use crate::screens::scroll;
 use crate::screens::{Action, Look};
 use crate::ui::frame::Ui;
-use crate::ui::segments::{self, Segment};
 use crate::ui::slider;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, ButtonKind, Label, CONTROL};
@@ -43,56 +40,26 @@ pub fn viewport() -> Rect {
     CONTENT
 }
 
-/// How far the separate language row makes Settings → Screen overflow.
-pub fn max_scroll(ui: &Ui<Action>, s: &State) -> f32 {
-    scroll::overflow(content_height(ui, note(ui, s).as_deref()), viewport().h)
+/// The rows' height: Brightness, Language, both Sleep rows, and Screensaver in one card, then 10 px and the printer's
+/// two rows in another.
+const CONTENT_HEIGHT: f32 = 52.0 * 4.0 + 54.0 + 10.0 + 56.0 * 2.0;
+
+/// How far Settings → Screen overflows its viewport, which it fits in on the panel's 800x480.
+pub fn max_scroll() -> f32 {
+    scroll::overflow(CONTENT_HEIGHT, viewport().h)
 }
 
-/// Draw Settings → Screen clipped to its viewport, so off-screen controls cannot be tapped. The note under the app
-/// choice and the overflow are worked out once a frame.
+/// Draw Settings → Screen clipped to its viewport, so off-screen controls cannot be tapped.
 pub fn draw(ui: &mut Ui<Action>, s: &State, look: &Look, local: &Local) {
-    let note = note(ui, s);
-    let extra = scroll::overflow(content_height(ui, note.as_deref()), viewport().h);
-    let scroll = local.pane_scroll.clamp(0.0, extra);
+    let scroll = local.pane_scroll.clamp(0.0, max_scroll());
     let hits = ui.hit_count();
-    draw_rows(ui, s, look, scroll, note.as_deref());
+    draw_rows(ui, s, look, scroll);
     scroll::clip(ui, viewport(), hits, RAIL);
 }
 
-fn note(ui: &Ui<Action>, s: &State) -> Option<String> {
-    let u = &s.system.updates;
-    let screen = u.status.as_ref().and_then(|st| st.screen.as_ref());
-    let switching = u.screen_switching() || u.screen_request.is_some();
-    // Under the app choice: the switch running, why it can't switch now, or the printer's refusal.
-    let note = if switching {
-        Some(ui.tr("Switching the touchscreen…").to_string())
-    } else if !u.screen_error.is_empty() {
-        Some(if u.screen_blocked_by.is_empty() {
-            match s.language() {
-                Language::Hungarian => format!("Sikertelen kijelzőváltás. {}", u.screen_error),
-                Language::English => format!("The touchscreen wasn't switched: {}", u.screen_error),
-                Language::Russian => format!("Экран не переключён: {}", u.screen_error),
-            }
-        } else {
-            screen_blocked_text(&u.screen_blocked_by, s.language())
-        })
-    } else {
-        screen.filter(|sc| !sc.switch.allowed).map(|sc| screen_blocked_text(&sc.switch.blocked_by, s.language()))
-    };
-    note
-}
-
-fn content_height(ui: &Ui<Action>, note: Option<&str>) -> f32 {
-    let app_h = super::row_height(ui, viewport().w, note, 55.0);
-    52.0 + 52.0 + 52.0 + 52.0 + 54.0 + 1.0 + app_h + 10.0 + 56.0 + 56.0
-}
-
-fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32, note: Option<&str>) {
+fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32) {
     let c = Rect::new(CONTENT.x, CONTENT.y - scroll, CONTENT.w, CONTENT.h);
-    let u = &s.system.updates;
-    let screen = u.status.as_ref().and_then(|st| st.screen.as_ref());
-    let app_h = super::row_height(ui, c.w, note, 55.0);
-    let top = Rect::new(c.x, c.y, c.w, 52.0 + 52.0 + 52.0 + 52.0 + 54.0 + 1.0 + app_h);
+    let top = Rect::new(c.x, c.y, c.w, 52.0 * 4.0 + 54.0);
     widgets::card(ui, top);
 
     // Brightness: 170 wide, 44 tall, from 50 to 100 percent.
@@ -153,26 +120,6 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32, note: Opt
     // Screensaver: the chosen one drawn small; the page of them opens from it.
     let r = row(ui, Rect::new(top.x, top.y + 208.0, top.w, 54.0), "Screensaver", None, false);
     super::saver::row_button(ui, s, r.right(), r.center_y());
-
-    // Touchscreen app: the VO screen or QIDI's app, through the status service's switch.
-    let r = row(ui, Rect::new(top.x, top.y + 262.0, top.w, app_h + 1.0), "Touchscreen app", note, false);
-    let selected = screen.map_or("valve_oil", |sc| sc.selected.as_str());
-    let off = u.screen_disabled() || screen.is_none_or(|sc| !sc.switch.allowed);
-    let fallback = screen.is_some_and(|sc| sc.fallback);
-    // Russian names QIDI's app "Экран QIDI" here, short enough to stay clear of the note's wrap width.
-    let qidi = s.language().select("QIDI's app", "Экран QIDI");
-    let choices = [("valve_oil", ui.tr("VO screen")), ("qidi", qidi)]
-        .into_iter()
-        .map(|(app, name)| Segment {
-            label: Label::new(name, 15.0),
-            // While QIDI's app stands in for the VO screen, choosing the VO screen again tries it again.
-            on: selected == app && !(fallback && app == "valve_oil"),
-            action: Action::Settings(Act::ScreenApp(app.to_string())),
-            enabled: !off && (app != "valve_oil" || screen.is_some_and(|sc| sc.installed)),
-        })
-        .collect::<Vec<_>>();
-    let w = segments::width(ui, &choices, 16.0);
-    segments::segments(ui, r.right() - w, r.center_y() - 25.0, 44.0, 16.0, choices);
 
     // The printer: its icon (set in VO UI) beside its name, and its accent.
     let bottom = Rect::new(c.x, top.bottom() + 10.0, c.w, 56.0 + 56.0);
@@ -292,13 +239,13 @@ mod tests {
     }
 
     #[test]
-    fn screen_scroll_keeps_every_control_reachable_and_clipped() {
-        let top = frame(Language::English, 0.0);
-        let bottom = frame(Language::English, f32::MAX);
-        let expected = [
+    fn every_control_shows_inside_the_content_without_scrolling() {
+        assert_eq!(max_scroll(), 0.0);
+        let mut expected = vec![
             Action::Settings(Act::Brightness),
             Action::Settings(Act::Language(Language::English)),
             Action::Settings(Act::Language(Language::Russian)),
+            Action::Settings(Act::Language(Language::Hungarian)),
             Action::Settings(Act::Sleep(0)),
             Action::Settings(Act::Sleep(5)),
             Action::Settings(Act::Sleep(10)),
@@ -307,22 +254,20 @@ mod tests {
             Action::Settings(Act::SaverPicker(true)),
             Action::Settings(Act::EditName),
         ];
-        for action in expected {
-            assert!(
-                [top.hits.as_slice(), bottom.hits.as_slice()].into_iter().flatten().any(|(_, a)| *a == action),
-                "{action:?} is unreachable"
-            );
-        }
-        for accent in 0..PALETTE.len() {
-            assert!(bottom.hits.iter().any(|(_, a)| *a == Action::Settings(Act::Accent(accent))));
-        }
-        for frame in [&top, &bottom] {
-            assert!(frame.hits.iter().all(|(r, _)| {
+        expected.extend((0..PALETTE.len()).map(|accent| Action::Settings(Act::Accent(accent))));
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
+            let top = frame(language, 0.0);
+            for action in &expected {
+                assert!(top.hits.iter().any(|(_, a)| a == action), "{language:?}: {action:?} is missing");
+            }
+            assert!(top.hits.iter().all(|(r, _)| {
                 r.x >= viewport().x
                     && r.right() <= viewport().right()
                     && r.y >= viewport().y
                     && r.bottom() <= viewport().bottom()
             }));
+            // A drag as far as it goes leaves the rows where they are.
+            assert_eq!(top.hits, frame(language, f32::MAX).hits, "{language:?}");
         }
     }
 }

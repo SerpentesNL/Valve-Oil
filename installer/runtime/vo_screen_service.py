@@ -2,21 +2,28 @@
 gives QIDI's app that check, and the backlight rule.
 
 All five are guarded host patches (system_optimizations.py), which every install makes and uninstall removes.
-touchscreen.py says how the two apps share the screen.
+touchscreen.py says how the VO screen, its fallback screen, and QIDI's app share the screen.
 
 The VO screen is `vo-services screen`, a subcommand of the program Valve Oil's services run from (vo_services.py), so
 it runs from the root-owned copy of the program the installer keeps at vo_services.PROGRAM_FILE, and restarts with the
 other services when that changes (vo_services.UNITS). Its unit starts only while the program is in place. An install
 that brings the VO screen gives it the touchscreen through the restart its unit asks for (touchscreen.restart).
+
+The start check draws the fallback screen too, with the install screens' glyphs (font_data) in its FONT line.
 """
 from __future__ import annotations
 
+import base64
+import json
+import struct
+import zlib
+from functools import lru_cache
 from pathlib import Path
 
-from . import update_screen, vo_services
+from . import touch_canvas, update_screen, vo_services
 from .errors import InstallerError
 from .naming import has_marker
-from .touchscreen import FALLBACK_FILE, QIDI_APP, VO_SCREEN
+from .touchscreen import FALLBACK_FILE, QIDI_APP, VO_SCREEN, check_program
 
 CHECK_OPERATION = "vo_screen_check"
 FALLBACK_UNIT_OPERATION = "vo_screen_fallback_unit"
@@ -35,6 +42,8 @@ QIDI_DROPIN_FILE = f"/etc/systemd/system/{QIDI_APP}.d/vo-screen.conf"
 BACKLIGHT_RULE_FILE = "/etc/udev/rules.d/99-vo-screen-backlight.rules"
 # The upright screens the VO screen draws on (rust/crates/vo-screen/src/panel/fb.rs), 480x272 scaled down to 9/16.
 SIZES = ((800, 480), (480, 272))
+# The check's data line, which the installed copy carries the fallback screen's glyphs in.
+FONT_LINE = "FONT = None\n"
 
 CHECK_MARKER = "# vo:screen-check\n"
 UNIT_MARKER = "# vo:screen-unit\n"
@@ -48,15 +57,15 @@ _CHECK = f"/usr/bin/python3 -I {CHECK_FILE}"
 _BACKLIGHT = ("/bin/sh -c 'for f in /sys/class/backlight/*/brightness; do [ -e \"$f\" ] && chgrp video \"$f\" "
               "&& chmod g+w \"$f\"; done; exit 0'")
 
-# Started at boot like QIDI's app, and by the touchscreen helper; it starts only while it is the chosen app. It runs
+# Started at boot like QIDI's app, and by the touchscreen helper. It starts only while it hasn't fallen back. It runs
 # as qidi with the framebuffer's and touchscreen's groups, off Klipper's CPUs (1 and 2), behind every print-critical
 # service, and within a CPU ceiling well above its budget (1% of a core idle, 2% printing). The program holds its own
 # memory to its budget (10 MB), which is measured (rust/crates/vo-screen/bench/measure.sh). The printers' kernels have
-# no memory cgroup controller, so a MemoryMax= would do nothing. A crash restarts it a few times; once the start limit
-# is hit, or at once for a panel it can't draw on (exit status 78), systemd marks it failed and the fallback unit gives
-# the screen to QIDI's app.
+# no memory cgroup controller, so a MemoryMax= would do nothing. A crash restarts it a few times. Once the start limit
+# is hit, or at once for a panel it can't draw on (exit status 78), systemd marks it failed and the fallback unit draws
+# the fallback screen.
 UNIT_CONTENT = UNIT_MARKER + f"""\
-# Valve Oil's touchscreen app, the VO screen, when it is the touchscreen app chosen. Installed by Valve Oil.
+# Valve Oil's touchscreen app, the VO screen. Installed by Valve Oil.
 [Unit]
 Description=Valve Oil touchscreen app (VO screen)
 After=network.target
@@ -87,15 +96,17 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 """
 
+# Active while its screen is on the touchscreen, so the installer stops and starts it like an app (touchscreen.py).
 FALLBACK_UNIT_CONTENT = FALLBACK_UNIT_MARKER + f"""\
-# Gives the touchscreen to QIDI's app when the VO screen keeps failing, recording why in {FALLBACK_FILE}.
+# Shows a screen saying the VO screen stopped when it keeps failing, recording why in {FALLBACK_FILE}.
 # Installed by Valve Oil.
 [Unit]
-Description=Valve Oil touchscreen fallback to QIDI's app
+Description=Valve Oil touchscreen fallback screen
 ConditionPathExists={CHECK_FILE}
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
 ExecStart={_CHECK} fallback
 """
 
@@ -103,8 +114,7 @@ ExecStart={_CHECK} fallback
 # always, and systemd 247 restarts even a start the check skipped, every RestartSec, so the drop-in restarts on
 # failure and forces a restart on every exit "always" restarts on. A skipped start stays stopped.
 QIDI_DROPIN_CONTENT = QIDI_DROPIN_MARKER + f"""\
-# QIDI's touchscreen app starts only when it is the touchscreen app chosen, or the VO screen can't run. Installed by
-# Valve Oil.
+# QIDI's touchscreen app starts only while the VO screen isn't installed. Installed by Valve Oil.
 [Service]
 ExecCondition=/bin/sh -c 'test ! -e {CHECK_FILE} || exec {_CHECK} qidi-client'
 Restart=on-failure
@@ -131,13 +141,53 @@ def unsupported_reason(device: str = update_screen.FRAMEBUFFER) -> str | None:
             f"{screen.width}x{screen.height}")
 
 
+@lru_cache(maxsize=1)
+def font_data() -> bytes:
+    """The styles of the install screens' glyphs the fallback screen draws with, in their file's format
+    (touch_canvas.decode_assets) without the sprites."""
+    try:
+        data = touch_canvas.ASSET_FILE.read_bytes()
+        magic, version = touch_canvas.HEADER.unpack_from(data)
+        if magic != touch_canvas.MAGIC or version != touch_canvas.FORMAT_VERSION:
+            raise ValueError("not a touchscreen asset file of a known version")
+        raw = zlib.decompress(data[touch_canvas.HEADER.size:])
+        (length,) = struct.unpack_from("<I", raw)
+        index = json.loads(raw[4:4 + length])
+        blob = raw[4 + length:]
+        styles, kept, masks = {}, {}, bytearray()
+        for name in check_program().FONT_STYLES:
+            style = index["styles"][name]
+            glyphs = {}
+            for char, (advance, left, top, width, height, offset) in style["glyphs"].items():
+                glyphs[char] = [advance, left, top, width, height, len(masks)]
+                masks += blob[offset:offset + width * height]
+            styles[name] = {"size": style["size"], "kerning": style["kerning"], "glyphs": glyphs}
+            kept[style["kerning"]] = index["kerning"][style["kerning"]]
+    except (OSError, KeyError, ValueError, TypeError, struct.error, zlib.error) as exc:
+        raise InstallerError(f"The touchscreen's glyphs are missing from the package or damaged: {exc}") from exc
+    return touch_canvas.encode_assets({"styles": styles, "kerning": kept, "sprites": {}}, bytes(masks))
+
+
+def ensure_supported_panel(root: Path = Path("/")) -> None:
+    """Refuse an install or update on a touchscreen the VO screen can't draw on, before anything changes. A framebuffer
+    that can't be read doesn't refuse."""
+    from . import messages
+
+    reason = unsupported_reason(str(root / update_screen.FRAMEBUFFER.lstrip("/")))
+    if reason:
+        raise InstallerError(messages.VO_SCREEN_UNSUPPORTED_PANEL.format(reason=reason))
+
+
+@lru_cache(maxsize=1)
 def check_source() -> str:
+    """The installed check: the bundled check with the fallback screen's glyphs in it."""
     try:
         source = CHECK_PAYLOAD.read_text(encoding="utf-8")
     except OSError as exc:
         raise InstallerError(f"The touchscreen start check is missing from the package: {exc}") from exc
-    if not source.startswith(CHECK_MARKER):
-        raise InstallerError("The touchscreen start check lacks its package marker.")
+    if not source.startswith(CHECK_MARKER) or source.count(FONT_LINE) != 1:
+        raise InstallerError("The touchscreen start check lacks its package marker or its glyphs' line.")
+    source = source.replace(FONT_LINE, f"FONT = {base64.b64encode(font_data()).decode('ascii')!r}\n")
     compile(source, "vo_screen_check.py", "exec")
     return source
 

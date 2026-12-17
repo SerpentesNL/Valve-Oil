@@ -1398,21 +1398,18 @@ class BoardAdmissionTests(unittest.TestCase):
 
         logs = paths.printer_data_root / "logs"
         # Quitting at the summary changes nothing; the run's log says what it found.
-        code, run_install, deliver, output = install("yes\nyes\nno\n")
+        code, run_install, deliver, output = install("yes\nno\n")
         self.assertEqual(code, 0)
         self.assertFalse(run_install.called or deliver.called)
         self.assertIn("Automatic updates: On", output)
-        self.assertIn("Touchscreen: VO screen", output)
-        self.assertFalse(touchscreen.choice_path(paths.printer_data_root).exists())
+        self.assertNotIn("Touchscreen", output)
         log = max(logs.glob("valve-oil-install-*.log"))
         self.assertIn("install.summary.declined", log.read_text(encoding="utf-8"))
         # Confirmed: the run gets the answers and nothing to read input from.
-        code, run_install, deliver, _ = install("no\nno\nyes\n")
+        code, run_install, deliver, _ = install("no\nyes\n")
         self.assertEqual(code, 0)
         self.assertIs(run_install.call_args.kwargs["input_stream"], None)
         self.assertIs(run_install.call_args.kwargs["auto_updates"], False)
-        # Keeping QIDI's app is recorded before the run, so the install's hold gives the touchscreen back to it.
-        self.assertEqual(touchscreen.read_choice(paths.printer_data_root), touchscreen.QIDI)
         self.assertIs(deliver.call_args.kwargs["input_stream"], None)
 
     def update_check(self, paths, printer, reporter, *, enrolled, box_outcome=("flashed", "")):

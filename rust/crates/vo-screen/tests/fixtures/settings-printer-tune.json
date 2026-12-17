@@ -103,12 +103,10 @@
       "blocked_by": []
     },
     "screen": {
-      "selected": "valve_oil",
       "installed": true,
       "running": "valve_oil",
       "fallback": null,
-      "switch": {
-        "to": "qidi",
+      "retry": {
         "allowed": true,
         "blocked_by": []
       }

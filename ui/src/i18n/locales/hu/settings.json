@@ -89,7 +89,7 @@
     },
     "touchscreen": {
       "label": "Érintőkijelző",
-      "sub": "Alkalmazás, fényerő, alvás"
+      "sub": "Fényerő, alvás, képernyővédő"
     },
     "password": {
       "label": "Jelszó",
@@ -448,31 +448,23 @@
   },
   "touchscreen": {
     "title": "Érintőkijelző",
-    "loading": "Az érintőkijelző alkalmazásának lekérdezése…",
-    "unavailable": "A Valve Oil állapotszolgáltatása nem válaszol, így a kijelzőn futó alkalmazás ismeretlen.",
-    "not_reported": "Ez a változat nem tartalmazza a VO-kijelzőt. Az alkalmazás kiválasztásához frissítsd a Valve Oilt.",
-    "name": {
-      "valve_oil": "VO-kijelző",
-      "qidi": "QIDI kijelző"
-    },
+    "loading": "Az érintőkijelző állapotának lekérdezése…",
+    "unavailable": "A Valve Oil állapotszolgáltatása nem válaszol, így az érintőkijelző állapota ismeretlen.",
+    "not_reported": "Ez a változat nem tartalmazza a VO screent. A Valve Oil frissítése telepíti.",
     "state": {
       "valve_oil": "Az érintőkijelzőn a VO felülete látható.",
-      "qidi": "Az érintőkijelzőn a QIDI felülete látható.",
+      "fallback": "A VO screen leállt, és az érintőkijelző ezt jelzi.",
+      "qidi": "Az érintőkijelzőn a QIDI felülete látható, amíg a VO screen nincs telepítve.",
       "none": "Az érintőkijelzőn nem fut alkalmazás.",
-      "switching": "Kijelzőváltás…",
-      "fallback": "A VO van kiválasztva, de a QIDI felülete fut."
+      "retrying": "A VO screen újraindítása…"
     },
     "fallback": {
-      "failed": "A VO-kijelző többször leállt. A gép újraindításáig a QIDI alkalmazása fut. Az utolsó üzenet:",
-      "unsupported_panel": "A VO nem támogatja ezt a kijelzőt. A gép újraindításáig a QIDI alkalmazása fut. Az utolsó üzenet:"
+      "failed": "A VO screen többször leállt, ezért az érintőkijelző ezt jelzi, amíg a gép újra nem indul, vagy az Újra sikerrel nem jár. Az utolsó üzenet:",
+      "unsupported_panel": "A VO screen nem támogatja ezt a kijelzőt, ezért az érintőkijelző ezt jelzi, amíg a gép újra nem indul, vagy az Újra sikerrel nem jár. Az utolsó üzenet:"
     },
-    "try_again": "VO-kijelző újrapróbálása",
-    "chosen": "Kiválasztva",
-    "running": "Fut",
-    "not_installed": "Nincs a nyomtatón. Ha ez a kiadás még nem tartalmazza, egy későbbi Valve Oil-frissítéssel települhet.",
     "blocked": {
-      "none": "Most nem lehet váltani.",
-      "other": "Most nem lehet váltani: {{message}}.",
+      "none": "Most nem lehet újrapróbálni.",
+      "other": "Most nem lehet újrapróbálni, mert {{message}}.",
       "code": {
         "printing": "Nyomtatás indul, folyik vagy szünetel. Várd meg a végét.",
         "printer_state_unknown": "A nyomtatás állapota ismeretlen. Próbáld újra később.",
@@ -484,21 +476,10 @@
         "installer_missing": "Hiányzik a gépről a Valve Oil telepítője."
       }
     },
-    "switch_failed": "Sikertelen kijelzőváltás: {{error}}",
+    "retry_failed": "A VO screen nem indult újra. {{error}}",
     "confirm": {
-      "button": "Váltás",
-      "valve_oil": {
-        "title": "Átváltasz a VO screenre?",
-        "body": "A kijelző néhány másodpercre elsötétül, amíg a QIDI leáll és a VO elindul. Itt vagy a VO-kijelzőn válthatsz vissza."
-      },
-      "qidi": {
-        "title": "A QIDI kijelzőjére váltasz?",
-        "body": "A kijelző néhány másodpercre elsötétül, amíg a VO leáll és a QIDI elindul. Itt válthatsz vissza."
-      },
-      "retry": {
-        "title": "Újrapróbálod a VO screent?",
-        "body": "A QIDI alkalmazása leáll és a VO screen újraindul. Ha ismét leáll, visszatér a QIDI alkalmazása."
-      }
+      "title": "Újrapróbálod a VO screent?",
+      "body": "A VO screen újraindul. Ha ismét leáll, az érintőkijelző újra jelzi, hogy leállt."
     },
     "brightness": "Fényerő",
     "sleep": "Alvás tétlenségkor",

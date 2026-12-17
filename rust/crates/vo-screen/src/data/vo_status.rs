@@ -1,7 +1,7 @@
 //! Valve Oil's status (`GET api/status` on the status service), read as VO UI's `qidi/vo-status.ts` reads it, for the
 //! parts the VO screen shows: the release and firmware, what's waiting, Update now and Check now with the printer's
 //! reasons when they can't start, automatic and experimental updates, the install's steps, the last update's result,
-//! uninstall, and which app owns the touchscreen. Missing or unreadable fields read as unknown, as VO UI's do.
+//! and uninstall. Missing or unreadable fields read as unknown, as VO UI's do.
 //!
 //! The wording is VO UI's English (`ui/src/i18n/locales/en/updates.json` and `settings.json`).
 
@@ -60,11 +60,11 @@ pub struct Run {
     pub can_continue: Option<bool>,
 }
 
-/// What the status service ran for a UI: Update now, Uninstall, or a touchscreen switch.
+/// What the status service ran for a UI: Update now, Uninstall, the USB installer, or the VO screen started again.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Job {
     pub id: String,
-    /// `update_now`, `uninstall`, or `screen`.
+    /// `update_now`, `uninstall`, `usb_install`, or `screen`.
     pub kind: String,
     /// `running`, `succeeded`, or `failed`.
     pub state: String,
@@ -88,18 +88,6 @@ pub struct Progress {
     pub to_version: Option<String>,
     pub started_at: Option<f64>,
     pub finished_at: Option<f64>,
-}
-
-/// Which app owns the touchscreen, and switching (POST api/screen).
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct Screen {
-    /// `valve_oil` or `qidi`.
-    pub selected: String,
-    pub installed: bool,
-    pub running: Option<String>,
-    pub fallback: bool,
-    pub switch_to: String,
-    pub switch: Allowed,
 }
 
 /// A USB drive with Valve Oil for this printer (`usb_drive`, vo-services status/usb_drive.rs), and whether
@@ -187,7 +175,6 @@ pub struct Status {
     pub printer_busy: bool,
     pub update_now: Option<Allowed>,
     pub uninstall: Option<Allowed>,
-    pub screen: Option<Screen>,
     pub usb_drive: Option<UsbDrive>,
     pub clock: Option<Clock>,
 }
@@ -281,22 +268,6 @@ fn parse_progress(v: &Value) -> Option<Progress> {
     })
 }
 
-fn parse_screen(v: &Value) -> Option<Screen> {
-    let app = |v: &Value| v.as_str().filter(|a| *a == "valve_oil" || *a == "qidi").map(String::from);
-    let selected = app(&v["selected"])?;
-    let change = &v["switch"];
-    let blocked_by = blockers(&change["blocked_by"]);
-    let other = if selected == "valve_oil" { "qidi" } else { "valve_oil" };
-    Some(Screen {
-        installed: v["installed"] == Value::Bool(true),
-        running: app(&v["running"]),
-        fallback: v["fallback"].is_object(),
-        switch_to: app(&change["to"]).unwrap_or_else(|| other.into()),
-        switch: Allowed { allowed: change["allowed"] == Value::Bool(true) && blocked_by.is_empty(), blocked_by },
-        selected,
-    })
-}
-
 /// Reads the status, or None when it isn't one VO UI understands (another schema, or not an object).
 pub fn parse(v: &Value) -> Option<Status> {
     if !v.is_object() || v["schema"].as_u64() != Some(SCHEMA) {
@@ -364,7 +335,6 @@ pub fn parse(v: &Value) -> Option<Status> {
         printer_busy: v["printer_busy"] == Value::Bool(true),
         update_now: allowed(&v["update_now"]),
         uninstall: allowed(&v["uninstall"]),
-        screen: parse_screen(&v["screen"]),
         usb_drive: parse_usb_drive(&v["usb_drive"]),
         clock: parse_clock(&v["clock"]),
     })
@@ -846,68 +816,6 @@ pub fn uninstall_blocked_text(blocked_by: &[Blocker], language: Language) -> Str
         .join(" ")
 }
 
-/// The touchscreen switch's reasons (`settings.touchscreen.blocked`).
-pub fn screen_blocked_text(blocked_by: &[Blocker], language: Language) -> String {
-    reasons(
-        blocked_by,
-        language.select("Can't switch right now.", "Сейчас переключить экран нельзя."),
-        language.select("Can't switch now", "Сейчас переключить нельзя"),
-        |b| match (language, b.code.as_str()) {
-            (Language::Hungarian, "printing") => Some("Nyomtatás indul, folyik vagy szünetel. Várd meg a végét."),
-            (Language::English, "printing") => {
-                Some("A print is running, paused, or starting. Switch once it finishes.")
-            }
-            (Language::Russian, "printing") => {
-                Some("Печать идёт, приостановлена или запускается. Переключите экран после её завершения.")
-            }
-            (Language::Hungarian, "printer_state_unknown") => {
-                Some("A nyomtatás állapota ismeretlen. Próbáld újra később.")
-            }
-            (Language::English, "printer_state_unknown") => {
-                Some("The printer didn't say whether a print is running. Try again in a moment.")
-            }
-            (Language::Russian, "printer_state_unknown") => {
-                Some("Принтер не сообщил, идёт ли печать. Повторите попытку через несколько секунд.")
-            }
-            (Language::Hungarian, "run_in_progress") => {
-                Some("A Valve Oil frissül vagy eltávolítás alatt áll. Várd meg a végét.")
-            }
-            (Language::English, "run_in_progress") => {
-                Some("A Valve Oil update or uninstall is running. Switch once it finishes.")
-            }
-            (Language::Russian, "run_in_progress") => {
-                Some("Valve Oil обновляется или удаляется. Переключите экран после завершения.")
-            }
-            (Language::Hungarian, "installer_busy") => Some("Fut a Valve Oil telepítője. Várd meg a végét."),
-            (Language::English, "installer_busy") => Some("Valve Oil's installer is running. Switch once it finishes."),
-            (Language::Russian, "installer_busy") => {
-                Some("Работает установщик Valve Oil. Переключите экран после завершения.")
-            }
-            (Language::Hungarian, "check_running") => Some("A Valve Oil frissítést keres. Várd meg a végét."),
-            (Language::English, "check_running") => Some("Valve Oil is checking for updates. Switch once it finishes."),
-            (Language::Russian, "check_running") => {
-                Some("Valve Oil проверяет обновления. Переключите экран после завершения проверки.")
-            }
-            (Language::Hungarian, "firmware_update_pending") => {
-                Some("Előbb fejezd be a QIDI firmware frissítését a Valve Oil Frissítések oldalán.")
-            }
-            (Language::English, "firmware_update_pending") => {
-                Some("A QIDI firmware update hasn't finished. Finish it from Valve Oil's updates first.")
-            }
-            (Language::Russian, "firmware_update_pending") => {
-                Some("Обновление прошивки QIDI не завершено. Сначала завершите его в обновлениях Valve Oil.")
-            }
-            (Language::Hungarian, "vo_screen_unavailable") => Some("A VO screen nincs telepítve."),
-            (Language::English, "vo_screen_unavailable") => Some("The VO screen isn't on this printer."),
-            (Language::Russian, "vo_screen_unavailable") => Some("На этом принтере нет экрана VO."),
-            (Language::Hungarian, "installer_missing") => Some("Hiányzik a gépről a Valve Oil telepítője."),
-            (Language::English, "installer_missing") => Some("Valve Oil's installer is missing from the printer."),
-            (Language::Russian, "installer_missing") => Some("На принтере отсутствует установщик Valve Oil."),
-            _ => None,
-        },
-    )
-}
-
 fn reasons(
     blocked_by: &[Blocker],
     none: &str,
@@ -1218,22 +1126,13 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_screen_blocker_says_the_switch_cant_happen_now() {
-        let blocked = vec![Blocker { code: "odd".into(), message: "something".into() }];
-        assert_eq!(screen_blocked_text(&blocked, Language::English), "Can't switch now: something.");
-        assert_eq!(screen_blocked_text(&blocked, Language::Russian), "Сейчас переключить нельзя: something.");
-    }
-
-    #[test]
-    fn a_screen_switch_is_not_an_update() {
+    fn the_vo_screen_started_again_is_not_an_update() {
+        // Starting the VO screen again holds the installer's lock for a moment, so the service says it's busy.
         let s = status(json!({
             "busy": true,
             "job": {"id": "j", "kind": "screen", "state": "running"},
-            "screen": {"selected": "valve_oil", "installed": true, "running": "valve_oil", "switch": {"to": "qidi", "allowed": true, "blocked_by": []}},
         }));
         assert!(!s.busy);
-        let screen = s.screen.unwrap();
-        assert_eq!(screen.switch_to, "qidi");
-        assert!(screen.switch.allowed);
+        assert_eq!(s.job.unwrap().kind, "screen");
     }
 }

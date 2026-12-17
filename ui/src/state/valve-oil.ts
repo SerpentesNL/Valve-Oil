@@ -4,7 +4,7 @@
 //
 // The service is asked once when the page opens and whenever Moonraker or Klipper goes away, then polled while the
 // Updates screen is open (every 10 s), while Settings → Klipper or Touchscreen is open (every 30 s, and when a print
-// starts or ends, which is what most often allows or blocks a switch), or while an update is running (every 2 s).
+// starts or ends, which is what most often allows or blocks a switch or Try again), or while an update is running (every 2 s).
 // Settings' Valve Oil row and About read it once when they open.
 //
 // While an update runs, a service that doesn't answer is taken to be restarting for it. Klipper's vo_printer_warnings
@@ -29,7 +29,6 @@ import {
   voSupportBundle,
   VO_STATUS_RECONNECT_PATIENCE_MS,
   type VoKlipperTree,
-  type VoScreenApp,
   type VoStatus,
   type VoStatusBlocker,
   type VoStatusView,
@@ -75,10 +74,10 @@ export type ValveOilState = {
   klipperError: string
   /** Why the printer refused the switch, when it said. */
   klipperBlockedBy: VoStatusBlocker[]
-  /** The touchscreen app a switch is being asked for, until the printer answers. */
-  screenRequest: VoScreenApp | null
+  /** Starting the VO screen again is being asked for, until the printer answers. */
+  screenRequest: boolean
   screenError: string
-  /** Why the printer refused the touchscreen switch, when it said. */
+  /** Why the printer refused to start the VO screen again, when it said. */
   screenBlockedBy: VoStatusBlocker[]
 }
 
@@ -140,7 +139,7 @@ export const valveOil = createStore<ValveOilState>({
   klipperRequest: null,
   klipperError: '',
   klipperBlockedBy: [],
-  screenRequest: null,
+  screenRequest: false,
   screenError: '',
   screenBlockedBy: [],
 })
@@ -315,7 +314,7 @@ export function startValveOilStatus() {
   // The warnings reach the page at once, so when Valve Oil's warnings change, the status is asked for again, and the
   // Updates screen agrees with the banner that led there.
   let voWarnings: unknown = undefined
-  // A print starting or ending is what most often allows or blocks a Klipper or touchscreen switch.
+  // A print starting or ending is what most often allows or blocks a Klipper switch or starting the VO screen again.
   let printState = printer.get().status.print_stats?.state
   if (klipperSeesUpdate(printer.get()) === false) klipperQuietSince = Date.now()
   printer.subscribe(() => {
@@ -516,31 +515,32 @@ export async function switchKlipper(use: VoKlipperTree) {
 export const clearKlipperError = () => patch({ klipperError: '', klipperBlockedBy: [] })
 
 /**
- * Puts the chosen app on the touchscreen. The printer starts the installer's switch as a job, which stops the app that
- * runs, records the choice, and starts the chosen one; the status says while it runs and how it ended.
+ * Starts the VO screen again after it fell back. The printer starts the installer's screen mode as a job, which stops
+ * the fallback screen, clears the record of the failure, and starts the VO screen. The status says while it runs and
+ * how it ended.
  */
-export async function switchScreen(use: VoScreenApp) {
-  if (screenSwitchDisabled(valveOil.get())) return
+export async function retryScreen() {
+  if (screenRetryDisabled(valveOil.get())) return
   stop()
-  patch({ screenRequest: use, screenError: '', screenBlockedBy: [] })
+  patch({ screenRequest: true, screenError: '', screenBlockedBy: [] })
   try {
-    const job = parseVoStatusJob(await request('/screen', 'POST', undefined, { use }))
+    const job = parseVoStatusJob(await request('/screen', 'POST', undefined, { source: 'ui' }))
     const status = valveOil.get().status
     if (job && status) patch({ status: { ...status, job } })
   } catch (e) {
     patch({ screenError: errorText(e), screenBlockedBy: blockedBy(e) })
   } finally {
-    patch({ screenRequest: null })
+    patch({ screenRequest: false })
   }
   poll()
 }
 
 export const clearScreenError = () => patch({ screenError: '', screenBlockedBy: [] })
 
-/** A touchscreen switch is running. */
-export const screenSwitching = (s: ValveOilState) => s.status?.job?.kind === 'screen' && s.status.job.state === 'running'
+/** Starting the VO screen again is running. */
+export const screenRetrying = (s: ValveOilState) => s.status?.job?.kind === 'screen' && s.status.job.state === 'running'
 
-export const screenSwitchDisabled = (s: ValveOilState) => s.status?.screen == null || s.screenRequest != null || screenSwitching(s) || reconnecting(s)
+export const screenRetryDisabled = (s: ValveOilState) => s.status?.screen == null || s.screenRequest || screenRetrying(s) || reconnecting(s)
 
 export const klipperSwitchDisabled = (s: ValveOilState) => s.status?.klipper == null || s.klipperRequest != null || reconnecting(s)
 
