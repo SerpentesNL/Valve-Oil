@@ -30,14 +30,8 @@ function belts() {
   return r
 }
 
-const stamp = (d) => {
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-}
-
 export function install(fake) {
-  const { set, pushConsole, rpcError, sleep } = fake
-  const st = () => fake.state.status
+  const { set, pushConsole, rpcError, sleep, stamp, homed } = fake
   // tune.mjs's [input_shaper].
   const shapers = { x: { type: 'mzv', freq: 54.2, damping: 0.1 }, y: { type: 'mzv', freq: 41.0, damping: 0.1 } }
   let status = { active: false, tool: null, stage: null, phase: '', step: 0, steps: 0, hold: null, live: false, message: '', last_result: null, last_error: null, shapers }
@@ -69,7 +63,6 @@ export function install(fake) {
   save(fixture('axes_map'), null, 4)
   save(fixture('static_freq'), null, 4)
 
-  const homed = () => ['x', 'y', 'z'].every((a) => (st().toolhead?.homed_axes ?? '').includes(a))
 
   const accel = () => fake.accel
   const span = (p, rt) => {

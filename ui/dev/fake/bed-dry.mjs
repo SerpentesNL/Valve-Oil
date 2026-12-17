@@ -50,7 +50,7 @@ export function install(fake) {
       if (!(temp >= 40 && temp <= 100)) throw rpcError('The drying temperature must be from 40 to 100 °C.')
       if (!(hours >= 1 && hours <= 24)) throw rpcError('The drying time must be from 1 to 24 hours.')
       if (running()) throw rpcError(REFUSED)
-      if (['printing', 'paused'].includes(st().print_stats.state)) throw rpcError("Filament can't dry on the bed while a print is printing or paused.")
+      if (fake.printing()) throw rpcError("Filament can't dry on the bed while a print is printing or paused.")
       if (st().toolhead.homed_axes !== 'xyz') {
         await sleep(2000)
         set('toolhead', { homed_axes: 'xyz', position: [390, 390, 0, 0] })

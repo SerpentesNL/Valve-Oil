@@ -174,7 +174,7 @@ function tracesFrame(model, time) {
 }
 
 export function install(fake) {
-  const { sleep } = fake
+  const { sleep, printing, homed } = fake
   const mode = String(fake.args.accel ?? 'live')
   if (mode === 'absent') return
   const idleSeconds = Number(fake.args['accel-idle'] ?? 600)
@@ -193,8 +193,6 @@ export function install(fake) {
   let hold = null // { axis, freq, owner, running, end, resolve }
   let tap = null // { owner, state }
 
-  const st = () => fake.state.status
-  const printing = () => ['printing', 'paused'].includes(st().print_stats?.state)
   const shaketune = (changes) => fake.shaketune?.publish(changes)
 
   const currentState = () => {
@@ -320,7 +318,6 @@ export function install(fake) {
     })
   })
 
-  const homed = () => ['x', 'y', 'z'].every((a) => (st().toolhead?.homed_axes ?? '').includes(a))
 
   fake.commands({
     VO_SHAKETUNE_HOLD: 'Shake the toolhead at one frequency, following the live view, until stopped',

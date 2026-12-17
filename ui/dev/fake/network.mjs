@@ -53,7 +53,7 @@ export function install(fake) {
   let away = false
 
   const iso = (date = new Date()) => date.toISOString().replace(/\.\d+Z$/, 'Z')
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
+  const { printing } = fake
   // The page reaches the printer over Wi-Fi in these; over Ethernet in the others.
   const startsOnWifi = () => scenario === 'wifi' || scenario === 'root-refused'
   const onWifi = () => joined != null || startsOnWifi()

@@ -46,16 +46,9 @@ const sessionDate = (session) => {
 /** Days from a time to now, for a file's modified time; never negative. */
 const ageOf = (d) => Math.max(0, (Date.now() - d.getTime()) / 86400e3)
 
-const stamp = (d) => {
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-}
-
 export function install(fake) {
-  const { set, pushConsole, rpcError, sleep } = fake
+  const { set, pushConsole, rpcError, sleep, stamp, printing, homed } = fake
   const fx = fixtures()
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
-  const homed = () => ['x', 'y', 'z'].every((a) => (fake.state.status.toolhead?.homed_axes ?? '').includes(a))
   const xyHomed = () => ['x', 'y'].every((a) => (fake.state.status.toolhead?.homed_axes ?? '').includes(a))
   let status = {}
   let stopping = false

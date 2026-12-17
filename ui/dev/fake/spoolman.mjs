@@ -305,7 +305,7 @@ export function install(fake) {
   fake.http(async (req, res, path) => {
     const setup = '/vo-addons/api/addons/spoolman'
     if (path !== setup && path !== `${setup}/configure`) return false
-    const printerBusy = ['printing', 'paused'].includes(st().print_stats?.state) || st().idle_timeout?.state === 'Printing'
+    const printerBusy = fake.printing() || st().idle_timeout?.state === 'Printing'
     const send = (code, body) => {
       res.writeHead(code, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(body))

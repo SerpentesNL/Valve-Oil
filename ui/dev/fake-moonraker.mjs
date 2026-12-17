@@ -61,6 +61,11 @@ const FILES = [
 ]
 const now = () => Date.now() / 1000
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+/** A local time as the installer and Klipper modules name files with it: 20261217-143205. */
+const stamp = (d) => {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
 // Older than the seeded print history (history.mjs), as on a printer: a file is printed after it's uploaded.
 const fileEntries = FILES.map((f, i) => ({ path: f.path, modified: now() - 150 * 86400 - 3600 * (i * 9 + 2), size: 400000 + i * 233000, permissions: 'rw' }))
 
@@ -487,7 +492,10 @@ const fake = {
   broadcast,
   pushConsole,
   rpcError,
+  printing,
+  homed,
   sleep,
+  stamp,
   json,
   jsonBody,
   get scenario() {
@@ -991,7 +999,7 @@ function applyUpdates(name) {
   } else if (name === 'interrupted') {
     vo.run = { id: 'run-interrupted', firmware_update: true, kind: 'automatic', state: 'interrupted', step: 'install_firmware', step_label: "Installing QIDI's firmware package", started_at: iso(7200), finished_at: null, message: '', resumed: false }
   } else if (name === 'running') {
-    if (voPrinterBusy()) applyScenario('idle')
+    if (printing()) applyScenario('idle')
     startUpdate()
   }
   voWarnings()
@@ -1036,8 +1044,14 @@ function voWarnings() {
   set('vo_printer_warnings', { warnings: [...kept, ...warnings] })
 }
 
-function voPrinterBusy() {
+/** A print is running or paused. */
+function printing() {
   return ['printing', 'paused'].includes(state.status.print_stats?.state)
+}
+
+/** X, Y, and Z are homed. */
+function homed() {
+  return ['x', 'y', 'z'].every((a) => (state.status.toolhead?.homed_axes ?? '').includes(a))
 }
 
 function voInWindow() {
@@ -1063,7 +1077,7 @@ function voStatus() {
 
 function voStatusBody() {
   const live = []
-  if (voPrinterBusy()) live.push('printing')
+  if (printing()) live.push('printing')
   else if (state.status.extruder?.target > 0 || state.status.heater_bed?.target > 0 || Date.now() < vo.installerBusyUntil) live.push('heaters_on')
   const blockers = [...live]
   const outside = !voInWindow()
@@ -1090,7 +1104,7 @@ function voStatusBody() {
     // The job names its run once the run has begun and is the latest.
     job: vo.job && { ...vo.job, log: vo.job.log.slice(-200), message: vo.job.log.findLast((l) => l.trim()) ?? '', run_id: vo.run?.job === vo.job.id ? vo.run.id : null },
     busy: running || vo.progress?.state === 'running',
-    printer_busy: voPrinterBusy(),
+    printer_busy: printing(),
     update_now: { allowed: refusal.length === 0, blocked_by: refusal.map((code) => ({ code, message: BLOCKERS[code] })) },
     // status/body.rs uninstall: Update now's reasons, and a QIDI firmware update that hasn't finished.
     uninstall: voUninstallOffer(running, live),
@@ -1208,10 +1222,7 @@ const INSTALL_TO = '26.11.18.2'
 
 function startInstall(origin = 'ssh', { fail = 0, interrupt = 0 } = {}) {
   const generation = voGeneration
-  const d = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-  const log = `valve-oil-${origin === 'usb' ? 'usb' : 'install'}-${stamp}.log`
+  const log = `valve-oil-${origin === 'usb' ? 'usb' : 'install'}-${stamp(new Date())}.log`
   const lines = [`${iso()} install: Valve Oil ${INSTALL_TO} (from ${vo.release}), started ${origin}`]
   const writeLog = () => fake.addLog?.(log, lines.join('\n') + '\n', 0)
   writeLog()

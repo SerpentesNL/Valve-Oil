@@ -27,7 +27,7 @@ export function install(fake) {
     publish()
   }
 
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
+  const { printing } = fake
 
   function blockers(use) {
     const out = []

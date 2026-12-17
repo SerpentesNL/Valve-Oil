@@ -77,9 +77,7 @@ export function install(fake) {
   addLog(`moonraker.log.${day(1)}`, moonrakerLines(800, now() - 86400), 86400)
   // installer/runtime/run_log.py: each install, update, uninstall, and backup restore keeps a log here.
   const runLog = (mode, ageSeconds, steps) => {
-    const d = new Date((now() - ageSeconds) * 1000)
-    const pad = (n) => String(n).padStart(2, '0')
-    const name = `valve-oil-${mode}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.log`
+    const name = `valve-oil-${mode}-${fake.stamp(new Date((now() - ageSeconds) * 1000))}.log`
     addLog(name, steps.map((step, i) => `${new Date((now() - ageSeconds + i * 40) * 1000).toISOString()} ${step}`).join('\n') + '\n', ageSeconds)
   }
   runLog('install', 86400 * 2 + 3600, ['install: Valve Oil 26.11.11.3 (from 26.11.11.2), started automatic', 'step 1/6: Check the printer', 'step 2/6: Back up your configuration', 'step 3/6: Macros and Klipper fixes', 'step 4/6: System changes', 'step 5/6: Restart Klipper and verify', 'step 6/6: Finish', 'Installed Valve Oil 26.11.11.3.'])

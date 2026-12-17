@@ -124,9 +124,8 @@ const COMMANDS = {
 }
 
 export function install(fake) {
-  const { set, pushConsole, rpcError, sleep } = fake
+  const { set, pushConsole, rpcError, sleep, homed } = fake
   const st = () => fake.state.status
-  const homed = () => ['x', 'y', 'z'].every((a) => (st().toolhead?.homed_axes ?? '').includes(a))
   const requireHomed = () => {
     if (!homed()) throw rpcError('Must home axis first: 195.000 195.000 30.000 [0.000]')
   }
@@ -398,9 +397,7 @@ export function install(fake) {
     fake.broadcast('notify_filelist_changed', [{ action: 'modify_file', item: { path: `${BED_SOAK_DIR}/${name}`, root: 'config' } }])
   }
   const fileName = (started, bed, chamber) => {
-    const d = new Date(started * 1000)
-    const p = (n) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-bed${bed}${chamber ? `-chamber${chamber}` : ''}.jsonl`
+    return `${fake.stamp(new Date(started * 1000))}-bed${bed}${chamber ? `-chamber${chamber}` : ''}.jsonl`
   }
   const LIMITS = { speed: 0.002, out_of_line: 0.015, jump: 0.015, bed_wait: 1, chamber_wait: 3 }
   const idleSoak = () => ({

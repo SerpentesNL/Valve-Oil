@@ -30,7 +30,7 @@ export function install(fake) {
     }
   }
 
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
+  const { printing } = fake
   const switching = () => sc.job?.state === 'running'
   const onScreen = () => sc.running ?? (sc.fallback || sc.selected === 'qidi' ? 'qidi' : 'valve_oil')
 

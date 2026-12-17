@@ -182,7 +182,7 @@ export function install(fake) {
     if (r && r.rolling !== rolling) set('vo_box_spool_roll', { rolling })
     // The scenarios' prints use 1B and 2B.
     const spare = s.vo_box_spare_slots
-    const printSlots = ['printing', 'paused'].includes(s.print_stats?.state) ? [1, 5] : null
+    const printSlots = fake.printing() ? [1, 5] : null
     if (spare && JSON.stringify(spare.print_slots) !== JSON.stringify(printSlots)) set('vo_box_spare_slots', { print_slots: printSlots })
     const m = s.vo_box_feed_motion
     if (m?.slots) {

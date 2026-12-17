@@ -157,7 +157,6 @@ export function install(fake) {
     broadcast('notify_job_queue_changed', [{ action, updated_queue: action === 'state_changed' ? null : qStatus().queued_jobs, queue_state: q.state }])
     return qStatus()
   }
-  const idle = () => !['printing', 'paused'].includes(state.status.print_stats?.state)
   const startPrint = (filename) => {
     set('print_stats', { filename, state: 'printing', print_duration: 0, total_duration: 0, filament_used: 0, message: '', info: { current_layer: 1, total_layer: 240 } })
     set('virtual_sdcard', { progress: 0, is_active: true })
@@ -167,7 +166,7 @@ export function install(fake) {
   // Moonraker loads the next job when the queue is started with the printer idle, and after each print while ready.
   let loading = null
   const loadNext = () => {
-    if (!q.jobs.length || !idle() || loading) return
+    if (!q.jobs.length || fake.printing() || loading) return
     q.state = 'loading'
     qChanged('state_changed')
     loading = setTimeout(() => {
