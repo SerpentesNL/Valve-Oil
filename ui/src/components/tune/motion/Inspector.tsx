@@ -15,7 +15,7 @@ import { useResults } from './results'
 import { ResultRow, runAxes } from './ResultScreen'
 import { toolName } from './ToolRail'
 import { HelpTip, type HelpTopic } from '../HelpTip'
-import { Stat } from '../common'
+import { confirmedMove, Stat } from '../common'
 import type { LivePeak } from './live-protocol'
 import { t, type MessageKey } from '../../../i18n'
 
@@ -288,18 +288,21 @@ export function ToolInspector({
   const set = <K extends keyof ToolOptions>(k: K) => (v: ToolOptions[K]) => setOptions({ ...o, [k]: v })
   const running = status.active && status.tool === tool
   const run = async () => {
-    const ok = await confirm({
-      title: t('motion.tool_options.confirm_title', { tool: toolName(tool) }),
-      body: (
-        <MovesBody>
-          <p className="m-0">{homed ? moves(tool, o) : t('tune.shaketune.homes_first', { moves: moves(tool, o) })}</p>
-        </MovesBody>
-      ),
-      confirm: tool === 'input_shaper' ? t('motion.tool_options.calibrate') : t('motion.tool_options.run'),
-    })
-    if (!ok) return
+    const script = await confirmedMove(
+      confirm({
+        title: t('motion.tool_options.confirm_title', { tool: toolName(tool) }),
+        body: (
+          <MovesBody>
+            <p className="m-0">{homed ? moves(tool, o) : t('tune.shaketune.homes_first', { moves: moves(tool, o) })}</p>
+          </MovesBody>
+        ),
+        confirm: tool === 'input_shaper' ? t('motion.tool_options.calibrate') : t('motion.tool_options.run'),
+      }),
+      toolCommand(tool, o, defaults),
+    )
+    if (!script) return
     onRun(runPlan(tool, o))
-    send(`${homed ? '' : 'G28\n'}${toolCommand(tool, o, defaults)}`)
+    send(script)
   }
   const freqFields = (
     <div className="grid grid-cols-2 gap-2">
