@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
 import { draftField, MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
@@ -10,6 +10,9 @@ import './control.css'
 
 /** Runs G-code, logging it to the console and toasting a failure. */
 export const send = (gcode: string) => attempt(() => runGcode(gcode))
+
+/** The small accent link beside a field's label that puts its value back. */
+export const ResetButton = (props: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" {...props} />
 
 // Homes this page sent that Klipper hasn't finished. Klipper marks an axis homed as its home starts, so homed_axes
 // can't say whether a home is done.

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { CancelButton, Card, Dialog, Empty, Toggle, confirm, prompt } from '../ui'
 import { attempt } from '../toast'
-import { ColorInput, send } from './common'
+import { ResetButton, ColorInput, send } from './common'
 import { usePrinting } from '../../state/job'
 import { gcodeCommandBuilder } from './gcode'
 import { addCategory, categoriesOf, listMacros, macroGroups, macroParams, MACROS_KEY, removeCategory, renameCategory, saveMacros, UNCATEGORIZED, type Macro, type MacrosDb } from './macro-settings'
@@ -126,9 +126,9 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
             <span className="lbl flex justify-between">
               <span className="code">{f.name}</span>
               {values[f.name] !== f.value && (
-                <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink" onClick={() => setValues((v) => ({ ...v, [f.name]: f.value }))}>
+                <ResetButton onClick={() => setValues((v) => ({ ...v, [f.name]: f.value }))}>
                   {t('control.macros.reset')}
-                </button>
+                </ResetButton>
               )}
             </span>
             <input className="field code" spellCheck={false} value={values[f.name]} placeholder={f.value} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} onFocus={(e) => e.target.select()} />

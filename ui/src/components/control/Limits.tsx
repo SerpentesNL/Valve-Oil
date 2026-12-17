@@ -1,6 +1,6 @@
 import { Gauge, ScanLine, Undo2 } from 'lucide-react'
 import { Card, Empty, Stepper, Toggle } from '../ui'
-import { Note, objectLabel, send } from './common'
+import { ResetButton, Note, objectLabel, send } from './common'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
@@ -13,9 +13,9 @@ function Limit({ label, value, reset, unit, step, min, max, digits = 0, onSet }:
       <span className="section-label flex justify-between gap-2">
         {label}
         {changed ? (
-          <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" onClick={() => onSet(reset)} title={t('control.limits.back_to_configured', { value: reset.toFixed(digits), unit })}>
+          <ResetButton onClick={() => onSet(reset)} title={t('control.limits.back_to_configured', { value: reset.toFixed(digits), unit })}>
             {t('control.limits.reset_to', { value: reset.toFixed(digits) })}
-          </button>
+          </ResetButton>
         ) : (
           <span className="font-semibold normal-case">{t('control.limits.as_configured')}</span>
         )}
