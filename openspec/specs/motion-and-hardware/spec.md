@@ -79,17 +79,12 @@ On the Max 4, the toolhead top speed SHALL keep every CoreXY motor at or below 8
 - **AND** a request at or below it, and requests that set only acceleration or corner velocity, are applied unchanged
 
 ### Requirement: X/Y step-loss monitor
-The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, and SHALL stay inert on printers without QIDI's closed-loop X/Y drivers. While on, it SHALL report an X or Y motor slip from the drivers' position error, measured against a baseline taken after each home, and SHALL send the drivers nothing but the position-error query. Correcting Klipper's position for a slip SHALL stay off until its own saved variable enables it. On printers with those drivers, `klippy.log` SHALL get no line for each position-error reply, and QIDI's other closed-loop lines SHALL stay.
+The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, and SHALL stay inert on printers without QIDI's closed-loop X/Y drivers. While on, it SHALL report an X or Y motor slip from the drivers' position error, measured against a baseline taken after each home, and SHALL send the drivers nothing but the position-error query. Correcting Klipper's position for a slip SHALL stay off until its own saved variable enables it.
 
 #### Scenario: Only position-error queries, one at a time
 - **WHEN** the monitor is on and X and Y are homed with their motors on, outside homing and driver firmware upgrades
 - **THEN** it sends each driver only the position-error query, through QIDI's closed-loop interface queue, with at most one of its requests outstanding
 - **AND** it takes each motor's baseline from a read at rest after every X/Y home, after `RESET_MOTOR_POSITION_ERROR`, and after every cutter strike
-
-#### Scenario: Position-error replies stay out of klippy.log
-- **WHEN** a closed-loop X/Y driver answers a position-error query, the monitor's or another's
-- **THEN** `klippy.log` gets no `$0x39` line for it, and every reader of the reply still gets it
-- **AND** QIDI's lines for other replies, such as `$0x37`, `$0x40`, `$0x55`, and `$0x56`, and its status, version, upgrade, and error lines, are logged as before
 
 #### Scenario: A read over the threshold is checked again at once
 - **WHEN** a motor's position error is at least three quarters of an electrical cycle (768 of 1024 counts) from its baseline on one read
@@ -144,6 +139,14 @@ The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, an
 #### Scenario: Disabled or unsupported monitor sends nothing
 - **WHEN** the saved variable is false, X or Y is not homed, or the printer has no QIDI closed-loop X/Y drivers
 - **THEN** the monitor sends nothing to the drivers
+
+### Requirement: Position-error replies stay out of klippy.log
+On printers with QIDI's closed-loop X/Y drivers, `klippy.log` SHALL get no line for each position-error reply, and QIDI's other closed-loop lines SHALL stay.
+
+#### Scenario: Position-error replies stay out of klippy.log
+- **WHEN** a closed-loop X/Y driver answers a position-error query, the monitor's or another's
+- **THEN** `klippy.log` gets no `$0x39` line for it, and every reader of the reply still gets it
+- **AND** QIDI's lines for other replies, such as `$0x37`, `$0x40`, `$0x55`, and `$0x56`, and its status, version, upgrade, and error lines, are logged as before
 
 ### Requirement: X/Y homes keep the bed mesh
 Valve Oil's homing SHALL clear the active bed mesh only for a home that includes Z, on every printer, so a paused print whose X and Y are homed resumes on the mesh it started with.

@@ -77,7 +77,9 @@ class _Writer:
         self.file = open(path, "wb")
         self.error = None
         self.closed = False
-        self.flushed = threading.Event()
+        # Held until the writer reaches the file's end.
+        self.flushed = threading.Lock()
+        self.flushed.acquire()
         # The JSON before each sample record's samples, by measurement.
         self.sample_headers = {}
         if _thread is None or not _thread.is_alive():
@@ -100,7 +102,7 @@ class _Writer:
         self.write((b"%s%d}\n" % (head, count), _sample_bytes(values)))
     def _write(self, record):
         if record is None:
-            self.flushed.set()
+            self.flushed.release()
             return
         if self.error is not None:
             return
@@ -119,7 +121,7 @@ class _Writer:
             return
         _records.put((self, None))
         self.closed = True
-        self.flushed.wait()
+        self.flushed.acquire()
         self.file.close()
         if self.error is not None:
             raise self.error
