@@ -9,7 +9,7 @@ import { t } from '../../i18n'
 export function GcodePreviewSettings() {
   const [s, set] = usePreviewSettings()
   return (
-    <SettingsCard title={t('settings.sections.gcode_preview.label')} icon={<Layers size={14} />} footer={t('settings.common.shared_with_fluidd')}>
+    <SettingsCard title={t('settings.sections.gcode_preview.label')} icon={<Layers size={14} />}>
       <Row title={t('settings.gcode_preview.extrusion_width')} wide>
         <Stepper label={t('settings.gcode_preview.extrusion_width')} value={s.extrusionLineWidth} onChange={(v) => set('extrusionLineWidth', v)} step={0.05} min={0.05} max={5} digits={2} unit="mm" />
       </Row>

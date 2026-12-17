@@ -150,7 +150,6 @@
     "fans": "Ventiladores",
     "run_by_klipper": "Controlados por Klipper",
     "no_fans": "No hay ventiladores.",
-    "fans_note": "Klipper controla por sí mismo los ventiladores del hotend, de la placa y del calentador del recinto. Las macros y la protección del recinto pueden volver a cambiar los demás.",
     "rpm": "{{rpm}} rpm",
     "output_pins": "Pines de salida",
     "lights": "Luces",

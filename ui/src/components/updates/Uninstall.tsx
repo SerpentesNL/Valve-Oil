@@ -53,7 +53,6 @@ export function UninstallRow({ s }: { s: ValveOilState }) {
     <>
       <CardRow
         title={t('updates.uninstall.title')}
-        sub={t('updates.uninstall.sub')}
         action={
           <button className="btn btn-sm btn-danger" disabled={disabled} onClick={() => setConfirm(true)}>
             {u.pending ? <LoaderCircle size={13} className="spin" /> : <Trash2 size={13} />}

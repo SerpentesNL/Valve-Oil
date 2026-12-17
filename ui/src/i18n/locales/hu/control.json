@@ -150,7 +150,6 @@
     "fans": "Ventilátorok",
     "run_by_klipper": "Klipper vezérli",
     "no_fans": "Nincs ventilátor.",
-    "fans_note": "A hotend, az alaplap és a kamrafűtés ventilátorait a Klipper vezérli. A többit a makrók és a kamravédelem újra átállíthatják.",
     "rpm": "{{rpm}} ford/perc",
     "output_pins": "Kimenetek",
     "lights": "Világítás",

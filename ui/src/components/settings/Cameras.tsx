@@ -105,7 +105,6 @@ export function CameraSettings() {
           <Plus size={13} /> {t('settings.cameras.add')}
         </button>
       }
-      footer={t('settings.cameras.footer')}
     >
       {cams == null ? (
         <div className="flex justify-center py-4">

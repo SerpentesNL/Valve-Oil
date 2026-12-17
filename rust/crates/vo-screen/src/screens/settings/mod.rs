@@ -350,7 +350,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
         return;
     }
     if let Some(page) = &local.timelapse {
-        timelapse::title(ui, title, page);
+        timelapse::title(ui, s, title, page);
         timelapse::draw(ui, s, page);
         timelapse::choices(ui, s, local.choose);
         return;

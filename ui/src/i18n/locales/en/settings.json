@@ -8,7 +8,7 @@
     "time_zone_sub_clock": "The printer's clock, the touchscreen, and the update window use this. It's {{time}} on the printer.",
     "time_zone_use": "Use {{zone}}",
     "time_zone_error": "The time zone couldn't be set: {{error}}",
-    "color_sub": "The accent color of this printer's pages and tab icon. Kept on the printer.",
+    "color_sub": "The accent color of this printer's pages and tab icon.",
     "color_default": "Default",
     "palette": "Suggested colors",
     "palette_colors": {
@@ -22,34 +22,28 @@
       "slate": "Slate"
     },
     "icon": "Icon",
-    "icon_sub": "An SVG file of up to {{size}} shown in place of Valve Oil's logo in the top left and on this printer's browser tabs. Kept on the printer.",
+    "icon_sub": "An SVG file of up to {{size}} shown in place of Valve Oil's logo in the top left and on this printer's browser tabs.",
     "icon_upload": "Upload SVG",
     "icon_preview": "Tab icon",
     "icon_not_svg": "{{name}} isn't an SVG file.",
     "icon_too_large": "{{name}} is larger than {{size}}.",
     "icon_unreadable": "{{name}} can't be shown as an SVG image.",
     "language": "Language",
-    "language_sub": "Kept in this browser. Messages from the printer stay in English.",
     "language_auto": "Browser language ({{name}})",
     "clock": "Clock",
-    "clock_sub": "Valve Oil UI, the touchscreen, and Fluidd all use this.",
     "clock_zone": "From time zone ({{example}})",
     "clock_12": "12-hour ({{example}})",
     "clock_24": "24-hour ({{example}})",
     "clock_error": "The clock couldn't be set: {{error}}",
     "theme": "Theme",
-    "theme_sub": "Kept in this browser.",
     "theme_dark": "Dark",
     "theme_light": "Light",
     "confirm_estop": "Require confirm on Emergency Stop",
     "warnings": "Warnings",
-    "warnings_footer": "Shared with Fluidd, which shows these warnings.",
     "warn_cpu": "Warn if CPU throttling is detected",
     "warn_cpu_sub": "CPU throttling can cause prints to fail.",
     "warn_drivers": "Warn if stepper driver is over-heating",
-    "warn_drivers_sub": "Trinamic drivers only.",
     "reset": "Reset Valve Oil UI preferences",
-    "reset_sub": "Puts this app's own preferences back to their defaults: the theme and other choices kept in this browser, and those kept on the printer. The printer's name, color, and tab icon, and Fluidd's settings, cameras, and presets stay as they are.",
     "reset_confirm": "Put Valve Oil UI's preferences back to their defaults, in this browser and on the printer? Fluidd's settings aren't changed."
   },
   "sections": {
@@ -124,7 +118,6 @@
     "update_waiting": "Update waiting"
   },
   "common": {
-    "shared_with_fluidd": "Shared with Fluidd: a change here shows there too.",
     "managed_by_config": "Managed by your Moonraker configuration",
     "add_value": "Add a value",
     "add_to": "Add to {{label}}"
@@ -191,7 +184,6 @@
     "add": "Add camera",
     "edit": "Edit camera",
     "remove": "Remove camera",
-    "footer": "Cameras are kept in Moonraker, so Fluidd and the slicers show the same ones.",
     "empty": "No cameras yet.",
     "remove_confirm": "Are you sure you want to remove the camera {{name}}?",
     "stream_type": "Stream type",
@@ -233,7 +225,6 @@
     "add": "Add preset",
     "edit": "Edit preset",
     "remove": "Remove preset",
-    "footer": "Shared with Fluidd. The Control screen's presets set these targets, then send the preset's G-code.",
     "empty": "No presets yet. Add one for each material you print, such as PLA or PETG.",
     "remove_confirm": "Are you sure you want to remove the preset {{name}}?",
     "sets_nothing": "Sets nothing",
@@ -251,7 +242,6 @@
   "timelapse": {
     "title": "Timelapse",
     "read_failed": "The timelapse settings couldn't be read.",
-    "footer": "Shared with Fluidd. Timelapses are made by moonraker-timelapse on the printer.",
     "enabled": "Enabled",
     "camera": "Camera",
     "default_camera": "Default camera",
@@ -265,7 +255,6 @@
     "verbose_gcode": "Verbose Gcode",
     "parking": "Toolhead parking",
     "park_head": "Park Head",
-    "park_head_sub": "Moves the toolhead out of the way for each frame.",
     "park_position": "Park Position",
     "park_x": "Park Position X",
     "park_y": "Park Position Y",
@@ -466,10 +455,6 @@
       "valve_oil": "VO screen",
       "qidi": "QIDI's app"
     },
-    "sub": {
-      "valve_oil": "Valve Oil's own touchscreen app. The default.",
-      "qidi": "The touchscreen app QIDI ships with the printer."
-    },
     "state": {
       "valve_oil": "The touchscreen shows the VO screen.",
       "qidi": "The touchscreen shows QIDI's app.",
@@ -516,9 +501,7 @@
       }
     },
     "brightness": "Brightness",
-    "brightness_sub": "The VO screen's brightness.",
     "sleep": "Sleep when idle",
-    "sleep_sub": "Shows the screensaver after this long without a touch.",
     "sleep_during_print": "Sleep during prints",
     "sleep_minutes": "{{minutes}} min",
     "screensaver": "Screensaver",
@@ -546,8 +529,7 @@
       "failed": "The picture wasn't saved: {{error}}",
       "not_encoded": "The browser couldn't make the picture."
     },
-    "display_failed": "The VO screen's setting wasn't saved: {{error}}",
-    "footer": "Switching isn't possible during a print. The choice stays through restarts and updates. To install Valve Oil from a USB drive, switch to QIDI's app first. Brightness, sleep, and the screensaver are the VO screen's and don't change QIDI's app."
+    "display_failed": "The VO screen's setting wasn't saved: {{error}}"
   },
   "klipper": {
     "title": "Klipper",
@@ -557,10 +539,6 @@
     "name": {
       "qidi": "QIDI's Klipper",
       "valve_oil": "Valve Oil's Klipper"
-    },
-    "sub": {
-      "qidi": "The Klipper QIDI ships with the printer.",
-      "valve_oil": "Upstream Klipper with QIDI's changes, from Valve Oil. The default."
     },
     "state": {
       "off": "Off: QIDI's Klipper is running.",
@@ -604,8 +582,7 @@
         "title": "Try Valve Oil's Klipper again?",
         "body": "Klipper restarts and tries Valve Oil's Klipper again, so the printer can't be used for a minute or so."
       }
-    },
-    "footer": "Switching restarts Klipper and isn't possible during a print. In the console, {{status}} says which Klipper runs, and {{valve_oil}} or {{qidi}} switches."
+    }
   },
   "network": {
     "title": "Network",
@@ -702,10 +679,6 @@
     "more": "What this does",
     "reset": "Reset to {{value}}",
     "restart": "Takes effect when Klipper next restarts.",
-    "in_config": "Set in printer.cfg, which a QIDI update puts back to stock.",
-    "keep": "Keep {{value}}",
-    "on": "on",
-    "off": "off",
     "mesh_fresh": "Measure a fresh mesh",
     "mesh_load": "Load {{name}}",
     "mesh_missing": "Load {{name}} (not saved)",
@@ -713,9 +686,9 @@
     "vo_start_bed_mesh_profile": "Bed mesh at print start",
     "vo_start_bed_mesh_profile_sub": "Measure a mesh of the print's area at each print start, or load a saved mesh instead.",
     "vo_polar_cooler_attached": "Polar cooler attached",
-    "vo_polar_cooler_attached_sub": "Turn off if no polar cooler is plugged in. The printer can't tell.",
+    "vo_polar_cooler_attached_sub": "Turn off if no polar cooler is plugged in.",
     "vo_staggered_start_heating": "Staggered heating",
-    "vo_staggered_start_heating_sub": "Heat the bed, then the chamber, then the nozzle, one after another, instead of all at once. Needs current start G-code.",
+    "vo_staggered_start_heating_sub": "Heat the bed, then the chamber, then the nozzle, one after another, instead of all at once.",
     "vo_staggered_start_heating_dwell_seconds": "Pause between heating stages",
     "vo_staggered_start_heating_dwell_seconds_sub": "How long staggered heating waits before it starts the next heater.",
     "vo_chamber_heat_aux_fan": "Auxiliary fan while the chamber heats",
@@ -732,22 +705,19 @@
     "vo_bed_mesh_max": "Bed mesh maximum",
     "vo_bed_mesh_probe_count": "Bed mesh probe points",
     "vo_keep_loaded_between_prints": "Keep Box filament loaded after a print",
-    "vo_keep_loaded_between_prints_sub": "Off cuts and unloads the filament when a print ends.",
     "vo_motors_off_minutes": "Motors off when idle",
-    "vo_motors_off_minutes_sub": "Unless a print is running or paused. Heaters and fans stay as they are.",
+    "vo_motors_off_minutes_sub": "Unless a print is running or paused.",
     "vo_motors_off_minutes_0": "Never",
     "vo_motors_off_minutes_5": "5 minutes",
     "vo_motors_off_minutes_10": "10 minutes",
     "vo_motors_off_minutes_30": "30 minutes",
     "vo_motors_off_minutes_60": "60 minutes",
     "vo_homing_guard": "X/Y homing guard",
-    "vo_homing_guard_sub": "Checks each X and Y homing touch is armed before it moves, and stops one that grinds into the frame.",
     "vo_step_loss_monitor": "Step-loss monitor",
     "vo_step_loss_monitor_sub": "Pauses the print when an X or Y motor slips, and cancels it during print start.",
     "vo_step_loss_recovery": "Correct the position after a slip",
-    "vo_step_loss_recovery_sub": "Instead of pausing, moves Klipper's position by the slip and keeps printing, once per print. Needs the step-loss monitor.",
+    "vo_step_loss_recovery_sub": "Instead of pausing, moves Klipper's position by the slip and keeps printing, once per print.",
     "vo_hotend_fan_pin": "Hotend fan pin",
-    "vo_hotend_fan_pin_sub": "Pick THR:PB10 only if your hotend fan is wired there. On the wrong pin the fan stays off, and Klipper shuts down once the nozzle passes 50 °C.",
     "vo_hotend_fan_pin_thr:pa15": "THR:PA15",
     "vo_hotend_fan_pin_thr:pb10": "THR:PB10",
     "vo_board_fan_speed": "Mainboard fan speed",

@@ -35,7 +35,7 @@ export function GeneralSettings() {
         <IconRow />
         <LanguageRow />
         <ClockRow />
-        <Row title={t('settings.general.theme')} sub={t('settings.general.theme_sub')}>
+        <Row title={t('settings.general.theme')}>
           <Segmented
             label={t('settings.general.theme')}
             value={theme}
@@ -50,13 +50,13 @@ export function GeneralSettings() {
         <UiToggleRow path="general.confirmOnEstop" title={t('settings.general.confirm_estop')} />
       </SettingsCard>
 
-      <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />} footer={t('settings.general.warnings_footer')}>
+      <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />}>
         <UiToggleRow path="warnings.warnOnCpuThrottled" title={t('settings.general.warn_cpu')} sub={t('settings.general.warn_cpu_sub')} />
-        <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} sub={t('settings.general.warn_drivers_sub')} />
+        <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} />
       </SettingsCard>
 
       <SettingsCard title="Valve Oil UI" icon={<RotateCcw size={14} />}>
-        <Row title={t('settings.general.reset')} sub={t('settings.general.reset_sub')}>
+        <Row title={t('settings.general.reset')}>
           <button className="btn btn-sm btn-danger" onClick={resetPreferences}>
             <RotateCcw size={13} /> {t('common.reset')}
           </button>
@@ -156,7 +156,7 @@ function LanguageRow() {
   const choice = useStore(languageStore, (s) => s.choice)
   const auto = LANGUAGES.find((l) => l.code === browserLanguage())!.name
   return (
-    <Row title={t('settings.general.language')} sub={t('settings.general.language_sub')}>
+    <Row title={t('settings.general.language')}>
       <select className="field w-auto" aria-label={t('settings.general.language')} value={choice} onChange={(e) => void setLanguage(e.target.value as LangChoice)}>
         <option value="auto">{t('settings.general.language_auto', { name: auto })}</option>
         {LANGUAGES.map((l) => (
@@ -187,7 +187,7 @@ function ClockRow() {
     }
   }
   return (
-    <Row title={t('settings.general.clock')} sub={t('settings.general.clock_sub')}>
+    <Row title={t('settings.general.clock')}>
       <select className="field w-auto" aria-label={t('settings.general.clock')} value={clockPick(clock)} disabled={saving} onChange={(e) => void pick(e.target.value as ClockPick)}>
         <option value="zone">{t('settings.general.clock_zone', { example: sample(clock.zone_hours) })}</option>
         <option value="12">{t('settings.general.clock_12', { example: sample(12) })}</option>

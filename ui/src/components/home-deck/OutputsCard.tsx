@@ -2,7 +2,7 @@
 // sets, temperature fans, and the fans Klipper runs) and a Light control tab (each light's color, brightness, and, on
 // QIDI's printers, its effect). Both tabs keep the taller one's height, so switching never moves the page.
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Fan, Info, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lucide-react'
+import { Fan, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lucide-react'
 import { Card, Segmented } from '../ui'
 import { Note, Slider, send } from '../control/common'
 import { prettyName } from '../../lib/format'
@@ -99,12 +99,7 @@ export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
           </div>
           {auto.length > 0 && (
             <div className="deck-sec mt-3! pt-2!">
-              <div className="section-label mb-1 flex items-center gap-1.5">
-                {t('home.outputs.klipper_runs')}
-                <span className="text-ink-3" title={t('control.outputs.fans_note')}>
-                  <Info size={12} />
-                </span>
-              </div>
+              <div className="section-label mb-1">{t('home.outputs.klipper_runs')}</div>
               <div className="oc-auto">
                 {auto.map((o) => (
                   <AutoFan key={o} obj={o} />

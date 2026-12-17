@@ -659,14 +659,16 @@ While a release, a firmware update, or a board flash is waiting, `vo_printer_war
 - **AND** a failed or stopped result stays until it is closed or a later update replaces it, and an install of Valve Oil that finishes after it, however it was started, replaces it with the install's result
 
 #### Scenario: A problem is reported with a support bundle
-- **WHEN** the operator chooses to report a problem from the Valve Oil section
-- **THEN** this project's bug report form opens with the printer, its details, and the install channel filled in
+- **WHEN** the operator chooses to open an issue from Valve Oil UI's Report a problem or its Diagnostics fault check
+- **THEN** a dialog says the support bundle will be downloaded and must be attached to the issue, and offers its download
+- **AND** the issue can't be opened from the dialog until its download has been asked for and has finished, whether or not it succeeded
+- **AND** this project's bug report form then opens with the printer, its details, and the install channel filled in
 - **AND** the browser downloads a support bundle holding the newest part of `klippy.log` and `moonraker.log` and of their last rotated copies, the Box link log, the kernel's messages about USB devices, hubs, and drives and its warnings and errors since the printer started, what the board firmware tools printed and reported in their three newest runs, the printer's Klipper config files, the last print's record and its slicer settings, the printer's uptime, load, free disk space, and service states and restarts, the last Update now, add-on change, and QIDI firmware update logs, the USB hand-off's log, the newest install and uninstall logs, Valve Oil's status, and the printer details
 - **AND** the bundle is fetched under the same authorization as the section's data, one at a time, and changes nothing on the printer
 - **AND** the form's logs field says the bundle was downloaded to the browser's downloads folder and asks for it to be attached
 
-#### Scenario: The support bundle is downloaded from Diagnostics
-- **WHEN** the operator chooses to download the support bundle from Valve Oil UI's Diagnostics fault check
+#### Scenario: The support bundle is downloaded on its own
+- **WHEN** the operator chooses to download the support bundle from Valve Oil UI's Report a problem or its Diagnostics fault check
 - **THEN** the browser downloads the same support bundle, and no issue opens
 
 #### Scenario: The update folder can't be read

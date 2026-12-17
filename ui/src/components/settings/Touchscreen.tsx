@@ -11,7 +11,7 @@ import { useScreensaverImagePicker } from './ScreensaverImage'
 import { clearScreenError, screenSwitchDisabled, screenSwitching, switchScreen, useValveOil, watchValveOil } from '../../state/valve-oil'
 import { VO_SCREEN_SWITCH_BLOCKERS, voSentence, type VoScreen, type VoScreenApp, type VoStatusBlocker } from '../../qidi/vo-status'
 import { t, type MessageKey } from '../../i18n'
-import { CardFooter, ProgramChoice, ProgramState, Row, ToggleRow, WaitingCard } from './common'
+import { ProgramChoice, ProgramState, Row, ToggleRow, WaitingCard } from './common'
 
 // Which app owns the printer's touchscreen: the VO screen, Valve Oil's own, or QIDI's. The choice is the status
 // service's (POST api/screen), which runs the installer's switch: it stops the app that runs, records the choice, and
@@ -71,7 +71,7 @@ function DisplaySettings() {
   })
   return (
     <div className="grid divide-y divide-line border-t border-line pt-3">
-      <Row title={t('settings.touchscreen.brightness')} sub={t('settings.touchscreen.brightness_sub')} wide>
+      <Row title={t('settings.touchscreen.brightness')} wide>
         <Slider
           value={level}
           min={BRIGHTNESS_MIN}
@@ -83,7 +83,7 @@ function DisplaySettings() {
           onCommit={(v) => void saveDisplay(setLevel, v)}
         />
       </Row>
-      <Row title={t('settings.touchscreen.sleep')} sub={t('settings.touchscreen.sleep_sub')}>
+      <Row title={t('settings.touchscreen.sleep')}>
         <Choices
           value={sleepLoaded ? sleep : null}
           disabled={!sleepLoaded}
@@ -173,7 +173,6 @@ export function TouchscreenSettings() {
               <ProgramChoice
                 key={app}
                 name={appName(app)}
-                sub={t(`settings.touchscreen.sub.${app}` as MessageKey)}
                 chosen={chosen}
                 off={off}
                 busy={s.screenRequest === app}
@@ -198,7 +197,6 @@ export function TouchscreenSettings() {
 
         <DisplaySettings />
       </div>
-      <CardFooter>{t('settings.touchscreen.footer')}</CardFooter>
     </Card>
   )
 }

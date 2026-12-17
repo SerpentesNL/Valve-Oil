@@ -84,7 +84,6 @@ export function PresetSettings() {
           <Plus size={13} /> {t('settings.presets.add')}
         </button>
       }
-      footer={t('settings.presets.footer')}
     >
       {presets.length === 0 ? (
         <Empty>{t('settings.presets.empty')}</Empty>

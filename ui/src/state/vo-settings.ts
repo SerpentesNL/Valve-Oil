@@ -26,16 +26,15 @@ type Base = {
   when?: (c: VoSettingContext) => boolean
   /** Another switch that must be on for this one to do anything. */
   needs?: string
+  /** Turning this on turns `needs` on too, which then can't be turned off until this is. */
+  forces?: boolean
   /** It takes effect when Klipper next restarts. */
   restart?: boolean
   /** No settings.printer.<name>_sub under its title, since the title and its value say it all. */
   bare?: boolean
-  /** The [object, field] of the module's status that says what's in use while nothing is saved, the config's own
-   * value, shown instead of the default. */
+  /** The [object, field] of the module's status that says what's in use while nothing is saved, which Klipper soon
+   * saves, shown instead of the default. */
   inUse?: [string, string]
-  /** inUse is what Klipper made of older settings, which it soon saves, rather than the config's own value, so the row
-   * shows it as the value without offering to keep it. */
-  inUseMigrated?: boolean
 }
 export type VoSwitch = Base & { kind: 'switch'; default: boolean }
 export type VoNumber = Base & { kind: 'number'; default: number; min: number; max: number; step: number; digits: number; unit: string }
@@ -76,19 +75,19 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_bed_mesh_max', group: 'print', kind: 'grid', option: 'mesh_max', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
   { name: 'vo_bed_mesh_probe_count', group: 'print', kind: 'grid', option: 'probe_count', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
   { name: 'vo_polar_cooler_attached', group: 'print', kind: 'switch', default: true, when: has('output_pin polar_cooler'), doc: 'print-start.md#polar-cooler' },
-  { name: 'vo_keep_loaded_between_prints', group: 'print', kind: 'switch', default: true, when: (c) => c.box, doc: 'print-start.md#end-of-print-filament' },
+  { name: 'vo_keep_loaded_between_prints', group: 'print', kind: 'switch', default: true, bare: true, when: (c) => c.box, doc: 'print-start.md#end-of-print-filament' },
 
   { name: 'vo_motors_off_minutes', group: 'motion', kind: 'choice', numeric: true, default: '5', options: MOTORS_OFF_MINUTES, when: has('vo_motors_off'), doc: 'print-start.md#motors-off-between-prints' },
-  { name: 'vo_homing_guard', group: 'motion', kind: 'switch', default: true, when: (c) => c.closedLoop, doc: 'fixes.md#xy-homing-grinding-into-the-frame' },
+  { name: 'vo_homing_guard', group: 'motion', kind: 'switch', default: true, bare: true, when: (c) => c.closedLoop, doc: 'fixes.md#xy-homing-grinding-into-the-frame' },
   { name: 'vo_step_loss_monitor', group: 'motion', kind: 'switch', default: true, when: (c) => c.closedLoop, doc: 'tools.md#xy-step-loss-monitor' },
-  { name: 'vo_step_loss_recovery', group: 'motion', kind: 'switch', default: false, needs: 'vo_step_loss_monitor', when: (c) => c.closedLoop, doc: 'tools.md#correcting-the-position-after-a-slip' },
+  { name: 'vo_step_loss_recovery', group: 'motion', kind: 'switch', default: false, needs: 'vo_step_loss_monitor', forces: true, when: (c) => c.closedLoop, doc: 'tools.md#correcting-the-position-after-a-slip' },
 
-  { name: 'vo_hotend_fan_pin', group: 'fans', kind: 'choice', default: 'thr:pa15', options: HOTEND_FAN_PINS, restart: true, inUse: ['vo_max4_fans', 'hotend_fan_pin'], when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
+  { name: 'vo_hotend_fan_pin', group: 'fans', kind: 'choice', default: 'thr:pa15', options: HOTEND_FAN_PINS, restart: true, bare: true, inUse: ['vo_max4_fans', 'hotend_fan_pin'], when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
   { name: 'vo_board_fan_speed', group: 'fans', kind: 'number', default: 60, min: 60, max: 100, step: 5, digits: 0, unit: '%', bare: true, when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
 
   { name: 'vo_box_humidity_warning', group: 'box', kind: 'switch', default: true, when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
   { name: 'vo_box_humidity_threshold', group: 'box', kind: 'number', default: 40, min: 10, max: 90, step: 5, digits: 0, unit: '%', needs: 'vo_box_humidity_warning', when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
-  { name: 'vo_box_runout', group: 'box', kind: 'choice', default: 'pause', options: [...BOX_RUNOUT_MODES], bare: true, inUse: ['vo_box_runout_continue', 'mode'], inUseMigrated: true, when: (c) => c.box && c.objects.includes('vo_box_runout_continue'), doc: 'qidi-box.md#when-a-spool-runs-out' },
+  { name: 'vo_box_runout', group: 'box', kind: 'choice', default: 'pause', options: [...BOX_RUNOUT_MODES], bare: true, inUse: ['vo_box_runout_continue', 'mode'], when: (c) => c.box && c.objects.includes('vo_box_runout_continue'), doc: 'qidi-box.md#when-a-spool-runs-out' },
   { name: 'vo_box_fan_threshold', group: 'box', kind: 'number', default: 35, min: 35, max: 45, step: 1, digits: 0, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_fan_hysteresis', group: 'box', kind: 'number', default: 0.5, min: 0, max: 2, step: 0.1, digits: 1, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_heater_pwm_cycle_time', group: 'box', kind: 'number', default: 0.1, min: 0.01, max: 0.1, step: 0.01, digits: 2, unit: 's', restart: true, when: usbBox, doc: 'qidi-box.md#box-heater-switching-speed' },
@@ -114,9 +113,8 @@ export function voSettingValue(setting: VoValueSetting, variables: Record<string
   return read(setting, raw) ?? setting.default
 }
 
-/** The config's own value while the setting isn't saved and that differs from its default, which saving keeps
- * through a QIDI update. */
-export function voSettingInUse(setting: VoValueSetting, variables: Record<string, unknown>, status: Status): boolean | number | string | undefined {
+/** The value in use while the setting isn't saved, where that differs from its default. */
+function voSettingInUse(setting: VoValueSetting, variables: Record<string, unknown>, status: Status): boolean | number | string | undefined {
   if (!setting.inUse || (variables[setting.name] !== undefined && variables[setting.name] !== null)) return undefined
   const [object, field] = setting.inUse
   const raw = status[object]?.[field]
@@ -146,6 +144,13 @@ export function voSettingCommand(setting: VoValueSetting, value: boolean | numbe
   if (setting.kind === 'number' || (setting.kind === 'choice' && setting.numeric)) return gcode`SAVE_VARIABLE VARIABLE=${setting.name} VALUE=${Number(value)}`
   const name = String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   return `SAVE_VARIABLE VARIABLE=${setting.name} VALUE='"${name}"'`
+}
+
+/** The commands that save `value`. Turning on a setting that `forces` its `needs` turns that on first. */
+export function voSettingSave(setting: VoValueSetting, value: boolean | number | string) {
+  const needs = setting.forces && value === true ? VO_SETTINGS.find((s) => s.name === setting.needs) : undefined
+  const own = voSettingCommand(setting, value)
+  return needs && needs.kind !== 'grid' ? `${voSettingCommand(needs, true)}\n${own}` : own
 }
 
 export const voDocUrl = (doc: string) => `https://github.com/thelegendtubaguy/Valve-Oil/blob/main/docs/${doc}`

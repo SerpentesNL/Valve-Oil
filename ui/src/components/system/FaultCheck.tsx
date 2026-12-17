@@ -9,10 +9,10 @@ import { errorText, saveBlob } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
 import { useStatusRead } from '../settings/status-read'
 import { WaitingCard } from '../settings/common'
+import { OpenIssueButton } from '../updates/Report'
 import { usePageVisible } from '../visibility'
 import { FAULT_CHECK_SINCE, faultCheckPollDelay, faultReportName, parseFaultCheck, type FaultCheckSince, type FaultFinding, type FaultResult, type FaultSeverity } from './fault-check'
 import { locale, t, type MessageKey } from '../../i18n'
-import { tr } from '../../i18n/rich'
 
 const SEVERITY_TONE: Record<FaultSeverity, string> = {
   fault: 'tone-warn',
@@ -22,7 +22,8 @@ const SEVERITY_TONE: Record<FaultSeverity, string> = {
 }
 
 export function FaultCheckCard() {
-  const { supportPending, supportError } = useValveOil()
+  const { supportPending, supportError, status } = useValveOil()
+  const issueUrl = status?.support_issue_url
   const [since, setSince] = useState<FaultCheckSince>('all')
   // absent: an older Valve Oil, whose status service has no Diagnostics check. failures counts failed requests, so a
   // check that's running is asked for again after one fails.
@@ -103,6 +104,7 @@ export function FaultCheckCard() {
         <button className="btn" disabled={supportPending || !loaded} onClick={downloadSupportBundle}>
           {supportPending ? <LoaderCircle size={14} className="spin" /> : <Package size={14} />} {t('system.diagnostics.check.download_bundle')}
         </button>
+        {issueUrl && <OpenIssueButton className="btn" disabled={!loaded} />}
       </div>
       <p className="mb-0 mt-2 text-[13px] text-ink-3">{t('system.diagnostics.check.bundle_hint')}</p>
       {error && <p className="mb-0 text-warn">{error}</p>}
@@ -164,7 +166,6 @@ function ResultView({ result, finished }: { result: FaultResult; finished: Date 
       {result.findings.map((f) => (
         <FindingView key={f.id} finding={f} />
       ))}
-      {result.findings.length > 0 && <p className="m-0 text-[13px] text-ink-3">{tr('system.diagnostics.check.report_hint', {}, { b: (c) => <b>{c}</b> })}</p>}
     </div>
   )
 }

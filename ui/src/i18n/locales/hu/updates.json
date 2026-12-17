@@ -9,7 +9,6 @@
   "card": {
     "source_changed": "A következő ellenőrzés fejlesztői kiadást keres. A Frissítés most a legújabbat telepíti.",
     "experimental": "Kísérleti frissítések fogadása",
-    "experimental_sub": "Fejlesztői kiadások telepítése. Kikapcsoláskor a jelenlegi változat marad, amíg legalább ilyen új stabil kiadás nem érkezik.",
     "leaving_dev": "Ez a fejlesztői változat marad, amíg legalább ilyen új stabil kiadás nem érkezik.",
     "experimental_error": "A kísérleti frissítések módosítása sikertelen: {{error}}",
     "installed_build": "Telepített változat: {{build}}",
@@ -23,7 +22,6 @@
     "qidi_firmware": "QIDI firmware",
     "target_firmware": "Ez a Valve Oil-kiadás erre frissíti: {{version}}",
     "auto": "Automatikus frissítések",
-    "auto_sub": "Új Valve Oil-kiadások, QIDI firmware és vezérlőfirmware automatikus telepítése üresjáratban.",
     "auto_error": "Az automatikus frissítés módosítása sikertelen: {{error}}",
     "nothing_waiting": "Nincs függő feladat.",
     "update_now": "Frissítés most",
@@ -33,7 +31,6 @@
     "check_failed": "A legutóbbi frissítéskeresés sikertelen.",
     "check_failed_message": "Az utolsó frissítéskeresés sikertelen: {{message}}",
     "report": "Hiba bejelentése",
-    "report_sub": "Letölti a Klipper, a Moonraker és a Valve Oil naplóit tartalmazó csomagot, majd megnyitja a GitHub hibabejelentőjét, ahol csatolhatod.",
     "open_issue": "Hibajegy nyitása",
     "support_error": "A diagnosztikai csomag letöltése sikertelen: {{error}}",
     "last_checked": "Legutóbbi frissítéskeresés: {{time}}",
@@ -48,8 +45,6 @@
   },
   "window": {
     "title": "Frissítési időszak",
-    "hours": "Automatikus frissítés csak ebben az időszakban indulhat.",
-    "any_hour": "Automatikus frissítés bármely órában indulhat.",
     "timezone": {
       "printer": "A nyomtató időzónája szerint ({{timezone}}).",
       "this_browser": "Az időpontok a böngésző időzónája szerint értendők ({{timezone}})."
@@ -150,7 +145,6 @@
     "firmware": "Firmware {{version}}",
     "firmware_unread": "Firmware nincs kiolvasva",
     "build": {
-      "patched": "Valve Oil-változat",
       "qidi": "QIDI-változat",
       "stock": "QIDI-változat",
       "superseded": "Korábbi Valve Oil-változat"
@@ -240,7 +234,6 @@
   },
   "uninstall": {
     "title": "Valve Oil eltávolítása",
-    "sub": "Visszaállítja a QIDI Fluidd-, Klipper- és Moonraker-fájljait, valamint a kijelző alkalmazását, és eltávolítja a Valve Oil webes felületét. A firmware verziója megmarad.",
     "button": "Eltávolítás",
     "confirm": "Eltávolítod a Valve Oilt? Visszaállnak a QIDI eredeti Fluidd-, Klipper- és Moonraker-fájljai és a kijelző alkalmazása, így a QIDI-frissítések ismét elérhetők lesznek. Eltűnik a Valve Oil felülete, ez az oldal is, és kikapcsol az automatikus frissítés. A fejpanelre (THR), az alaplapra és a Valve Oil firmware-ét futtató USB-s Boxokra visszakerül a QIDI firmware. A gép QIDI firmware-verziója változatlan. A Klipper és a Moonraker többször újraindul. A gép akár tíz percig nem használható. A végéig ne kapcsold ki!",
     "undo_optimizations": "Rendszeroptimalizálás visszavonása is",
@@ -263,11 +256,12 @@
     "title": "Hiba bejelentése",
     "needed": "A hibabejelentéshez szükséges a diagnosztikai csomag. Nélküle a legtöbb hiba nem vizsgálható ki.",
     "downloading": "Diagnosztikai csomag letöltése…",
+    "download_step": "Ez letölti a diagnosztikai csomagot, egy ZIP-et a nyomtató naplóival. Csatolnod kell a bejelentéshez.",
+    "download": "Diagnosztikai csomag letöltése",
     "saved": "A böngésző letöltési mappájába mentve: {{name}}.",
     "open_step": "Nyisd meg a GitHub-hibajegyet. A nyomtató adatai már ki vannak töltve.",
     "attach": "Beküldés előtt húzd a ZIP-et a <b>Logs and files</b> mezőbe.",
     "reminder": "A csomag csatolásáig automatikus emlékeztető érkezik.",
-    "again": "Újbóli letöltés",
     "open": "Hibajegy megnyitása a GitHubon"
   }
 }

@@ -71,7 +71,7 @@ Browsers don't offer to install it as an app, because the printer serves it over
 **Settings → Printer** has every Valve Oil [saved setting](settings.md#saved-settings), grouped as **Print start and end**, **Motors**, **Fans**, **QIDI Box**, **Alerts**, **Calibration**, and **Diagnostics**. Each is saved on the printer as soon as you change it, as `SAVE_VARIABLE` does, so it applies to every browser and the touchscreen. It takes effect at once unless it says it waits for Klipper to restart.
 
 - Settings the printer has no use for aren't shown. The X/Y homing guard, step-loss, and [fan](tools.md#max-4-fans) settings are only on the Max 4, and the QIDI Box settings need a Box.
-- A setting changed from its default says so, with **Reset to** and the default.
+- Turning on **Correct the position after a slip** turns the step-loss monitor on too, and the monitor stays on until it's turned off.
 - The **?** beside each setting opens its section of these docs.
 
 ## Network
@@ -132,7 +132,7 @@ The **Updates** screen has everything the **Valve Oil** section of Fluidd's Sett
 - **Check now** checks for updates straight away and installs nothing, whether or not automatic updates are on. See [Automatic updates](install.md#automatic-updates).
 
 - While an update runs, a banner on every screen says not to turn the printer off. The page reconnects by itself when the printer's services come back.
-- **Report a problem** downloads a support bundle and opens a GitHub bug report. See [Reporting a problem](troubleshooting.md#reporting-a-problem).
+- **Report a problem** has **Download support bundle**, and **Open an issue**, which has you download the bundle before it opens a GitHub bug report. See [Reporting a problem](troubleshooting.md#reporting-a-problem).
 - **Uninstall** runs the same [uninstall](install.md#uninstall) as the installer, without the questions, and puts QIDI's firmware back on the boards. Fluidd's **Valve Oil** settings don't have it.
 - A QIDI firmware update that stopped part way says where, with **Continue the update**.
 - A board Valve Oil doesn't support yet has **Open a support issue** and **Download the report**. See [Boards Valve Oil doesn't support yet](install.md#boards-valve-oil-doesnt-support-yet).
@@ -141,7 +141,7 @@ The **Updates** screen has everything the **Valve Oil** section of Fluidd's Sett
 
 **System → Diagnostics → Fault check** reads the printer's logs for faults Valve Oil knows of, and says for each one what happened and what to do. Pick how far back to look (**Since Klipper started**, **Last 24 hours**, or **Whole log**), then press **Check the logs**. It runs at low priority, so it doesn't slow a print.
 
-**Download report** saves what it found, to attach to an issue. **Download support bundle** downloads the printer's logs with that report. What each finding means is in [Diagnostics](troubleshooting.md#diagnostics).
+**Download report** saves what it found, to attach to an issue. **Download support bundle** downloads the printer's logs with that report, and **Open an issue** opens a bug report for it, as on the Updates screen. What each finding means is in [Diagnostics](troubleshooting.md#diagnostics).
 
 ## What the installer does
 

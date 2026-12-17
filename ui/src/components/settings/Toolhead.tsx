@@ -19,7 +19,6 @@ export function ToolheadSettings() {
 
   return (
     <>
-      <p className="m-0 text-[12.5px] text-ink-3">{t('settings.common.shared_with_fluidd')}</p>
       <SettingsCard title={t('settings.toolhead.moves')} icon={<Move size={14} />}>
         <Row title={t('settings.toolhead.distances')} sub={t('settings.toolhead.distances_sub')} wide>
           <NumberList label={t('settings.toolhead.distances_label')} value={distances} onChange={setDistances} min={1} max={6} />

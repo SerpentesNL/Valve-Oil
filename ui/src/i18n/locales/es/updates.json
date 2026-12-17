@@ -9,7 +9,6 @@
   "card": {
     "source_changed": "La próxima comprobación buscará compilaciones de desarrollo, o Actualizar ahora instala la más reciente.",
     "experimental": "Recibir actualizaciones experimentales",
-    "experimental_sub": "Instala compilaciones de desarrollo. Si lo desactivas, la impresora conserva su compilación hasta que salga una versión estable al menos igual de nueva.",
     "leaving_dev": "Esta compilación de desarrollo sigue instalada hasta que salga una versión estable al menos igual de nueva.",
     "experimental_error": "No se pudieron cambiar las actualizaciones experimentales: {{error}}",
     "installed_build": "Compilación instalada: {{build}}",
@@ -23,7 +22,6 @@
     "qidi_firmware": "Firmware de QIDI",
     "target_firmware": "Esta versión de Valve Oil lo actualiza a {{version}}",
     "auto": "Actualizaciones automáticas",
-    "auto_sub": "Instala por sí solas las nuevas versiones de Valve Oil, el firmware de QIDI y el firmware de las placas mientras la impresora está inactiva.",
     "auto_error": "No se pudieron cambiar las actualizaciones automáticas: {{error}}",
     "nothing_waiting": "No hay nada pendiente.",
     "update_now": "Actualizar ahora",
@@ -33,7 +31,6 @@
     "check_failed": "La última búsqueda de actualizaciones falló.",
     "check_failed_message": "La última búsqueda de actualizaciones falló: {{message}}",
     "report": "Informar de un problema",
-    "report_sub": "Descarga un paquete de soporte con los registros de Klipper, Moonraker y Valve Oil y luego abre un informe de error en GitHub para adjuntarlo.",
     "open_issue": "Abrir una incidencia",
     "support_error": "No se pudo descargar el paquete de soporte: {{error}}",
     "last_checked": "Última búsqueda de actualizaciones: {{time}}",
@@ -48,8 +45,6 @@
   },
   "window": {
     "title": "Franja de actualización",
-    "hours": "Las actualizaciones automáticas solo empiezan entre estas horas.",
-    "any_hour": "Las actualizaciones automáticas pueden empezar a cualquier hora.",
     "timezone": {
       "printer": "En la zona horaria de la impresora, {{timezone}}.",
       "this_browser": "Las horas están en {{timezone}} (la zona horaria de este navegador)."
@@ -150,7 +145,6 @@
     "firmware": "Firmware {{version}}",
     "firmware_unread": "Firmware sin leer",
     "build": {
-      "patched": "Compilación de Valve Oil",
       "qidi": "Compilación de QIDI",
       "stock": "Compilación de QIDI",
       "superseded": "Una compilación anterior de Valve Oil"
@@ -240,7 +234,6 @@
   },
   "uninstall": {
     "title": "Desinstalar Valve Oil",
-    "sub": "Restaura Fluidd, los archivos de Klipper y Moonraker y la app de la pantalla táctil de QIDI, y quita Valve Oil UI. El firmware se queda como está.",
     "button": "Desinstalar",
     "confirm": "¿Desinstalar Valve Oil de esta impresora? Restaura todo lo que Valve Oil cambió en los archivos de QIDI: Fluidd, los archivos de Klipper y Moonraker y la app de la pantalla táctil de QIDI, que vuelve a ofrecer las actualizaciones de firmware de QIDI. Quita Valve Oil UI, incluida esta página, y desactiva las actualizaciones automáticas. También vuelve a poner el firmware de QIDI en la placa del cabezal (THR), la placa base y las QIDI Box USB que tienen el de Valve Oil. La versión del firmware de QIDI se queda como está. Klipper y Moonraker se reinician varias veces mientras se ejecuta, así que la impresora no se puede usar durante hasta diez minutos. No la apagues hasta que termine.",
     "undo_optimizations": "Deshacer también las optimizaciones del sistema operativo",
@@ -263,11 +256,12 @@
     "title": "Informar de un problema",
     "needed": "Los informes de error necesitan el paquete de soporte. Sin él, la mayoría de los problemas no se pueden rastrear.",
     "downloading": "Descargando el paquete de soporte…",
+    "download_step": "Esto descarga el paquete de soporte, un zip con los registros de la impresora. Tendrás que adjuntarlo a la incidencia.",
+    "download": "Descargar paquete de soporte",
     "saved": "{{name}} se guardó en la carpeta de descargas de este navegador.",
     "open_step": "Abre la incidencia en GitHub. La impresora y sus datos ya están rellenados.",
     "attach": "Arrastra el zip a <b>Logs and files</b> antes de enviar la incidencia.",
     "reminder": "Los informes sin él reciben un recordatorio automático hasta que se adjunta.",
-    "again": "Descargar de nuevo",
     "open": "Abrir la incidencia en GitHub"
   }
 }

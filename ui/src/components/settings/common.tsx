@@ -51,13 +51,10 @@ export function UiToggleRow({ path, title, sub }: { path: UiSwitchPath; title: s
 }
 
 /** A switch whose change the printer is still saving: it shows a spinner, and `checked` is the value asked for. */
-export function PendingToggleRow({ title, sub, checked, pending, disabled, onChange }: { title: string; sub: string; checked: boolean; pending: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
+export function PendingToggleRow({ title, checked, pending, disabled, onChange }: { title: string; checked: boolean; pending: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex items-center gap-3 py-1">
-      <div className="min-w-0 flex-1">
-        <div className="font-medium">{title}</div>
-        <div className="text-[12.5px] text-ink-3">{sub}</div>
-      </div>
+      <div className="min-w-0 flex-1 font-medium">{title}</div>
       {pending && <LoaderCircle size={15} className="spin flex-none text-ink-3" />}
       <Toggle checked={checked} disabled={disabled} label={title} onChange={onChange} />
     </label>
@@ -87,7 +84,7 @@ export function ProgramState({ busy, children }: { busy: boolean; children: Reac
 }
 
 /** One of the programs to choose between, as a radio card. `off` keeps it from being chosen. */
-export function ProgramChoice({ name, sub, chosen, off, busy, running, chosenLabel, runningLabel, onChoose, children }: { name: string; sub: string; chosen: boolean; off: boolean; busy: boolean; running: boolean; chosenLabel: string; runningLabel: string; onChoose: () => void; children?: ReactNode }) {
+export function ProgramChoice({ name, chosen, off, busy, running, chosenLabel, runningLabel, onChoose, children }: { name: string; chosen: boolean; off: boolean; busy: boolean; running: boolean; chosenLabel: string; runningLabel: string; onChoose: () => void; children?: ReactNode }) {
   return (
     <button
       type="button"
@@ -103,7 +100,6 @@ export function ProgramChoice({ name, sub, chosen, off, busy, running, chosenLab
         {chosen && <span className="pill tone-accent pill-sm">{chosenLabel}</span>}
         {running && <span className="pill tone-good pill-sm">{runningLabel}</span>}
       </span>
-      <span className="text-[12.5px] text-ink-3">{sub}</span>
       {children}
     </button>
   )

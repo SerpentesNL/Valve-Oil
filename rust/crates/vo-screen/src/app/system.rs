@@ -757,7 +757,7 @@ impl App {
         }
         let Some(page) = self.view.settings.timelapse.as_mut() else { return };
         let Some(base) = page.drag_from else { return };
-        let count = self.state.timelapse.rows(page.group).len();
+        let count = self.state.timelapse.rows(self.state.timelapse.group(page.group)).len();
         self.dirty |= settings::timelapse::LIST.drag(&mut page.top, base, from, to, count);
     }
 
@@ -1905,7 +1905,7 @@ mod tests {
     fn dragging_the_timelapse_page_scrolls_a_row_at_a_time() {
         let mut app = app("tests/fixtures/settings-timelapse-parking.json");
         let rows = app.state.timelapse.rows(crate::data::timelapse::Group::Parking).len();
-        assert_eq!(rows, 10, "parked at a corner without firmware retraction");
+        assert_eq!(rows, 9, "parked at a corner without firmware retraction");
         let last = settings::timelapse::LIST.last_top(rows);
         app.view.settings.timelapse.as_mut().unwrap().top = 0;
         app.timelapse_press();

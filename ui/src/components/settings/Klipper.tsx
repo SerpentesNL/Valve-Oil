@@ -5,13 +5,12 @@ import { usePrinter } from '../../state/printer'
 import { clearKlipperError, klipperSwitchDisabled, poll, switchKlipper, useValveOil, watchValveOil } from '../../state/valve-oil'
 import { VO_KLIPPER_SWITCH_BLOCKERS, voKlipperState, voSentence, type VoKlipper, type VoKlipperTree, type VoStatusBlocker } from '../../qidi/vo-status'
 import { t, type MessageKey } from '../../i18n'
-import { tr } from '../../i18n/rich'
-import { CardFooter, ProgramChoice, ProgramState, WaitingCard } from './common'
+import { ProgramChoice, ProgramState, WaitingCard } from './common'
 
 // Which Klipper runs: QIDI's, or Valve Oil's (upstream Klipper with QIDI's changes), which is off unless chosen. The
 // choice is the status service's (POST api/klipper), which restarts Klipper; VO_KLIPPER does the same from the console.
 
-const TREES: VoKlipperTree[] = ['qidi', 'valve_oil']
+const TREES: VoKlipperTree[] = ['valve_oil', 'qidi']
 const treeName = (tree: VoKlipperTree) => t(`settings.klipper.name.${tree}` as MessageKey)
 
 // A reason worded here, or else as the printer says it. Valve Oil's Klipper being unavailable is said beside it.
@@ -91,7 +90,6 @@ export function KlipperSettings() {
               <ProgramChoice
                 key={tree}
                 name={treeName(tree)}
-                sub={t(`settings.klipper.sub.${tree}` as MessageKey)}
                 chosen={chosen}
                 off={off}
                 busy={s.klipperRequest === tree}
@@ -115,10 +113,6 @@ export function KlipperSettings() {
           </Notice>
         )}
       </div>
-      <CardFooter>
-        {/* i18n-ignore: command names */}
-        {tr('settings.klipper.footer', { status: <code>VO_KLIPPER</code>, valve_oil: <code>VO_KLIPPER USE=VALVE_OIL</code>, qidi: <code>VO_KLIPPER USE=QIDI</code> })}
-      </CardFooter>
     </Card>
   )
 }

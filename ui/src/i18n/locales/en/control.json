@@ -150,7 +150,6 @@
     "fans": "Fans",
     "run_by_klipper": "Run by Klipper",
     "no_fans": "No fans.",
-    "fans_note": "Klipper runs the hotend, board, and chamber heater fans by itself. Macros and the chamber guard can change the others again.",
     "rpm": "{{rpm}} rpm",
     "output_pins": "Output pins",
     "lights": "Lights",
