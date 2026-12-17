@@ -1,44 +1,40 @@
-"""The touchscreen switch: put the app the operator chose, QIDI's or the VO screen, on the touchscreen.
+"""Try the VO screen again, after it fell back to the fallback screen (touchscreen.py).
 
-VO UI and the VO screen ask the status service (POST api/screen), which runs this in its own session as
-`bootstrap.py screen --use valve_oil|qidi`, as it runs Update now. It refuses while a print is running, paused, or
-starting, while another installer run holds the lock, while a QIDI firmware update is pending, and while an unfinished
-installer or board operation needs recovery (which keeps the touchscreen stopped on purpose), and refuses the VO screen
-while it isn't installed or doesn't go in on this printer (system_optimizations.vo_screen_left_to_qidi).
+VO UI asks the status service (POST api/screen), which runs this in its own session as
+`bootstrap.py screen --source ui`, as it runs Update now. It refuses while a print is running, paused, or starting,
+while another installer run holds the lock, while a QIDI firmware update is pending, while an unfinished installer or
+board operation needs recovery (which keeps the touchscreen stopped on purpose), and while the VO screen isn't
+installed.
 
-It stops the touchscreen app that runs, writes the choice, and starts the chosen app (touchscreen.py). The choice is
-replaced whole, so a power cut at any point leaves the old choice or the new one, and the next boot starts the one
-recorded: both apps stay enabled, and each one's start check reads the choice. Choosing the VO screen while it has
-fallen back to QIDI's app clears the fallback, so it is tried again.
+It stops whatever runs on the touchscreen, the fallback screen, clears the fallback record and the VO screen's failed
+starts, and starts the VO screen. With the VO screen already running and no fallback record, it changes nothing. A
+power cut at any point leaves the next boot to start the VO screen, since /run is cleared at boot.
 """
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
-from . import messages, printer_disruption, touchscreen, update_screen, vo_screen_service
+from . import messages, printer_disruption, touchscreen
 from .errors import ActivePrintError, InstallerError, LockAcquisitionError, PrinterStateError
 from .install_screen import recovery_records
 from .locking import acquire
 from .safety import FIRMWARE_UPDATE_MARKER
 from .sudo import SudoError, authenticate_sudo, run_sudo
-from .system_optimizations import vo_screen_left_to_qidi
 
 
 class ScreenSwitchRefused(InstallerError):
-    def __init__(self, codes: list[str], *, unavailable: str | None = None):
-        # unavailable: why the VO screen doesn't go in on this printer, said in place of its code's text.
-        super().__init__(messages.VO_SCREEN_SWITCH_REFUSED.format(
-            reasons="; ".join(unavailable if code == "vo_screen_unavailable" and unavailable
-                              else messages.VO_SCREEN_SWITCH_BLOCKERS[code] for code in codes)))
+    def __init__(self, codes: list[str]):
+        super().__init__(messages.VO_SCREEN_RETRY_REFUSED.format(
+            reasons="; ".join(messages.VO_SCREEN_RETRY_BLOCKERS[code] for code in codes)))
         self.codes = codes
 
 
-def blockers(paths, use: str, *, root: Path) -> list[str]:
-    """Why the touchscreen can't be switched to `use` now, read without taking the lock."""
+def blockers(paths, *, root: Path) -> list[str]:
+    """Why the VO screen can't be tried again now, read without taking the lock."""
     codes = []
     try:
-        printer_disruption.ensure_no_print(paths, action="switch the touchscreen app")
+        printer_disruption.ensure_no_print(paths, action="start the VO screen again")
     except ActivePrintError:
         codes.append("printing")
     except PrinterStateError:
@@ -47,30 +43,22 @@ def blockers(paths, use: str, *, root: Path) -> list[str]:
         codes.append("firmware_update_pending")
     if any(record.exists() for record in recovery_records(paths)):
         codes.append("recovery_required")
-    if use == touchscreen.VALVE_OIL and not touchscreen.installed(root):
+    if not touchscreen.installed(root):
         codes.append("vo_screen_unavailable")
-    # A unit kept on a touchscreen it can't draw on exits at once; without its fallback unit nothing starts QIDI's
-    # app again until a restart.
-    elif use == touchscreen.VALVE_OIL and vo_screen_service.unsupported_reason(
-            str(root / update_screen.FRAMEBUFFER.lstrip("/"))):
-        codes.append("vo_screen_unsupported_panel")
     return codes
 
 
-def switch(paths, *, use: str, source: str, reporter, environ, input_stream=None, run=subprocess.run) -> str:
-    """Switch the touchscreen to `use`; the unit running it afterwards. ScreenSwitchRefused, or InstallerError when
-    a step fails, in which case the app that ran is started again."""
+def retry(paths, *, reporter, environ, input_stream=None, run=subprocess.run) -> str:
+    """Put the VO screen on the touchscreen again; the unit running it afterwards. ScreenSwitchRefused, or
+    InstallerError when a step fails, in which case the app that should run is started."""
     root = touchscreen.system_root(environ)
     try:
         with acquire(paths.lock_path):
-            codes = blockers(paths, use, root=root)
+            codes = blockers(paths, root=root)
             if codes:
-                raise ScreenSwitchRefused(codes, unavailable="vo_screen_unavailable" in codes
-                                          and vo_screen_left_to_qidi(root) or None)
-            fallback = touchscreen.read_fallback(root)
-            if (touchscreen.read_choice(paths.printer_data_root) == use and fallback is None
-                    and touchscreen.running(run, root) == (touchscreen.chosen_unit(paths, root),)):
-                return touchscreen.chosen_unit(paths, root)
+                raise ScreenSwitchRefused(codes)
+            if touchscreen.read_fallback(root) is None and touchscreen.running(run, root) == (touchscreen.VO_SCREEN,):
+                return touchscreen.VO_SCREEN
             password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
 
             def sudo(command):
@@ -78,33 +66,30 @@ def switch(paths, *, use: str, source: str, reporter, environ, input_stream=None
 
             touchscreen.stop(paths, run=run, sudo=sudo, root=root)
             try:
-                touchscreen.write_choice(paths.printer_data_root, use, source)
-                if use == touchscreen.VALVE_OIL:
-                    _clear_fallback(root=root, sudo=sudo)
+                _clear_fallback(sudo=sudo)
             finally:
-                # The choice on disk, new or old, decides which app starts.
+                # Without the record the VO screen starts. With it still there, the fallback screen comes back.
                 unit = touchscreen.start(paths, sudo=sudo, root=root)
             return unit
     except LockAcquisitionError as exc:
         raise ScreenSwitchRefused(["installer_busy"]) from exc
     except (SudoError, touchscreen.TouchscreenError, OSError) as exc:
-        raise InstallerError(messages.VO_SCREEN_SWITCH_FAILED.format(reason=getattr(exc, "message", None) or exc)) from exc
+        raise InstallerError(messages.VO_SCREEN_RETRY_FAILED.format(reason=getattr(exc, "message", None) or exc)) from exc
 
 
-def _clear_fallback(*, root: Path, sudo) -> None:
+def _clear_fallback(*, sudo) -> None:
     """The VO screen is tried again: its fallback record goes, and systemd forgets its failed starts."""
     if sudo(["rm", "-f", touchscreen.FALLBACK_FILE]).returncode:
         raise touchscreen.TouchscreenError("The VO screen's fallback record could not be cleared.")
     sudo(["systemctl", "reset-failed", touchscreen.VO_SCREEN])
 
 
-def main(*, paths, reporter, use: str, source: str, environ, input_stream=None, run=subprocess.run) -> int:
+def main(*, paths, reporter, source: str, environ, input_stream=None, run=subprocess.run) -> int:
+    reporter.debug(event="screen.retry", source=source)
     try:
-        unit = switch(paths, use=use, source=source, reporter=reporter, environ=environ, input_stream=input_stream,
-                      run=run)
+        unit = retry(paths, reporter=reporter, environ=environ, input_stream=input_stream, run=run)
     except InstallerError as exc:
         reporter.line(exc.message)
         return 1
-    reporter.line(messages.VO_SCREEN_SWITCHED[touchscreen.VALVE_OIL if unit == touchscreen.VO_SCREEN
-                                              else touchscreen.QIDI])
+    reporter.line(messages.VO_SCREEN_RETRIED if unit == touchscreen.VO_SCREEN else messages.VO_SCREEN_RETRY_FELL_BACK)
     return 0

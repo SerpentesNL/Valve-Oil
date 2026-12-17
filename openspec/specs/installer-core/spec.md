@@ -666,7 +666,7 @@ A power cut at any point of an install, update, automatic update, Update now, US
 
 #### Scenario: Power is cut during a run
 - **WHEN** the printer loses power at any point of a lifecycle run, including before data it wrote reached storage, and starts again
-- **THEN** Klipper starts with the configuration on disk, Valve Oil's macros load wherever `printer.cfg` includes them, Moonraker starts, and the chosen touchscreen app shows
+- **THEN** Klipper starts with the configuration on disk, Valve Oil's macros load wherever `printer.cfg` includes them, Moonraker starts, and the touchscreen shows the VO screen, or QIDI's app on a printer without it
 - **AND** saved variables, the `SAVE_CONFIG` block, the operator's own config files and links, and Box slot data are kept
 - **AND** the next install, update, uninstall, or restore finishes, or refuses naming a documented recovery that finishes
 

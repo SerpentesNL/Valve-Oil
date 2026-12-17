@@ -89,7 +89,7 @@
     },
     "touchscreen": {
       "label": "Pantalla táctil",
-      "sub": "App, brillo y reposo"
+      "sub": "Brillo, reposo y salvapantallas"
     },
     "password": {
       "label": "Contraseña",
@@ -445,57 +445,38 @@
   },
   "touchscreen": {
     "title": "Pantalla táctil",
-    "loading": "Preguntando a la impresora qué app está en la pantalla táctil…",
-    "unavailable": "El servicio de estado de Valve Oil no responde, así que no se sabe qué app está en la pantalla táctil.",
-    "not_reported": "El Valve Oil de esta impresora no tiene la VO screen. Actualiza Valve Oil para elegir aquí la app de la pantalla táctil.",
-    "name": {
-      "valve_oil": "VO screen",
-      "qidi": "App de QIDI"
-    },
+    "loading": "Preguntando a la impresora qué hay en la pantalla táctil…",
+    "unavailable": "El servicio de estado de Valve Oil no responde, así que no se sabe qué hay en la pantalla táctil.",
+    "not_reported": "El Valve Oil de esta impresora no tiene la VO screen. Al actualizar Valve Oil se instala.",
     "state": {
       "valve_oil": "La pantalla táctil muestra la VO screen.",
-      "qidi": "La pantalla táctil muestra la app de QIDI.",
+      "fallback": "La VO screen se detuvo y la pantalla táctil lo indica.",
+      "qidi": "La pantalla táctil muestra la app de QIDI hasta que se instale la VO screen.",
       "none": "No hay ninguna app funcionando en la pantalla táctil.",
-      "switching": "Cambiando la pantalla táctil…",
-      "fallback": "Está elegida la VO screen, pero la pantalla táctil muestra la app de QIDI."
+      "retrying": "Arrancando de nuevo la VO screen…"
     },
     "fallback": {
-      "failed": "La VO screen se detenía una y otra vez, así que la app de QIDI la reemplazó hasta que la impresora se reinicie. Su último mensaje:",
-      "unsupported_panel": "La VO screen no admite la pantalla táctil de esta impresora, así que la app de QIDI la reemplazó hasta que la impresora se reinicie. Su último mensaje:"
+      "failed": "La VO screen se detenía una y otra vez, así que la pantalla táctil indica que se detuvo hasta que la impresora se reinicie o Reintentar funcione. Su último mensaje:",
+      "unsupported_panel": "La VO screen no admite la pantalla táctil de esta impresora, así que la pantalla táctil lo indica hasta que la impresora se reinicie o Reintentar funcione. Su último mensaje:"
     },
-    "try_again": "Probar de nuevo la VO screen",
-    "chosen": "Elegida",
-    "running": "En marcha",
-    "not_installed": "No está en esta impresora. Puede que este Valve Oil no la incluya; al actualizar Valve Oil se instala cuando la incluye.",
     "blocked": {
-      "none": "No se puede cambiar ahora.",
-      "other": "No se puede cambiar ahora: {{message}}.",
+      "none": "No se puede reintentar ahora.",
+      "other": "No se puede reintentar ahora porque {{message}}.",
       "code": {
-        "printing": "Hay una impresión en curso, en pausa o empezando. Cambia cuando termine.",
+        "printing": "Hay una impresión en curso, en pausa o empezando. Reintenta cuando termine.",
         "printer_state_unknown": "La impresora no dijo si hay una impresión en curso. Vuelve a intentarlo en un momento.",
-        "run_in_progress": "Se está ejecutando una actualización o desinstalación de Valve Oil. Cambia cuando termine.",
-        "installer_busy": "El instalador de Valve Oil se está ejecutando. Cambia cuando termine.",
-        "check_running": "Valve Oil está buscando actualizaciones. Cambia cuando termine.",
+        "run_in_progress": "Se está ejecutando una actualización o desinstalación de Valve Oil. Reintenta cuando termine.",
+        "installer_busy": "El instalador de Valve Oil se está ejecutando. Reintenta cuando termine.",
+        "check_running": "Valve Oil está buscando actualizaciones. Reintenta cuando termine.",
         "firmware_update_pending": "Una actualización del firmware de QIDI no ha terminado. Termínala primero desde las actualizaciones de Valve Oil.",
         "vo_screen_unavailable": "La VO screen no está en esta impresora.",
         "installer_missing": "Falta el instalador de Valve Oil en la impresora."
       }
     },
-    "switch_failed": "No se cambió la pantalla táctil: {{error}}",
+    "retry_failed": "La VO screen no arrancó de nuevo. {{error}}",
     "confirm": {
-      "button": "Cambiar",
-      "valve_oil": {
-        "title": "¿Usar la VO screen?",
-        "body": "La pantalla táctil se queda en blanco unos segundos mientras se detiene la app de QIDI y arranca la VO screen. Puedes volver a cambiar aquí o en la VO screen."
-      },
-      "qidi": {
-        "title": "¿Usar la app de QIDI?",
-        "body": "La pantalla táctil se queda en blanco unos segundos mientras se detiene la VO screen y arranca la app de QIDI. Puedes volver a cambiar aquí."
-      },
-      "retry": {
-        "title": "¿Probar de nuevo la VO screen?",
-        "body": "La app de QIDI se detiene y la VO screen arranca de nuevo. Si vuelve a detenerse, regresa la app de QIDI."
-      }
+      "title": "¿Probar de nuevo la VO screen?",
+      "body": "La VO screen arranca de nuevo. Si vuelve a detenerse, la pantalla táctil vuelve a indicar que se detuvo."
     },
     "brightness": "Brillo",
     "sleep": "Reposo sin uso",
@@ -622,6 +603,7 @@
       "fans": "Ventiladores",
       "box": "QIDI Box",
       "alerts": "Avisos",
+      "quiet": "Horas de silencio",
       "calibration": "Calibración",
       "diagnostics": "Diagnóstico"
     },
@@ -635,6 +617,10 @@
     "mesh_load": "Cargar {{name}}",
     "mesh_missing": "Cargar {{name}} (no guardada)",
     "play": "Reproducir",
+    "window_start": "Hora de inicio",
+    "window_to": "a",
+    "window_end": "Hora de fin",
+    "window_invalid": "Elige una hora de inicio y de fin distintas.",
     "vo_start_bed_mesh_profile": "Malla de la cama al iniciar",
     "vo_start_bed_mesh_profile_sub": "Mide una malla del área de la impresión en cada inicio, o carga en su lugar una malla guardada.",
     "vo_polar_cooler_attached": "Enfriador polar conectado",
@@ -700,6 +686,14 @@
     "vo_load_alert_light_sub": "Respira en ámbar mientras la carga espera el filamento y luego se pone verde un momento. También respira cuando una impresión se pausa sola.",
     "vo_finish_light": "Encender la luz RGB al terminar una impresión",
     "vo_finish_light_sub": "Respira en el color de esta impresora hasta que empiece la siguiente impresión.",
+    "vo_quiet_hours": "Horas de silencio",
+    "vo_quiet_hours_start": "Horas",
+    "vo_quiet_hours_speed": "Velocidad de impresión",
+    "vo_quiet_hours_speed_sub": "Las impresiones van a este porcentaje de su velocidad y aceleración.",
+    "vo_quiet_hours_exhaust": "Límite del ventilador de extracción",
+    "vo_quiet_hours_lights": "Luces apagadas",
+    "vo_quiet_hours_lights_sub": "Salvo durante una impresión con timelapse activado.",
+    "vo_quiet_hours_beeper": "Zumbador apagado",
     "vo_resonance_sweep": "Prueba de resonancia por barrido",
     "vo_resonance_sweep_sub": "La calibración del input shaper usa la prueba de barrido más reciente. Apagado usa la prueba de QIDI.",
     "vo_box_link_monitor": "Monitor de conexión del Box",

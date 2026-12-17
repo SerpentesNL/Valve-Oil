@@ -145,7 +145,6 @@ fn scrolling_screen_settings_keeps_navigation_unchanged() {
     for name in [
         "settings-screen",
         "settings-screen-ru",
-        "settings-screen-failed-ru",
         "settings-printer",
         "settings-printer-ru",
         "settings-screen-hu",
@@ -252,7 +251,6 @@ fn every_scaled_step_stays_in_its_bounds() {
 fn translated_settings_copy_is_visible_without_ellipsis() {
     for name in [
         "settings-screen-ru",
-        "settings-screen-failed-ru",
         "settings-printer-chime-ru",
         "settings-timelapse-locked-ru",
         "settings-timelapse-parking-ru",

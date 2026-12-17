@@ -258,14 +258,14 @@ export interface VoStatus {
   uninstall: VoStatusUpdateNow | null;
   /** The prefilled support issue, for the support bundle to be attached to; null from a service without the bundle. */
   support_issue_url: string | null;
-  /** Which app owns the touchscreen; null from a service without the VO screen. */
+  /** What runs on the touchscreen; null from a service without the VO screen. */
   screen: VoScreen | null;
 }
 
-/** A touchscreen app: the VO screen, Valve Oil's own, or QIDI's. */
-export type VoScreenApp = 'valve_oil' | 'qidi'
+/** What runs on the touchscreen: the VO screen, the fallback screen that says it stopped, or QIDI's app. */
+export type VoScreenRunning = 'valve_oil' | 'fallback' | 'qidi'
 
-/** The VO screen kept failing this boot, or can't draw on this panel, so QIDI's app has the screen until the next boot. */
+/** The VO screen kept failing this boot, or can't draw on this panel, so the fallback screen is up until the next boot. */
 export interface VoScreenFallback {
   reason: 'failed' | 'unsupported_panel';
   /** The VO screen's last line in its log. */
@@ -273,21 +273,17 @@ export interface VoScreenFallback {
   at: string | null;
 }
 
-/** Which app owns the touchscreen, and switching between them (POST api/screen). */
+/** What runs on the touchscreen, and starting the VO screen again after it fell back (POST api/screen). */
 export interface VoScreen {
-  /** The operator's choice; the VO screen when none was made. */
-  selected: VoScreenApp;
-  /** The VO screen is installed on this printer. */
+  /** The VO screen is installed on this printer. QIDI's app runs only while it isn't, as partway through an install. */
   installed: boolean;
-  /** The app running now; null when neither runs. */
-  running: VoScreenApp | null;
-  /** Only while the VO screen is chosen. */
+  /** What runs now; null when nothing does. */
+  running: VoScreenRunning | null;
+  /** Why the fallback screen is up, while it is. */
   fallback: VoScreenFallback | null;
-  switch: {
-    /** The app a switch puts on the screen: the one not on it, or the VO screen again after it fell back. */
-    to: VoScreenApp;
+  retry: {
     allowed: boolean;
-    /** Every reason it wouldn't switch now (see VO_SCREEN_SWITCH_BLOCKERS). */
+    /** Every reason it wouldn't start the VO screen again now (see VO_SCREEN_RETRY_BLOCKERS). */
     blocked_by: VoStatusBlocker[];
   };
 }
@@ -477,10 +473,10 @@ const printing = (): VoStatusBlocker => ({ code: 'printing', message: t('updates
 const FIRMWARE_STEPS: readonly string[] = ['stage', 'closed_loop', 'stop_services', 'soc', 'update_folder', 'finish', 'resume']
 
 /**
- * The reasons the printer gives for refusing a touchscreen switch that are shown in plain words; any other is shown as
- * the printer says it, as recovery_required is, whose message says what to run.
+ * The reasons the printer gives for refusing to start the VO screen again that are shown in plain words; any other is
+ * shown as the printer says it, as recovery_required is, whose message says what to run.
  */
-export const VO_SCREEN_SWITCH_BLOCKERS: readonly string[] = [
+export const VO_SCREEN_RETRY_BLOCKERS: readonly string[] = [
   'printing',
   'printer_state_unknown',
   'run_in_progress',
@@ -653,25 +649,20 @@ const parsePending = (value: Record<string, unknown>): VoStatusPending | null =>
   }
 }
 
-const SCREEN_APPS: readonly string[] = ['valve_oil', 'qidi']
-
-const screenApp = (value: unknown): VoScreenApp | null => SCREEN_APPS.includes(value as string) ? value as VoScreenApp : null
+const SCREEN_RUNNING: readonly string[] = ['valve_oil', 'fallback', 'qidi']
 
 const parseScreen = (value: unknown): VoScreen | null => {
-  const selected = isRecord(value) ? screenApp(value.selected) : null
-
-  if (!isRecord(value) || selected == null) {
+  if (!isRecord(value) || typeof value.installed !== 'boolean') {
     return null
   }
 
-  const change = record(value.switch)
-  const blockedBy = parseBlockers(change.blocked_by)
+  const retry = record(value.retry)
+  const blockedBy = parseBlockers(retry.blocked_by)
   const fallback = isRecord(value.fallback) ? value.fallback : null
 
   return {
-    selected,
-    installed: value.installed === true,
-    running: screenApp(value.running),
+    installed: value.installed,
+    running: SCREEN_RUNNING.includes(value.running as string) ? value.running as VoScreenRunning : null,
     fallback: fallback
       ? {
           reason: fallback.reason === 'unsupported_panel' ? 'unsupported_panel' : 'failed',
@@ -679,9 +670,9 @@ const parseScreen = (value: unknown): VoScreen | null => {
           at: optionalText(fallback.at)
         }
       : null,
-    switch: {
-      to: screenApp(change.to) ?? (selected === 'valve_oil' ? 'qidi' : 'valve_oil'),
-      allowed: change.allowed === true && blockedBy.length === 0,
+    retry: {
+      // A refusal with reasons is never allowed, whatever else it says.
+      allowed: retry.allowed === true && blockedBy.length === 0,
       blocked_by: blockedBy
     }
   }

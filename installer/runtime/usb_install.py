@@ -348,13 +348,10 @@ class Session:
         return ("Printer", overview.printer_name)
 
     def _settings_questions(self, overview):
-        return (install_flow.QUESTIONS[install_flow.AUTO_UPDATES],
-                *((install_flow.QUESTIONS[install_flow.VO_SCREEN],) if overview.screen_flag is None else ()))
+        return (install_flow.QUESTIONS[install_flow.AUTO_UPDATES],)
 
     def _settings_text(self, overview) -> str:
-        parts = ["Automatic updates " + ("on" if overview.auto_updates_on else "off"),
-                 "VO screen" if install_flow.vo_screen_after(overview, install_flow.Answers())
-                 else "QIDI's touchscreen app"]
+        parts = ["Automatic updates " + ("on" if overview.auto_updates_on else "off")]
         if overview.box_count:
             parts.append("Box support " + ("on" if overview.box_support_on else "off"))
         return " · ".join(parts)
@@ -377,8 +374,7 @@ class Session:
                 values[question.id] = tapped == "yes"
                 index += 1
                 continue
-            answers = install_flow.Answers(auto_updates=values.get(install_flow.AUTO_UPDATES),
-                                           vo_screen=values.get(install_flow.VO_SCREEN), asked=tuple(values))
+            answers = install_flow.Answers(auto_updates=values.get(install_flow.AUTO_UPDATES), asked=tuple(values))
             minutes = self._minutes(overview)
             tapped = self._ask_screen("ready", ("back", "install"),
                                       title="Ready to install" if overview.new_install else "Ready to update",
@@ -648,14 +644,14 @@ class Session:
     # ---- drawing -----------------------------------------------------------------------------------------------------
 
     def _back_label(self) -> str:
-        """Where the touchscreen goes when the operator leaves: the app the operator chose."""
+        """Where the touchscreen goes when the operator leaves: the VO screen while Valve Oil has it, else QIDI's app."""
         from . import touchscreen
 
         try:
             unit = touchscreen.chosen_unit(self.paths, touchscreen.system_root(self.env))
-        except Exception:  # an unreadable choice or check: the start checks still pick the app
+        except Exception:  # an unreadable check: the start checks still pick the app
             unit = touchscreen.QIDI_APP
-        return "Back to the VO screen" if unit == touchscreen.VO_SCREEN else "Back to QIDI's screen"
+        return "Back to QIDI's screen" if unit == touchscreen.QIDI_APP else "Back to the VO screen"
 
     def _show(self, screen: str, *, buttons=None, **fields):
         if screen in ("unsupported", "board_not_supported"):

@@ -136,6 +136,29 @@ pub fn hour_minute(h: u32, m: u32, twelve: bool, language: Language) -> String {
     if !twelve {
         return format!("{h}:{m:02}");
     }
+    let (h, half) = twelve_hour(h, language);
+    // Hungarian writes the half of the day first.
+    if language == Language::Hungarian {
+        return format!("{half} {h}:{m:02}");
+    }
+    format!("{h}:{m:02} {half}")
+}
+
+/// A whole hour of the day on the printer's clock, as VO UI's `fmtHour`: "10 PM" on a 12-hour printer, "22:00" and
+/// "08:00" on a 24-hour one.
+pub fn hour(h: u32, twelve: bool, language: Language) -> String {
+    if !twelve {
+        return format!("{h:02}:00");
+    }
+    let (h, half) = twelve_hour(h, language);
+    if language == Language::Hungarian {
+        return format!("{half} {h}");
+    }
+    format!("{h} {half}")
+}
+
+/// The hour on a 12-hour clock and the half of the day it's in.
+fn twelve_hour(h: u32, language: Language) -> (u32, &'static str) {
     let half = match (language, h < 12) {
         (Language::Russian, true) => "ДП",
         (Language::Russian, false) => "ПП",
@@ -144,12 +167,7 @@ pub fn hour_minute(h: u32, m: u32, twelve: bool, language: Language) -> String {
         (_, true) => "AM",
         (_, false) => "PM",
     };
-    let h = if h.is_multiple_of(12) { 12 } else { h % 12 };
-    // Hungarian writes the half of the day first.
-    if language == Language::Hungarian {
-        return format!("{half} {h}:{m:02}");
-    }
-    format!("{h}:{m:02} {half}")
+    (if h.is_multiple_of(12) { 12 } else { h % 12 }, half)
 }
 
 /// Seconds until the local minute changes after `epoch`, for waking the clock.
@@ -174,6 +192,12 @@ mod tests {
         assert_eq!(hour_minute(14, 32, true, Language::Russian), "2:32 ПП");
         assert_eq!(hour_minute(14, 32, true, Language::Hungarian), "du. 2:32");
         assert_eq!(hour_minute(9, 5, true, Language::Hungarian), "de. 9:05");
+        assert_eq!(hour(22, false, Language::English), "22:00");
+        assert_eq!(hour(8, false, Language::Russian), "08:00");
+        assert_eq!(hour(22, true, Language::English), "10 PM");
+        assert_eq!(hour(0, true, Language::English), "12 AM");
+        assert_eq!(hour(12, true, Language::Russian), "12 ПП");
+        assert_eq!(hour(8, true, Language::Hungarian), "de. 8");
     }
 
     #[test]

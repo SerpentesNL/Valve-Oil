@@ -1,52 +1,54 @@
-"""The touchscreen: which app the operator chose, and every stop, start, and restart of it the package makes.
+"""The touchscreen: which app runs on it while Valve Oil is installed, and every stop, start, and restart of it the
+package makes.
 
-Two apps can own the touchscreen: QIDI's (qidi-client.service) and the VO screen (vo-screen.service, installed by
-vo_screen_service.py). While Valve Oil is installed both stay installed and enabled, and each runs a start check
-(installer/system/vo_screen_check.py) that lets only the chosen one start, so any start of the other, from Fluidd's
-service control, a QIDI firmware update, or a reboot, is skipped and leaves the running app alone.
+While Valve Oil is installed the VO screen (vo-screen.service, installed by vo_screen_service.py) is the touchscreen
+app. QIDI's app (qidi-client.service) stays installed and enabled, and runs only while the VO screen isn't installed,
+as partway through an install or an uninstall, and after an uninstall. Each unit runs a start check
+(installer/system/vo_screen_check.py) that lets only the app that should run start, so any start of the other, from
+Fluidd's service control, a QIDI firmware update, or a reboot, is skipped and leaves the running app alone.
 
-The choice is CHOICE_FILE in printer_data, {"use": "valve_oil" | "qidi", "changed_at", "source"}, written whole and
-flushed. Without it, or when it can't be read, the VO screen is chosen. The install prompt, --use-vo-screen and
---keep-stock-screen, and the switch (screen_switch.py) write it; nothing else keeps a copy.
-
-The app that should run, chosen_unit, is the VO screen while it is chosen, installed, and hasn't fallen back this boot
-(FALLBACK_FILE, written by its OnFailure= unit), and QIDI's app otherwise. Code that stops the touchscreen for a while
-stops whichever app runs (stop) and, when it ends, starts the chosen app only when one was running (start). A restart
-restarts the chosen app when it runs; an app running that isn't chosen gives way to the chosen one, since restarting it
+When the VO screen keeps failing, its OnFailure= unit, the fallback unit, records why in FALLBACK_FILE and draws the
+fallback screen. That unit stays active while its screen is up, and counts as the app on the screen. The app that should
+run, chosen_unit, is the VO screen while it is installed and hasn't fallen back this boot, the fallback unit while it is
+installed and has, and QIDI's app while it isn't installed. Code that stops the touchscreen for a while stops whichever
+app runs (stop) and, when it ends, starts the app that should run only when one was running (start). A restart
+restarts that app when it runs. An app running that shouldn't gives way to the one that should, since restarting it
 would stop it and its start check would then skip it, leaving the screen with neither.
 
+Releases before 26.12.17.2 let the operator keep QIDI's app, recorded in CHOICE_FILE in printer_data. Every install
+and update removes it (retire_choice), and says so when it held QIDI's app.
+
 Shell code run as root (the install's watcher) starts the touchscreen with START_SHELL, which asks for both apps and
-lets the start checks pick one.
+lets the start checks pick one, and starts the fallback unit when the VO screen has fallen back.
 """
 from __future__ import annotations
 
 import importlib.util
 import json
 import subprocess
-from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterable
 
 from . import printer_disruption
-from .fs_atomic import atomic_delete, atomic_write_text
+from .fs_atomic import atomic_delete
 
 VO_SCREEN = "vo-screen.service"
+FALLBACK_UNIT = "vo-screen-fallback.service"
 QIDI_APP = "qidi-client.service"
-# Every touchscreen app, in the order they start; the board flashes stop them in the reverse order.
-UNITS = (VO_SCREEN, QIDI_APP)
-CHOICE_FILE = ".vo_screen.json"  # in printer_data
-VALVE_OIL, QIDI = "valve_oil", "qidi"
-CHOICES = (VALVE_OIL, QIDI)
-# Who wrote the choice: the install's prompt or flag, VO UI, the VO screen, or the console.
-SOURCES = ("install", "ui", "screen", "console")
+# Every touchscreen app, in the order they start. The board flashes stop them in the reverse order.
+UNITS = (VO_SCREEN, FALLBACK_UNIT, QIDI_APP)
+# Units that run only while their unit file is in place: Valve Oil's.
+UNIT_FILES = {VO_SCREEN: "/etc/systemd/system/" + VO_SCREEN, FALLBACK_UNIT: "/etc/systemd/system/" + FALLBACK_UNIT}
+# The touchscreen app earlier releases let the operator choose, in printer_data.
+CHOICE_FILE = ".vo_screen.json"
 FALLBACK_FILE = "/run/vo-screen-fallback.json"
-# Dev builds before this time recorded QIDI's app on a Q2 without asking, and no release before it had the VO screen,
-# so QIDI's app recorded earlier counts as no choice and the next install or update records the VO screen. A choice
-# made since stays. changed_at is written in this form (write_choice), so the strings compare as times.
-RESET_BEFORE = "2026-12-12T20:45:00Z"
-# Run as root: start the chosen app. The VO screen's unit may not exist; the start checks pick one of the two.
-START_SHELL = f"systemctl start {VO_SCREEN} 2>/dev/null; systemctl start {QIDI_APP}"
+# Who asks to try the VO screen again: VO UI, the VO screen, or the console.
+SOURCES = ("ui", "screen", "console")
+# Run as root: start the app that should run. The VO screen's unit may not exist, and the start checks pick one of the
+# two apps. Without the VO screen's unit, the fallback unit doesn't exist either.
+START_SHELL = (f"systemctl start {VO_SCREEN} 2>/dev/null; systemctl start {QIDI_APP}; "
+               f"if [ -e {FALLBACK_FILE} ]; then systemctl start {FALLBACK_UNIT} 2>/dev/null; fi; true")
 RUNNING_STATES = frozenset({"active", "activating", "reloading"})
 CHECK_PROGRAM = Path(__file__).resolve().parents[1] / "system/vo_screen_check.py"
 
@@ -70,44 +72,24 @@ def choice_path(printer_data_root: Path) -> Path:
     return Path(printer_data_root) / CHOICE_FILE
 
 
-def read_choice(printer_data_root: Path) -> str:
-    """The operator's choice; the VO screen when none is recorded or the record can't be read."""
+def qidi_app_recorded(printer_data_root: Path) -> bool:
+    """Whether an earlier release recorded QIDI's app as the touchscreen app."""
     try:
         data = json.loads(choice_path(printer_data_root).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return VALVE_OIL
-    use = data.get("use") if isinstance(data, dict) else None
-    return use if use in CHOICES else VALVE_OIL
+        return False
+    return isinstance(data, dict) and data.get("use") == "qidi"
 
 
-def choice_recorded(printer_data_root: Path) -> bool:
-    """Whether a choice is on record; an install from before the VO screen has none. QIDI's app recorded before
-    RESET_BEFORE counts as none."""
+def retire_choice(printer_data_root: Path) -> bool:
+    """Remove the touchscreen app an earlier release recorded; whether it was QIDI's app. A record that can't be read
+    goes too."""
     path = choice_path(printer_data_root)
     if not (path.exists() or path.is_symlink()):
         return False
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return True  # it reads as the VO screen
-    if not isinstance(data, dict) or data.get("use") != QIDI:
-        return True
-    changed_at = data.get("changed_at")
-    return isinstance(changed_at, str) and changed_at >= RESET_BEFORE
-
-
-def write_choice(printer_data_root: Path, use: str, source: str) -> None:
-    if use not in CHOICES or source not in SOURCES:
-        raise ValueError(f"not a touchscreen choice: {use} from {source}")
-    record = {"use": use, "changed_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-              "source": source}
-    atomic_write_text(choice_path(printer_data_root), json.dumps(record, sort_keys=True) + "\n", mode=0o644)
-
-
-def remove_choice(printer_data_root: Path) -> None:
-    path = choice_path(printer_data_root)
-    if path.exists() or path.is_symlink():
-        atomic_delete(path)
+    qidi = qidi_app_recorded(printer_data_root)
+    atomic_delete(path)
+    return qidi
 
 
 def system_root(environ=None) -> Path:
@@ -140,16 +122,16 @@ def installed(root: Path = Path("/")) -> bool:
 
 def chosen_unit(paths, root: Path = Path("/")) -> str:
     """The app that should be on the touchscreen now, as the start checks decide it."""
-    if read_choice(paths.printer_data_root) == VALVE_OIL and installed(root) and read_fallback(root) is None:
-        return VO_SCREEN
-    return QIDI_APP
+    if not installed(root):
+        return QIDI_APP
+    return VO_SCREEN if read_fallback(root) is None else FALLBACK_UNIT
 
 
 def running(run, root: Path = Path("/")) -> tuple[str, ...]:
     """The touchscreen apps running now."""
     found = []
     for unit in UNITS:
-        if unit == VO_SCREEN and not _at(root, check_program().UNIT_FILE).is_file():
+        if unit in UNIT_FILES and not _at(root, UNIT_FILES[unit]).is_file():
             continue  # not installed, so not running
         try:
             result = run(["systemctl", "show", unit, "--property=ActiveState"], capture_output=True, text=True,
@@ -162,7 +144,7 @@ def running(run, root: Path = Path("/")) -> tuple[str, ...]:
 
 
 def idle(paths) -> bool:
-    """No print is running, paused, or starting, as Klipper says now; the apps are switched only then."""
+    """No print is running, paused, or starting, as Klipper says now. Only then does one app give way to another."""
     from .errors import ActivePrintError, PrinterStateError
 
     try:
@@ -184,7 +166,7 @@ def stop(paths, *, run, sudo: Sudo, root: Path = Path("/")) -> tuple[str, ...]:
 
 
 def start(paths, *, sudo: Sudo, root: Path = Path("/"), was_running: Iterable[str] | None = None) -> str | None:
-    """Start the chosen app, when an app was running before the work (was_running), or always when that is None.
+    """Start the app that should run (chosen_unit), when an app was running before the work (was_running), or always when that is None.
     Returns the unit started, or None. TouchscreenError when it wouldn't start."""
     if was_running is not None and not tuple(was_running):
         return None
@@ -195,10 +177,10 @@ def start(paths, *, sudo: Sudo, root: Path = Path("/"), was_running: Iterable[st
 
 
 def restart(paths, *, run, sudo: Sudo, root: Path = Path("/"), units: Iterable[str] = UNITS) -> str | None:
-    """Restart the chosen app if it runs and is one of `units`, whose files or connections changed. An app running
-    that isn't chosen gives way to the chosen one whatever `units` holds, unless a print is running, paused, or
-    starting, or Klipper can't say: then the app on the screen stays, and the start checks put the chosen one on at
-    the next boot. Nothing starts when no app runs. Returns the unit (re)started, or None. TouchscreenError when a
+    """Restart the app that should run (chosen_unit) if it runs and is one of `units`, whose files or connections
+    changed. An app running that shouldn't gives way to the one that should whatever `units` holds, unless a print is
+    running, paused, or starting, or Klipper can't say. Then the app on the screen stays, and the start checks put the
+    right one on at the next boot. Nothing starts when no app runs. Returns the unit (re)started, or None. TouchscreenError when a
     command fails."""
     now = running(run, root)
     if not now:

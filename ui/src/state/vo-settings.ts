@@ -2,7 +2,7 @@
 // which printers have it. Kept apart from src/state/printer.ts so the commands they send can be tested.
 import { gcode } from '../components/control/gcode'
 
-export type VoSettingGroup = 'print' | 'motion' | 'fans' | 'box' | 'alerts' | 'calibration' | 'diagnostics'
+export type VoSettingGroup = 'print' | 'motion' | 'fans' | 'box' | 'alerts' | 'quiet' | 'calibration' | 'diagnostics'
 
 /** What the section knows about the printer, to leave out settings it doesn't have. */
 export type VoSettingContext = {
@@ -44,9 +44,12 @@ export type VoMeshProfile = Base & { kind: 'mesh'; default: '' }
 export type VoChoice = Base & { kind: 'choice'; default: string; options: string[]; test?: string; numeric?: boolean }
 /** An X and a Y for [bed_mesh] `option`, whose default and limits come from vo_bed_mesh_grid (meshGrid*). */
 export type VoMeshGrid = Base & { kind: 'grid'; option: MeshGridOption; default: null }
-export type VoSetting = VoSwitch | VoNumber | VoMeshProfile | VoChoice | VoMeshGrid
+/** Whole hours 0–23 from `name`, the start, to `end.name`, each its own saved variable with its own default, across
+ * midnight when the end is earlier. Equal hours make no window. */
+export type VoHourWindow = Base & { kind: 'window'; default: number; end: { name: string; default: number } }
+export type VoSetting = VoSwitch | VoNumber | VoMeshProfile | VoChoice | VoMeshGrid | VoHourWindow
 /** A setting saved as one value with a default of its own. */
-export type VoValueSetting = Exclude<VoSetting, VoMeshGrid>
+export type VoValueSetting = Exclude<VoSetting, VoMeshGrid | VoHourWindow>
 
 const has = (object: string) => (c: VoSettingContext) => c.objects.includes(object)
 /** vo_motors_off's choices, in minutes; 0 never turns the motors off. */
@@ -63,6 +66,11 @@ export const BOX_RUNOUT_MODES = ['pause', 'type', 'type_color'] as const
 export type BoxRunoutMode = (typeof BOX_RUNOUT_MODES)[number]
 
 const usbBox = (c: VoSettingContext) => c.box && c.objects.includes('vo_box_circulation')
+/** vo_quiet_hours, and one of `objects`, what the setting quiets, where any are given. */
+const quiet =
+  (...objects: string[]) =>
+  (c: VoSettingContext) =>
+    c.objects.includes('vo_quiet_hours') && (!objects.length || objects.some((o) => c.objects.includes(o)))
 
 export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_start_bed_mesh_profile', group: 'print', kind: 'mesh', default: '', doc: 'print-start.md#reuse-a-saved-bed-mesh' },
@@ -96,12 +104,19 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_load_alert_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_load_alert') && c.objects.includes('neopixel RGB'), doc: 'qidi-box.md#load-alert' },
   { name: 'vo_finish_light', group: 'alerts', kind: 'switch', default: true, when: (c) => c.objects.includes('vo_finish_light') && c.objects.includes('neopixel RGB'), doc: 'print-start.md#finished-print-light' },
 
+  { name: 'vo_quiet_hours', group: 'quiet', kind: 'switch', default: false, bare: true, when: quiet(), doc: 'settings.md#quiet-hours' },
+  { name: 'vo_quiet_hours_start', group: 'quiet', kind: 'window', default: 22, end: { name: 'vo_quiet_hours_end', default: 8 }, bare: true, needs: 'vo_quiet_hours', when: quiet(), doc: 'settings.md#quiet-hours' },
+  { name: 'vo_quiet_hours_speed', group: 'quiet', kind: 'number', default: 75, min: 50, max: 100, step: 5, digits: 0, unit: '%', needs: 'vo_quiet_hours', when: quiet(), doc: 'settings.md#quiet-hours' },
+  { name: 'vo_quiet_hours_exhaust', group: 'quiet', kind: 'number', default: 50, min: 0, max: 100, step: 10, digits: 0, unit: '%', bare: true, needs: 'vo_quiet_hours', when: quiet('fan_generic chamber_circulation_fan'), doc: 'settings.md#quiet-hours' },
+  { name: 'vo_quiet_hours_lights', group: 'quiet', kind: 'switch', default: true, needs: 'vo_quiet_hours', when: quiet('output_pin caselight', 'neopixel RGB'), doc: 'settings.md#quiet-hours' },
+  { name: 'vo_quiet_hours_beeper', group: 'quiet', kind: 'switch', default: true, bare: true, needs: 'vo_quiet_hours', when: quiet('vo_beeper'), doc: 'settings.md#quiet-hours' },
+
   { name: 'vo_resonance_sweep', group: 'calibration', kind: 'switch', default: true, when: has('vo_resonance_sweep'), doc: 'tools.md#input-shaper-calibration' },
 
   { name: 'vo_box_link_monitor', group: 'diagnostics', kind: 'switch', default: false, when: (c) => c.box && c.objects.includes('vo_box_link_monitor'), doc: 'troubleshooting.md#box-link-monitor' },
 ]
 
-export const VO_SETTING_GROUPS: VoSettingGroup[] = ['print', 'motion', 'fans', 'box', 'alerts', 'calibration', 'diagnostics']
+export const VO_SETTING_GROUPS: VoSettingGroup[] = ['print', 'motion', 'fans', 'box', 'alerts', 'quiet', 'calibration', 'diagnostics']
 
 const TRUE_WORDS = ['1', 'true', 'yes', 'on', 'enable', 'enabled']
 
@@ -150,8 +165,23 @@ export function voSettingCommand(setting: VoValueSetting, value: boolean | numbe
 export function voSettingSave(setting: VoValueSetting, value: boolean | number | string) {
   const needs = setting.forces && value === true ? VO_SETTINGS.find((s) => s.name === setting.needs) : undefined
   const own = voSettingCommand(setting, value)
-  return needs && needs.kind !== 'grid' ? `${voSettingCommand(needs, true)}\n${own}` : own
+  return needs && needs.kind !== 'grid' && needs.kind !== 'window' ? `${voSettingCommand(needs, true)}\n${own}` : own
 }
+
+/** A window's start and end hours, each a whole hour 0–23 or else its default, as vo_quiet_hours reads them. */
+export function voWindowValue(setting: VoHourWindow, variables: Record<string, unknown>): Pair {
+  const hour = (raw: unknown, fallback: number) => {
+    const n = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Number(raw) : NaN
+    return Number.isInteger(n) && n >= 0 && n <= 23 ? n : fallback
+  }
+  return [hour(variables[setting.name], setting.default), hour(variables[setting.end.name], setting.end.default)]
+}
+
+/** Equal start and end hours make no window, so they aren't saved. */
+export const voWindowValid = ([start, end]: Pair) => start !== end
+
+/** The commands that save a window's start and end hours. */
+export const voWindowCommand = (setting: VoHourWindow, [start, end]: Pair) => gcode`SAVE_VARIABLE VARIABLE=${setting.name} VALUE=${start}\nSAVE_VARIABLE VARIABLE=${setting.end.name} VALUE=${end}`
 
 export const voDocUrl = (doc: string) => `https://github.com/thelegendtubaguy/Valve-Oil/blob/main/docs/${doc}`
 

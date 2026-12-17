@@ -494,6 +494,8 @@ const fake = {
   rpcError,
   printing,
   homed,
+  /** The hour now, 0–23, in the printer's time zone. */
+  printerHour,
   sleep,
   stamp,
   json,
@@ -1053,12 +1055,18 @@ function homed() {
   return ['x', 'y', 'z'].every((a) => (state.status.toolhead?.homed_axes ?? '').includes(a))
 }
 
+/** The hour now in the printer's time zone. */
+function printerHour() {
+  try {
+    return Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: vo?.timezone ?? 'UTC' }).format(new Date()))
+  } catch {
+    return new Date().getUTCHours()
+  }
+}
+
 function voInWindow() {
   if (!vo.window) return true
-  let hour = new Date().getUTCHours()
-  try {
-    hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: vo.timezone ?? 'UTC' }).format(new Date()))
-  } catch {}
+  const hour = printerHour()
   const { start, end } = vo.window
   return start < end ? start <= hour && hour < end : hour >= start || hour < end
 }

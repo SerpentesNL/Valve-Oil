@@ -13,7 +13,7 @@ from . import earlier_names, filament_library, filaments_service
 from .addons_cli import maybe_update_installed_addons
 from . import (boot_logo, boot_path, camera, errors, klipper_cfg, klipper_tree, messages, patches, printer_disruption,
                probe_offset_reset,
-               printer_time_zone, progress, safety, shaketune_takeover)
+               printer_time_zone, progress, safety, shaketune_takeover, touchscreen, vo_screen_service)
 from .auto_update import (
     LOCK_HELD_ENV,
     adopt_legacy_enrollment,
@@ -216,6 +216,9 @@ def run_install(
         manifest_path=paths.firmware_manifest_path,
     )
 
+    # Valve Oil runs only the VO screen on the touchscreen, so a panel it can't draw on stops the install here.
+    vo_screen_service.ensure_supported_panel(touchscreen.system_root(env))
+
     reporter.status(messages.CHECKING_PACKAGE_VERSION)
     ensure_install_paths_safe(paths=paths, manifest=manifest)
     state_path = paths.printer_data_root / manifest.state_file
@@ -259,6 +262,10 @@ def run_install(
     if refusal is not None:
         raise KlipperTreeRefusedError(refusal[1])
 
+    if not dry_run and touchscreen.retire_choice(paths.printer_data_root):
+        # An earlier release kept QIDI's app on the touchscreen. The install's restart of the touchscreen puts the VO
+        # screen on.
+        reporter.line(messages.VO_SCREEN_REPLACES_QIDI_APP)
     if not dry_run:
         # Before anything reads or saves them: what a power cut took during an earlier run's SAVE_VARIABLE.
         recover_saved_variables(paths, reporter=reporter, urlopen=urlopen)

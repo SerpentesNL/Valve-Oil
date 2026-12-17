@@ -481,6 +481,7 @@ class ChamberExhaustGuardTest(unittest.TestCase):
         guard_obj.fan = types.SimpleNamespace(get_status=lambda e: {"speed": sim.fan})
         guard_obj.print_stats = type("PrintStats", (), {"state": property(lambda stats: sim.state)})()
         guard_obj.sdcard = types.SimpleNamespace(is_cmd_from_sd=lambda: sim.from_file)
+        guard_obj.quiet = None
         guard_obj.stopped = guard_obj.stopping = False
         guard_obj.reset_edge(None)
         return guard_obj, callbacks

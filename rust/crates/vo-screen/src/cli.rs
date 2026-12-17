@@ -8,7 +8,7 @@
 //!                                    (default) or 480x272 panel
 //! ```
 //!
-//! Exits with status 78 when the panel isn't one it can draw on, so the service gives the screen to QIDI's app.
+//! Exits with status 78 when the panel isn't one it can draw on, so the service puts up its fallback screen.
 
 use crate::app;
 use crate::fixture;

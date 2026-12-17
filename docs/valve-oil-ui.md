@@ -68,7 +68,7 @@ Browsers don't offer to install it as an app, because the printer serves it over
 
 ## Printer settings
 
-**Settings → Printer** has every Valve Oil [saved setting](settings.md#saved-settings), grouped as **Print start and end**, **Motors**, **Fans**, **QIDI Box**, **Alerts**, **Calibration**, and **Diagnostics**. Each is saved on the printer as soon as you change it, as `SAVE_VARIABLE` does, so it applies to every browser and the touchscreen. It takes effect at once unless it says it waits for Klipper to restart.
+**Settings → Printer** has every Valve Oil [saved setting](settings.md#saved-settings), grouped as **Print start and end**, **Motors**, **Fans**, **QIDI Box**, **Alerts**, **Quiet hours**, **Calibration**, and **Diagnostics**. Each is saved on the printer as soon as you change it, as `SAVE_VARIABLE` does, so it applies to every browser and the touchscreen. It takes effect at once unless it says it waits for Klipper to restart.
 
 - Settings the printer has no use for aren't shown. The X/Y homing guard, step-loss, and [fan](tools.md#max-4-fans) settings are only on the Max 4, and the QIDI Box settings need a Box.
 - Turning on **Correct the position after a slip** turns the step-loss monitor on too, and the monitor stays on until it's turned off.

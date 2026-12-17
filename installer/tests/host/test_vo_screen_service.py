@@ -1,14 +1,14 @@
-"""Which app owns the touchscreen, QIDI's or the VO screen: exactly the one the operator chose runs, whatever starts
-the other, through the switch, a crash loop, a reboot, and a power cut. The VO screen's install and removal, and the
-paths that stop and start the touchscreen, are covered with their own flows; this module covers the choice itself."""
+"""The touchscreen while Valve Oil is installed: the VO screen runs, whatever starts QIDI's app, and when the VO screen
+keeps failing the fallback screen stands in for it until it is tried again or the next boot. Covers the start checks,
+the fallback screen and its drawing, Try again, the install's refusal of a panel the VO screen can't draw on, and the
+move from QIDI's app an earlier release let the operator keep. The paths that stop and start the touchscreen are covered
+with their own flows."""
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import os
 import shlex
-import shutil
 import subprocess
 import sys
 import unittest
@@ -29,12 +29,32 @@ from installer.runtime.manifest import load_manifest
 from installer.runtime.models import SystemOptimizationCliOptions
 from installer.runtime.runner import run_install
 from installer.runtime.uninstall import run_uninstall
-from installer.tests.helpers import (without_klipper_tree_refusal, REPO_ROOT, FakeKlipperSocket, build_env, copy_base_runtime, fake_host_run,
-                                     fake_system_root, fake_vo_screen, moonraker_urlopen, temp_path,
+from installer.tests.helpers import (REPO_ROOT, FakeKlipperSocket, build_env, copy_base_runtime, fake_host_run,
+                                     fake_system_root, fake_vo_screen, moonraker_urlopen, snapshot_tree, temp_path,
+                                     without_klipper_tree_refusal,
                                      touchscreen_may_start)
 from installer.tests.host.commands import unit_enabled
 
-VO, QIDI = touchscreen.VO_SCREEN, touchscreen.QIDI_APP
+VO, FALLBACK, QIDI = touchscreen.VO_SCREEN, touchscreen.FALLBACK_UNIT, touchscreen.QIDI_APP
+PRINTING = {"print_stats": {"state": "printing"}, "virtual_sdcard": {"is_active": True},
+            "pause_resume": {"is_paused": False}}
+PAUSED = {"print_stats": {"state": "paused"}, "virtual_sdcard": {"is_active": False},
+          "pause_resume": {"is_paused": True}}
+STARTING = {"print_stats": {"state": "standby"}, "virtual_sdcard": {"is_active": True},
+            "pause_resume": {"is_paused": False}}
+
+
+def geometry(width, height):
+    return update_screen.Geometry(width, height, 4, ((16, 8), (8, 8), (0, 8)), width * 4, 0)
+
+
+def installed_check():
+    """The check as the installer writes it, with the fallback screen's glyphs in it."""
+    module = SimpleNamespace(__name__="vo_screen_check_installed")
+    namespace: dict = {"__name__": "vo_screen_check_installed"}
+    exec(compile(vo_screen_service.check_source(), "vo_screen_check.py", "exec"), namespace)
+    module.__dict__.update(namespace)
+    return module
 
 
 class PowerCut(BaseException):
@@ -42,7 +62,8 @@ class PowerCut(BaseException):
 
 
 class Printer:
-    """A printer with the VO screen installed, its systemd faked by helpers.fake_host_run under a system root."""
+    """A printer with the VO screen installed, its systemd faked by helpers.fake_host_run under a system root. `choice`
+    is the touchscreen app a release before 26.12.17.2 recorded."""
 
     def __init__(self, choice: str | None = None, *, running: str | None = None):
         self.root = temp_path("vo-screen")
@@ -85,42 +106,75 @@ class Printer:
         (self.root / touchscreen.FALLBACK_FILE.lstrip("/")).unlink(missing_ok=True)
         for unit in touchscreen.UNITS:
             self.set(unit, "inactive")
-        for unit in touchscreen.UNITS:
+        for unit in (VO, QIDI):
             self.host(["systemctl", "start", unit])
         return self.running()
 
-    def switch(self, use: str):
-        return screen_switch.switch(self.paths, use=use, source="ui", reporter=PlainReporter(io.StringIO()),
-                                    environ=self.environ, run=self.run)
+    def fall_back(self, *, status: str = "1", draw=None) -> int:
+        """The VO screen fails for good: systemd marks it failed and runs its fallback unit, which stays active."""
+        self.set(VO, "failed")
+        (self.root / "run").mkdir(exist_ok=True)
+
+        def systemd(command, **kwargs):
+            if command[0] == "journalctl":
+                return subprocess.CompletedProcess(command, 0, "Traceback (most recent call last):\n"
+                                                   "ValueError: the panel is 800x480\n")
+            if command[:2] == ["systemctl", "show"]:
+                return subprocess.CompletedProcess(
+                    command, 0, f"ActiveState=failed\nResult=exit-code\nExecMainStatus={status}\n")
+            raise AssertionError(f"the fallback ran {command}")
+
+        self.drawn: list[dict] = []
+        code = touchscreen.check_program().fallback(
+            root=str(self.root), run=systemd, draw=draw or (lambda record, **kwargs: self.drawn.append(record)))
+        if code == 0:
+            self.set(FALLBACK, "active")
+        return code
+
+    def retry(self):
+        return screen_switch.retry(self.paths, reporter=PlainReporter(io.StringIO()), environ=self.environ,
+                                   run=self.run)
 
 
-class ChoiceTests(unittest.TestCase):
-    def test_only_the_chosen_app_starts_and_a_start_of_the_other_is_skipped(self):
-        # Fluidd's service control, a QIDI firmware update, or anything else may start the app that isn't chosen.
-        for choice, chosen in ((None, VO), (touchscreen.VALVE_OIL, VO), (touchscreen.QIDI, QIDI), ("unreadable", VO)):
+class StartCheckTests(unittest.TestCase):
+    def test_the_vo_screen_starts_and_a_start_of_qidis_app_is_skipped(self):
+        # Fluidd's service control, a QIDI firmware update, or anything else may start QIDI's app. A choice an
+        # earlier release recorded changes nothing.
+        for choice in (None, "valve_oil", "qidi", "unreadable"):
             with self.subTest(choice=choice):
                 printer = Printer(None if choice == "unreadable" else choice)
                 if choice == "unreadable":
                     touchscreen.choice_path(printer.printer_data).write_text("{not json")
-                self.assertEqual(printer.boot(), [chosen])
-                other = QIDI if chosen == VO else VO
-                printer.host(["systemctl", "start", other])
-                printer.host(["systemctl", "restart", other])
-                self.assertEqual(printer.running(), [chosen])
+                self.assertEqual(printer.boot(), [VO])
+                printer.host(["systemctl", "start", QIDI])
+                printer.host(["systemctl", "restart", QIDI])
+                self.assertEqual(printer.running(), [VO])
+                self.assertEqual(touchscreen.chosen_unit(printer.paths, printer.root), VO)
 
-    def test_qidis_app_starts_wherever_the_vo_screen_cant(self):
-        printer = Printer(touchscreen.VALVE_OIL)
+    def test_qidis_app_starts_wherever_the_vo_screen_isnt_installed(self):
+        printer = Printer()
         # Without the services program, or its unit, the VO screen isn't installed.
         (printer.root / vo_services.PROGRAM_FILE.lstrip("/")).unlink()
         self.assertEqual(printer.boot(), [QIDI])
+        self.assertEqual(touchscreen.chosen_unit(printer.paths, printer.root), QIDI)
         # Partway through an uninstall the start check is gone before the drop-in: QIDI's app still starts.
-        printer = Printer(touchscreen.VALVE_OIL)
+        printer = Printer()
         command = next(line.split("=", 1)[1] for line in vo_screen_service.QIDI_DROPIN_CONTENT.splitlines()
                        if line.startswith("ExecCondition="))
         missing = str(printer.root / "missing-check.py")
         argv = shlex.split(command.replace(vo_screen_service.CHECK_FILE, missing).replace("/usr/bin/python3",
                                                                                            sys.executable))
         self.assertEqual(subprocess.run(argv, timeout=30).returncode, 0)
+
+    def test_the_installed_check_decides_as_the_bundles(self):
+        # systemd runs the installed copy, with the glyphs in it, as a program.
+        printer = Printer()
+        path = printer.root / vo_screen_service.CHECK_FILE.lstrip("/")
+        self.assertIn("FONT = '", path.read_text(encoding="utf-8"))
+        check = installed_check()
+        for unit, allowed in ((VO, True), (QIDI, False)):
+            with self.subTest(unit=unit):
+                self.assertEqual(check.allowed(unit, str(printer.root)), allowed)
 
     def test_a_skipped_start_of_qidis_app_is_not_restarted(self):
         # QIDI's unit has Restart=always, which on systemd 247 restarts a start the check skipped every few seconds.
@@ -131,75 +185,222 @@ class ChoiceTests(unittest.TestCase):
         force = next(line.split("=", 1)[1].split() for line in lines if line.startswith("RestartForceExitStatus="))
         self.assertEqual(set(force), {"0", "SIGHUP", "SIGINT", "SIGTERM", "SIGPIPE"})
 
-    def test_a_vo_screen_that_keeps_failing_gives_the_screen_to_qidis_app_until_the_next_boot(self):
+
+class FallbackTests(unittest.TestCase):
+    def test_a_vo_screen_that_keeps_failing_shows_the_fallback_screen_until_the_next_boot(self):
         # systemd marks the VO screen failed once its restarts reach the start limit, or at once when it exits for a
-        # panel it can't draw on, and starts the fallback unit.
+        # panel it can't draw on, and starts the fallback unit, which stays active while its screen is up.
         unit = vo_screen_service.UNIT_CONTENT
         self.assertIn(f"OnFailure={vo_screen_service.FALLBACK_UNIT}\n", unit)
         check = touchscreen.check_program()
         self.assertIn(f"RestartPreventExitStatus={check.UNSUPPORTED_PANEL}\n", unit)
-        for status, reason, choice in (("1", "failed", touchscreen.VALVE_OIL),
-                                       (str(check.UNSUPPORTED_PANEL), "unsupported_panel", touchscreen.VALVE_OIL),
-                                       ("1", "failed", None)):
-            with self.subTest(reason=reason, choice=choice):
-                # None: updated from a release without the VO screen, with no choice on record.
-                printer = Printer(choice)
-                printer.boot()
-                printer.set(VO, "failed")
-                (printer.root / "run").mkdir()
-
-                def systemd(command, **kwargs):
-                    if command[0] == "journalctl":
-                        return subprocess.CompletedProcess(command, 0, "Traceback (most recent call last):\n"
-                                                           "ValueError: the panel is 800x480\n")
-                    if command[:2] == ["systemctl", "show"]:
-                        return subprocess.CompletedProcess(
-                            command, 0, f"ActiveState=failed\nResult=exit-code\nExecMainStatus={status}\n")
-                    return printer.host([part for part in command if part != "--no-block"])
-
-                self.assertEqual(check.fallback(root=str(printer.root), run=systemd), 0)
-                self.assertEqual(printer.running(), [QIDI])
-                # The choice stays the VO screen; the fallback record says why and has the last error.
-                self.assertEqual(touchscreen.read_choice(printer.printer_data), touchscreen.VALVE_OIL)
+        self.assertIn("RemainAfterExit=yes\n", vo_screen_service.FALLBACK_UNIT_CONTENT)
+        for status, reason in (("1", "failed"), (str(check.UNSUPPORTED_PANEL), "unsupported_panel")):
+            with self.subTest(reason=reason):
+                printer = Printer(running=VO)
+                self.assertEqual(printer.fall_back(status=status), 0)
                 record = touchscreen.read_fallback(printer.root)
                 self.assertEqual({key: record[key] for key in ("reason", "error")},
                                  {"reason": reason, "error": "ValueError: the panel is 800x480"})
-                # Fluidd restarting QIDI's app keeps it on the screen meanwhile.
-                printer.host(["systemctl", "restart", QIDI])
-                self.assertEqual(printer.running(), [QIDI])
+                self.assertEqual(printer.drawn, [record])
+                self.assertEqual(printer.running(), [FALLBACK])
+                self.assertEqual(touchscreen.chosen_unit(printer.paths, printer.root), FALLBACK)
+                # QIDI's app never takes the screen, and the VO screen doesn't start again until it is tried again.
+                for app in (QIDI, VO):
+                    printer.host(["systemctl", "restart", app])
+                self.assertEqual(printer.running(), [FALLBACK])
                 self.assertEqual(printer.boot(), [VO])
 
-    def test_the_switch_moves_the_touchscreen_and_the_choice_holds_across_a_reboot(self):
-        # Kept QIDI's app at install (--keep-stock-screen), then chose the VO screen later, and back again.
-        printer = Printer(touchscreen.QIDI, running=QIDI)
-        for use, chosen in ((touchscreen.VALVE_OIL, VO), (touchscreen.QIDI, QIDI), (touchscreen.VALVE_OIL, VO)):
-            with self.subTest(use=use):
-                self.assertEqual(printer.switch(use), chosen)
-                self.assertEqual(printer.running(), [chosen])
-                self.assertEqual(printer.boot(), [chosen])
+    def test_the_fallback_draws_again_from_its_record_and_only_stands_in_for_a_vo_screen_that_failed(self):
+        printer = Printer(running=VO)
+        # Started while the VO screen runs or restarts, with no record: nothing is drawn, and the unit doesn't stay
+        # active over a screen it didn't draw.
+        check = touchscreen.check_program()
+        drawn = []
+        shown = subprocess.CompletedProcess([], 0, "ActiveState=activating\nResult=success\nExecMainStatus=0\n")
+        self.assertEqual(check.fallback(root=str(printer.root), run=lambda command, **kwargs: shown,
+                                        draw=lambda record, **kwargs: drawn.append(record)), 1)
+        self.assertEqual((drawn, touchscreen.read_fallback(printer.root)), ([], None))
+        # Started again with the record, as after firmware work stopped it, it draws the same record again.
+        printer.fall_back()
+        record = touchscreen.read_fallback(printer.root)
+        self.assertEqual(check.fallback(root=str(printer.root), run=None,
+                                        draw=lambda record, **kwargs: drawn.append(record)), 0)
+        self.assertEqual(drawn, [record])
 
-    def test_choosing_the_vo_screen_again_after_it_fell_back_tries_it_again(self):
-        printer = Printer(touchscreen.VALVE_OIL, running=QIDI)
-        fallback = printer.root / touchscreen.FALLBACK_FILE.lstrip("/")
-        fallback.parent.mkdir(parents=True, exist_ok=True)
-        fallback.write_text('{"reason": "failed"}\n')
-        self.assertEqual(printer.switch(touchscreen.VALVE_OIL), VO)
+    def test_a_screen_that_cant_be_drawn_leaves_the_record_for_valve_oil_ui(self):
+        printer = Printer(running=VO)
+
+        def broken(record, **kwargs):
+            raise OSError(19, "No such device", "/dev/fb0")
+
+        with mock.patch("sys.stderr", io.StringIO()) as stderr:
+            self.assertEqual(printer.fall_back(draw=broken), 1)
+        self.assertIn("could not draw the fallback screen: OSError", stderr.getvalue())
+        self.assertEqual(touchscreen.read_fallback(printer.root)["reason"], "failed")
+
+    def test_firmware_work_stops_the_fallback_screen_and_puts_it_back(self):
+        printer = Printer(running=VO)
+        printer.fall_back()
+        stopped = touchscreen.stop(printer.paths, run=printer.run, sudo=printer.run, root=printer.root)
+        self.assertEqual((stopped, printer.running()), ((FALLBACK,), []))
+        self.assertEqual(touchscreen.start(printer.paths, sudo=printer.run, root=printer.root, was_running=stopped),
+                         FALLBACK)
+        self.assertEqual(printer.running(), [FALLBACK])
+
+    def test_the_install_watcher_starts_the_fallback_screen_only_after_a_fallback(self):
+        self.assertIn(f"if [ -e {touchscreen.FALLBACK_FILE} ]; then systemctl start {FALLBACK}", touchscreen.START_SHELL)
+        self.assertTrue(touchscreen.START_SHELL.endswith("; true"))
+
+    def test_a_fallback_unit_left_by_an_uninstall_isnt_counted(self):
+        printer = Printer(running=VO)
+        printer.fall_back()
+        (printer.root / vo_screen_service.FALLBACK_UNIT_FILE.lstrip("/")).unlink()
+        self.assertEqual(touchscreen.running(printer.run, printer.root), ())
+
+
+class FallbackScreenTests(unittest.TestCase):
+    """What the fallback screen draws, on every framebuffer the VO screen and the boot animation player handle."""
+
+    RECORD = {"reason": "failed", "error": "thread 'main' panicked at src/panel/fb.rs:88: " + "x" * 200}
+
+    def setUp(self):
+        self.check = installed_check()
+        self.fonts = self.check.load_fonts(__import__("base64").b64decode(self.check.FONT))
+
+    def texts(self, width, height, record, address):
+        drawn = []
+        real = self.check.draw_line
+
+        def draw_line(canvas, w, font, text, x, top, color):
+            drawn.append((text, color, top, font))
+            real(canvas, w, font, text, x, top, color)
+
+        with mock.patch.dict(self.check.compose.__globals__, {"draw_line": draw_line}):
+            canvas = self.check.compose(width, height, record, address, self.fonts)
+        return canvas, drawn
+
+    def test_it_says_what_stopped_where_valve_oil_ui_is_and_the_last_error(self):
+        canvas, drawn = self.texts(800, 480, self.RECORD, "192.168.1.166")
+        text = " ".join(line for line, *_ in drawn)
+        self.assertTrue(text.startswith("The VO screen stopped "))
+        self.assertIn("Open Valve Oil UI at http://192.168.1.166/valve-oil/ to see why and start it again.", text)
+        self.assertIn("Restarting the printer also starts it again.", text)
+        self.assertIn("panicked at src/panel/fb.rs:88", text)
+        self.assertEqual({color for line, color, *_ in drawn if "panicked" in line}, {self.check.PINK})
+        self.assertEqual(len(canvas), 800 * 480 * 3)
+        self.assertIn(bytes(self.check.INK), bytes(canvas))
+        _, drawn = self.texts(800, 480, {"reason": "unsupported_panel"}, None)
+        text = " ".join(line for line, *_ in drawn)
+        self.assertTrue(text.startswith("The VO screen can't use this touchscreen "))
+        self.assertIn("Open Valve Oil UI in a browser to see why and start it again.", text)
+        # A record that can't be read still says the VO screen stopped.
+        _, drawn = self.texts(800, 480, {}, None)
+        self.assertEqual(drawn[0][0], "The VO screen stopped")
+
+    def test_its_text_fits_every_screen(self):
+        for width, height in ((800, 480), (480, 272), (1024, 600), (320, 240), (272, 480)):
+            with self.subTest(size=f"{width}x{height}"):
+                canvas, drawn = self.texts(width, height, self.RECORD, "192.168.100.200")
+                self.assertEqual(len(canvas), width * height * 3)
+                margin = self.check.STYLES[height >= self.check.LARGE_HEIGHT][3]
+                self.assertTrue(drawn)
+                for line, _, top, font in drawn:
+                    self.assertLessEqual(font.measure(line), width - 2 * margin)
+                    self.assertLessEqual(top + font.ascent + font.descent, height + 1)
+
+    def test_it_is_drawn_upright_in_every_pixel_format(self):
+        canvas = bytearray(self.check.BG * (40 * 20))
+        canvas[(5 * 40 + 7) * 3:(5 * 40 + 8) * 3] = bytes((0xF0, 0x8A, 0x97))
+        formats = {
+            "32-bit BGRA": (32, ((16, 8), (8, 8), (0, 8)), lambda r, g, b: bytes((b, g, r, 0))),
+            "24-bit RGB": (24, ((0, 8), (8, 8), (16, 8)), lambda r, g, b: bytes((r, g, b))),
+            "16-bit RGB565": (16, ((11, 5), (5, 6), (0, 5)),
+                              lambda r, g, b: ((r >> 3) << 11 | (g >> 2) << 5 | b >> 3).to_bytes(2, "little")),
+        }
+        for name, (bits, channels, pixel) in formats.items():
+            for turned in (False, True):
+                with self.subTest(name, turned=turned):
+                    width, height = (20, 40) if turned else (40, 20)
+                    path = temp_path("fallback-fb") / "fb0"
+                    stride = width * bits // 8 + 8
+                    path.write_bytes(bytes(stride * height + 16))
+                    fd = os.open(path, os.O_RDWR)
+                    try:
+                        framebuffer = self.check.Framebuffer(fd, width, height, bits, channels, stride, 16)
+                        self.assertEqual(framebuffer.upright, (40, 20))
+                        framebuffer.draw(canvas)
+                    finally:
+                        os.close(fd)
+                    data = path.read_bytes()
+                    # Upright (7, 5) is framebuffer (7, 5), or (5, 39 - 7) on a turned one.
+                    column, row = (5, height - 1 - 7) if turned else (7, 5)
+                    at = 16 + row * stride + column * bits // 8
+                    self.assertEqual(data[at:at + bits // 8], pixel(0xF0, 0x8A, 0x97))
+                    self.assertEqual(data[16:16 + bits // 8], pixel(*self.check.BG))
+
+    def test_it_lights_the_backlight_and_puts_the_screen_on_the_panel(self):
+        root = temp_path("fallback-root")
+        backlight = root / "sys/class/backlight/backlight"
+        backlight.mkdir(parents=True)
+        (backlight / "max_brightness").write_text("255\n")
+        (backlight / "brightness").write_text("0\n")
+        (backlight / "bl_power").write_text("4\n")
+        (root / "dev").mkdir()
+        (root / "dev/fb0").write_bytes(bytes(800 * 480 * 4))
+        opened = []
+
+        def open_framebuffer(path):
+            fd = os.open(path, os.O_RDWR)
+            opened.append(fd)
+            return self.check.Framebuffer(fd, 800, 480, 32, ((16, 8), (8, 8), (0, 8)))
+
+        hostname = subprocess.CompletedProcess([], 0, "127.0.1.1 192.168.1.166 fe80::1\n")
+        with mock.patch.dict(self.check.show.__globals__, {"open_framebuffer": open_framebuffer}), \
+                mock.patch.object(self.check.fcntl, "ioctl", side_effect=OSError(25, "Inappropriate ioctl")), \
+                mock.patch("sys.stderr", io.StringIO()):
+            self.check.show(self.RECORD, root=str(root), run=lambda command, **kwargs: hostname)
+        self.assertEqual(((backlight / "brightness").read_text(), (backlight / "bl_power").read_text()), ("255\n", "0\n"))
+        self.assertNotEqual((root / "dev/fb0").read_bytes(), bytes(800 * 480 * 4))
+        self.assertEqual(self.check.address(lambda command, **kwargs: hostname), "192.168.1.166")
+        self.assertIsNone(self.check.address(lambda command, **kwargs: subprocess.CompletedProcess([], 0, "")))
+
+    def test_the_bundles_copy_has_no_glyphs_and_says_so(self):
+        with self.assertRaises(ValueError):
+            touchscreen.check_program().show({}, root=str(temp_path("fallback-root")), run=None)
+
+    def test_a_check_without_its_glyphs_line_isnt_installed(self):
+        source = vo_screen_service.CHECK_PAYLOAD.read_text(encoding="utf-8").replace("FONT = None\n", "")
+        vo_screen_service.check_source.cache_clear()
+        self.addCleanup(vo_screen_service.check_source.cache_clear)
+        with mock.patch.object(Path, "read_text", return_value=source), self.assertRaises(InstallerError):
+            vo_screen_service.check_source()
+
+
+class TryAgainTests(unittest.TestCase):
+    def test_try_again_puts_the_vo_screen_back(self):
+        printer = Printer(running=VO)
+        printer.fall_back()
+        self.assertEqual(printer.retry(), VO)
         self.assertEqual(printer.running(), [VO])
         self.assertIsNone(touchscreen.read_fallback(printer.root))
+        self.assertIn(["systemctl", "reset-failed", VO], printer.commands)
 
-    def test_the_switch_is_refused_while_printing_or_busy_and_the_app_keeps_running(self):
-        printing = {"print_stats": {"state": "printing"}, "virtual_sdcard": {"is_active": True},
-                    "pause_resume": {"is_paused": False}}
-        paused = {"print_stats": {"state": "paused"}, "virtual_sdcard": {"is_active": False},
-                  "pause_resume": {"is_paused": True}}
-        for case, code in (("printing", "printing"), ("paused", "printing"), ("firmware update", "firmware_update_pending"),
-                           ("installer run", "installer_busy"), ("board recovery", "recovery_required"),
-                           ("no VO screen", "vo_screen_unavailable")):
+    def test_try_again_with_the_vo_screen_running_changes_nothing(self):
+        printer = Printer(running=VO)
+        self.assertEqual(printer.retry(), VO)
+        self.assertEqual(printer.commands, [command for command in printer.commands if command[1] == "show"])
+
+    def test_try_again_is_refused_while_printing_or_busy_and_the_fallback_screen_stays(self):
+        for case, code in (("printing", "printing"), ("paused", "printing"), ("starting", "printing"),
+                           ("firmware update", "firmware_update_pending"), ("installer run", "installer_busy"),
+                           ("board recovery", "recovery_required"), ("no VO screen", "vo_screen_unavailable")):
             with self.subTest(case):
-                printer = Printer(touchscreen.QIDI, running=QIDI)
-                klipper = None
-                if case in ("printing", "paused"):
-                    klipper = FakeKlipperSocket(status=printing if case == "printing" else paused)
+                printer = Printer(running=VO)
+                printer.fall_back()
+                if case in ("printing", "paused", "starting"):
+                    klipper = FakeKlipperSocket(status={"printing": PRINTING, "paused": PAUSED,
+                                                        "starting": STARTING}[case])
                     self.addCleanup(klipper.close)
                     (printer.paths.config_root / "moonraker.conf").write_text(
                         f"[server]\nklippy_uds_address: {klipper.path}\n")
@@ -214,82 +415,41 @@ class ChoiceTests(unittest.TestCase):
                     if lock is not None:
                         lock.__enter__()
                     with self.assertRaises(screen_switch.ScreenSwitchRefused) as refused:
-                        printer.switch(touchscreen.VALVE_OIL)
+                        printer.retry()
                 finally:
                     if lock is not None:
                         lock.__exit__(None, None, None)
                 self.assertIn(code, refused.exception.codes)
-                self.assertEqual(printer.running(), [QIDI])
-                self.assertEqual(touchscreen.read_choice(printer.printer_data), touchscreen.QIDI)
+                self.assertTrue(refused.exception.message.startswith("The VO screen wasn't started again: "))
+                self.assertEqual(printer.running(), [FALLBACK])
+                self.assertIsNotNone(touchscreen.read_fallback(printer.root))
 
-    def test_the_switch_to_the_vo_screen_is_refused_on_a_touchscreen_it_cant_draw_on(self):
-        def screen(width, height):
-            return lambda device: update_screen.Geometry(width, height, 4, ((16, 8), (8, 8), (0, 8)), width * 4, 0)
+    def test_a_power_cut_during_try_again_boots_into_the_vo_screen(self):
+        printer = Printer(running=VO)
+        printer.fall_back()
+        printer.cut_after = ["systemctl", "stop", FALLBACK]
+        with self.assertRaises(PowerCut):
+            printer.retry()
+        self.assertEqual(printer.running(), [])
+        self.assertEqual(printer.boot(), [VO])
 
-        def unreadable(device):
-            raise OSError(2, "No such file or directory", device)
+    def test_the_cli_runs_try_again_and_says_how_it_ended(self):
+        printer = Printer(running=VO)
+        printer.fall_back()
+        output = io.StringIO()
+        self.assertEqual(screen_switch.main(paths=printer.paths, reporter=PlainReporter(output), source="ui",
+                                            environ=printer.environ, run=printer.run), 0)
+        self.assertEqual(output.getvalue(), "The touchscreen shows the VO screen.\n")
 
-        for size, read in (("1024x600", screen(1024, 600)), ("800x480", screen(800, 480)),
-                           ("480x800", screen(480, 800)), ("480x272", screen(480, 272)), ("unreadable", unreadable)):
-            with self.subTest(size), mock.patch.object(update_screen, "read_geometry", side_effect=read):
-                # Its unit is still in place, as when an owner-edited one is kept.
-                printer = Printer(touchscreen.QIDI, running=QIDI)
-                if size == "1024x600":
-                    with self.assertRaises(screen_switch.ScreenSwitchRefused) as refused:
-                        printer.switch(touchscreen.VALVE_OIL)
-                    self.assertEqual(refused.exception.codes, ["vo_screen_unsupported_panel"])
-                    self.assertEqual(refused.exception.message, "The touchscreen app wasn't switched: "
-                                     "the VO screen can't draw on this printer's touchscreen.")
-                    self.assertEqual(printer.running(), [QIDI])
-                    self.assertEqual(printer.switch(touchscreen.QIDI), QIDI)
-                else:
-                    self.assertEqual(printer.switch(touchscreen.VALVE_OIL), VO)
 
-    def test_a_switch_to_a_vo_screen_not_installed_on_such_a_touchscreen_gives_the_size_as_the_reason(self):
-        geometry = update_screen.Geometry(1024, 600, 4, ((16, 8), (8, 8), (0, 8)), 1024 * 4, 0)
-        with mock.patch.object(update_screen, "read_geometry", return_value=geometry):
-            printer = Printer(touchscreen.QIDI, running=QIDI)
-            (printer.root / vo_services.PROGRAM_FILE.lstrip("/")).unlink()
-            with self.assertRaises(screen_switch.ScreenSwitchRefused) as refused:
-                printer.switch(touchscreen.VALVE_OIL)
-            self.assertEqual(refused.exception.codes, ["vo_screen_unavailable"])
-            self.assertIn("touchscreens, and this one is 1024x600", refused.exception.message)
-            self.assertEqual(printer.running(), [QIDI])
-
-    def test_a_power_cut_during_the_switch_boots_into_the_old_or_the_new_choice(self):
-        # Lost just after the running app stopped: the old choice is still recorded. Lost after the new choice was
-        # written, before the new app started: the new one is.
-        for cut, chosen in (("after the stop", QIDI), ("after the choice", VO)):
-            with self.subTest(cut):
-                printer = Printer(touchscreen.QIDI, running=QIDI)
-                real = touchscreen.write_choice
-                if cut == "after the stop":
-                    printer.cut_after = ["systemctl", "stop", QIDI]
-
-                def write(*args, **kwargs):
-                    if printer.cut_after == "now":
-                        raise PowerCut("before the choice was written")
-                    real(*args, **kwargs)
-                    printer.cut_after = "now"
-                with mock.patch.object(touchscreen, "write_choice", write), self.assertRaises(PowerCut):
-                    printer.switch(touchscreen.VALVE_OIL)
-                self.assertEqual(printer.running(), [])
-                self.assertEqual(printer.boot(), [chosen])
-
-    def test_an_update_puts_the_vo_screen_on_only_while_no_print_is_running(self):
-        # Updated from a release without the VO screen: no choice on record, QIDI's app on the screen. A switch at the
-        # end of the update waits for a printer with no print running, paused, or starting; the next boot then puts
-        # the VO screen on.
-        printing = {"print_stats": {"state": "printing"}, "virtual_sdcard": {"is_active": True},
-                    "pause_resume": {"is_paused": False}}
-        paused = {"print_stats": {"state": "paused"}, "virtual_sdcard": {"is_active": False},
-                  "pause_resume": {"is_paused": True}}
-        starting = {"print_stats": {"state": "standby"}, "virtual_sdcard": {"is_active": True},
-                    "pause_resume": {"is_paused": False}}
-        for case, status, after in (("printing", printing, [QIDI]), ("paused", paused, [QIDI]),
-                                    ("starting", starting, [QIDI]), ("idle", None, [VO])):
+class RestartTests(unittest.TestCase):
+    def test_an_update_puts_the_vo_screen_on_in_place_of_qidis_app_only_while_no_print_is_running(self):
+        # QIDI's app on the screen, kept by an earlier release. The restart at the end of the update waits for a
+        # printer with no print running, paused, or starting. The next boot then puts the VO screen on.
+        for case, status, after in (("printing", PRINTING, [QIDI]), ("paused", PAUSED, [QIDI]),
+                                    ("starting", STARTING, [QIDI]), ("idle", None, [VO])):
             with self.subTest(case):
-                printer = Printer(None, running=QIDI)
+                printer = Printer("qidi", running=QIDI)
                 if status is not None:
                     klipper = FakeKlipperSocket(status=status)
                     self.addCleanup(klipper.close)
@@ -300,18 +460,21 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual(printer.running(), after)
                 self.assertEqual(printer.boot(), [VO])
 
-    def test_restarts_an_install_asks_for_act_on_the_chosen_app(self):
-        # After Moonraker restarts, the app on the screen reconnects; a change to one app's files restarts it only
-        # while it is the one running; an app running that isn't chosen gives way to the chosen one.
+    def test_restarts_an_install_asks_for_act_on_the_app_on_the_screen(self):
+        # After Moonraker restarts, the app on the screen reconnects, and the fallback screen, which doesn't use
+        # Moonraker, stays. A change to QIDI's app's files restarts nothing while the VO screen runs, and QIDI's app
+        # running gives way.
         cases = (
-            ("Moonraker, VO screen chosen", touchscreen.VALVE_OIL, VO, system_optimizations.MOONRAKER_SERVICE, [VO], [VO]),
-            ("Moonraker, QIDI's app chosen", touchscreen.QIDI, QIDI, system_optimizations.MOONRAKER_SERVICE, [QIDI], [QIDI]),
-            ("QIDI's app's files, VO screen running", touchscreen.VALVE_OIL, VO, QIDI, [], [VO]),
-            ("VO screen chosen while QIDI's app runs", touchscreen.VALVE_OIL, QIDI, QIDI, [], [VO]),
+            ("Moonraker, VO screen", VO, system_optimizations.MOONRAKER_SERVICE, [VO], [VO]),
+            ("Moonraker, fallback screen", FALLBACK, system_optimizations.MOONRAKER_SERVICE, [], [FALLBACK]),
+            ("QIDI's app's files, VO screen running", VO, QIDI, [], [VO]),
+            ("QIDI's app running", QIDI, QIDI, [], [VO]),
         )
-        for case, choice, running, requested, restarted, after in cases:
+        for case, running, requested, restarted, after in cases:
             with self.subTest(case):
-                printer = Printer(choice, running=running)
+                printer = Printer(running=running)
+                if running == FALLBACK:
+                    printer.fall_back()
                 restarts = system_optimizations._ServiceRestarts(
                     paths=printer.paths, root=printer.root, sudo_password="", run=printer.run,
                     urlopen=moonraker_urlopen(), reporter=PlainReporter(io.StringIO()))
@@ -323,140 +486,76 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual(printer.running(), after)
 
 
-class InstallChoiceTests(unittest.TestCase):
+class InstallTests(unittest.TestCase):
     def setUp(self):
         printer_root = copy_base_runtime()
         self.env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
         self.paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=self.env)
         self.manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
 
-    def overview(self, *, new_install, kind=install_flow.INSTALL, screen_flag=None, reporter=None):
+    def overview(self, *, new_install, kind=install_flow.INSTALL):
         with mock.patch("installer.runtime.board_firmware.existing_installation", return_value=not new_install):
             return install_flow.plan_install(
-                self.paths, self.manifest, environ=self.env, kind=kind, screen_flag=screen_flag,
-                urlopen=moonraker_urlopen(), reporter=reporter,
+                self.paths, self.manifest, environ=self.env, kind=kind, urlopen=moonraker_urlopen(),
                 run=lambda command, **kwargs: subprocess.CompletedProcess(command, 3, "inactive\n"))
 
-    def asked(self, **kwargs) -> bool:
-        return install_flow.VO_SCREEN in [question.id for question in self.overview(**kwargs).questions]
+    def test_no_install_asks_about_the_touchscreen(self):
+        for new_install, kind in ((True, install_flow.INSTALL), (False, install_flow.INSTALL),
+                                  (False, install_flow.CHANGE_SETTINGS)):
+            with self.subTest(new_install=new_install, kind=kind):
+                overview = self.overview(new_install=new_install, kind=kind)
+                self.assertTrue(all(question.id == install_flow.AUTO_UPDATES for question in overview.questions))
+                self.assertEqual(usb_install.Session._settings_questions(None, overview),
+                                 (install_flow.QUESTIONS[install_flow.AUTO_UPDATES],))
+                self.assertNotIn("Touchscreen", dict(install_flow.summary_rows(overview, install_flow.Answers())))
+        # Answers a firmware update saved before this release are read without the touchscreen's.
+        self.assertEqual(install_flow.Answers.from_json({"auto_updates": True, "vo_screen": False}),
+                         install_flow.Answers(auto_updates=True))
 
-    def test_a_new_install_and_a_change_of_settings_ask_which_app_and_an_update_doesnt(self):
-        self.assertTrue(self.asked(new_install=True))
-        # An install from before the VO screen has no choice recorded; its update takes the VO screen unasked.
-        self.assertFalse(self.asked(new_install=False))
-        touchscreen.write_choice(self.paths.printer_data_root, touchscreen.QIDI, "install")
-        self.assertTrue(self.asked(new_install=False, kind=install_flow.CHANGE_SETTINGS))
-        self.assertFalse(self.asked(new_install=False))
-        self.assertFalse(self.asked(new_install=True, screen_flag=touchscreen.QIDI))
+    def test_the_summary_says_the_vo_screen_takes_the_place_of_qidis_app_kept_before(self):
+        path = touchscreen.choice_path(self.paths.printer_data_root)
+        for record, replaces in (('{"use": "qidi"}', True), ('{"use": "valve_oil"}', False), ("{", False), (None, False)):
+            with self.subTest(record=record):
+                path.unlink(missing_ok=True)
+                if record is not None:
+                    path.write_text(record + "\n", encoding="utf-8")
+                overview = self.overview(new_install=False)
+                self.assertEqual(overview.replaces_qidi_app, replaces)
+                self.assertEqual(("Touchscreen", "VO screen, in place of QIDI's app") in
+                                 install_flow.summary_rows(overview, install_flow.Answers()), replaces)
 
-    def test_what_an_install_records(self):
-        answers = install_flow.Answers
-        choice = install_flow.screen_choice
-        new = self.overview(new_install=True)
-        # The answer, or a flag, is what the install records.
-        self.assertEqual(choice(new, answers(vo_screen=False)), touchscreen.QIDI)
-        self.assertEqual(choice(self.overview(new_install=True, screen_flag=touchscreen.QIDI), answers()),
-                         touchscreen.QIDI)
-        self.assertEqual(choice(self.overview(new_install=True, screen_flag=touchscreen.VALVE_OIL),
-                                answers(vo_screen=False)), touchscreen.VALVE_OIL)
-        # Unasked (--yes, Update now, an automatic update), a new install and an install from before the VO screen
-        # both take the VO screen; only a recorded choice, an answer, or --keep-stock-screen keeps QIDI's app.
-        self.assertEqual(choice(new, answers()), touchscreen.VALVE_OIL)
-        self.assertEqual(choice(self.overview(new_install=False), answers()), touchscreen.VALVE_OIL)
-        self.assertEqual(choice(self.overview(new_install=False, screen_flag=touchscreen.QIDI), answers()),
-                         touchscreen.QIDI)
-        self.assertIn(("Touchscreen", "VO screen"), install_flow.summary_rows(new, answers()))
-        self.assertIn(("Touchscreen", "QIDI's app"), install_flow.summary_rows(
-            self.overview(new_install=True, screen_flag=touchscreen.QIDI), answers()))
-        # Once a choice is recorded, an update leaves it.
-        touchscreen.write_choice(self.paths.printer_data_root, touchscreen.VALVE_OIL, "ui")
-        self.assertIsNone(choice(self.overview(new_install=False), answers()))
-        self.assertIsNone(choice(None, answers()))
-        touchscreen.write_choice(self.paths.printer_data_root, touchscreen.QIDI, "ui")
-        self.assertIsNone(choice(self.overview(new_install=False), answers()))
-
-    def test_a_touchscreen_the_vo_screen_cant_draw_on_keeps_qidis_app_unasked(self):
-        def screen(width, height):
-            return update_screen.Geometry(width, height, 4, ((16, 8), (8, 8), (0, 8)), width * 4, 0)
-
-        settings = usb_install.Session._settings_questions
+    def test_a_touchscreen_the_vo_screen_cant_draw_on_is_refused(self):
         def unreadable(device):
             raise OSError(2, "No such file or directory", device)
 
-        for size, read in (("1024x600", lambda device: screen(1024, 600)), ("800x480", lambda device: screen(800, 480)),
-                           ("480x800", lambda device: screen(480, 800)), ("480x272", lambda device: screen(480, 272)),
+        for size, read in (("1024x600", lambda device: geometry(1024, 600)), ("800x480", lambda device: geometry(800, 480)),
+                           ("480x800", lambda device: geometry(480, 800)), ("480x272", lambda device: geometry(480, 272)),
                            ("unreadable", unreadable)):
-            fits = size != "1024x600"
             with self.subTest(size), mock.patch.object(update_screen, "read_geometry", side_effect=read):
-                for kind in (install_flow.INSTALL, install_flow.CHANGE_SETTINGS):
-                    overview = self.overview(new_install=True, kind=kind)
-                    self.assertEqual(install_flow.VO_SCREEN in [question.id for question in overview.questions], fits)
-                    self.assertEqual(install_flow.VO_SCREEN in [question.id for question in settings(None, overview)],
-                                     fits)
-                    # Unasked, or answered yes on a screen it fits, the VO screen; QIDI's app on one it doesn't.
-                    self.assertEqual(install_flow.screen_choice(overview, install_flow.Answers(vo_screen=True)),
-                                     touchscreen.VALVE_OIL if fits else touchscreen.QIDI)
-                    self.assertEqual(install_flow.screen_choice(overview, install_flow.Answers()),
-                                     touchscreen.VALVE_OIL if fits else touchscreen.QIDI)
-                    self.assertEqual(install_flow.vo_screen_after(overview, install_flow.Answers()), fits)
-                output = io.StringIO()
-                overview = self.overview(new_install=False, screen_flag=touchscreen.VALVE_OIL,
-                                         reporter=PlainReporter(output))
-                self.assertEqual(install_flow.screen_choice(overview, install_flow.Answers()),
-                                 touchscreen.VALVE_OIL if fits else touchscreen.QIDI)
-                # --use-vo-screen on a touchscreen the VO screen can't draw on says why QIDI's app stays.
-                self.assertEqual(output.getvalue(), "" if fits else "QIDI's touchscreen app stays on: the VO screen "
-                                 "draws only on 800x480 and 480x272 touchscreens, and this one is 1024x600.\n")
+                if size != "1024x600":
+                    vo_screen_service.ensure_supported_panel(Path("/"))
+                    continue
+                with self.assertRaises(InstallerError) as refused:
+                    vo_screen_service.ensure_supported_panel(Path("/"))
+                self.assertEqual(refused.exception.message,
+                                 "Valve Oil can't be installed on this printer, because the VO screen draws only on "
+                                 "800x480 and 480x272 touchscreens, and this one is 1024x600. Valve Oil's touchscreen "
+                                 "app is the only one it runs. Nothing was changed.")
 
-    def test_an_update_says_qidis_app_stays_only_where_the_vo_screen_was_the_app_recorded(self):
-        geometry = update_screen.Geometry(1024, 600, 4, ((16, 8), (8, 8), (0, 8)), 1024 * 4, 0)
-        with mock.patch.object(update_screen, "read_geometry", return_value=geometry):
-            for recorded in (None, touchscreen.QIDI, touchscreen.VALVE_OIL):
-                with self.subTest(recorded=recorded):
-                    if recorded is not None:
-                        touchscreen.write_choice(self.paths.printer_data_root, recorded, "ui")
-                    output = io.StringIO()
-                    overview = self.overview(new_install=False, reporter=PlainReporter(output))
-                    self.assertEqual(install_flow.screen_choice(overview, install_flow.Answers()), touchscreen.QIDI)
-                    self.assertEqual("QIDI's touchscreen app stays on: the VO screen draws only on" in output.getvalue(),
-                                     recorded == touchscreen.VALVE_OIL)
-
-    def test_qidis_app_recorded_before_the_reset_gives_way_to_the_vo_screen(self):
-        path = touchscreen.choice_path(self.paths.printer_data_root)
-        for use, changed_at, kept in ((touchscreen.QIDI, "2026-12-11T07:30:00Z", False),
-                                      (touchscreen.QIDI, None, False),
-                                      (touchscreen.QIDI, touchscreen.RESET_BEFORE, True),
-                                      (touchscreen.VALVE_OIL, "2026-12-11T07:30:00Z", True)):
-            with self.subTest(use=use, changed_at=changed_at):
-                record = {"use": use, "source": "install"}
-                if changed_at is not None:
-                    record["changed_at"] = changed_at
-                path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-                update = self.overview(new_install=False)
-                self.assertFalse(any(question.id == install_flow.VO_SCREEN for question in update.questions))
-                self.assertEqual(install_flow.screen_choice(update, install_flow.Answers()),
-                                 None if kept else touchscreen.VALVE_OIL)
-                self.assertEqual(install_flow.vo_screen_after(update, install_flow.Answers()),
-                                 use == touchscreen.VALVE_OIL or not kept)
-        # QIDI's app chosen now stays.
-        touchscreen.write_choice(self.paths.printer_data_root, touchscreen.QIDI, "ui")
-        self.assertIsNone(install_flow.screen_choice(self.overview(new_install=False), install_flow.Answers()))
-
-    def test_a_record_that_cant_be_read_is_left(self):
-        # It reads as the VO screen, the default, so the install leaves it.
-        touchscreen.choice_path(self.paths.printer_data_root).write_text("{", encoding="utf-8")
-        update = self.overview(new_install=False)
-        self.assertTrue(update.screen_recorded)
-        self.assertIsNone(install_flow.screen_choice(update, install_flow.Answers()))
-
-    def test_the_screen_flags_go_only_with_install(self):
+    def test_the_screen_flags(self):
         from installer.runtime.cli import parse_args
 
-        self.assertTrue(parse_args(["install", "--keep-stock-screen"]).keep_stock_screen)
-        for argv in (["uninstall", "--keep-stock-screen"], ["uninstall", "--use-vo-screen"],
-                     ["install", "--use-vo-screen", "--keep-stock-screen"]):
-            with self.subTest(argv=argv), mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+        # --use-vo-screen is what every install does now. --keep-stock-screen is refused with why.
+        self.assertTrue(parse_args(["install", "--use-vo-screen"]).use_vo_screen)
+        for argv in (["install", "--keep-stock-screen"], ["uninstall", "--use-vo-screen"],
+                     ["screen", "--use", "qidi"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr", io.StringIO()) as stderr, \
+                    self.assertRaises(SystemExit):
                 parse_args(argv)
+            if "--keep-stock-screen" in argv:
+                self.assertIn("uninstalling Valve Oil gives it back to QIDI's app", stderr.getvalue())
+        self.assertEqual(parse_args(["screen", "--source", "ui"]).source, "ui")
+
 
 class UnitTests(unittest.TestCase):
     def test_the_vo_screen_runs_from_the_services_program_within_its_limits(self):
@@ -581,24 +680,54 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(vo_state["enabled"], "enabled")
                 self.assertEqual(self.running(), [VO])
                 self.assertEqual(self.boot(), [VO])
-                # An update keeps the choice, here QIDI's app chosen since.
-                touchscreen.write_choice(self.paths.printer_data_root, touchscreen.QIDI, "ui")
-                (self.root / "home/qidi/printer_data").mkdir(parents=True, exist_ok=True)
-                touchscreen.write_choice(self.root / "home/qidi/printer_data", touchscreen.QIDI, "ui")
-                self.assertEqual(self.boot(), [QIDI])
-                self.install()
-                self.assertEqual(self.running(), [QIDI])
-                touchscreen.write_choice(self.paths.printer_data_root, touchscreen.VALVE_OIL, "ui")
-                touchscreen.write_choice(self.root / "home/qidi/printer_data", touchscreen.VALVE_OIL, "ui")
-                self.assertEqual(self.boot(), [VO])
+                # The fallback screen on the touchscreen when the uninstall starts: QIDI's app takes it at the end.
+                fallback = self.root / touchscreen.FALLBACK_FILE.lstrip("/")
+                fallback.parent.mkdir(parents=True, exist_ok=True)
+                fallback.write_text('{"reason": "failed"}\n')
+                self.host(["systemctl", "stop", VO])
+                self.host(["systemctl", "start", FALLBACK])
+                self.assertEqual(self.running(), [FALLBACK])
                 run_uninstall(self.paths, self.manifest, load_supported_upgrade_sources(
                     REPO_ROOT / "installer/supported_upgrade_sources.yaml"), PlainReporter(io.StringIO()),
                     input_stream=None, urlopen=moonraker_urlopen(), environ=self.env, run=self.host,
                     system_options=SystemOptimizationCliOptions(keep_system_optimizations=keep))
                 self.assertEqual([path for path in self.vo_screen_files() if path.exists()], [])
-                self.assertFalse(touchscreen.choice_path(self.paths.printer_data_root).exists())
                 self.assertEqual(self.running(), [QIDI])
+                fallback.unlink()
                 self.assertEqual(self.boot(), [QIDI])
+
+    def test_an_update_moves_a_printer_that_kept_qidis_app_to_the_vo_screen_and_says_so(self):
+        self.install()
+        for printer_data in (self.paths.printer_data_root, self.root / "home/qidi/printer_data"):
+            printer_data.mkdir(parents=True, exist_ok=True)
+            touchscreen.choice_path(printer_data).write_text('{"use": "qidi", "source": "ui"}\n', encoding="utf-8")
+        self.host(["systemctl", "stop", VO])
+        self.root.joinpath("systemd", f"{QIDI}.json").write_text(json.dumps(
+            {"exists": True, "service": QIDI, "enabled": "enabled", "active": "active"}))
+        output = io.StringIO()
+        run_install(self.paths, self.manifest, PlainReporter(output), input_stream=None, environ=self.env,
+                    urlopen=moonraker_urlopen(saved_variables_path=self.paths.config_root / "saved_variables.cfg"),
+                    run=self.host)
+        self.assertIn("The touchscreen shows the VO screen now. QIDI's touchscreen app comes back only if Valve Oil "
+                      "is uninstalled.\n", output.getvalue())
+        self.assertFalse(touchscreen.choice_path(self.paths.printer_data_root).exists())
+        # The install's hold of the touchscreen starts the VO screen when it ends (test_install_screen.py).
+        self.assertEqual(touchscreen.chosen_unit(self.paths, self.root), VO)
+        self.assertEqual(self.boot(), [VO])
+        # The next update has nothing to say about it.
+        output = io.StringIO()
+        run_install(self.paths, self.manifest, PlainReporter(output), input_stream=None, environ=self.env,
+                    urlopen=moonraker_urlopen(saved_variables_path=self.paths.config_root / "saved_variables.cfg"),
+                    run=self.host)
+        self.assertNotIn("QIDI's touchscreen app comes back", output.getvalue())
+
+    def test_a_touchscreen_the_vo_screen_cant_draw_on_stops_the_install_before_it_changes_anything(self):
+        before = snapshot_tree(self.root), snapshot_tree(self.paths.printer_data_root)
+        with mock.patch.object(update_screen, "read_geometry", return_value=geometry(1024, 600)), \
+                self.assertRaises(InstallerError) as refused:
+            self.install()
+        self.assertIn("this one is 1024x600", refused.exception.message)
+        self.assertEqual((snapshot_tree(self.root), snapshot_tree(self.paths.printer_data_root)), before)
 
 
 if __name__ == "__main__":

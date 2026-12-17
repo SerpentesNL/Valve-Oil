@@ -188,7 +188,7 @@ An install SHALL replace QIDI's boot logo with Valve Oil's in a boot partition o
 - **AND** the boot animation draws nothing on that framebuffer
 
 ### Requirement: Install from a USB drive on the touchscreen
-Each release SHALL publish one USB drive image that an operator extracts to a USB drive and starts from the touchscreen of any supported printer, without SSH or a network, from QIDI's app's offline update or from the VO screen. It SHALL run the package's install on the touchscreen with the same firmware gate, printer-state checks, backup, rollback, and firmware safeguards as an install started over SSH, and SHALL return the touchscreen to the app the operator chose when the operator quits.
+Each release SHALL publish one USB drive image that an operator extracts to a USB drive and starts from the touchscreen of any supported printer, without SSH or a network, from QIDI's app's offline update or from the VO screen. It SHALL run the package's install on the touchscreen with the same firmware gate, printer-state checks, backup, rollback, and firmware safeguards as an install started over SSH, and SHALL give the touchscreen back to its app when the operator quits.
 
 #### Scenario: First install from USB
 - **WHEN** an operator starts the USB installer on a supported printer without Valve Oil and confirms the summary
@@ -230,12 +230,12 @@ Each release SHALL publish one USB drive image that an operator extracts to a US
 
 #### Scenario: Unsupported firmware or busy printer
 - **WHEN** the printer's firmware is unsupported, a print is running or paused, or a heater has a target
-- **THEN** the installer changes nothing in the package's managed state, says why on the touchscreen, and returns the touchscreen to the app the operator chose when the operator quits
+- **THEN** the installer changes nothing in the package's managed state, says why on the touchscreen, and returns the touchscreen to the VO screen, or to QIDI's app on a printer without Valve Oil, when the operator quits
 
 #### Scenario: Install finishes
 - **WHEN** a USB install finishes
 - **THEN** the log is on the drive before the finish screen shows, and the printer restarts when the drive is taken out or the operator chooses to restart with it in
-- **AND** when the printer wouldn't start again, the touchscreen says it wasn't restarted and what was found, checks again when the operator taps Try again, and returns the touchscreen to the app the operator chose without restarting when the operator quits
+- **AND** when the printer wouldn't start again, the touchscreen says it wasn't restarted and what was found, checks again when the operator taps Try again, and returns the touchscreen to the VO screen, or to QIDI's app on a printer without Valve Oil, without restarting when the operator quits
 
 #### Scenario: Install stops
 - **WHEN** a USB install stops with an error

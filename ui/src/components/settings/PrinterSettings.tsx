@@ -1,14 +1,15 @@
-import { useMemo, type ReactNode } from 'react'
-import { Activity, Bell, Box, CircleHelp, Fan, Gauge, Play, RotateCcw, ShieldCheck } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Activity, Bell, Box, CircleHelp, Fan, Gauge, Moon, Play, RotateCcw, ShieldCheck } from 'lucide-react'
 import { Stepper, Toggle } from '../ui'
 import { gcode } from '../control/gcode'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { useBoxPresent } from '../../state/box'
-import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingSave, voSettingValue, type MeshGridStatus, type Pair, type VoChoice, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
+import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type Pair, type VoChoice, type VoHourWindow, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
 import { Row, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
 import { send } from '../control/common'
 import { record } from '../../lib/json'
+import { fmtHour } from '../../lib/format'
 
 // Valve Oil's saved settings, the ones docs/settings.md lists, grouped as cards. Each is saved on the printer with
 // SAVE_VARIABLE and takes effect at once unless it says otherwise. A printer without the hardware a setting is for
@@ -23,6 +24,7 @@ const GROUP_ICONS: Record<VoSettingGroup, ReactNode> = {
   fans: <Fan size={14} />,
   box: <Box size={14} />,
   alerts: <Bell size={14} />,
+  quiet: <Moon size={14} />,
   calibration: <Gauge size={14} />,
   diagnostics: <Activity size={14} />,
 }
@@ -45,7 +47,7 @@ export function PrinterSettings() {
   const shown = VO_SETTINGS.filter((s) => !s.when || s.when(context))
   const value = (name: string) => {
     const setting = VO_SETTINGS.find((s) => s.name === name)
-    return setting && setting.kind !== 'grid' ? voSettingValue(setting, variables) : undefined
+    return setting && setting.kind !== 'grid' && setting.kind !== 'window' ? voSettingValue(setting, variables) : undefined
   }
   // A switch another one forces on while that is on, as the module keeps it on.
   const forced = (name: string) => shown.some((s) => s.needs === name && s.forces && value(s.name) === true)
@@ -61,6 +63,8 @@ export function PrinterSettings() {
             {rows.map((s) =>
               s.kind === 'grid' ? (
                 grid && <MeshGridRow key={s.name} setting={s} status={grid} variables={variables} disabled={!ready} />
+              ) : s.kind === 'window' ? (
+                <WindowRow key={s.name} setting={s} variables={variables} disabled={!ready} inactive={!!s.needs && value(s.needs) === false} />
               ) : (
                 <SettingRow key={s.name} setting={s} value={forced(s.name) || voSettingValue(s, variables, status)} disabled={!ready} inactive={!!s.needs && value(s.needs) === false && !s.forces} locked={forced(s.name)} />
               ),
@@ -156,6 +160,40 @@ function MeshGridRow({ setting, status, variables, disabled }: { setting: VoMesh
           )
         })}
       </div>
+    </Row>
+  )
+}
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
+
+/** A start and an end hour, saved together. Equal hours make no window, so they're kept here, unsaved, until one
+ * changes. */
+function WindowRow({ setting, variables, disabled, inactive }: { setting: VoHourWindow; variables: Record<string, unknown>; disabled: boolean; inactive: boolean }) {
+  const name = t(`settings.printer.${setting.name}` as MessageKey)
+  const [draft, setDraft] = useState<Pair | null>(null)
+  const [start, end] = draft ?? voWindowValue(setting, variables)
+  const change = (hours: Pair) => {
+    const valid = voWindowValid(hours)
+    setDraft(valid ? null : hours)
+    if (valid) send(voWindowCommand(setting, hours))
+  }
+  const hourSelect = (value: number, label: string, onChange: (hour: number) => void) => (
+    <select className="field w-auto" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+      {HOURS.map((hour) => (
+        <option key={hour} value={hour}>
+          {fmtHour(hour)}
+        </option>
+      ))}
+    </select>
+  )
+  return (
+    <Row title={<SettingTitle name={name} doc={setting.doc} />} wide className={inactive ? 'opacity-55' : ''}>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {hourSelect(start, t('settings.printer.window_start'), (hour) => change([hour, end]))}
+        <span className="text-ink-2">{t('settings.printer.window_to')}</span>
+        {hourSelect(end, t('settings.printer.window_end'), (hour) => change([start, hour]))}
+      </div>
+      {!voWindowValid([start, end]) && <div className="mt-1 text-right text-[12px] text-bad">{t('settings.printer.window_invalid')}</div>}
     </Row>
   )
 }

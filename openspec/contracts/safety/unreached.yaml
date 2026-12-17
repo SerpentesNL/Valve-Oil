@@ -912,9 +912,9 @@ unreached:
     call: "atomic_write_text(...)"
     reason: "puts back calibration or saved variables an earlier run lost, which no start state has"
   - file: installer/runtime/screen_switch.py
-    function: switch.sudo
+    function: retry.sudo
     call: "run_sudo(...)"
-    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
+    reason: "Try again in Valve Oil UI after the VO screen fell back, not a lifecycle operation"
   - file: installer/runtime/shaketune_takeover.py
     function: _remove
     call: "atomic_write_text(...)"
@@ -1126,7 +1126,7 @@ unreached:
   - file: installer/runtime/system_optimizations.py
     function: _settle_host_journal
     call: "atomic_delete(...)"
-    reason: "clears the journal of a run whose only host change so far was taken back: a VO screen retired from a touchscreen it can't draw on, QIDI's Fluidd patch retired once the fork is served, or a first patch that sshd -t rejected; no start state has the first two, and every run that patches sshd_config.d makes other changes first"
+    reason: "clears the journal of a run whose only host change so far was taken back: QIDI's Fluidd patch retired once the fork is served, or a first patch that sshd -t rejected; no start state has the first, and every run that patches sshd_config.d makes other changes first"
   - file: installer/runtime/system_optimizations.py
     function: _set_journal_aside
     call: "os.replace(...)"
@@ -1260,13 +1260,9 @@ unreached:
     call: "(args.output / f'{name}-480x272.png').write_bytes(...)"
     reason: "draws on the touchscreen's framebuffer, which the fake printer doesn't have"
   - file: installer/runtime/touchscreen.py
-    function: write_choice
-    call: "atomic_write_text(...)"
-    reason: "a setting Valve Oil UI or the VO screen changes, not a lifecycle operation"
-  - file: installer/runtime/touchscreen.py
-    function: remove_choice
+    function: retire_choice
     call: "atomic_delete(...)"
-    reason: "the touchscreen choice an operator makes in Valve Oil UI or the VO screen, which no start state has"
+    reason: "the touchscreen app a release before 26.12.17.2 recorded, which no start state has"
   - file: installer/runtime/uninstall.py
     function: run_uninstall
     call: "atomic_delete(...)"

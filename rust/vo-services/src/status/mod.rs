@@ -5,12 +5,12 @@
 //! for the printer, from the pending-work status file the update check and update runs write ([`body`]); switches
 //! automatic updates and saves the update window ([`settings`]); starts Update now, Uninstall, and Check now from the
 //! installed bundle and runs the Diagnostics check ([`jobs`]); reports Valve Oil's Klipper version and any problem its
-//! launcher found ([`klipper`]); says which app owns the touchscreen and switches it ([`screen`]); finds a Valve Oil
-//! USB drive and starts its installer for the VO screen ([`usb_drive`]); scans for and joins Wi-Fi networks, turns
-//! Wi-Fi off and on, and changes the qidi password ([`wifi`]); shows and sets the printer's time zone ([`time_zone`])
-//! and its 12- or 24-hour clock ([`clock`]); makes the support bundle ([`support`]); streams the toolhead accelerometer
-//! to Valve Oil UI's Motion tab ([`accel`]); and names the processes holding the memory when the printer runs short of
-//! it ([`memory`]).
+//! launcher found ([`klipper`]); says what draws on the touchscreen and tries the VO screen again ([`screen`]); finds a
+//! Valve Oil USB drive and starts its installer for the VO screen ([`usb_drive`]); scans for and joins Wi-Fi networks,
+//! turns Wi-Fi off and on, and changes the qidi password ([`wifi`]); shows and sets the printer's time zone
+//! ([`time_zone`]) and its 12- or 24-hour clock ([`clock`]); makes the support bundle ([`support`]); streams the
+//! toolhead accelerometer to Valve Oil UI's Motion tab ([`accel`]); and names the processes holding the memory when the
+//! printer runs short of it ([`memory`]).
 //!
 //! API, under nginx's /vo-status/ prefix:
 //! - `GET api/status`, `GET api/wifi`, `GET api/diagnostics`, `GET api/support-bundle`, `GET api/time-zone`,
@@ -317,28 +317,24 @@ impl Service {
                 Ok(Reply::json(202, &json!({ "job": job })))
             }
             Some("screen") => {
-                let choice = body
-                    .get("use")
-                    .and_then(Value::as_str)
-                    .filter(|choice| screen::CHOICES.contains(choice));
                 let source = match body.get("source") {
                     None => Some("ui"),
                     Some(source) => source.as_str().filter(|source| screen::SOURCES.contains(source)),
                 };
-                let (Some(choice), Some(source)) = (choice, source) else {
-                    return Err(bad_screen());
+                let Some(source) = source.filter(|_| body.keys().all(|key| key == "source")) else {
+                    return Err(Refusal::request(
+                        400,
+                        "Expected an optional \"source\" of \"ui\" or \"screen\".",
+                    ));
                 };
-                if !body.keys().all(|key| key == "use" || key == "source") {
-                    return Err(bad_screen());
-                }
                 let (status, live) = body::status_and_live(&self.jobs, &self.checks);
                 let busy = self.jobs.busy() || status["run"]["state"] == json!("running");
                 let checking = status["check"]["running"] == json!(true);
-                let blocked = screen::blockers(choice, &live, busy, checking, live::installer_lock_held());
+                let blocked = screen::blockers(&live, busy, checking, live::installer_lock_held());
                 if !blocked.is_empty() {
-                    return Err(Refusal::conflict("The touchscreen app can't be switched now", blocked));
+                    return Err(Refusal::conflict("The VO screen can't be started again now", blocked));
                 }
-                let command = jobs::screen_command(choice, source);
+                let command = jobs::screen_command(source);
                 let job = self.jobs.start(&status, Kind::Screen, &command)?;
                 Ok(Reply::json(202, &json!({ "job": job })))
             }
@@ -447,13 +443,6 @@ impl AsRef<[u8]> for Bytes {
     fn as_ref(&self) -> &[u8] {
         &self.0
     }
-}
-
-fn bad_screen() -> Refusal {
-    Refusal::request(
-        400,
-        "Expected {\"use\": \"valve_oil\"} or {\"use\": \"qidi\"}, with an optional \"source\" of \"ui\" or \"screen\".",
-    )
 }
 
 fn bad_password() -> Refusal {

@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import { Check, ChevronRight, Droplets, Pencil, Power } from 'lucide-react'
 import { STAND } from './parts'
-import { Back, Chip, Row, SettingsFrame, Standby, chosen } from './system'
+import { Back, Chip, Row, SettingsFrame, Standby } from './system'
 import { Frame } from './main'
 
 const PALETTE = ['#f0b158', '#c94558', '#30a6a6', '#3f82cf', '#8b5ec9', '#3ea35f', '#d161a2', '#6f819b']
@@ -320,12 +320,6 @@ function SettingsScreenSaver() {
             Rain
             <ChevronRight size={18} className="text-ink-3" />
           </button>
-        </Row>
-        <Row tight name="Touchscreen app">
-          <div className="seg">
-            <button className={`h-[44px]! px-4! text-[15px]! ${chosen}`}>Valve Oil</button>
-            <button className="h-[44px]! px-4! text-[15px]!">QIDI's app</button>
-          </div>
         </Row>
       </div>
       <div className="card p-0!">

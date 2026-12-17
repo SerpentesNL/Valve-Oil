@@ -166,6 +166,7 @@ SERVICE_NAMES = {
     auto_update.TIMER_NAME: "the update check",
     QIDICLIENT_SERVICE: "QIDI's touchscreen app",
     touchscreen.VO_SCREEN: "the VO screen",
+    touchscreen.FALLBACK_UNIT: "the VO screen's fallback screen",
     cpu_governor.SERVICE: "the CPU governor",
     "crowsnest.service": "the camera",
     cpu_tuning.TUNING_UNIT: "QIDI's CPU tuning",
@@ -1175,19 +1176,6 @@ def maybe_emit_system_dry_run(
         if operation_id in GUARDED_FILE_PATCHES and _system_root_allowed(paths=paths, environ=environ):
             guarded = GUARDED_FILE_PATCHES[operation_id]
             root = _system_root(environ)
-            if reason := _left_to_qidi(operation_id, root):
-                prior_preimages = (prior_ledger or {}).get("restore_preimages") or {}
-                if _guarded_file_has_drift(operation_id, manifest.system_optimizations, root, prior_preimages,
-                                           (prior_ledger or {}).get("outcomes") or {}):
-                    stop = "" if not guarded.service_unit or _service_state_is_disabled(
-                        _service_state(guarded.service_unit, root=root, run=run)) else \
-                        f" and stop and disable {guarded.service_unit}"
-                    reporter.line(f"  - would preserve modified {guarded.label}{stop}, since {reason}")
-                elif operation_id in prior_preimages:
-                    reporter.line(f"  - would restore {operation_id} as it was before Valve Oil, since {reason}")
-                else:
-                    reporter.line(f"  - {operation_id}: not needed, since {reason}")
-                continue
             spec = manifest.system_optimizations
             prior = prior_ledger or {}
             try:
@@ -2697,53 +2685,7 @@ def apply_system_optimizations(
         # host starts with the host journal, which drops what was kept; before it an operation writes only to new
         # staging and backup paths, and the retirements below drop it themselves.
         file_digest.begin()
-        # A VO screen an earlier install put in where this touchscreen can't show it is taken back as uninstall
-        # would: in reverse order, so a unit goes before the files it runs.
-        retiring = [operation_id for operation_id in reversed(selected_ids)
-                    if operation_id in restore_preimages and _left_to_qidi(operation_id, root)]
-        if retiring:
-            # Retirement is outside rollback, so the changes before it must restart cleanly first.
-            restarts.flush()
-        for operation_id in retiring:
-            started_at = _now()
-            guarded = GUARDED_FILE_PATCHES[operation_id]
-            if _guarded_file_has_drift(operation_id, spec, root, restore_preimages, ledger.get("outcomes", {})):
-                # An edited file is kept for uninstall to judge, but its unit no longer runs.
-                if guarded.service_unit:
-                    if not _service_state_is_disabled(_service_state(guarded.service_unit, root=root, run=run)):
-                        folders = _unit_link_folders(guarded.service_unit, root)
-                        run_sudo_ignore_failure(
-                            printer_disruption.systemctl(paths, "disable", "--now", "--no-reload", guarded.service_unit),
-                            run=run, password=sudo_password or "")
-                        _flush_unit_links(folders, root=root, sudo_password=sudo_password, run=run)
-                        restarts.reload_units()
-                    restarts.unit_removed(guarded.service_unit)
-                if operation_id == vo_screen_service.UNIT_OPERATION:
-                    # A kept VO screen unit can still start, so QIDI's app is the one chosen.
-                    touchscreen.write_choice(paths.printer_data_root, touchscreen.QIDI, "install")
-                reporter.line(f"{guarded.label} was modified after install and was preserved.")
-                continue
-            _retire_fluidd_bundle_patch(
-                operation_id, paths=paths, spec=spec, root=root, sudo_password=sudo_password, run=run,
-                restore_preimages=restore_preimages, outcomes=ledger.get("outcomes", {}), restarts=restarts,
-            )
-            actions.append(
-                _action_record(
-                    operation_id=operation_id,
-                    status="retired",
-                    started_at=started_at,
-                    preimage=None,
-                    desired=_desired(operation_id, spec),
-                    postflight={"path": guarded.file(spec)},
-                    source=source,
-                    reconciled=source in {"auto_update_child", "auto_update_reconcile"},
-                )
-            )
-            applied_any = True
-            file_digest.forget()
         for operation_id in selected_ids:
-            if operation_id in retiring:
-                continue
             started_at = _now()
             guarded = GUARDED_FILE_PATCHES.get(operation_id)
             # The SHA-256 of a file whose record is another Valve Oil build's, taken back as Valve Oil's below. Its
@@ -2844,9 +2786,8 @@ def apply_system_optimizations(
                                      *filaments_service.NEEDS_PROGRAM,
                                      *vo_screen_service.NEEDS_PROGRAM)},
             }.get(operation_id)
-            if (env_ready is not None and not env_ready()) or _left_to_qidi(operation_id, root):
-                # Never point Moonraker or Klipper at packages or a module that aren't in place, and never install a
-                # VO screen that can't draw.
+            if env_ready is not None and not env_ready():
+                # Never point Moonraker or Klipper at packages or a module that aren't in place.
                 actions.append(
                     _action_record(
                         operation_id=operation_id,
@@ -3945,12 +3886,6 @@ def _left_to_qidi(operation_id: str, root: Path) -> str | None:
     return None
 
 
-def vo_screen_left_to_qidi(root: Path) -> str | None:
-    """Why QIDI's touchscreen app stays in place of the VO screen on the host at `root`; None when the VO screen goes
-    in."""
-    return _left_to_qidi(vo_screen_service.UNIT_OPERATION, root)
-
-
 def _capture_gifs_preimage(*, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path) -> dict[str, Any]:
     archive_path = paths.installer_root / spec.qidiclient_static_gifs.archive
     destination = _map_path(root, spec.qidiclient_static_gifs.destination)
@@ -4758,12 +4693,13 @@ class _ServiceRestarts:
         if MOONRAKER_SERVICE in pending:
             # QIDI's touchscreen app reports "Printer service failed to start" after about 50 s
             # without Moonraker and keeps showing it until the app restarts; the VO screen reconnects the same way.
-            for unit in touchscreen.UNITS:
+            # The fallback screen doesn't use Moonraker.
+            for unit in (touchscreen.VO_SCREEN, touchscreen.QIDI_APP):
                 pending.setdefault(unit, False)
         touchscreen_done = False
         for service in sorted(pending, key=_restart_rank):
             if service in touchscreen.UNITS:
-                # Both apps restart as one step, on the app the operator chose.
+                # The touchscreen's units restart as one step, on the app that should be on the screen.
                 if not touchscreen_done:
                     touchscreen_done = True
                     self._restart_touchscreen({unit: pending[unit] for unit in touchscreen.UNITS if unit in pending})
@@ -4784,7 +4720,7 @@ class _ServiceRestarts:
                 raise SystemOptimizationError("Moonraker did not answer after its restart.")
 
     def _restart_touchscreen(self, requested: dict[str, bool]) -> None:
-        # The install holds the touchscreen app stopped and starts the chosen one when it ends (install_screen.py).
+        # The install holds the touchscreen app stopped and starts the right one when it ends (install_screen.py).
         if touchscreen_held():
             return
 

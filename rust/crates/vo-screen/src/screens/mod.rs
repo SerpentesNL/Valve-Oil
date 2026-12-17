@@ -353,7 +353,9 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     });
     if view.tab == Tab::Settings && view.settings.scrolling_rows_visible() {
         match view.settings.pane {
-            settings::Pane::Printer => settings::printer::draw(&mut ui, s, view.settings.pane_scroll),
+            settings::Pane::Printer => {
+                settings::printer::draw(&mut ui, s, view.settings.pane_scroll, view.settings.quiet_hours)
+            }
             _ => settings::screen::draw(&mut ui, s, look, &view.settings),
         }
     }

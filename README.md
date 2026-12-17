@@ -116,6 +116,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 ### Tools
 - A guided nozzle load-cell check, probe accuracy, and bed screw helpers.
 - A switch to stop the external spool's runout sensor from pausing prints.
+- [Quiet hours](docs/settings.md#quiet-hours) that slow prints, hold the exhaust fan down, and keep the lights and beeper off every night between two hours.
 - On the Max 4, an optional monitor that pauses the print when an X or Y motor slips, or corrects the position and keeps printing.
 - Input shaper calibration with newer Klipper's sweeping resonance test, with a switch back to QIDI's.
 - A bed soak test that shows how long the bed and chamber take to reach temperature and the bed to stop moving.

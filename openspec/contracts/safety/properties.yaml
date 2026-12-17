@@ -3,7 +3,7 @@
 properties:
   - {id: S1.1, rank: 1, name: Boots, text: "The boot-path links and /sbin/init are as installer-core's boot check requires, every unit Valve Oil enabled names files that exist and parse, and the boot partition holds QIDI's bytes or Valve Oil's verified bytes."}
   - {id: S1.2, rank: 1, name: Klipper starts, text: "printer.cfg, its includes, and every section load under the Klipper the launcher picks, and Valve Oil's macros load when Valve Oil's include is present."}
-  - {id: S1.3, rank: 1, name: Moonraker and the screen start, text: "Moonraker's configuration parses with its components present, the chosen touchscreen app is enabled with its files whole, and nothing an earlier boot left holds the screen."}
+  - {id: S1.3, rank: 1, name: Moonraker and the screen start, text: "Moonraker's configuration parses with its components present, one touchscreen app, the VO screen while it is installed and QIDI's app otherwise, is enabled with its files whole, and nothing an earlier boot left holds the screen."}
   - {id: S1.4, rank: 1, name: Operator data is kept, text: "Saved variables, the SAVE_CONFIG block, operator config sections and links, and Box slot data are kept or migrated as documented."}
   - {id: S1.5, rank: 1, name: Recoverable, text: "~/valve-oil holds one whole release, and the next install, uninstall, or restore finishes or refuses naming a documented recovery that finishes."}
   - {id: S1.6, rank: 1, name: Back to stock, text: "Uninstall from any reached state leaves what uninstall promises."}
