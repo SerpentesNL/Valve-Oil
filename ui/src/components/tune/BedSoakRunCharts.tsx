@@ -17,7 +17,7 @@ export const BedSoakRunCharts = memo(function BedSoakRunCharts({ run, temps, mil
 
   const degrees = (v: number) => `${v.toFixed(1)} °C`
   const temperature: BedSoakChartSeries[] = [{ name: t('tune.soak.bed'), color: BedSoakColors.bed, format: degrees, data: temps.filter((s) => s[1] != null).map((s) => ({ x: s[0] / 60, y: s[1] ?? 0 })) }]
-  if (temps.some((s) => s[2] != null)) temperature.push({ name: t('tune.soak.chamber'), color: BedSoakColors.chamber, format: degrees, data: temps.filter((s) => s[2] != null).map((s) => ({ x: s[0] / 60, y: s[2] ?? 0 })) })
+  if (temps.some((s) => s[2] != null)) temperature.push({ name: t('common.chamber'), color: BedSoakColors.chamber, format: degrees, data: temps.filter((s) => s[2] != null).map((s) => ({ x: s[0] / 60, y: s[2] ?? 0 })) })
 
   const temperatureEvents: BedSoakChartEvent[] = []
   if (run.heatersOn != null || elapsed != null) temperatureEvents.push({ x: 0, label: t('tune.soak.event_heaters_on') })

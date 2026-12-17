@@ -292,7 +292,6 @@
       "beyond_nozzle": "Meghaladja a nyomtató {{max}} °C-os határát, ezért nem választható",
       "box_max": "Box max.",
       "box_max_hint": "A Box ezzel a szállal legfeljebb eddig fűt. A 0 letiltja a fűtést.",
-      "chamber": "Kamra",
       "support": "Támaszanyag",
       "drying": "Szárítás",
       "box_dry_temp": "Szárítás a Boxban",

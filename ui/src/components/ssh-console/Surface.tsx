@@ -136,7 +136,7 @@ function StatePanel() {
       ? ['system.ssh.state.elsewhere', 'system.ssh.state.use_here']
       : phase === 'ended'
         ? [ended?.reason === 'exit' ? 'system.ssh.state.exited' : 'system.ssh.state.ended', 'system.ssh.state.sign_in']
-        : ['system.ssh.state.unavailable', 'system.ssh.state.retry']
+        : ['system.ssh.state.unavailable', 'common.retry']
   return (
     <Panel>
       <Unplug size={22} className="text-ink-3" />
@@ -300,7 +300,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
       <button className="btn btn-sm btn-ghost" title={t('system.ssh.find.next')} aria-label={t('system.ssh.find.next')} onClick={() => search(text)}>
         <ChevronDown size={14} />
       </button>
-      <button className="btn btn-sm btn-ghost" title={t('system.ssh.find.close')} aria-label={t('system.ssh.find.close')} onClick={onClose}>
+      <button className="btn btn-sm btn-ghost" title={t('common.close')} aria-label={t('common.close')} onClick={onClose}>
         <X size={14} />
       </button>
     </div>

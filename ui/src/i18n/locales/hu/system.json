@@ -346,14 +346,12 @@
       "exited": "A parancsértelmező kilépett.",
       "ended": "A munkamenet véget ért.",
       "sign_in": "Bejelentkezés",
-      "unavailable": "SSH-konzol nem érhető el.",
-      "retry": "Újra"
+      "unavailable": "SSH-konzol nem érhető el."
     },
     "window": {
       "dock_bottom": "Rögzítés alul",
       "dock_right": "Rögzítés jobbra",
-      "minimize": "Kis méret",
-      "close": "Bezárás"
+      "minimize": "Kis méret"
     },
     "menu": {
       "copy": "Másolás",
@@ -366,8 +364,7 @@
     "find": {
       "placeholder": "Keresés",
       "next": "Következő",
-      "previous": "Előző",
-      "close": "Bezárás"
+      "previous": "Előző"
     },
     "ac": {
       "accept": "elfogadás",

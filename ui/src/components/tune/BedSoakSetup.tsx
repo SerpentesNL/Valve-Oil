@@ -91,9 +91,9 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
         {chamberAvailable && (
           <label className="grid gap-1.5">
             <span className="section-label">
-              {t('tune.soak.chamber')} {chamber === 0 && <span className="font-semibold tracking-normal normal-case">· {t('tune.soak.off')}</span>}
+              {t('common.chamber')} {chamber === 0 && <span className="font-semibold tracking-normal normal-case">· {t('tune.soak.off')}</span>}
             </span>
-            <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('tune.soak.chamber')} />
+            <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('common.chamber')} />
           </label>
         )}
         <div className="grid gap-1.5">

@@ -356,14 +356,12 @@
       "exited": "Оболочка завершилась.",
       "ended": "Сеанс завершён.",
       "sign_in": "Войти",
-      "unavailable": "SSH-консоль недоступна.",
-      "retry": "Повторить"
+      "unavailable": "SSH-консоль недоступна."
     },
     "window": {
       "dock_bottom": "Закрепить снизу",
       "dock_right": "Закрепить справа",
-      "minimize": "Свернуть",
-      "close": "Закрыть"
+      "minimize": "Свернуть"
     },
     "menu": {
       "copy": "Копировать",
@@ -376,8 +374,7 @@
     "find": {
       "placeholder": "Найти",
       "next": "Далее",
-      "previous": "Назад",
-      "close": "Закрыть"
+      "previous": "Назад"
     },
     "ac": {
       "accept": "принять",

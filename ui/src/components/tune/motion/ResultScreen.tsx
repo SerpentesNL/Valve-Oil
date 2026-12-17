@@ -157,7 +157,7 @@ function ShaperRun({ run, busy, shapers }: { run: ResultRun; busy: boolean; shap
           <TriangleAlert size={16} className="flex-none" />
           <span className="flex-1 text-ink">{t('motion.shaper.unsaved')}</span>
           <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => send('SAVE_CONFIG RESTART=0')}>
-            {t('motion.shaper.save')}
+            {t('common.save')}
           </button>
         </div>
       ) : (

@@ -292,7 +292,6 @@
       "beyond_nozzle": "Supera el límite de esta impresora, {{max}} °C, así que los selectores no lo ofrecen",
       "box_max": "Box máx.",
       "box_max_hint": "El Box no calentará por encima de esto con el filamento cargado; 0 significa sin calentar",
-      "chamber": "Recinto",
       "support": "Material de soporte",
       "drying": "Secado",
       "box_dry_temp": "Secado en el Box",

@@ -346,14 +346,12 @@
       "exited": "The shell exited.",
       "ended": "The session ended.",
       "sign_in": "Sign in",
-      "unavailable": "SSH console unavailable.",
-      "retry": "Retry"
+      "unavailable": "SSH console unavailable."
     },
     "window": {
       "dock_bottom": "Dock to the bottom",
       "dock_right": "Dock to the right",
-      "minimize": "Minimize",
-      "close": "Close"
+      "minimize": "Minimize"
     },
     "menu": {
       "copy": "Copy",
@@ -366,8 +364,7 @@
     "find": {
       "placeholder": "Find",
       "next": "Next",
-      "previous": "Previous",
-      "close": "Close"
+      "previous": "Previous"
     },
     "ac": {
       "accept": "accept",

@@ -272,7 +272,6 @@
       "stopped": "Stopped"
     },
     "bed": "Bed",
-    "chamber": "Chamber",
     "off": "off",
     "mesh": "Mesh",
     "time_limit": "Time limit",

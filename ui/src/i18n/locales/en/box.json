@@ -292,7 +292,6 @@
       "beyond_nozzle": "Above this printer's limit of {{max}} °C, so the pickers leave it out",
       "box_max": "Box max",
       "box_max_hint": "The Box won't heat above this with the filament loaded; 0 means no heating",
-      "chamber": "Chamber",
       "support": "Support material",
       "drying": "Drying",
       "box_dry_temp": "Box drying",

@@ -89,7 +89,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         {field('nozzleMin', t('box.filaments.edit.nozzle_min'), (id) => <Unit id={id} value={d.nozzleMin} unit="°C" onChange={(v) => set('nozzleMin', num(v))} />)}
         {field('nozzleMax', t('box.filaments.edit.nozzle_max'), (id) => <Unit id={id} value={d.nozzleMax} unit="°C" onChange={(v) => set('nozzleMax', num(v))} />, maxTemp == null ? undefined : beyond ? t('box.filaments.edit.beyond_nozzle', { max: maxTemp }) : t('box.filaments.edit.nozzle_limit_hint', { max: maxTemp }))}
         {field('boxMax', t('box.filaments.edit.box_max'), (id) => <Unit id={id} value={d.boxMax} unit="°C" onChange={(v) => set('boxMax', num(v))} />, t('box.filaments.edit.box_max_hint'))}
-        {field('chamber', t('box.filaments.edit.chamber'), (id) => <Unit id={id} value={d.chamber} unit="°C" onChange={(v) => set('chamber', num(v))} />)}
+        {field('chamber', t('common.chamber'), (id) => <Unit id={id} value={d.chamber} unit="°C" onChange={(v) => set('chamber', num(v))} />)}
         <div className="col-span-2 grid gap-1">
           <label className="flex items-center gap-3">
             <Toggle checked={d.support} onChange={(v) => set('support', v)} label={t('box.filaments.edit.support')} />

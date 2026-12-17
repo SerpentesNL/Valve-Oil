@@ -132,7 +132,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
               <th className="w-8 pl-4!" />
               <th>{t('tune.soak.col_date')}</th>
               <th className="text-right">{t('tune.soak.bed')}</th>
-              <th className="text-right">{t('tune.soak.chamber')}</th>
+              <th className="text-right">{t('common.chamber')}</th>
               <th>{t('tune.soak.mesh')}</th>
               <th className="text-right">{t('tune.soak.col_bed_at_temp')}</th>
               <th>{t('tune.soak.stopped_moving')}</th>
