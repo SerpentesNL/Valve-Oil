@@ -135,7 +135,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
   const colorsCss = useMemo(cssVars, [isDark])
   const hasObjects = objectPaths.length > 0
   // A new value whenever what the cached drawing holds, other than the view and the current layer's pieces, changes.
-  const statics = useMemo(() => ({}), [colorsCss, fx, fy, settings, bed, parts, hasObjects, prev, active, props.colors, isDark])
+  const statics = useMemo(() => ({ colorsCss, fx, fy, settings, bed, parts, hasObjects, prev, active, colors: props.colors, isDark }), [colorsCss, fx, fy, settings, bed, parts, hasObjects, prev, active, props.colors, isDark])
   const cache = useRef<{ canvas: HTMLCanvasElement; view: string; statics: object; run: object | null; drawn: number } | null>(null)
 
   // ---- view ----
@@ -164,16 +164,24 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
     if (fitPrint && printFits) fitRect(bounds, 1.1)
     else fitRect(bedBox, 1)
   }, [fitPrint, printFits, bounds, bedBox, fitRect])
-  const minScale = () => {
-    const { w, h } = size.current
-    return (Math.min(w / (bedBox.x.max - bedBox.x.min), h / (bedBox.y.max - bedBox.y.min)) || 1) * 0.5
-  }
   /** The view zoomed by `factor` about a point on screen, within the zoom limits. */
-  const zoomed = (v: View, factor: number, cx: number, cy: number): View => {
-    const s = Math.min(Math.max(v.s * factor, minScale()), minScale() * 120)
-    const k = s / v.s
-    return { s, tx: cx - (cx - v.tx) * k, ty: cy - (cy - v.ty) * k }
-  }
+  const zoomed = useCallback(
+    (v: View, factor: number, cx: number, cy: number): View => {
+      const { w, h } = size.current
+      const minScale = (Math.min(w / (bedBox.x.max - bedBox.x.min), h / (bedBox.y.max - bedBox.y.min)) || 1) * 0.5
+      const s = Math.min(Math.max(v.s * factor, minScale), minScale * 120)
+      const k = s / v.s
+      return { s, tx: cx - (cx - v.tx) * k, ty: cy - (cy - v.ty) * k }
+    },
+    [bedBox],
+  )
+  const toScreen = useCallback(
+    (x: number, y: number): [number, number] => {
+      const { s, tx, ty } = view.current
+      return [x * s * fx + tx, y * s * fy + ty]
+    },
+    [fx, fy],
+  )
 
   // ---- drawing ----
   const draw = useCallback(() => {
@@ -378,7 +386,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
         ctx.stroke()
       }
     }
-  }, [colorsCss, fx, fy, settings, bed, parts, hasObjects, objectPaths, prev, active, next, current, statics, props.colors, props.toolhead, props.onExclude, isDark, layers.length])
+  }, [colorsCss, fx, fy, settings, bed, parts, hasObjects, objectPaths, prev, active, next, current, statics, props.colors, props.toolhead, props.onExclude, isDark, layers.length, toScreen])
 
   const schedule = useCallback(() => {
     if (!frame.current) frame.current = requestAnimationFrame(() => drawRef.current())
@@ -391,11 +399,6 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
     if (shown) schedule()
   }, [shown, schedule])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
-
-  function toScreen(x: number, y: number): [number, number] {
-    const { s, tx, ty } = view.current
-    return [x * s * fx + tx, y * s * fy + ty]
-  }
 
   // Refit when the file, the fit, or the flips change, unless the view was moved by hand since.
   const fitRef = useRef(fit)
@@ -437,7 +440,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
       moved.current = true
       schedule()
     },
-    [schedule, bedBox],
+    [schedule, zoomed],
   )
 
   useImperativeHandle(ref, () => ({

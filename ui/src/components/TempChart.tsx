@@ -110,6 +110,7 @@ export function TempChart({ className = '' }: { className?: string }) {
   const lines = useMemo(
     () => shown.map((x) => ({ x, target: path(data[x.obj].targets, data[x.obj].targetsFirst, 'last'), temp: path(data[x.obj].temps, data[x.obj].first, 'mean') })),
     // path reads the scales, which follow from these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [shown, data, W, H, win, n, bottom, top, step],
   )
 

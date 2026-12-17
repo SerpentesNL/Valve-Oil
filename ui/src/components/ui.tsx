@@ -159,7 +159,7 @@ export function useModalFocus(open: boolean, surfaceRef: RefObject<HTMLElement |
         if (trigger?.isConnected) trigger.focus()
       })
     }
-  }, [open])
+  }, [open, surfaceRef])
 }
 
 /**

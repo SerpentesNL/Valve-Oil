@@ -89,7 +89,9 @@ export function MacrosTab() {
 export function MacrosActions() {
   const [open, setOpen] = useState(false)
   // The printer refuses a save during a print, and the operator's macros aren't shown then.
-  const canAdd = useUserMacrosAvailable() && !useJobActive()
+  const available = useUserMacrosAvailable()
+  const jobActive = useJobActive()
+  const canAdd = available && !jobActive
   return (
     <span className="inline-flex flex-wrap items-center gap-2.5">
       {canAdd && (

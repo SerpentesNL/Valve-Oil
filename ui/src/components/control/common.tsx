@@ -152,6 +152,8 @@ export function Slider({
     () => () => {
       if (keyTimer.current) commit()
     },
+    // Only on unmount. commit reads the value, the handler, and the draft through refs, and its setters stay the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   const snap = (v: number) => Math.min(max, Math.max(min, min + Math.round((v - min) / step) * step))

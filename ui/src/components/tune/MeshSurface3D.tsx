@@ -270,7 +270,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
       ctx.fillText(t.label, t.cx, t.cy + 0.5)
     }
     drawPrinter(ctx, view, bed, width < 560 ? 36 : 46, dpr, { surface, line, warn, accentInk, ink: ink2 })
-  }, [grid, bed, zMin, zMax, zBoxMin, zBoxMax, wireframe, flatAt, markers, width, height, project, unit, theme])
+  }, [grid, bed, zMin, zMax, zBoxMin, zBoxMax, wireframe, flatAt, markers, width, height, project, unit, theme, view])
 
   useEffect(draw, [draw])
   // Redraw when the theme changes the colours.

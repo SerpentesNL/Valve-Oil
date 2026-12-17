@@ -61,6 +61,8 @@ export function useThemeChange(fn: () => void) {
     const mo = new MutationObserver(fn)
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     return () => mo.disconnect()
+    // fn as first given, as above. Callers pass a new function each render that does the same thing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 }
 
@@ -75,5 +77,5 @@ export function useWheelZoom(canvas: RefObject<HTMLCanvasElement | null>, setVie
     }
     c.addEventListener('wheel', onWheel, { passive: false })
     return () => c.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [canvas, setView])
 }

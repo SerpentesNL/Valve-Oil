@@ -66,6 +66,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
     return () => {
       live = false
     }
+    // Read once per file. Whether a Box is connected only decides the rescan, and a Box connecting later reads nothing again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filename])
 

@@ -38,6 +38,7 @@ export function useStatusRead<T>(path: string, parse: (raw: unknown) => T | null
     }
     setLoaded(true)
     // The path, the parser, and what's passed with them don't change while the section is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

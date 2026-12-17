@@ -177,6 +177,7 @@ export function BedSoakCard() {
         return run == null || run.meshes.length < status.meshes
       },
     )
+    // liveKey stands for the status the read uses (the file and its mesh count) and what calls for another read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveKey, loadRun])
 
@@ -205,6 +206,8 @@ export function BedSoakCard() {
     const bedNow = st.status.heater_bed?.temperature as number | undefined
     const chamberNow = chamberTemp(st)
     setLiveTemps((t) => [...t.filter((s) => s[0] > last && s[0] < elapsed), [elapsed, bedNow ?? null, chamberNow ?? null]])
+    // One sample each time the test reports its time. The run file's temperatures only trim what's kept, and a new
+    // one isn't a new sample.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status.elapsed])
 

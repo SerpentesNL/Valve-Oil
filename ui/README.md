@@ -145,8 +145,9 @@ To add a language, copy `src/i18n/locales/en/` to the language's code, translate
 
 ```sh
 npm run typecheck
+npm run lint      # React's hooks rules, from eslint.config.js
 npm test          # the logic ported from the Fluidd fork, with its tests, and the UI's own parsing, calculations, and printer commands
-npm run build     # also runs scripts/check-i18n.mjs
+npm run build     # also runs the lint and scripts/check-i18n.mjs
 ```
 
 A spec ported from Fluidd or its fork keeps its `__tests__` folder and file name (`src/qidi/__tests__/qidi-box.test.ts` is the fork's `qidi-box.spec.ts`), so it can be compared with the source. The UI's own tests sit beside the file they test (`fs.test.ts` beside `fs.ts`), and a screen's small files can share one, as in `src/components/system/system.test.ts`. Every function that builds a command for the printer needs a test of the exact text it sends, so it goes in a module that doesn't import `src/state/printer.ts`, which reads the page's address when loaded: `src/state/box-model.ts`, `src/state/preset-gcode.ts`, `src/components/control/gcode.ts`. A test that needs `runGcode` stubs `location` first, as `gcode.test.ts` does.
