@@ -244,8 +244,9 @@ export class Read<T> {
         this.store.set({ value: v, error: null, stale: this.staleAgain || lost, loading: false })
       },
       (error) => {
-        // No retry by itself. The next screen showing it, change, or connection reads again.
-        this.failed = true
+        // No retry by itself. The next screen showing it, change, or connection reads again. A read the lost
+        // connection failed is read again when it opens.
+        if (at === epoch && client.state === 'open') this.failed = true
         this.store.set((s) => ({ ...s, error, stale: true, loading: false }))
       },
     ).finally(() => {
