@@ -390,8 +390,11 @@ export function requestPaste(text: string, run = false) {
   if (!x || !text) return
   const lines = pasteLines(text)
   if (lines.length > 1) return patch({ pasteAsk: { lines, flagged: flaggedLines(lines), bracketed: x.term.modes.bracketedPasteMode } })
-  x.term.paste(lines[0] ?? '')
-  if (run) sendInput('\r')
+  const line = lines[0] ?? ''
+  x.term.paste(line)
+  // Paste and run asks first, as Enter does, when the line stops a print that's printing or paused.
+  if (run && session.get().atPrompt && printing() && stopsPrint(line)) patch({ confirmStop: line })
+  else if (run) sendInput('\r')
   x.term.focus()
 }
 

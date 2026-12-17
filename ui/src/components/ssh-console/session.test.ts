@@ -1,5 +1,5 @@
 // The console's session with a stand-in terminal and socket: xterm.js's chunk failing to load the first time the
-// console opens, as when the connection drops just then, and Enter on a line that stops a print.
+// console opens, as when the connection drops just then, and Enter or Paste and run on a line that stops a print.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fake, fakeStorage, resetFake } from '../../state/test-moonraker'
 
@@ -13,6 +13,7 @@ const chunk = vi.hoisted(() => ({
   screen: '',
   cursorX: 0,
   onData: null as null | ((data: string) => void),
+  pasted: [] as string[],
   osc: null as null | ((data: string) => boolean),
 }))
 vi.mock('./xterm', () => {
@@ -25,6 +26,7 @@ vi.mock('./xterm', () => {
     rows: 24,
     onData: (fn: (data: string) => void) => (chunk.onData = fn),
     parser: { registerOscHandler: (_: number, fn: (data: string) => boolean) => (chunk.osc = fn) },
+    paste: (text: string) => chunk.pasted.push(text),
     registerMarker: () => ({ line: 0, isDisposed: false, dispose: () => {} }),
     buffer: {
       active: {
@@ -47,7 +49,7 @@ const sockets: { url: string; sent: string[]; onmessage?: (ev: { data: unknown }
 beforeEach(() => {
   vi.resetModules()
   resetFake()
-  Object.assign(chunk, { offline: true, loads: 0, screen: '', cursorX: 0, onData: null, osc: null })
+  Object.assign(chunk, { offline: true, loads: 0, screen: '', cursorX: 0, onData: null, osc: null, pasted: [] })
   sockets.length = 0
   vi.stubGlobal('localStorage', fakeStorage())
   vi.stubGlobal('document', { hidden: false, addEventListener: () => {}, createElement: () => ({ addEventListener: () => {} }) })
@@ -120,4 +122,29 @@ it('asks before Enter runs a typed line that stops a print, printing or paused, 
   chunk.screen = '$ sudo reboot'
   type('\r')
   expect(socket.sent).toEqual(['\r'])
+})
+
+it('asks before Paste and run runs a line that stops a print, and runs any other at once', async () => {
+  chunk.offline = false
+  const { session, start, answerStop, requestPaste } = await import('./session')
+  start()
+  await vi.waitFor(() => expect(sockets).toHaveLength(1))
+  const socket = sockets[0]
+  socket.onmessage!({ data: JSON.stringify({ type: 'attached', session: 'k1' }) })
+  chunk.screen = '$ '
+  chunk.cursorX = 2
+  chunk.osc!('B')
+  fake.printer.status.print_stats = { state: 'paused' }
+
+  requestPaste('sudo systemctl restart klipper', true)
+  expect(chunk.pasted).toEqual(['sudo systemctl restart klipper'])
+  expect(session.get().confirmStop).toBe('sudo systemctl restart klipper')
+  expect(socket.sent).toEqual([])
+  answerStop(true)
+  expect(socket.sent).toEqual(['\r'])
+
+  socket.sent.length = 0
+  requestPaste('df -h', true)
+  expect(socket.sent).toEqual(['\r'])
+  expect(session.get().confirmStop).toBeNull()
 })
