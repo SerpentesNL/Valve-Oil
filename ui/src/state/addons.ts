@@ -6,7 +6,7 @@
 import { createStore, patcher, useStore } from '../lib/store'
 import { readIdList } from '../lib/storage'
 import { errorText, saveLocal } from '../lib/browser'
-import { client, printer } from './printer'
+import { printer, serviceOrigin } from './printer'
 import { t } from '../i18n'
 import {
   parseVoAddonsJob,
@@ -47,9 +47,7 @@ export function useAddons() {
   return useStore(addons, (s) => s)
 }
 
-// Valve Oil UI talks only to the web server that served it. In development the dev server proxies /vo-addons to the
-// printer or the fake, so the page's own origin is used there too.
-const apiBase = () => voAddonsApiBase(import.meta.env.DEV ? location.origin : client.httpBase, location)
+const apiBase = () => voAddonsApiBase(serviceOrigin(), location)
 
 /** Calls the add-ons API; panels use it for their own actions, such as a link code or joining a network. */
 export function addonsRequest(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>): Promise<unknown> {

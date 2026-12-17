@@ -13,7 +13,7 @@
 import { createStore, patcher, useStore } from '../lib/store'
 import { getRenamedItem, readIdList } from '../lib/storage'
 import { errorText, saveBlob, saveLocal } from '../lib/browser'
-import { client, printer, type PrinterState } from './printer'
+import { printer, serviceOrigin, type PrinterState } from './printer'
 import {
   parseVoCheckNowAnswer,
   parseVoKlipperAnswer,
@@ -147,9 +147,7 @@ export const valveOil = createStore<ValveOilState>({
 
 const patch = patcher(valveOil)
 
-// Valve Oil UI talks only to the Moonraker of the web server that served it. In development the dev server proxies
-// /vo-status to the printer or the fake (vite.config.ts), so the page's own origin is used there too.
-const apiBase = () => voStatusApiBase(import.meta.env.DEV ? location.origin : client.httpBase, location)
+const apiBase = () => voStatusApiBase(serviceOrigin(), location)
 
 async function request(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>) {
   const base = apiBase()

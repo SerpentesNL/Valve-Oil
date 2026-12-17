@@ -2,7 +2,7 @@
 // /vo-filaments/api. Two stores: the Box pickers' filaments, read from the service's QIDI shape, and the whole library
 // for the Filaments page. A change saved on the page updates both, so every picker offers it at once.
 import { createStore, patcher, useStore } from '../lib/store'
-import { client, onKlippyReady, printer, usePrinter, type PrinterState } from './printer'
+import { onKlippyReady, printer, serviceOrigin, usePrinter, type PrinterState } from './printer'
 import type { Lists } from './box-model'
 import {
   libraryFilaments,
@@ -17,9 +17,7 @@ import {
   type VoLibrary,
 } from './filament-library-model'
 
-// Valve Oil UI talks only to the web server that served it. In development the dev server proxies /vo-filaments to the
-// printer or the fake, so the page's own origin is used there too.
-const apiBase = () => voFilamentsApiBase(import.meta.env.DEV ? location.origin : client.httpBase, location)
+const apiBase = () => voFilamentsApiBase(serviceOrigin(), location)
 
 function request(path: string, body?: Record<string, unknown>) {
   const base = apiBase()

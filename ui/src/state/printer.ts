@@ -58,6 +58,13 @@ export type PrinterState = {
 
 export const client = new MoonrakerClient(resolveMoonrakerOrigin())
 
+/**
+ * Where Valve Oil's services beside Moonraker are asked (/vo-status, /vo-addons, /vo-filaments): Valve Oil UI talks only
+ * to the web server that served it. In development the dev server proxies them to the printer or the fake
+ * (vite.config.ts), so the page's own origin is used there too.
+ */
+export const serviceOrigin = () => (import.meta.env.DEV ? location.origin : client.httpBase)
+
 // ---- the last state this browser saw, to start from: a page shows the printer as it last was while Klipper's live
 // state is read again (about a second and a half on a Max 4), as it does while Klipper restarts. Screens draw at
 // once and keep their shape, and what needs Klipper waits for it to be ready. ----
