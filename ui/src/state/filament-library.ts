@@ -43,13 +43,18 @@ export async function loadFilamentLists(attempt = 0) {
   retryTimer = null
   let database = null
   let unread = false
+  let missing = false
   try {
     const shape = parseQidiShape(await request('/qidi.json'))
     database = shape ? libraryFilaments(shape) : null
-  } catch {
+  } catch (e) {
     unread = true
+    missing = e instanceof VoFilamentsError && e.status === 404
   }
-  filamentLists.set({ database, databaseError: !database?.length })
+  // A read that failed keeps the filaments read before, so a brief outage doesn't take the pickers away. A printer
+  // that answers it has no filament service has none.
+  if (unread && !missing) filamentLists.set({ database: filamentLists.get().database, databaseError: true })
+  else filamentLists.set({ database, databaseError: !database?.length })
   loaded = !unread
   if (unread && attempt < RETRIES) retryTimer = setTimeout(() => void loadFilamentLists(attempt + 1), RETRY_MS)
 }
