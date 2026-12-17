@@ -5,10 +5,13 @@
    rust/rust-toolchain.toml pins.
 2. The interface tests in installer/tests/interface/ against a build of the program for this machine, one test module
    per worker process.
-3. scripts/rust_licenses.py --check.
-4. scripts/build_vo_services.py, which builds the printers' program in its pinned container and fails when the
-   committed installer/system/vo_services/vo-services isn't that build, as after a source change without a rebuild.
-   It runs alongside the rest, from the start, and prints when they're done.
+3. The Klipper tests that cross-check vo_klippy.so's functions against Klipper's own Python, with a build of the
+   library for this machine named by VO_KLIPPY_LIB. They need cffi (installer/tests/requirements.txt).
+4. scripts/rust_licenses.py --check.
+5. scripts/build_vo_services.py, which builds the printers' program and vo_klippy.so in its pinned container and
+   fails when the committed installer/system/vo_services/vo-services or installer/system/klipper_tree/vo_klippy.so
+   isn't that build, as after a source change without a rebuild. It runs alongside the rest, from the start, and
+   prints when they're done.
 """
 from __future__ import annotations
 
@@ -23,6 +26,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = REPO_ROOT / "rust"
 INTERFACE_TESTS = REPO_ROOT / "installer/tests/interface"
 PROGRAM_ENV = "VO_SERVICES_BIN"
+LIBRARY_ENV = "VO_KLIPPY_LIB"
+# The Klipper tests with a class that runs only where LIBRARY_ENV names a build of the library
+LIBRARY_TESTS = ("installer.tests.klipper.test_bulk_sensor_native",
+                 "installer.tests.klipper.test_resonance_sweep_native")
 
 
 def step(name: str, command: list[str], *, cwd: Path = REPO_ROOT, env: dict[str, str] | None = None) -> bool:
@@ -48,6 +55,17 @@ def interface_tests(program: Path, jobs: int) -> bool:
     print(f"-- interface tests: {len(results) - len(failed)} of {len(results)} modules passed ({tests} tests)",
           flush=True)
     return not failed
+
+
+def library_tests(cargo: list[str], failed: list[str]) -> None:
+    """Build vo_klippy for this machine and run the Klipper tests that cross-check it."""
+    if not step("library build", [*cargo, "build", "--locked", "-p", "vo-klippy"], cwd=WORKSPACE):
+        failed.append("library build")
+        return
+    suffix = ".dylib" if sys.platform == "darwin" else ".so"
+    env = dict(os.environ, **{LIBRARY_ENV: str(WORKSPACE / f"target/debug/libvo_klippy{suffix}")})
+    if not step("library tests", [sys.executable, "-m", "unittest", *LIBRARY_TESTS], env=env):
+        failed.append("library tests")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,6 +99,13 @@ def main(argv: list[str] | None = None) -> int:
     if "host build" not in failed:
         if not interface_tests(WORKSPACE / "target/debug/vo-services", args.jobs):
             failed.append("interface tests")
+    try:
+        import cffi  # noqa: F401
+    except ImportError:
+        print("-- library tests need cffi: python3 -m pip install -r installer/tests/requirements.txt", flush=True)
+        failed.append("library tests")
+    else:
+        library_tests(cargo, failed)
     if not step("license notices", [sys.executable, "scripts/rust_licenses.py", "--check"]):
         failed.append("license notices")
 

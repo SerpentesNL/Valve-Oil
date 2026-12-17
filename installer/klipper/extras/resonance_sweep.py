@@ -219,9 +219,26 @@ class TestProgress:
         except Exception:
             logging.exception("vo_resonance_sweep: test progress")
 
-    def begin(self, axis):
+    @staticmethod
+    def _axis_name(axis):
+        """x, y, or z for a test along one axis, else None. Shake&Tune
+        passes directions, which Klipper names axis=1.000,0.000,0.000."""
         name = axis.get_name() if callable(getattr(axis, 'get_name', None)) \
             else None
+        if name in ('x', 'y', 'z'):
+            return name
+        get_dir = getattr(axis, 'get_dir', None)
+        if callable(get_dir):
+            direction = list(get_dir())
+            for i, d in enumerate(direction[:3]):
+                if abs(d) > 0.999 and not any(
+                        abs(o) > 0.001 for j, o in enumerate(direction)
+                        if j != i):
+                    return 'xyz'[i]
+        return None
+
+    def begin(self, axis):
+        name = self._axis_name(axis)
         test = {'axis': name, 'start': None, 'end': None, 'marks': []}
         self.test = test
         self._at_queue_end(lambda pt: test.__setitem__('start', pt))

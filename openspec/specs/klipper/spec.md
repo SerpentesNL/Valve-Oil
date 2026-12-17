@@ -87,7 +87,7 @@ Normal install and update SHALL install the package's Klipper tree (`klipper/`, 
 
 #### Scenario: The tree is installed for supported firmware
 - **WHEN** install or update runs on firmware listed under `system_optimizations.klipper_tree.qidi_modules` and QIDI's live compiled modules match that list
-- **THEN** it stages the tree with the printer's overlay, every package extra module, QIDI's compiled modules (each copied from `~/klipper`, or linked from the tree it replaces when QIDI's file and that tree's copy both hold the pinned bytes), and the prebuilt C helper library as the newest file in its directory, writes the tree's marker last, and moves it into place, keeping the replaced tree until the host transaction ends
+- **THEN** it stages the tree with the printer's overlay, every package extra module, QIDI's compiled modules (each copied from `~/klipper`, or linked from the tree it replaces when QIDI's file and that tree's copy both hold the pinned bytes), the prebuilt C helper library as the newest file in its directory, and the prebuilt Rust library `vo_klippy.so`, writes the tree's marker last, and moves it into place, keeping the replaced tree until the host transaction ends
 - **AND** it compiles the tree's Python modules with Klipper's Python before moving it into place, so Klipper's first start on the tree doesn't, and a module that doesn't compile is left for Klipper to report
 - **AND** it installs the launcher and the `klipper.service` drop-in that starts Klipper through it
 - **AND** QIDI's `~/klipper` is left unchanged
@@ -146,6 +146,7 @@ Normal install and update SHALL install the package's Klipper tree (`klipper/`, 
 - **WHEN** `scripts/build_klipper_chelper.py` builds `klipper/klippy/chelper` with the printers' toolchain
 - **THEN** the library and the digest of its sources match the package's pinned build
 - **AND** the tree's prepared C declarations are the ones cffi makes from the declarations in `klippy/chelper/__init__.py`
+- **AND** `scripts/build_vo_services.py` builds the tree's `vo_klippy.so` to the package's pinned build, linked against no shared library, and the tree's prepared C declarations include its functions
 
 #### Scenario: Klipper starts without parsing its C declarations
 - **WHEN** Valve Oil's Klipper opens its C helper library
@@ -287,6 +288,18 @@ While the toolhead moves, Valve Oil's Klipper SHALL send the boards motor steps 
 #### Scenario: Block during a resonance test
 - **WHEN** Klipper's main loop is held for 1.5 s during a resonance test, and the accelerometer's queued samples hold it again for 0.2–0.6 s at a time afterwards
 - **THEN** the boards can run out of steps, and the underrun is reported as for any other
+
+#### Scenario: Accelerometer samples on Valve Oil's Klipper
+- **WHEN** an accelerometer that sends three 16-bit axes per sample, such as an LIS2DW, streams samples on Valve Oil's Klipper
+- **THEN** its samples wait outside Klipper's main loop until a batch is read and are decoded together, and every reader gets the values Klipper's own decoding gives
+- **AND** where `vo_klippy.so` is missing or doesn't load, Klipper decodes them as before and says so in its log
+
+#### Scenario: Resonance test moves on Valve Oil's Klipper
+- **WHEN** a resonance test along X, Y, or a direction between them runs on Valve Oil's Klipper, and printer.cfg's `max_accel` allows the test's acceleration
+- **THEN** `vo_klippy.so` makes the test's sequence, the same values Klipper's and Shake&Tune's generators give, plans the test's moves, and queues them for the boards in place of Klipper's lookahead, with the motion stock Klipper's moves give, and the console and the X/Y step-loss monitor see each whole hertz at the print time stock gives
+- **AND** a test that would leave the axis limits, counting the distance a stop during it could take, is refused before the toolhead moves
+- **AND** where Klipper falls so far behind that the boards would run out of the test's steps, the toolhead decelerates to a stop at the test's acceleration, and the test ends with an error saying Klipper fell behind, once the acceleration limits and input shaper are put back
+- **AND** without the library, for a test with a Z component, or where printer.cfg's `max_accel` would lower the test's acceleration, the test runs through Klipper's moves as before
 
 #### Scenario: Catching up after a block
 - **WHEN** Klipper's main loop was held while the toolhead moves on Valve Oil's Klipper, or the toolhead starts moving after it was still, and steps are now less than 1.7 s ahead of the boards

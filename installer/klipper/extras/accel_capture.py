@@ -172,21 +172,37 @@ class Stream:
             return self.reactor.NEVER
         return eventtime + .1
     def _take(self, msg):
-        data = msg.get('data') if isinstance(msg, dict) else None
-        if not data:
+        if not isinstance(msg, dict):
+            return
+        data = msg.get('data')
+        # Valve Oil's Klipper also gives an LIS2DW's batch as one array('d')
+        # of time, x, y, z.
+        samples = msg.get('samples')
+        if not data and not samples:
             return
         windows = self.windows
-        if self.index < len(windows) and len(data[0]) == 4:
-            # The whole batch inside the current window, flattened in C.
-            values = array.array("d", itertools.chain.from_iterable(data))
+        values = None
+        if self.index < len(windows):
+            if samples:
+                values = samples
+            elif len(data[0]) == 4:
+                # Flattened in C.
+                values = array.array(
+                    "d", itertools.chain.from_iterable(data))
+                if len(values) != 4 * len(data):
+                    values = None
+        if values is not None:
+            # The whole batch inside the current window.
             window = windows[self.index]
             times = values[0::4]
-            if len(values) == 4 * len(data) and min(times) >= window[1] \
+            if min(times) >= window[1] \
                     and (window[2] is None or max(times) <= window[2]):
-                self.last_time = data[-1][0]
+                self.last_time = values[-4]
                 self._write(window[0], values)
                 self._check_done()
                 return
+        if not data:
+            data = [samples[i:i + 4] for i in range(0, len(samples), 4)]
         values = array.array("d")
         name = None
         for sample in data:

@@ -233,6 +233,12 @@ defs_serialqueue = """
     void serialqueue_get_stats(struct serialqueue *sq, char *buf, int len);
     int serialqueue_extract_old(struct serialqueue *sq, int sentq
         , struct pull_queue_message *q, int max);
+    typedef void (*fastsink_cb)(void *ctx, double eventtime
+        , uint8_t *data, int len);
+    struct fastsink *serialqueue_add_fastsink(struct serialqueue *sq
+        , uint8_t *prefix, int prefix_len, fastsink_cb cb, void *ctx);
+    void serialqueue_free_fastsink(struct serialqueue *sq
+        , struct fastsink *fs);
 """
 
 defs_trdispatch = """
@@ -258,13 +264,91 @@ defs_std = """
     void free(void*);
 """
 
+# Valve Oil: vo_klippy.so's functions (klippy/vo_klippy.py), a library of its
+# own that opens with this FFI, declared here so _chelper_cdef.py holds them
+# parsed too
+defs_vo_klippy = """
+    size_t vo_bulk_ring_bytes(uint32_t slots);
+    int32_t vo_bulk_ring_init(void *ring, size_t bytes, uint32_t slots
+        , uint32_t prefix_len);
+    void vo_bulk_ring_sink(void *ring, double eventtime, uint8_t *data
+        , int32_t len);
+    void vo_bulk_ring_clear(void *ring);
+    uint32_t vo_bulk_ring_pending(void *ring);
+    uint64_t vo_bulk_ring_dropped(void *ring);
+    struct vo_bulk_decode_args {
+        int64_t last_sequence;
+        int32_t samples_per_block;
+        int32_t bytes_per_sample;
+        double time_base;
+        double chip_base;
+        double inv_freq;
+        int32_t axis_index[3];
+        double axis_scale[3];
+        int32_t round6;
+    };
+    struct vo_bulk_decode_result {
+        uint32_t samples;
+        uint32_t frames;
+        int64_t last_chip_clock;
+    };
+    int32_t vo_bulk_decode(void *ring, const struct vo_bulk_decode_args *a
+        , double *out, uint32_t out_samples
+        , struct vo_bulk_decode_result *r);
+
+    typedef void (*vo_trapq_append_fn)(void *tq, double print_time
+        , double accel_t, double cruise_t, double decel_t
+        , double start_pos_x, double start_pos_y, double start_pos_z
+        , double axes_r_x, double axes_r_y, double axes_r_z
+        , double start_v, double cruise_v, double accel);
+    struct vo_sweep_args {
+        const double *seq;
+        uint32_t count;
+        double start_pos[3];
+        double dir[3];
+        double end_accel;
+    };
+    struct vo_sweep_bounds {
+        double min_pos[3];
+        double max_pos[3];
+        double max_v;
+        double max_accel;
+        double test_accel;
+    };
+    struct vo_sweep_out {
+        double end_time;
+        double end_pos[3];
+        double end_v;
+        double freq;
+        int32_t new_hz;
+        int32_t done;
+    };
+    size_t vo_sweep_bytes(void);
+    int32_t vo_sweep_init(void *state, size_t bytes
+        , const struct vo_sweep_args *a, struct vo_sweep_bounds *bounds);
+    int32_t vo_sweep_append(void *state, void *tq, vo_trapq_append_fn append
+        , double print_time, double max_duration, struct vo_sweep_out *out);
+    int32_t vo_sweep_stop(void *state, void *tq, vo_trapq_append_fn append
+        , double print_time, double accel, struct vo_sweep_out *out);
+    struct vo_sweep_gen {
+        double freq_start;
+        double freq_end;
+        double accel_per_hz;
+        double hz_per_sec;
+        double sweeping_accel;
+        double sweeping_period;
+    };
+    int64_t vo_sweep_generate(const struct vo_sweep_gen *gen, double *out
+        , uint64_t capacity);
+"""
+
 defs_all = [
     defs_pyhelper, defs_serialqueue, defs_std, defs_stepcompress,
     defs_steppersync, defs_itersolve, defs_trapq, defs_trdispatch,
     defs_kin_cartesian, defs_kin_corexy, defs_kin_corexz, defs_kin_delta,
     defs_kin_deltesian, defs_kin_polar, defs_kin_rotary_delta, defs_kin_winch,
     defs_kin_extruder, defs_kin_shaper, defs_kin_idex,
-    defs_kin_generic_cartesian, defs_phase_shift,
+    defs_kin_generic_cartesian, defs_phase_shift, defs_vo_klippy,
 ]
 
 # Update filenames to an absolute path
@@ -360,6 +444,15 @@ def _declared_ffi():
         ffi.cdef(d)
     return ffi
 
+# Valve Oil: the FFI with defs_all declared, without building or opening
+# c_helper.so, for vo_klippy.so
+FFI_declared = None
+def get_declared_ffi():
+    global FFI_declared
+    if FFI_declared is None:
+        FFI_declared = _declared_ffi()
+    return FFI_declared
+
 # Return the Foreign Function Interface api to the caller
 def get_ffi():
     global FFI_main, FFI_lib, pyhelper_logging_callback
@@ -367,7 +460,7 @@ def get_ffi():
         # Check if library needs to be built, and build if so
         destlib = check_build_c_library()
         # Open library
-        FFI_main = _declared_ffi()
+        FFI_main = get_declared_ffi()
         FFI_lib = FFI_main.dlopen(destlib)
         # Setup error logging
         pyhelper_logging_callback = FFI_main.callback("void func(const char *)",
