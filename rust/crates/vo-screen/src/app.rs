@@ -6,6 +6,7 @@
 //! each on a timer of its own; otherwise, with nothing changing, the loop sleeps until the next second's temperature
 //! sample.
 
+mod bed_screws;
 mod dry;
 mod pace;
 mod power_loss;
@@ -114,6 +115,8 @@ enum Req {
     BedDry,
     /// One full-calibration command, whose reply alone confirms the saved step.
     Calibration(u64),
+    /// One of Bed screws' commands, by the page's command generation.
+    BedScrews(u64),
     /// A home or a move without homing from Control, counted until Klipper finishes it.
     Move,
     /// A spool tag write, with its slot, filament, format, and the job number before it, for the toast when its card was
@@ -965,6 +968,7 @@ impl App {
             }
             Action::Calibration(calibration::Act::OpenPrintTune) if self.state.printer.job_active() => self.open_tune(),
             Action::Calibration(_) => {}
+            Action::BedScrews(a) => self.bed_screws_act(a),
             Action::Klipper(a) => self.klipper_act(a),
             Action::Settings(a) => self.settings_act(a),
             Action::ProbeNotice(a) => self.probe_notice_act(a),
@@ -1175,6 +1179,7 @@ impl App {
             Incoming::Disconnected => {
                 self.state.connected = false;
                 calibration::interrupted(&mut self.view.settings.calibration);
+                crate::screens::bed_screws::interrupted(&mut self.view.settings.bed_screws);
                 self.klippy_lost();
                 self.pending.clear();
                 self.forget_requests();
@@ -1480,6 +1485,7 @@ impl App {
                 self.dirty = true;
             }
             Req::Calibration(_) => {}
+            Req::BedScrews(id) => self.bed_screws_answered(id, None),
             Req::TagWrite(slot, filament, format, after) => self.tag_ended((slot, filament, format, after), None),
             Req::TagFormat => {
                 self.state.tag_format = TagFormat::from_value(&v["value"]);
@@ -1608,6 +1614,7 @@ impl App {
                 self.dirty = true;
             }
             Req::Calibration(_) => {}
+            Req::BedScrews(id) => self.bed_screws_answered(id, Some(message)),
             Req::Files(r) => self.files_refused(r, message),
             Req::ProbeNotice => {
                 self.note(format_args!("refused: {message}"));
@@ -1670,6 +1677,7 @@ impl App {
                     if method == "notify_klippy_shutdown" { Klippy::Shutdown } else { Klippy::Disconnected };
                 self.klippy_lost();
                 calibration::interrupted(&mut self.view.settings.calibration);
+                crate::screens::bed_screws::interrupted(&mut self.view.settings.bed_screws);
                 self.caselight_klippy_lost();
                 self.klippy_changed();
                 self.dirty = true;
@@ -1727,6 +1735,7 @@ impl App {
                     if let Some(step) = settings.calibration.running() {
                         settings.motion.report(step, line, Instant::now());
                     }
+                    self.dirty |= crate::screens::bed_screws::report(&self.state, &mut settings.bed_screws, line);
                     self.state.console.push(line.to_string());
                     self.trim_console();
                 }
@@ -1738,6 +1747,7 @@ impl App {
     /// Reads what a status change makes necessary: the printing file's metadata, unless Moonraker refused it lately.
     fn after_status(&mut self) {
         self.dry_status();
+        self.bed_screws_status();
         let now = Instant::now();
         if self.state.spoolman {
             let ids: std::collections::BTreeSet<u64> = crate::data::spoolman::slot_spools(&self.state.printer)

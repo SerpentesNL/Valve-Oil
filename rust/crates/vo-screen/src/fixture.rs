@@ -53,6 +53,9 @@
 //! {"view": {"tab": "settings", "pane": "network", "edit": {"what": "password", "ssid": "Guest", "text": "abc"}}}
 //! ```
 //!
+//! Settings → Calibration → Bed screws goes in `view.bed_screws` (see `screens::bed_screws::from_fixture`), and its
+//! questions are `view.dialog` `bed_screws_check` and `bed_screws_by_hand`.
+//!
 //! Thumbnail paths are relative to the file; an `.svg` thumbnail is drawn as a PNG one would be. The screensavers'
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
 
@@ -167,6 +170,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         Some("resume_print") => Some(Dialog::ResumePrint),
         Some("discard_print") => Some(Dialog::DiscardPrint),
         Some("dry_bed") => Some(Dialog::DryBed),
+        Some("bed_screws_check") => Some(Dialog::BedScrews(crate::screens::bed_screws::Ask::Check)),
+        Some("bed_screws_by_hand") => Some(Dialog::BedScrews(crate::screens::bed_screws::Ask::ByHand)),
         _ => None,
     };
     let (files, setup) = files_fixture(&mut s, v, dir);

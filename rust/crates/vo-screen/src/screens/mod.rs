@@ -5,6 +5,7 @@
 //! [`frame::CONTENT`] with the widgets in [`crate::ui::widgets`], the [`Action`]s its controls send, and a case in
 //! [`build`]. The commands an action sends live in [`crate::app`], next to the Moonraker calls VO UI makes for them.
 
+pub mod bed_screws;
 pub mod calibration;
 pub mod control;
 pub mod dry;
@@ -55,6 +56,8 @@ pub enum Dialog {
     Cancel,
     /// Ask before moving the printer or resetting its print Z offset.
     Calibration(calibration::Step),
+    /// Ask before Bed screws moves the printer.
+    BedScrews(bed_screws::Ask),
     /// Resume the print a power cut or a Klipper stop interrupted.
     ResumePrint,
     /// Discard that print, so it isn't offered again.
@@ -132,6 +135,8 @@ pub enum Action {
     Control(control::Act),
     /// A touch on the guided full-calibration page.
     Calibration(calibration::Act),
+    /// A touch on Settings → Calibration → Bed screws.
+    BedScrews(bed_screws::Act),
     /// Klipper stopped's restarts.
     Klipper(klipper::Act),
     /// Something in Settings.
@@ -420,6 +425,24 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 (Label::new(start, 16.0), ButtonKind::Primary),
                 Action::Dismiss,
                 Action::Calibration(calibration::Act::ConfirmRun),
+            )
+        }
+        Some(Dialog::BedScrews(ask)) => {
+            let (question, detail) = bed_screws::question(s, ask);
+            let (question, detail, back, start) = (ui.tr(question), ui.tr(detail), ui.tr("Back"), ui.tr("Start"));
+            let confirm = match ask {
+                bed_screws::Ask::Check => bed_screws::Act::ConfirmCheck,
+                bed_screws::Ask::ByHand => bed_screws::Act::ConfirmByHand,
+            };
+            widgets::confirm_body(
+                &mut ui,
+                screen,
+                question,
+                detail,
+                Label::new(back, 16.0),
+                (Label::new(start, 16.0), ButtonKind::Primary),
+                Action::Dismiss,
+                Action::BedScrews(confirm),
             )
         }
         // VO UI's confirmations for the power-loss resume; Resume keeps VO UI's safety check.
