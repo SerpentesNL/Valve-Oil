@@ -17,6 +17,12 @@ export const FAULT_SEVERITIES: readonly FaultSeverity[] = ['fault', 'fixed', 're
 /** How often the card asks again while a check runs. */
 export const FAULT_CHECK_POLL_MS = 2000
 
+/**
+ * How long until the card asks about a running check again: not while the page is hidden, at once when it shows again
+ * after being hidden, and otherwise after FAULT_CHECK_POLL_MS.
+ */
+export const faultCheckPollDelay = (shown: boolean, wasHidden: boolean): number | null => (!shown ? null : wasHidden ? 0 : FAULT_CHECK_POLL_MS)
+
 export interface FaultFinding {
   id: string
   title: string
