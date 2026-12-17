@@ -18,3 +18,13 @@ export function getRenamedItem(storage: Storage, key: string, oldKey: string): s
   }
   return old
 }
+
+/** A list of ids kept as JSON in localStorage under `key`, or `oldKey` before it; empty when there's none or it can't be read. */
+export function readIdList(key: string, oldKey: string): string[] {
+  try {
+    const value: unknown = JSON.parse(getRenamedItem(localStorage, key, oldKey) ?? '[]')
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}

@@ -4,7 +4,7 @@
 // sign-in, link, or approval, every 2 s while a change runs, and when a print starts or ends, which allows or blocks
 // changes.
 import { createStore, useStore } from '../lib/store'
-import { getRenamedItem } from '../lib/storage'
+import { readIdList } from '../lib/storage'
 import { errorText, saveLocal } from '../lib/browser'
 import { client, printer } from './printer'
 import { t } from '../i18n'
@@ -40,16 +40,7 @@ const DISMISSED_JOBS_KEY = 'vo-addons.dismissed-jobs'
 const OLD_DISMISSED_JOBS_KEY = 'tltg-addons.dismissed-jobs'
 const DISMISSED_JOBS_KEPT = 20
 
-function loadDismissedJobs(): string[] {
-  try {
-    const value: unknown = JSON.parse(getRenamedItem(localStorage, DISMISSED_JOBS_KEY, OLD_DISMISSED_JOBS_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-export const addons = createStore<AddonsState>({ list: null, unavailable: false, failures: 0, pendingAction: null, actionErrors: {}, dismissedJobs: loadDismissedJobs() })
+export const addons = createStore<AddonsState>({ list: null, unavailable: false, failures: 0, pendingAction: null, actionErrors: {}, dismissedJobs: readIdList(DISMISSED_JOBS_KEY, OLD_DISMISSED_JOBS_KEY) })
 const patch = (changes: Partial<AddonsState>) => addons.set((s) => ({ ...s, ...changes }))
 
 export function useAddons() {

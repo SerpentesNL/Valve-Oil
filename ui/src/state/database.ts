@@ -184,3 +184,9 @@ export function useDbItem<T>(namespace: string, key: string, fallback: T): [T, (
   useEffect(() => show(id), [id])
   return [value ?? fallback, (v: T) => postItem(namespace, key, v), isLoaded]
 }
+
+/** A value in Valve Oil UI's namespace, read and saved through `read`, which makes anything stored a valid value. */
+export function useCheckedItem<T>(key: string, read: (value: unknown) => T): [T, (v: T) => Promise<void>, boolean] {
+  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, key, undefined)
+  return [read(stored), (v: T) => save(read(v)), loaded]
+}

@@ -401,7 +401,7 @@ export class VoFilamentsError extends Error {
  * status, and with status 0 when the printer can't be reached or doesn't answer with JSON. POSTs carry the header the
  * service requires of them.
  */
-export const voFilamentsRequest = async (base: string, path: string, options: { method?: 'GET' | 'POST', body?: Record<string, unknown>, signal?: AbortSignal } = {}): Promise<unknown> => {
+export const voFilamentsRequest = async (base: string, path: string, options: { method?: 'GET' | 'POST', body?: Record<string, unknown> } = {}): Promise<unknown> => {
   const method = options.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json' }
 
@@ -418,8 +418,7 @@ export const voFilamentsRequest = async (base: string, path: string, options: { 
       headers,
       body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
       cache: 'no-store',
-      credentials: 'same-origin',
-      signal: options.signal
+      credentials: 'same-origin'
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e

@@ -11,7 +11,7 @@
 // reads the same run record as the service and says while a run is going, so once Klipper has been ready for a while
 // without saying so, the page stops waiting: the update stopped (its own warning says so) or ended unseen.
 import { createStore, useStore } from '../lib/store'
-import { getRenamedItem } from '../lib/storage'
+import { getRenamedItem, readIdList } from '../lib/storage'
 import { errorText, saveBlob, saveLocal } from '../lib/browser'
 import { client, printer, type PrinterState } from './printer'
 import {
@@ -95,15 +95,6 @@ const UPDATING_KEPT_MS = 6 * 60 * 60 * 1000
 export const KLIPPER_QUIET_MS = 60 * 1000
 const UPDATE_RUNNING_WARNING = 'valve_oil_update_running'
 
-function loadDismissed(): string[] {
-  try {
-    const value: unknown = JSON.parse(getRenamedItem(localStorage, DISMISSED_UPDATES_KEY, OLD_DISMISSED_UPDATES_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 function loadUpdating(): boolean {
   try {
     const since = Number(getRenamedItem(sessionStorage, UPDATING_KEY, OLD_UPDATING_KEY))
@@ -142,7 +133,7 @@ export const valveOil = createStore<ValveOilState>({
   checkNowPending: false,
   checkNowError: '',
   checkNowBlockedBy: [],
-  dismissed: loadDismissed(),
+  dismissed: readIdList(DISMISSED_UPDATES_KEY, OLD_DISMISSED_UPDATES_KEY),
   supportPending: false,
   supportBundleName: '',
   supportError: '',
@@ -168,6 +159,9 @@ async function request(path: string, method: 'GET' | 'POST' = 'GET', signal?: Ab
 
 /** Calls the status service of the page's own printer, as the Updates screen does: for the System screen's Diagnostics check. */
 export const statusRequest = request
+
+/** Why the printer refused a request (409), when it said. */
+export const blockedBy = (e: unknown) => (e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [])
 
 // ---- polling ----
 /** How often Settings → Klipper and Touchscreen ask while nothing runs. */
@@ -415,10 +409,7 @@ export async function updateNow() {
     const status = valveOil.get().status
     if (job && status) patch({ status: { ...status, busy: job.state === 'running' || status.busy, job } })
   } catch (e) {
-    patch({
-      updateNowError: errorText(e),
-      updateNowBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ updateNowError: errorText(e), updateNowBlockedBy: blockedBy(e) })
   } finally {
     patch({ updateNowPending: false })
   }
@@ -437,10 +428,7 @@ export async function checkNow() {
     const status = valveOil.get().status
     if (checkNow && status) patch({ status: { ...status, check: { ...status.check, running: checkNow.last?.state === 'running' }, check_now: checkNow } })
   } catch (e) {
-    patch({
-      checkNowError: errorText(e),
-      checkNowBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ checkNowError: errorText(e), checkNowBlockedBy: blockedBy(e) })
   } finally {
     patch({ checkNowPending: false })
   }
@@ -504,10 +492,7 @@ export async function switchKlipper(use: VoKlipperTree) {
     const status = valveOil.get().status
     if (klipper && status) patch({ status: { ...status, klipper } })
   } catch (e) {
-    patch({
-      klipperError: errorText(e),
-      klipperBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ klipperError: errorText(e), klipperBlockedBy: blockedBy(e) })
     poll()
   } finally {
     patch({ klipperRequest: null })
@@ -528,10 +513,7 @@ export async function switchScreen(use: VoScreenApp) {
     const status = valveOil.get().status
     if (job && status) patch({ status: { ...status, job } })
   } catch (e) {
-    patch({
-      screenError: errorText(e),
-      screenBlockedBy: e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [],
-    })
+    patch({ screenError: errorText(e), screenBlockedBy: blockedBy(e) })
   } finally {
     patch({ screenRequest: null })
   }

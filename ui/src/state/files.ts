@@ -321,10 +321,8 @@ export function callShared<R>(method: string, params: Record<string, unknown>, r
     return client.call<R>(method, params)
   })
   sharedCalls.set(key, call)
-  call.result.then(
-    () => sharedCalls.get(key) === call && sharedCalls.delete(key),
-    () => sharedCalls.get(key) === call && sharedCalls.delete(key),
-  )
+  const done = () => sharedCalls.get(key) === call && sharedCalls.delete(key)
+  call.result.then(done, done)
   return call.result as Promise<R>
 }
 
@@ -405,8 +403,6 @@ export type Directory = { dirs: FsEntry[]; files: FsEntry[]; disk: DiskUsage | n
 type RawDir = { dirname: string; modified: number; size: number; permissions: string }
 type RawFile = { filename: string; modified: number; size: number; permissions: string } & Record<string, unknown>
 
-const rooted = (root: string, path: string) => joinPath(root, path)
-
 // ---- disk usage of the gcodes root, for the top bar's health: read again after changes in gcodes at most every
 // 30 s, and taken from any listing of the gcodes root on the way. ----
 
@@ -437,7 +433,7 @@ export function folderRead(root: string, path: string, extended: boolean): Read<
     return had.read
   }
   const read = new Read<Directory>(async () => {
-    const reply = client.call<{ dirs: RawDir[]; files: RawFile[]; disk_usage?: DiskUsage; root_info?: { permissions: string } }>('server.files.get_directory', { path: rooted(root, path), extended })
+    const reply = client.call<{ dirs: RawDir[]; files: RawFile[]; disk_usage?: DiskUsage; root_info?: { permissions: string } }>('server.files.get_directory', { path: joinPath(root, path), extended })
     const r = await (root === 'gcodes' ? trackListing(reply) : reply)
     const dirs = r.dirs.map((d): FsEntry => ({ kind: 'dir', name: d.dirname, path: joinPath(path, d.dirname), modified: d.modified, size: d.size, permissions: d.permissions ?? 'rw' }))
     const files = r.files.map((f): FsEntry => {
@@ -511,12 +507,12 @@ function guard(root: string, path: string) {
 export async function moveItem(root: string, from: string, to: string) {
   guard(root, from)
   guard(root, to)
-  await client.call('server.files.move', { source: rooted(root, from), dest: rooted(root, to) })
+  await client.call('server.files.move', { source: joinPath(root, from), dest: joinPath(root, to) })
 }
 
 export async function copyItem(root: string, from: string, to: string) {
   guard(root, to)
-  await client.call('server.files.copy', { source: rooted(root, from), dest: rooted(root, to) })
+  await client.call('server.files.copy', { source: joinPath(root, from), dest: joinPath(root, to) })
 }
 
 /** Deletes a file or folder, hidden from the lists from the start and shown again if the delete fails. */
@@ -524,8 +520,8 @@ export async function deleteItem(root: string, e: Pick<FsEntry, 'kind' | 'path'>
   guard(root, e.path)
   const show = hideDeleted(root, [e])
   try {
-    if (e.kind === 'dir') await client.call('server.files.delete_directory', { path: rooted(root, e.path), force: true })
-    else await client.call('server.files.delete_file', { path: rooted(root, e.path) })
+    if (e.kind === 'dir') await client.call('server.files.delete_directory', { path: joinPath(root, e.path), force: true })
+    else await client.call('server.files.delete_file', { path: joinPath(root, e.path) })
   } catch (err) {
     show()
     throw err
@@ -533,7 +529,7 @@ export async function deleteItem(root: string, e: Pick<FsEntry, 'kind' | 'path'>
 }
 
 export async function makeDir(root: string, path: string) {
-  await client.call('server.files.post_directory', { path: rooted(root, path) })
+  await client.call('server.files.post_directory', { path: joinPath(root, path) })
 }
 
 /** Rescans a G-code file's metadata, as Fluidd's Refresh Metadata. */
@@ -587,7 +583,7 @@ export async function downloadZip(root: string, dir: string, items: FsEntry[]) {
     if (!r.ok) throw new Error(t('files.ops.download_failed', { name, status: r.status }))
     saveBlob(await r.blob(), name)
   } finally {
-    await client.call('server.files.delete_file', { path: rooted(root, dest) }).catch(() => {})
+    await client.call('server.files.delete_file', { path: joinPath(root, dest) }).catch(() => {})
   }
 }
 
@@ -596,7 +592,7 @@ export async function downloadZip(root: string, dir: string, items: FsEntry[]) {
 export async function createZip(root: string, dest: string, items: Pick<FsEntry, 'path'>[]) {
   guard(root, dest)
   const printing = isActive(printer.get().status.print_stats?.state as JobState)
-  await client.call('server.files.zip', { dest: rooted(root, dest), items: items.map((e) => rooted(root, e.path)), store_only: printing }, 10 * 60 * 1000)
+  await client.call('server.files.zip', { dest: joinPath(root, dest), items: items.map((e) => joinPath(root, e.path)), store_only: printing }, 10 * 60 * 1000)
 }
 
 // ---- uploads, one at a time with progress, as Fluidd does: parallel uploads upset Moonraker and Klipper ----
