@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useMedia } from '../lib/browser'
+import { useMedia, useWide } from '../lib/browser'
 import { PageHeader } from '../components/ui'
 import type { Block, DashboardEditor, DashboardSize, PageDefinition, ResolvedBlock, ResolvedLayout, WidgetRegistry } from './model'
 import { positionFlow, resolveLayout } from './resolve'
@@ -11,7 +11,7 @@ export const tabKeyTarget = (key: string, index: number, count: number) =>
 
 export function useDashboardSize(): DashboardSize {
   const desktop = useMedia('(min-width: 100rem)')
-  const tablet = useMedia('(min-width: 768px)')
+  const tablet = useWide()
   return desktop ? 'desktop' : tablet ? 'tablet' : 'phone'
 }
 

@@ -5,7 +5,7 @@ import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { deleteAllJobs, history, loadHistory, useHistoryState } from '../../state/history'
 import { displayName, fmtDateTime, fmtLength } from '../../lib/format'
-import { saveBlob, useMedia } from '../../lib/browser'
+import { saveBlob, useWide } from '../../lib/browser'
 import { csvHeader, exportValue, filterJobs, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
 import { Cell, Thumb, confirmDelete } from './bits'
@@ -40,7 +40,7 @@ export function JobsCard() {
   }, [jobs])
   const list = useMemo(() => sortJobs(filterJobs(jobs, query, group), sort.key, sort.desc), [jobs, query, group, sort])
   // One layout at a time, the table on wider screens and the list on phones.
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
   const pages = Math.max(1, Math.ceil(list.length / PAGE))
   const p = Math.min(page, pages - 1)
   const rows = list.slice(p * PAGE, p * PAGE + PAGE)

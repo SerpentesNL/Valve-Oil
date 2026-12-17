@@ -98,7 +98,7 @@ import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
 import { displayName, fmtDuration } from '../../lib/format'
 import { useSeen } from './seen'
-import { useMedia } from '../../lib/browser'
+import { useWide } from '../../lib/browser'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 
@@ -167,7 +167,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const [shownCount, setShownCount] = useState(PAGE_ROWS)
   useEffect(() => setShownCount(PAGE_ROWS), [root, path, q])
   const shown = entries.length > shownCount ? entries.slice(0, shownCount) : entries
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
 
   // ---- selection ----
   const [selected, setSelected] = useState<Set<string>>(new Set())

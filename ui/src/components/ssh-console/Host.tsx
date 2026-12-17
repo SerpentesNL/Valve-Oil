@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Minimize2, PanelBottom, PanelRight, ShieldCheck, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { Dialog } from '../ui'
-import { useMedia } from '../../lib/browser'
+import { useWide } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { useWindowDrag, WindowButton } from '../system/floating-window'
 import { t } from '../../i18n'
@@ -36,7 +36,7 @@ function PopOutWindow() {
   const phase = useSession((s) => s.console.phase)
   const signedIn = phase === 'attached' || phase === 'locked'
   const box = useRef<HTMLDivElement>(null)
-  const phone = useMedia('(max-width: 767px)')
+  const phone = !useWide()
   const handlers = useWindowDrag<'move' | 'se' | 'n' | 'w', WindowGeometry>('.ssh-window', phone, {
     start: (kind, rect, e) => {
       // Dragging a docked window by its title floats it under the pointer.

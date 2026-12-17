@@ -3,7 +3,7 @@
 // on a phone.
 import { useRef } from 'react'
 import { Lock, LockOpen, Maximize, MonitorSmartphone, X } from 'lucide-react'
-import { useMedia } from '../../lib/browser'
+import { useWide } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { t } from '../../i18n'
 import { SCREEN_RATIO, ScreenView, useScreenControl } from './ScreenView'
@@ -22,7 +22,7 @@ export default function ScreenWindowHost() {
 
 function ScreenWindow() {
   const g = useStore(screenWindow, (s) => s.geometry)
-  const phone = useMedia('(max-width: 767px)')
+  const phone = !useWide()
   const { control, touch, setTouch, toggle } = useScreenControl()
   const view = useRef<HTMLDivElement>(null)
   const handlers = useWindowDrag<'move' | 'size', ScreenWindowGeometry>('.vo-screen-window', phone, {
