@@ -20,6 +20,9 @@
 # set() is how Valve Oil's modules play the beeper: every change in order, at
 # least MIN_GAP after the last, and at least MIN_LEAD ahead of the MCU's
 # clock, so none is ever scheduled in the past.
+#
+# During quiet hours with the beeper silenced (vo_quiet_hours), M300 plays
+# nothing and set() sounds no note.
 
 import logging
 import math
@@ -91,6 +94,8 @@ class Beeper:
     def set(self, print_time, hz):
         """Sounds hz (0 is off) from print_time, or as soon after it as the
         beeper allows, and returns when."""
+        if hz and self._muted():
+            hz = 0.
         hz = self._pitch(hz)
         if hz == self.hz:
             return self.last
@@ -111,6 +116,10 @@ class Beeper:
         self.last = print_time
         return print_time
 
+    def _muted(self):
+        quiet = self.printer.lookup_object("vo_quiet_hours", None)
+        return quiet is not None and quiet.beeper_muted()
+
     def _pitch(self, hz):
         if self.tones:
             return min(max(hz, MIN_HZ), MAX_HZ) if hz > 0. else 0.
@@ -123,7 +132,7 @@ class Beeper:
         hz = max(_number(gcmd.get("S", None), DEFAULT_HZ), 0.)
         length = max(_number(gcmd.get("P", None), DEFAULT_MS) / 1000.,
                      MIN_GAP)
-        if self.pin is None:
+        if self.pin is None or self._muted():
             return
         toolhead = self.printer.lookup_object("toolhead")
         toolhead.register_lookahead_callback(

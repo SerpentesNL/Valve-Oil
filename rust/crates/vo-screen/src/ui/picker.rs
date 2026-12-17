@@ -20,11 +20,23 @@ pub struct Choice<'s, A> {
 
 /// The picker in the middle of `screen`. More than five options take two columns.
 pub fn picker<A: Clone + PartialEq>(ui: &mut Ui<A>, screen: Rect, title: &str, choices: &[Choice<A>], dismiss: A) {
+    grid(ui, screen, title, choices, if choices.len() > 5 { 2 } else { 1 }, dismiss);
+}
+
+/// The picker with its options in `cols` columns, filled a column at a time, for short labels such as the day's hours.
+pub fn grid<A: Clone + PartialEq>(
+    ui: &mut Ui<A>,
+    screen: Rect,
+    title: &str,
+    choices: &[Choice<A>],
+    cols: usize,
+    dismiss: A,
+) {
     widgets::dim(ui, screen);
     ui.hit(screen, dismiss.clone());
-    let cols = if choices.len() > 5 { 2 } else { 1 };
+    let cols = cols.max(1);
     let rows = choices.len().div_ceil(cols).max(1);
-    let w = if cols == 2 { 640.0 } else { 440.0 };
+    let w = if cols > 1 { 640.0 } else { 440.0 };
     let max_rows = ((screen.h - 2.0 * PAD - 2.0 * PAD - lh(20.0) - 12.0 + GAP) / (ROW + GAP)).floor().max(1.0) as usize;
     let rows = rows.min(max_rows);
     let h = PAD + lh(20.0) + 12.0 + rows as f32 * (ROW + GAP) - GAP + PAD;

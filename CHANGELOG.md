@@ -1,5 +1,8 @@
 # Changelog
 
+## 26.12.17.2
+- Quiet hours make the printer quieter every night between two hours you pick, for long prints that run while people sleep nearby. A running print moves at a share of its speed and acceleration, from 50% to 100%, the exhaust fan runs no faster than a limit you set, and the lights and the beeper can stay off. The lights stay on during a print with timelapse on. When quiet hours end, the print goes back to full speed and the fan and lights come back as they were. Turn them on in **Settings → Printer** in Valve Oil UI or on the VO screen. See [Quiet hours](docs/settings.md#quiet-hours).
+
 ## 26.12.17.1
 - Valve Oil UI works better with screen readers. They now announce toasts, say which option in a row of choices is picked, and name the SSH console's find and paste fields. On Home's jog wheel, Space now presses the Home X and Y button as Enter does.
 - In Valve Oil UI's console, turning a filter on or off from the keyboard now keeps focus on it.

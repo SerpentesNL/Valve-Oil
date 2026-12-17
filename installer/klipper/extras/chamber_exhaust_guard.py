@@ -29,6 +29,9 @@
 # guard turns the fan off again if the chamber falls behind. `stopped` clears
 # when no print is running or paused. The heater and the check itself are
 # unchanged.
+#
+# During quiet hours, vo_quiet_hours holds each speed _VO_EXHAUST_FAN sets to
+# its exhaust fan limit.
 
 import logging
 
@@ -52,6 +55,7 @@ class ChamberExhaustGuard:
         self.gcode = self.printer.lookup_object("gcode")
         self.check = self.heater = self.fan = self.print_stats = None
         self.sdcard = None
+        self.quiet = None
         # stopping: a stop is queued and the fan hasn't reported 0 yet; QIDI's
         # fan applies SET_FAN_SPEED only once queued moves reach it.
         self.stopped = False
@@ -67,6 +71,7 @@ class ChamberExhaustGuard:
         self.fan = self.printer.lookup_object("fan_generic " + FAN, None)
         self.sdcard = self.printer.lookup_object("virtual_sdcard", None)
         self.print_stats = self.printer.lookup_object("print_stats", None)
+        self.quiet = self.printer.lookup_object("vo_quiet_hours", None)
         try:
             self.heater = self.printer.lookup_object("heaters").lookup_heater(
                 HEATER)
@@ -180,6 +185,8 @@ class ChamberExhaustGuard:
                     " If your filament profile turned it on, turn off the"
                     " profile's exhaust fan (air filtration) to heat the"
                     " chamber fully." % (speed * 100., target))
+        if self.quiet is not None:
+            speed = self.quiet.exhaust_speed(speed)
         self.gcode.run_script_from_command(
             "SET_FAN_SPEED FAN=%s SPEED=%s" % (FAN, speed))
 

@@ -7,7 +7,7 @@ package:
   # moves to this id (earlier_names).
   id: valve-oil
   display_name: Valve Oil
-  version: "26.12.17.1"
+  version: "26.12.17.2"
 # Each firmware version belongs to exactly one printer; patch variants are keyed by firmware version.
 # target_firmware is the QIDI firmware this release brings the printer to: its newest listed firmware, downloaded only
 # from this project's mirror release and checked against the archive's size and SHA-256. Every other listed firmware
@@ -327,6 +327,7 @@ install:
       - "shaketune.cfg"
       - "phase_correction.cfg"
       - "update_lights.cfg"
+      - "quiet_hours.cfg"
       - "motors_off.cfg"
       - "lights.cfg"
       - "load_alert.cfg"
@@ -470,6 +471,9 @@ install:
     - id: update_lights
       source: "klipper/extras/update_lights.py"
       destination: "klippy/extras/vo_update_lights.py"
+    - id: quiet_hours
+      source: "klipper/extras/quiet_hours.py"
+      destination: "klippy/extras/vo_quiet_hours.py"
     - id: motors_off
       source: "klipper/extras/motors_off.py"
       destination: "klippy/extras/vo_motors_off.py"

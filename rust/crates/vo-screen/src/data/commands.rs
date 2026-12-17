@@ -220,6 +220,18 @@ pub fn vo_switch(name: &str, on: bool) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE={name} VALUE={}", u8::from(on)))
 }
 
+/// A number in Settings → Printer (`voSettingCommand`), written as VO UI's `gcodeNumber` writes it.
+pub fn vo_number(name: &str, value: f64) -> Call {
+    Call::gcode(format!("SAVE_VARIABLE VARIABLE={name} VALUE={}", super::gcode::number(value)))
+}
+
+/// Quiet hours' start and end hours, saved together (`voWindowCommand`).
+pub fn quiet_hours_window([start, end]: [u32; 2]) -> Call {
+    Call::gcode(format!(
+        "SAVE_VARIABLE VARIABLE=vo_quiet_hours_start VALUE={start}\nSAVE_VARIABLE VARIABLE=vo_quiet_hours_end VALUE={end}"
+    ))
+}
+
 /// A choice in Settings → Printer (`voSettingCommand`), saved quoted.
 pub fn vo_choice(name: &str, value: &str) -> Call {
     let value = value.replace('\\', "\\\\").replace('"', "\\\"");
@@ -371,6 +383,26 @@ mod tests {
             Call::gcode(r#"SAVE_VARIABLE VARIABLE=vo_load_alert_tune VALUE='"robot"'"#.into())
         );
         assert_eq!(vo_choice("x", r#"a"b\"#), Call::gcode(r#"SAVE_VARIABLE VARIABLE=x VALUE='"a\"b\\"'"#.into()));
+        // Quiet hours (`voSettingCommand` and `voWindowCommand`).
+        assert_eq!(
+            vo_switch("vo_quiet_hours", true),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_quiet_hours VALUE=1".into())
+        );
+        assert_eq!(
+            vo_number("vo_quiet_hours_speed", 80.0),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_quiet_hours_speed VALUE=80".into())
+        );
+        assert_eq!(
+            vo_number("vo_quiet_hours_exhaust", 0.0),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_quiet_hours_exhaust VALUE=0".into())
+        );
+        assert_eq!(
+            quiet_hours_window([23, 6]),
+            Call::gcode(
+                "SAVE_VARIABLE VARIABLE=vo_quiet_hours_start VALUE=23\nSAVE_VARIABLE VARIABLE=vo_quiet_hours_end VALUE=6"
+                    .into()
+            )
+        );
         for (mode, saved) in [
             (crate::data::box_model::RunoutMode::Pause, r#"SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"pause"'"#),
             (crate::data::box_model::RunoutMode::Type, r#"SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'"#),
