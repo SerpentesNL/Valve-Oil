@@ -15,7 +15,6 @@ export type HomeEditorOptions = {
   width: number
   safety: HomeEditorSafety
   capabilities?: { spoolman?: boolean }
-  onGuardChange?: (blocked: boolean) => void
   /** Materialize the measured intrinsic grid in the session before a spatial edit, without an undo step. */
   onBeforeSpatialEdit?: (bounds: HomeEditorBounds) => void
   /** Return null while the active body is loading. Do not mount another measurement tree. */

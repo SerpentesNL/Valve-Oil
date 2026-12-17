@@ -13,10 +13,6 @@ export function useHomeEditor(options: HomeEditorOptions) {
   useLayoutEffect(() => () => controller.dispose(), [controller])
   const editing = controller.editing
   useLayoutEffect(() => {
-    options.onGuardChange?.(editing)
-    return () => options.onGuardChange?.(false)
-  }, [editing, options.onGuardChange])
-  useLayoutEffect(() => {
     if (!editing) return
     if (!document.querySelector('[role="dialog"]') && !document.querySelector('[data-home-editor-controls]')?.contains(document.activeElement)) {
       document.querySelector<HTMLElement>('[data-home-editor-controls] button')?.focus({ preventScroll: true })
@@ -52,14 +48,12 @@ export function useHomeEditor(options: HomeEditorOptions) {
     window.addEventListener('keydown', key)
     window.addEventListener('drop', drop, true)
     window.addEventListener('dragover', drop, true)
-
     window.addEventListener('blur', cancel)
     window.addEventListener('orientationchange', cancel)
     return () => {
       window.removeEventListener('keydown', key)
       window.removeEventListener('drop', drop, true)
       window.removeEventListener('dragover', drop, true)
-
       window.removeEventListener('blur', cancel)
       window.removeEventListener('orientationchange', cancel)
     }
@@ -82,10 +76,8 @@ export function useHomeEditor(options: HomeEditorOptions) {
   } : undefined
   return {
     controller, revision, view: controller.view, resolved: controller.resolved,
-    activeView: controller.session.active, editing, preview: controller.preview,
-    suspended: controller.session.suspended, blocked: controller.blocked,
+    activeView: controller.session.active, editing,
     controls: editing || controller.inPage ? controls : null, menu: <HomeLayoutMenu controller={controller} />,
-    editor, activeTabs: controller.activeTabs, setActiveTab: controller.setActiveTab,
-    begin: controller.begin, interrupt: controller.interrupt, requestLeave: controller.requestLeave,
+    editor, activeTabs: controller.activeTabs, requestLeave: controller.requestLeave,
   }
 }
