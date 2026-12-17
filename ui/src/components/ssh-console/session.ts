@@ -161,13 +161,21 @@ const encoder = new TextEncoder()
 function loadTerminal(): Promise<Xterm> {
   if (x) return Promise.resolve(x)
   if (!loading) {
-    loading = import('./xterm').then(({ createXterm }) => {
-      const made = createXterm(session.get().fontSize)
-      x = made
-      wireTerminal(made)
-      patch({ ready: true })
-      return made
-    })
+    loading = import('./xterm').then(
+      ({ createXterm }) => {
+        const made = createXterm(session.get().fontSize)
+        x = made
+        wireTerminal(made)
+        patch({ ready: true })
+        placeTerminal()
+        return made
+      },
+      (e) => {
+        // A chunk that didn't load, as when the connection dropped, is asked for again the next time.
+        loading = null
+        throw e
+      },
+    )
   }
   return loading
 }
@@ -592,7 +600,6 @@ onPageShown(unpark)
 export function start() {
   if (started) return
   started = true
-  void loadTerminal().then(placeTerminal)
   void connect()
 }
 
@@ -621,7 +628,14 @@ async function connect() {
   clearTimeout(timer)
   parked = false
   if (socket) return
-  const { term } = await loadTerminal()
+  let term: Xterm['term']
+  try {
+    ;({ term } = await loadTerminal())
+  } catch {
+    // xterm.js didn't load. The console says it's unavailable, and its Retry loads it again.
+    setConsole({ ...session.get().console, phase: 'unavailable' })
+    return
+  }
   const url = await serviceSocketUrl('/vo-ssh-console/ws')
   if (socket) return
   const ws = new WebSocket(url)
