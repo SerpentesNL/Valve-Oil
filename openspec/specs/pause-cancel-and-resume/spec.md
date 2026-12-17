@@ -581,7 +581,7 @@ The operator's `RESUME_PRINT` on a paused print SHALL apply `RESUME`'s filament 
 - **THEN** it clears the print as before
 
 ### Requirement: The operator's homing and moves wait for the print
-While a print runs or is paused, Valve Oil SHALL refuse the homing, probing, leveling, and Z-moving commands the operator sends through Moonraker, and while it runs also the operator's parks, nozzle tools, `G91`, and a `G92` that sets X, Y, or Z, on every printer (`installer/klipper/extras/print_guard.py` lists them). The print file's own commands, and those a macro or the vendor's flows send inside a command, SHALL run as before.
+While a print runs or is paused, Valve Oil SHALL refuse the homing, probing, leveling, and Z-moving commands the operator sends through Moonraker, and the operator's own macros from Valve Oil UI, and while it runs also the operator's parks, nozzle tools, `G91`, and a `G92` that sets X, Y, or Z, on every printer (`installer/klipper/extras/print_guard.py` lists them). The print file's own commands, and those a macro or the vendor's flows send inside a command, SHALL run as before.
 
 #### Scenario: Homing during a print
 - **WHEN** the operator sends `G28`, `BED_MESH_CALIBRATE`, or `Z_TILT_ADJUST` from the touchscreen, Fluidd, or the console while a print runs or is paused
@@ -602,3 +602,8 @@ While a print runs or is paused, Valve Oil SHALL refuse the homing, probing, lev
 #### Scenario: Valve Oil's moves after a changed frame
 - **WHEN** a `G91` or `G92` reached the printer before a cancel, a resume, or the end of a print
 - **THEN** Valve Oil's moves to the chute, its wipes, and its park go where they do without it
+
+#### Scenario: An operator's own macro during a print
+- **WHEN** the operator sends a macro they added in Valve Oil UI while a print runs or is paused
+- **THEN** it's refused with `<NAME> is a macro you added, and it could move the toolhead the print is using. Run it after the print ends.`, and nothing moves
+- **AND** the same macro called from the print file or from another macro runs

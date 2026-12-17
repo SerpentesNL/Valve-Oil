@@ -66,3 +66,14 @@ describe('macroParams', () => {
     expect(macroParams({ name: 'M117' })).toEqual([{ name: 'Message', value: '' }])
   })
 })
+
+describe('listMacros with the operator macros', () => {
+  it('adds macros loaded since Klipper listed its objects and drops ones removed since', () => {
+    const listed = [...objects, 'gcode_macro OLD_MINE']
+    const macros = listMacros(listed, settings, db, [{ name: 'LUBE', description: 'Relube', gcode: '{% set s = params.SPEED|default(100) %}' }])
+    expect(macros.map((m) => m.name)).toEqual(['CLEAR_NOZZLE', 'LUBE', 'VO_TEST_PROBE'])
+    const lube = macros.find((m) => m.name === 'LUBE')!
+    expect(lube.user).toBe(true)
+    expect(macroParams(lube)).toEqual([{ name: 'SPEED', value: '100' }])
+  })
+})
