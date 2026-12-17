@@ -292,6 +292,38 @@ class HostRebootTests(unittest.TestCase):
         self.assertIn("--on-active=30s", calls[0])
         self.assertNotIn("reboot", calls[0])
 
+    def test_the_reboot_runs_the_installed_bundle_when_it_holds_this_release(self):
+        """An install started from a folder that goes away, such as a staging folder removed as the installer returns,
+        still reboots: the unit runs the copy the install settled in the printer user's home."""
+        calls: list[list[str]] = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0)
+
+        def bundle(path, metadata):
+            (path / "installer/runtime").mkdir(parents=True, exist_ok=True)
+            (path / "installer/runtime/bootstrap.py").write_text("", encoding="utf-8")
+            (path / "RELEASE_METADATA.yaml").write_text(metadata, encoding="utf-8")
+
+        def script():
+            calls.clear()
+            recommend_reboot(self.paths)
+            self.assertTrue(maybe_schedule_recommended_reboot(
+                self.paths, reporter=PlainReporter(io.StringIO()), environ={}, urlopen=moonraker_urlopen("standby"),
+                run=run))
+            return next(arg for arg in calls[-1] if arg.endswith("bootstrap.py"))
+
+        installed = self.root / "valve-oil"
+        bundle(self.paths.bundle_root, "package_version: 1.2.3\n")
+        # No installed copy: the bundle the run came from.
+        self.assertEqual(script(), str(self.paths.bundle_root / "installer/runtime/bootstrap.py"))
+        bundle(installed, "package_version: 1.2.3\n")
+        self.assertEqual(script(), str(installed / "installer/runtime/bootstrap.py"))
+        # An installed copy of another release isn't this install's.
+        (installed / "RELEASE_METADATA.yaml").write_text("package_version: 1.2.2\n", encoding="utf-8")
+        self.assertEqual(script(), str(self.paths.bundle_root / "installer/runtime/bootstrap.py"))
+
     def test_recommended_reboot_is_scheduled_once_per_boot_and_rechecks_idle_before_rebooting(self):
         calls: list[list[str]] = []
 
