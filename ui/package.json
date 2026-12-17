@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:fake": "node dev/fake-moonraker.mjs",
-    "build": "tsc --noEmit && node scripts/check-i18n.mjs && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -b && node scripts/check-i18n.mjs && vite build",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "preview": "vite preview"
   },
