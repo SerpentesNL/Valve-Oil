@@ -31,6 +31,8 @@ Then restart Moonraker from Fluidd's power menu. The **Spoolman** card appears o
 
 A spool is in one slot at a time. Giving it to a slot takes it off the slot it was in.
 
+Giving a slot its spool in Valve Oil UI or on the VO screen also sets the slot's filament and color on the Box card from the spool's filament in Spoolman. The slot gets the [filament library](qidi-box.md#the-filament-library)'s filament of the spool's material, and the spool's vendor and name choose between several. When the library has no filament of that material, such as `PLA+` where the library calls it `PLA`, the slot keeps its filament, so [set it](qidi-box.md#setting-a-slots-filament) on the Box card. A slot a print uses keeps its filament until the print ends.
+
 | Command | What it does |
 |---|---|
 | `VO_SPOOLMAN_SLOT` | Lists each slot's spool and the loaded slot. |

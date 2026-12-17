@@ -534,6 +534,11 @@ While Moonraker has its Spoolman component, Valve Oil UI and the VO screen SHALL
 - **THEN** the slot has that spool, the spool leaves any other slot, and Valve Oil UI shows the same spool for that slot
 - **AND** when the slot is loaded, that spool becomes the active spool
 
+#### Scenario: A chosen spool sets the slot's filament
+- **WHEN** an operator gives a slot a spool in either UI, or Valve Oil UI's Change spool gives it to the loaded slot, while the slot's filament could be edited
+- **THEN** the slot takes the spool's color and the filament library's filament of the spool's material, whatever the case: the one the spool's vendor and name make, else the slot's own when it is that material from that vendor or the spool has no vendor, else the vendor's first of that material, else Generic's, else QIDI's, else the first of that material
+- **AND** a spool whose material the library lacks, or a slot whose filament can't be edited while a print runs or is paused, keeps the slot's filament and color
+
 #### Scenario: Changing the loaded slot's spool during a print
 - **WHEN** a print is running or paused and an operator chooses a spool for the loaded slot in either UI
 - **THEN** the UI first asks to continue when the spool's material isn't one the file was sliced for, or the spool may not have enough left for the rest of the print, in Valve Oil UI's words, and changes nothing unless the operator continues

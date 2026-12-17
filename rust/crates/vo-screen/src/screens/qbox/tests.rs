@@ -1015,7 +1015,11 @@ fn one_tap_gives_the_slot_that_spool_with_vo_uis_command() {
     scroll_down(&mut v);
     assert!(targets(&s, &v).contains(&spool::SpoolAct::Choose(Some(18)).into()));
     let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(18)));
-    assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=1 SPOOL=18"]);
+    // #18 is Elegoo PLA+ in red: the library's Elegoo PLA, in the spool's color.
+    assert_eq!(
+        scripts(&effects),
+        vec!["VO_SPOOLMAN_SLOT SLOT=1 SPOOL=18\nSAVE_VARIABLE VARIABLE=filament_slot1 VALUE='\"QFA60\"'\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['D93A3A']\""]
+    );
     assert!(effects.contains(&Effect::SpoolRows));
     assert_eq!(v.qbox.page, Page::Slots, "the page closes after a choice");
     // A spool that isn't in the list sends nothing.
@@ -1054,11 +1058,25 @@ fn a_change_during_a_print_asks_vo_uis_questions_for_the_loaded_slot_only() {
     assert_eq!(spool_page(&v).ask.as_ref().map(|(_, q)| q.len()), Some(2));
     assert!(spool_act(&mut v, &mut s, spool::SpoolAct::Answer(true)).is_empty(), "the second question");
     let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Answer(true));
+    // A slot the print may use keeps its filament.
     assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=1 SPOOL=21"]);
     // 1C isn't loaded, so its spool changes without a question.
     act(&mut v, &mut s, BoxAction::OpenSpool(2));
     let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(21)));
     assert_eq!(scripts(&effects), vec!["VO_SPOOLMAN_SLOT SLOT=2 SPOOL=21"]);
+    // A slot the print doesn't use takes the spool's filament, as its Save would.
+    let mut objects = s.printer.objects.clone();
+    objects.push("vo_box_spare_slots".into());
+    s.printer.set_objects(&json!({ "objects": objects }));
+    s.printer.merge(&json!({"vo_box_spare_slots": {"print_slots": [0, 1], "moving": [], "queued": []}}));
+    s.commands.push("VO_BOX_SLOT_EJECT".into());
+    assert!(model::derive(&s).spare_slots.contains(&2));
+    act(&mut v, &mut s, BoxAction::OpenSpool(2));
+    let effects = spool_act(&mut v, &mut s, spool::SpoolAct::Choose(Some(15)));
+    assert_eq!(
+        scripts(&effects),
+        vec!["VO_SPOOLMAN_SLOT SLOT=2 SPOOL=15\nSAVE_VARIABLE VARIABLE=filament_slot2 VALUE='\"QFB01\"'\nSAVE_VARIABLE VARIABLE=color_slot2 VALUE=\"['2F6BFF']\""]
+    );
 }
 
 #[test]

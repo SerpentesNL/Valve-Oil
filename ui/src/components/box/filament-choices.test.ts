@@ -3,7 +3,9 @@ import fixture from '../../qidi/__tests__/fixtures/filament-0.4.json'
 import { QIDI_BOX_EXTERNAL_SLOT, parseQidiFilamentDatabase, type QidiBoxSlot, type QidiFilament } from '../../qidi/qidi-box'
 import { FILAMENT_PALETTE } from './filament-palette'
 import { libraryFilaments, libraryQidiShape, parseVoLibrary, withinNozzle, type VoLibrary } from '../../state/filament-library-model'
-import { brandsOf, colorLabel, familiesOf, familyOf, filamentForType, inUseColors, libraryFilament, paletteColor, productLabel, productsOf, sameAsSlots, slotSaveLines, typeLabel, typesOf } from './filament-choices'
+import { brandsOf, colorLabel, familiesOf, familyOf, filamentForType, inUseColors, libraryFilament, paletteColor, productLabel, productsOf, sameAsSlots, slotSaveLines, spoolFilament, spoolSlotLines, typeLabel, typesOf } from './filament-choices'
+import { toSpool, type RawSpool } from '../spoolman/spoolman'
+import type { BoxState } from '../../state/box-model'
 
 // The Max 4's filament-0.4.json on 01.01.07.02.
 const DB = parseQidiFilamentDatabase(fixture)
@@ -210,5 +212,74 @@ describe('a slot holding a legacy numeric ID', () => {
     expect(sameAsSlots([legacy, SLOTS[1]], 1).map((s) => s.label)).toEqual(['1A'])
     expect(inUseColors([legacy], 1)).toEqual([{ hex: '#E5484D', slots: ['1A'] }])
     expect(slotSaveLines(0, { filament: 'QFA00', color: '#E5484D' }, { filament: legacy.filamentId, color: legacy.color })).toEqual([`SAVE_VARIABLE VARIABLE=filament_slot0 VALUE='"QFA00"'`])
+  })
+})
+
+describe("a Spoolman spool's filament", () => {
+  // The VO screen's test library in data/filaments.rs, so both pick the same.
+  const LIB: QidiFilament[] = [
+    { id: 'QFA01', name: 'QIDI PLA Basic', type: 'PLA', vendor: 'QIDI' },
+    { id: 'QFA02', name: 'QIDI PLA Matte', type: 'PLA', vendor: 'QIDI' },
+    { id: 'QFB01', name: 'QIDI PETG Tough', type: 'PETG', vendor: 'QIDI' },
+    { id: 'QFB12', name: 'Polymaker PETG', type: 'PETG', vendor: 'Polymaker' },
+    { id: 'QFA30', name: 'Bambu PLA', type: 'PLA', vendor: 'Bambu' },
+    { id: 'QFD01', name: 'Generic TPU 95A', type: 'TPU', vendor: 'Generic' },
+  ]
+  const spool = (material?: string, vendor?: string, name?: string, color: Partial<RawSpool['filament']> = { color_hex: '1e88e5' }) =>
+    toSpool({
+      id: 7,
+      registered: '2026-01-01T00:00:00Z',
+      archived: false,
+      filament: { id: 3, registered: '2026-01-01T00:00:00Z', density: 1.24, diameter: 1.75, material, name, vendor: vendor ? { id: 1, registered: '2026-01-01T00:00:00Z', name: vendor } : undefined, ...color },
+    })
+  const slot = { filamentId: 'QFA01' }
+  const id = (material?: string, vendor?: string, name?: string) => spoolFilament(LIB, slot, spool(material, vendor, name))?.filament
+
+  it("takes the vendor's filament of that name, whatever the case", () => {
+    expect(id('petg', 'polymaker', 'PETG')).toBe('QFB12')
+    expect(id('PLA', 'QIDI', 'pla matte')).toBe('QFA02')
+  })
+
+  it("keeps the slot's own filament when it's that material from that vendor, or the spool names no vendor", () => {
+    expect(id('PLA', 'QIDI', 'Galaxy')).toBe('QFA01')
+    expect(id('PLA')).toBe('QFA01')
+  })
+
+  it("takes the vendor's first of the material, else the material's as a type choice lands on it", () => {
+    expect(id('PLA', 'Bambu')).toBe('QFA30')
+    expect(id('PETG', 'Overture')).toBe('QFB01')
+  })
+
+  it('leaves the slot as it is for a material the library lacks, or none', () => {
+    expect(spoolFilament(LIB, slot, spool('PLA+', 'QIDI'))).toBeNull()
+    expect(spoolFilament(LIB, slot, spool(undefined, 'QIDI'))).toBeNull()
+  })
+
+  it("takes the spool's color, the first of several, without Spoolman's alpha", () => {
+    expect(spoolFilament(LIB, slot, spool('PETG', 'Polymaker'))).toEqual({ filament: 'QFB12', color: '#1E88E5' })
+    expect(spoolFilament(LIB, slot, spool('PETG', 'Polymaker', undefined, { multi_color_hexes: 'D93A3A,2F6BFF' }))?.color).toBe('#D93A3A')
+    expect(spoolFilament(LIB, slot, spool('PETG', 'Polymaker', undefined, { color_hex: 'D93A3A80' }))?.color).toBe('#D93A3A')
+    expect(spoolFilament(LIB, slot, spool('PETG', 'Polymaker', undefined, {}))?.color).toBeNull()
+  })
+
+  describe('the lines a choice adds', () => {
+    const s1: QidiBoxSlot = { index: 1, label: '1B', present: true, filamentId: 'QFA01', color: '#F2F2F2' } as QidiBoxSlot
+    const box = (over: Partial<BoxState> = {}) => ({ slots: [s1], canEditFilament: true, busy: false, spareSlots: [], ...over }) as BoxState
+
+    it("save the slot's filament and color, as its Save would", () => {
+      expect(spoolSlotLines(box(), LIB, 1, spool('PETG', 'Polymaker'))).toEqual([
+        `SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='"QFB12"'`,
+        `SAVE_VARIABLE VARIABLE=color_slot1 VALUE="['1E88E5']"`,
+      ])
+      expect(spoolSlotLines(box(), LIB, 1, spool('PLA', 'QIDI', undefined, { color_hex: 'f2f2f2' }))).toEqual([])
+    })
+
+    it('are none for a slot a print may use, no slot, no spool, or no library', () => {
+      expect(spoolSlotLines(box({ busy: true }), LIB, 1, spool('PETG'))).toEqual([])
+      expect(spoolSlotLines(box({ busy: true, spareSlots: [1] }), LIB, 1, spool('PETG'))).toHaveLength(2)
+      expect(spoolSlotLines(box(), LIB, null, spool('PETG'))).toEqual([])
+      expect(spoolSlotLines(box(), LIB, 1, null)).toEqual([])
+      expect(spoolSlotLines(box({ canEditFilament: false }), LIB, 1, spool('PETG'))).toEqual([])
+    })
   })
 })
