@@ -21,6 +21,9 @@
 //! - Fans: a slider for each fan Valve Oil sets (QIDI's part, auxiliary, and exhaust fans, or Klipper's part fan),
 //!   sent when the finger lifts, the polar cooler's switch where it is offered (as on Tune), and All fans off.
 //!
+//! Until Klipper has answered the screen's subscription after a reconnect or a Klipper restart ([`Printer::ready`]),
+//! Control shows the last status it read with every control that acts on the printer off, as VO UI does.
+//!
 //! Every command is VO UI's (`src/data/control.rs` and `src/data/heaters.rs`).
 
 use super::frame::{BAR, CONTENT};
@@ -274,8 +277,10 @@ impl ControlView {
     pub fn flush(&mut self, p: &Printer, now: Instant) -> (Vec<Call>, bool) {
         let mut calls = Vec::new();
         let before = (self.drafts.len(), self.fans_sent.len(), self.rgb_brightness_sent.is_some());
+        // A target tapped before Klipper went away waits for it to be ready again.
+        let ready = p.ready();
         for d in self.drafts.iter_mut() {
-            if d.due.is_some_and(|due| due <= now) {
+            if ready && d.due.is_some_and(|due| due <= now) {
                 d.due = None;
                 if klipper_target(p, &d.object) != d.value {
                     calls.push(Call::gcode(heaters::heater_gcode(&d.object, d.value)));
@@ -392,9 +397,31 @@ fn keypad_value(p: &Printer, k: &Keypad) -> Option<f64> {
     heaters::target_ok(v, range).then_some(v)
 }
 
+/// Whether a Control action acts on the printer, or on its status, so it waits for Klipper to be ready. The tabs, step
+/// sizes, extrude lengths and speed, closing a question or keypad, typing in a keypad, the effect picker, and the
+/// screen's own case light setting don't. `heater_keypad` says Set would send a heater's target.
+fn acts_on_printer(a: &Act, heater_keypad: bool) -> bool {
+    match a {
+        Act::Sub(_)
+        | Act::Step(_)
+        | Act::Dismiss
+        | Act::CaselightSleep(_)
+        | Act::RgbPicker(_)
+        | Act::ELength(_)
+        | Act::SpeedKeypad => false,
+        Act::Key(key) => heater_keypad && *key == Key::Set,
+        _ => true,
+    }
+}
+
 /// Carries out a touch on Control. Returns the commands to send.
 pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call> {
     let p = &s.printer;
+    // Until Klipper has answered this connection, the status shown is the last one read, and nothing acts on it.
+    let heater_keypad = view.keypad.as_ref().is_some_and(|k| k.object != SPEED_KEYPAD);
+    if !p.ready() && acts_on_printer(&a, heater_keypad) {
+        return Vec::new();
+    }
     let busy = p.job_active();
     let printing = p.printing();
     let th = view.toolhead(p);
@@ -651,6 +678,9 @@ fn fans_areas() -> (Rect, Rect) {
 
 /// A finger dragging from `from` to `to` on Control. Returns whether the screen changed.
 pub fn drag(view: &mut ControlView, s: &State, a: &Act, from: (f32, f32), to: (f32, f32)) -> bool {
+    if !s.printer.ready() {
+        return false;
+    }
     match *a {
         Act::Fan(i) => {
             let fans = control::fans(&s.printer);
@@ -681,6 +711,12 @@ pub fn drag(view: &mut ControlView, s: &State, a: &Act, from: (f32, f32), to: (f
 
 /// The finger lifted: a dragged fan's speed or RGB brightness is sent.
 pub fn release(view: &mut ControlView, s: &State, now: Instant) -> Vec<Call> {
+    if !s.printer.ready() {
+        // Klipper went away mid-drag: the slider goes back to what Klipper last reported.
+        view.dragging = None;
+        view.dragging_rgb = None;
+        return Vec::new();
+    }
     if let Some((i, start, v)) = view.dragging.take() {
         let fans = control::fans(&s.printer);
         let Some(fan) = fans.get(i) else { return Vec::new() };
@@ -744,12 +780,19 @@ pub fn shown_sub(s: &State, view: &ControlView) -> Sub {
 }
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
+    let from = ui.hit_count();
     match shown_sub(s, view) {
         Sub::Move => draw_move(ui, s, view),
         Sub::Heat => draw_heat(ui, s, view),
         Sub::Fans => draw_fans(ui, s, view),
         Sub::Lights if view.light_picker => draw_light_picker(ui, s),
         Sub::Lights => draw_lights(ui, s, view),
+    }
+    // Until Klipper has answered this connection, the page shows the last status read and its controls are off. The
+    // buttons are drawn off; this also takes the targets that aren't buttons, such as the color swatches.
+    if !s.printer.ready() {
+        let heater_keypad = view.keypad.as_ref().is_some_and(|k| k.object != SPEED_KEYPAD);
+        ui.retain_hits(from, |a| !matches!(a, Action::Control(a) if acts_on_printer(a, heater_keypad)));
     }
 }
 
@@ -843,8 +886,10 @@ fn row_button_width(ui: &Ui<Action>, text: &str, size: f32, icon: f32, side: f32
 fn draw_move(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
     let p = &s.printer;
     let th = view.toolhead(p);
-    let busy = p.job_active();
-    let printing = p.printing();
+    // Off until Klipper has answered this connection, as after a reconnect the position shown is the last one read.
+    let ready = p.ready();
+    let busy = p.job_active() || !ready;
+    let printing = p.printing() || !ready;
     let free = view.moving_unhomed(p);
     let show_unhomed = can_move_unhomed(s) && (free || !all_homed(&th));
     // The mockup's area is 412 tall inside the 424 below the bar, so its content ends 12 px above the others'.
@@ -1017,7 +1062,7 @@ fn draw_extruder(ui: &mut Ui<Action>, s: &State, view: &ControlView, r: Rect) {
     let t = ui.theme;
     let (ink, ink_3, info, inset, accent_ink) = (t.ink, t.ink_3, t.info, t.inset, t.accent_ink);
     let hot = control::can_extrude(p);
-    let ok = view.can_extrude(p);
+    let ok = view.can_extrude(p) && p.ready();
     widgets::card(ui, r);
     let inner = r.inset(8.0);
 
@@ -1115,7 +1160,8 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
     // Presets, then Cool down at the right.
     let cw = row_button_width(ui, "Cool down", 15.0, 18.0, 13.0);
     let cool = Rect::new(bar.right() - cw, bar.y, cw, 48.0);
-    row_button(ui, cool, ButtonKind::Plain, Icon::Snowflake, 18.0, "Cool down", 15.0, 7.0, Act::CoolDown, true);
+    let ready = p.ready();
+    row_button(ui, cool, ButtonKind::Plain, Icon::Snowflake, 18.0, "Cool down", 15.0, 7.0, Act::CoolDown, ready);
     let lw = widgets::section_label(ui, bar.x, bar.center_y() - lh(11.0) / 2.0, ui.tr("Presets"));
     let mut x = bar.x + lw + 4.0 + 8.0;
     if s.presets.is_empty() {
@@ -1134,7 +1180,7 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             ButtonKind::Plain,
             Label::new(&preset.name, 16.0),
             ui_act(Act::Preset(i)),
-            true,
+            ready,
         );
         x += w + 8.0;
     }
@@ -1201,7 +1247,7 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             ButtonKind::Plain,
             Label::new(ui.tr("−"), 24.0),
             ui_act(Act::Target(heater.object.clone(), false)),
-            down.is_some(),
+            ready && down.is_some(),
         );
         widgets::button(
             ui,
@@ -1209,7 +1255,7 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             ButtonKind::Plain,
             Label::new(ui.tr("+"), 24.0),
             ui_act(Act::Target(heater.object.clone(), true)),
-            up.is_some(),
+            ready && up.is_some(),
         );
         widgets::rounded(ui, value, 12.0, inset);
         let shown = if on { format!("{}°", heaters::js_round(target)) } else { ui.tr("Off").to_string() };
@@ -1333,7 +1379,7 @@ fn draw_fans(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
         let name = ui.tr("Polar cooler");
         widgets::text(ui, row.x + 52.0, mid - lh(17.0) / 2.0, lh(17.0), name, TextStyle::new(17.0, SEMIBOLD), ink);
         let x = row.right() - 16.0 - toggle::WIDTH;
-        toggle::toggle(ui, x, mid - toggle::HEIGHT / 2.0, on, row, ui_act(Act::PolarCooler), true);
+        toggle::toggle(ui, x, mid - toggle::HEIGHT / 2.0, on, row, ui_act(Act::PolarCooler), p.ready());
     }
     for (i, ((row, track), fan)) in rows.into_iter().zip(&fans).enumerate() {
         if i > 0 {
@@ -1357,7 +1403,7 @@ fn draw_fans(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             widgets::text(ui, name_x, name_y + line as f32 * lh(17.0), lh(17.0), text, name_style, ink);
         }
         let target = Rect::new(track.x - THUMB / 2.0, row.y, track.w + THUMB, row.h);
-        slider::slider(ui, track, (v / 100.0) as f32, target, ui_act(Act::Fan(i)));
+        slider::slider(ui, track, (v / 100.0) as f32, target, ui_act(Act::Fan(i)), p.ready());
         let shown = if on { format!("{v:.0}%") } else { ui.tr("Off").to_string() };
         let value_right = row.right() - 16.0;
         widgets::text_right(
@@ -1370,7 +1416,7 @@ fn draw_fans(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             if on { ink } else { ink_3 },
         );
     }
-    let running = !control::fans_off(p).is_empty();
+    let running = !control::fans_off(p).is_empty() && p.ready();
     widgets::button(ui, off, ButtonKind::Plain, Label::new(ui.tr("All fans off"), 16.0), ui_act(Act::FansOff), running);
 }
 
@@ -1510,7 +1556,7 @@ fn draw_lights(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             if on { ButtonKind::On } else { ButtonKind::Plain },
             Label::new(ui.tr(if on { "On" } else { "Off" }), 15.0).icon(Icon::Lightbulb, 17.0),
             ui_act(Act::CaselightToggle),
-            true,
+            p.ready(),
         );
 
         let sleep_off = s.system.prefs.caselight_sleep;
@@ -1551,7 +1597,7 @@ fn draw_lights(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             if st.is_on() { ButtonKind::On } else { ButtonKind::Plain },
             Label::new(ui.tr(if st.is_on() { "On" } else { "Off" }), 15.0),
             ui_act(Act::RgbPower),
-            true,
+            p.ready(),
         );
         effect_row_button(ui, s, st, power.x - 10.0, r.center_y());
 
@@ -1613,7 +1659,7 @@ fn draw_lights(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
         let v = view.rgb_brightness(p);
         let track = rgb_brightness_track(has_case);
         let target = Rect::new(track.x - THUMB / 2.0, r.y, track.w + THUMB, r.h);
-        slider::slider(ui, track, (v / 100.0) as f32, target, ui_act(Act::RgbBrightness));
+        slider::slider(ui, track, (v / 100.0) as f32, target, ui_act(Act::RgbBrightness), p.ready());
         let shown = if v > 0.0 { format!("{v:.0}%") } else { ui.tr("Off").to_string() };
         widgets::text_right(
             ui,
@@ -1639,7 +1685,7 @@ fn draw_lights(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
                     if reversed { ButtonKind::On } else { ButtonKind::Plain },
                     Label::new(ui.tr("Reverse"), 15.0),
                     ui_act(Act::RgbReverse),
-                    true,
+                    p.ready(),
                 );
                 right = rev.x - 10.0;
             }
@@ -1649,7 +1695,7 @@ fn draw_lights(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
                     label: Label::new(ui.tr(sp.label()), 15.0),
                     on: st.speed == sp,
                     action: ui_act(Act::RgbSpeed(sp)),
-                    enabled: true,
+                    enabled: p.ready(),
                 })
                 .collect();
             let sw = segments::width(ui, &choices, 16.0);
@@ -2036,6 +2082,7 @@ mod tests {
     #[test]
     fn fans_tab_switches_the_polar_cooler_where_offered() {
         let mut s = State::default();
+        s.printer.klippy = crate::data::printer::Klippy::Ready;
         s.printer
             .set_objects(&json!({"objects": ["fan_generic cooling_fan", "output_pin polar_cooler", "save_variables"]}));
         s.printer.merge(&json!({"output_pin polar_cooler": {"value": 1.0}}));
@@ -2054,6 +2101,7 @@ mod tests {
     #[test]
     fn lights_tab_drives_caselight_and_rgb_effects() {
         let mut s = State::default();
+        s.printer.klippy = crate::data::printer::Klippy::Ready;
         s.printer
             .set_objects(&json!({"objects": ["output_pin caselight", "neopixel RGB", "gcode_macro VO_LIGHT_EFFECT"]}));
         s.printer.set_settings(&json!({"output_pin caselight": {"scale": 1.0}}));

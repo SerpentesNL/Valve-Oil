@@ -99,7 +99,7 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32, note: Opt
     let r = row(ui, Rect::new(top.x, top.y, top.w, 52.0), "Brightness", None, true);
     let track = Rect::new(r.right() - 170.0, r.center_y() - 22.0, 170.0, 44.0);
     let target = slider::target(track);
-    slider::slider(ui, track, fraction(s.system.prefs.brightness), target, Action::Settings(Act::Brightness));
+    slider::slider(ui, track, fraction(s.system.prefs.brightness), target, Action::Settings(Act::Brightness), true);
 
     // Language has its own full-width row, matching every other Screen setting.
     let r = row(ui, Rect::new(top.x, top.y + 52.0, top.w, 52.0), "Language", None, false);

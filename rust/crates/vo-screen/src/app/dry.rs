@@ -274,6 +274,8 @@ mod tests {
         app.state.printer.klippy = Klippy::Ready;
         drying(&mut app);
         assert!(app.view.toast.is_none());
+        assert!(!hits(&mut app).contains(&Action::Dry(Act::Stop)), "off until Klipper answers the subscription");
+        app.state.printer.unanswered = false;
         assert!(hits(&mut app).contains(&Action::Dry(Act::Stop)));
     }
 

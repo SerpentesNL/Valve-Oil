@@ -61,7 +61,7 @@ fn heaters(ui: &mut Ui<Action>, r: Rect, s: &State) {
     if list.is_empty() {
         return;
     }
-    let ready = s.printer.klippy == Klippy::Ready;
+    let ready = s.printer.ready();
     let heating = list.iter().any(|h| s.printer.num(&h.object, "target").unwrap_or(0.0) > 0.0);
     let (kind, label, icon, action) = if heating || bed_dry::drying(&s.printer) {
         (ButtonKind::Plain, "Cool down", Icon::Snowflake, Action::Control(control::Act::CoolDown))
@@ -277,10 +277,13 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     }
     // Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's
     // power-loss copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed.
+    // Shown on Moonraker's word that Klipper is ready, and on only once Klipper has answered, so it doesn't come and go
+    // after a reconnect.
     let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active() && !bed_dry::drying(&s.printer);
     if ready && job.exists && !job.filename.starts_with('/') {
         let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
-        widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), true);
+        let action = Action::PrintAgain(job.filename.clone());
+        widgets::button(ui, button, ButtonKind::Primary, repeat, action, s.printer.ready());
     }
 }
 
@@ -308,8 +311,7 @@ fn dry_card(ui: &mut Ui<Action>, r: Rect, s: &State, run: &bed_dry::Running) {
     }
     let stop = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     let label = Label::new(s.language().select("Stop", "Остановить"), 16.0).icon(Icon::Square, 18.0);
-    let ready = s.printer.klippy == Klippy::Ready;
-    widgets::button(ui, stop, ButtonKind::Plain, label, Action::Dry(dry::Act::Stop), ready);
+    widgets::button(ui, stop, ButtonKind::Plain, label, Action::Dry(dry::Act::Stop), s.printer.ready());
 }
 
 /// VO UI's `PowerLossResume`: the interrupted print, the layer it stopped at, and Resume print and Discard, each of

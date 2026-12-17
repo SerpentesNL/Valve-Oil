@@ -72,6 +72,9 @@ pub struct Heater {
 pub struct Printer {
     pub klippy: Klippy,
     pub klippy_message: String,
+    /// Klipper hasn't yet answered this connection's subscription since it connected or Klipper started again: the
+    /// status is the last one read, which screens still show but nothing acts on ([`Printer::ready`]).
+    pub unanswered: bool,
     pub objects: Vec<String>,
     /// Object name to its fields, merged from every update. Keyed with FxHash: a frame looks objects up hundreds of
     /// times, and the names come from Klipper, not from anyone the screen must guard against.
@@ -463,6 +466,12 @@ impl Printer {
     pub fn max_temp(&self, object: &str) -> Option<f64> {
         let section = object.to_lowercase();
         self.settings.get(&section).and_then(|s| s.get("max_temp")).and_then(Value::as_f64)
+    }
+
+    /// Whether Klipper is ready and has answered this connection's subscription, so commands may act on its status
+    /// (VO UI's `useKlippyReady`). Moonraker says Klipper is ready before that answer comes.
+    pub fn ready(&self) -> bool {
+        self.klippy == Klippy::Ready && !self.unanswered
     }
 
     /// Whether a print is printing or paused.

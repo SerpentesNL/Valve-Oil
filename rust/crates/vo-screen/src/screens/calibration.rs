@@ -8,7 +8,6 @@ pub use motion::Motion;
 use super::frame::CONTENT;
 use super::Action;
 use crate::data::commands::Call;
-use crate::data::printer::Klippy;
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::text::TextStyle;
@@ -177,7 +176,7 @@ pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
     if !s.connected {
         return Some("Moonraker is offline.");
     }
-    if s.printer.klippy != Klippy::Ready {
+    if !s.printer.ready() {
         return Some("Wait for Klipper to be ready.");
     }
     if s.printer.job_active() {
@@ -436,7 +435,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
     }
 
     let (act, button, enabled) = if view.phase == Phase::Interrupted(Step::Bed) {
-        (Act::ConfirmBed, "I checked the saved mesh", s.connected && s.printer.klippy == Klippy::Ready)
+        (Act::ConfirmBed, "I checked the saved mesh", s.connected && s.printer.ready())
     } else if current == Step::ZOffset {
         (Act::OpenPrintTune, "Open Print Tune", s.printer.job_active())
     } else {

@@ -293,9 +293,12 @@ impl App {
     pub(super) fn system_tick(&mut self, now: Instant) {
         self.saver_tick(now, self.touched);
         // Klipper's state and message while it isn't ready, every 2 seconds as VO UI's initKlippy while it starts,
-        // and seldom while it's stopped, which only a restart Moonraker announces ends.
+        // and seldom while it's stopped, which only a restart Moonraker announces ends. Also while it's ready but its
+        // objects aren't being read, after Moonraker refused the listing or the subscription, so the screen doesn't
+        // stay on the status from before.
         let klippy = self.state.printer.klippy;
-        if self.state.connected && klippy != Klippy::Ready && now >= self.sys.next_klippy {
+        let unread = klippy == Klippy::Ready && !self.listing;
+        if self.state.connected && (klippy != Klippy::Ready || unread) && now >= self.sys.next_klippy {
             let stopped = matches!(klippy, Klippy::Shutdown | Klippy::Error);
             self.sys.next_klippy = now + if stopped { KLIPPY_STOPPED_POLL } else { KLIPPY_POLL };
             self.request("server.info", Value::Null, Req::System(MrReq::KlippyState));
@@ -883,45 +886,45 @@ impl App {
             }
             Act::MotorsOff(m) => self.send(commands::motors_off_minutes(m)),
             Act::ChamberAuxFan(speed) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::chamber_heat_aux_fan(speed));
                 }
             }
             Act::Choose(c) => local.choose = c,
             Act::Tune(tune) => {
                 local.choose = None;
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_choice("vo_load_alert_tune", &tune));
                 }
             }
             Act::PlayTune => {
                 let tune = settings::printer::tune(&self.state.printer);
-                if self.state.printer.klippy == Klippy::Ready && tune != "off" {
+                if self.state.printer.ready() && tune != "off" {
                     self.send(commands::load_alert_test(tune));
                 }
             }
             Act::AlertLight(on) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_switch("vo_load_alert_light", on));
                 }
             }
             Act::FinishLight(on) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_switch("vo_finish_light", on));
                 }
             }
             Act::PolarCoolerAttached(on) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_switch("vo_polar_cooler_attached", on));
                 }
             }
             Act::BoxRunout(mode) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::box_runout(mode));
                 }
             }
             Act::MeshOpen(field, axis) => {
-                let ready = self.state.printer.klippy == Klippy::Ready;
+                let ready = self.state.printer.ready();
                 if let Some(grid) = mesh_grid::read(&self.state.printer).filter(|_| ready) {
                     let entry = crate::data::gcode::number(grid.value(field)[axis]);
                     local.mesh_keypad = Some(settings::MeshKeypad { field, axis, entry, fresh: true });
@@ -936,7 +939,7 @@ impl App {
                         let Some(v) = settings::printer::mesh_entry(&grid, k) else { return };
                         let call = commands::mesh_grid(k.field, Some(grid.with(k.field, k.axis, v)));
                         local.mesh_keypad = None;
-                        if self.state.printer.klippy == Klippy::Ready {
+                        if self.state.printer.ready() {
                             self.send(call);
                         }
                     }
@@ -949,7 +952,7 @@ impl App {
                 }
             }
             Act::MeshReset(field) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::mesh_grid(field, None));
                 }
             }

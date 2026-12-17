@@ -495,7 +495,10 @@ fn runout_groups(slots: &[Slot], mode: RunoutMode) -> HashMap<usize, Vec<usize>>
 pub fn derive(s: &State) -> BoxModel {
     let p = &s.printer;
     let base = qbox::derive(p);
-    let ready = p.klippy == Klippy::Ready;
+    // Commands wait until Klipper has answered this connection; what shows follows Moonraker's word that it's ready,
+    // so the Box doesn't change shape after a reconnect.
+    let ready = p.ready();
+    let shown = p.klippy == Klippy::Ready;
     let has_controller = p.status.contains_key("multi_color_controller") || p.has("multi_color_controller");
     let print_state = match p.text("print_stats", "state") {
         "" => "standby".to_string(),
@@ -522,7 +525,7 @@ pub fn derive(s: &State) -> BoxModel {
         }
     };
     let stranded = toolhead_filament == Some(false) && hub == Some(0.0) && out_of_print(p);
-    let stranded_recovery = ready
+    let stranded_recovery = shown
         && has_controller
         && base.box_count > 0
         && !button_busy
@@ -562,7 +565,7 @@ pub fn derive(s: &State) -> BoxModel {
         let list = p.get("vo_box_spare_slots", field).as_array()?;
         Some(list.iter().filter_map(Value::as_u64).map(|n| n as usize).collect())
     };
-    let in_print = numbers("print_slots").filter(|_| ready && print_state == "printing" && has("VO_BOX_SLOT_EJECT"));
+    let in_print = numbers("print_slots").filter(|_| shown && print_state == "printing" && has("VO_BOX_SLOT_EJECT"));
     let spare = |sl: &&Slot| {
         let i = sl.index;
         i != EXTERNAL_SLOT && sl.present && base.loaded != Some(i) && hub_slot != Some(i)

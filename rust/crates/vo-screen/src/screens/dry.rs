@@ -283,7 +283,7 @@ fn summary(ui: &mut Ui<Action>, s: &State, d: &Dry) {
     let c = CONTENT;
     let (top, bottom) = c.split_bottom(56.0, GAP);
     let (left, right) = top.split_left((top.w - GAP) / 2.0, GAP);
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     if let Some((db, offer)) = database(s).zip(offered(s)) {
         widgets::section_label(ui, left.x, left.y, ui.tr("Filament"));
         let rows = filament_rows(ui, db, offer, d);
