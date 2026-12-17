@@ -1,4 +1,5 @@
 import { useBox } from '../../state/box'
+import { useKlippyReady } from '../../state/printer'
 import type { PauseReason as Reason } from '../../state/pause-reason'
 import { t, type MessageKey } from '../../i18n'
 import { PlayIcon, PrintAlert } from './PrintAlert'
@@ -9,6 +10,7 @@ import { PlayIcon, PrintAlert } from './PrintAlert'
  */
 export function PauseReason({ pause, resuming, onResume }: { pause: Reason; resuming: boolean; onResume: () => void }) {
   const box = useBox()
+  const ready = useKlippyReady()
   const step = box.taskText ?? (pause.step ? t('home.pause_reason.box_step.raw', { step: pause.step }) : t('box.step.unknown_failed'))
   return (
     <PrintAlert
@@ -16,7 +18,7 @@ export function PauseReason({ pause, resuming, onResume }: { pause: Reason; resu
       body={t(`home.pause_reason.${pause.reason}.body` as MessageKey, { step })}
       error={pause.reason === 'box_step' ? box.problems[0] : undefined}
     >
-      <button className="btn btn-primary h-auto min-h-9 py-1.5" disabled={resuming} onClick={onResume}>
+      <button className="btn btn-primary h-auto min-h-9 py-1.5" disabled={resuming || !ready} onClick={onResume}>
         <PlayIcon busy={resuming} /> {t('home.job.resume')}
       </button>
     </PrintAlert>

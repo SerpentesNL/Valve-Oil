@@ -15,19 +15,20 @@ import { useNozzleFilaments } from '../../state/filament-library'
 import { BED_DRY_HOURS, BED_DRY_TEMP } from '../../state/filament-library-model'
 import { BED_DRY_FALLBACK, BED_DRY_STOP, bedDryCommand, bedDryValues, clampDryHours, clampDryTemp, defaultDryFilament, nextDryStep, toolheadFilamentId, type DryEvent, type DryStep } from '../../state/bed-dry'
 import { useBedDry, useBedDryHome, useBedDryLeft } from '../../state/job'
-import { runGcode } from '../../state/printer'
+import { runGcode, useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
 import { send } from '../control/common'
 
 /** Dry, between prints, on a printer with vo_bed_dry. */
 export function DryButton() {
   const home = useBedDryHome()
+  const ready = useKlippyReady()
   const [open, setOpen] = useState(false)
   if (!home.dry && !open) return null
   return (
     <>
       {home.dry && (
-        <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" disabled={!ready} onClick={() => setOpen(true)}>
           <Wind size={12} /> {t('home.dry.dry')}
         </button>
       )}
@@ -161,6 +162,7 @@ function DryDialog({ onClose }: { onClose: () => void }) {
 export function DryRunning() {
   const dry = useBedDry()
   const left = useBedDryLeft()
+  const ready = useKlippyReady()
   if (!dry) return null
   return (
     <div className="mt-1 grid gap-2.5">
@@ -174,7 +176,7 @@ export function DryRunning() {
           <div className="num text-[15px] font-semibold">{fmtDuration(left)}</div>
         </div>
       </div>
-      <button className="btn" onClick={() => void send(BED_DRY_STOP)}>
+      <button className="btn" disabled={!ready} onClick={() => void send(BED_DRY_STOP)}>
         <Square size={13} /> {t('common.stop')}
       </button>
     </div>

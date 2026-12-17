@@ -5,6 +5,7 @@ import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { t } from '../../i18n'
 import { PlayIcon, PrintAlert } from './PrintAlert'
 import { send } from '../control/common'
+import { useKlippyReady } from '../../state/printer'
 
 /**
  * On a print paused because a Box slot or the external spool ran out: what ran out and the sources the printer offers,
@@ -20,6 +21,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
   const [sent, setSent] = useState<number | null>(null)
   const loading = runout.continuing ?? sent
   const busy = loading != null || resuming
+  const ready = useKlippyReady()
   const external = runout.source === 'external'
   const tangled = runout.cause === 'tangled'
   const family = runout.family
@@ -41,7 +43,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       <button
         key={index}
         className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${index === QIDI_BOX_EXTERNAL_SLOT ? '@min-[400px]:col-span-2' : ''}`}
-        disabled={busy}
+        disabled={busy || !ready}
         onClick={() => go(index)}
       >
         <PlayIcon busy={loading === index} />

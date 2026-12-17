@@ -3,7 +3,7 @@ import { Ban, Shapes } from 'lucide-react'
 import { Dialog, confirm } from '../ui'
 import { send } from '../control/common'
 import { excludeObjectGcode } from '../control/gcode'
-import { usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
 
 type Part = { name: string; center?: [number, number]; polygon?: [number, number][] }
@@ -33,12 +33,13 @@ async function exclude(name: string) {
 /** A button for the print card that opens the object list, when the file defines objects. */
 export function ExcludeObjectsButton({ className = 'btn btn-sm' }: { className?: string }) {
   const eo = useExcludeObject()
+  const ready = useKlippyReady()
   const [open, setOpen] = useState(false)
   if (!eo.objects.length) return null
   const excluded = eo.excluded_objects.length
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)} title={t('home.exclude.title')}>
+      <button className={className} disabled={!ready} onClick={() => setOpen(true)} title={t('home.exclude.title')}>
         <Shapes size={13} /> {t('home.exclude.objects')} <span className="text-ink-3">{excluded ? t('home.exclude.count', { left: eo.objects.length - excluded, total: eo.objects.length }) : eo.objects.length}</span>
       </button>
       {open && <ExcludeObjectsDialog onClose={() => setOpen(false)} />}
