@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
 import { Choices, MenuButton, Spinner, Stepper, Toggle } from '../ui'
 import { attempt } from '../toast'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { usePresets } from '../../state/presets'
 import { BED_SOAK_SETTLED_MESHES, bedSoakMilestones, bedSoakStartCommand, type BedSoakRun, type VoBedSoakState } from '../../qidi/vo-bed-soak'
 import { bedSoakDuration, fmtDate } from './bed-soak-format'
@@ -19,7 +19,7 @@ const warm = (v: number | undefined) => (v != null && v > WARM ? Math.round(v) :
 /** The fork's bed soak setup: targets, mesh size, time limit, and how the test ends. */
 export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: { started: number; run: BedSoakRun }[] }) {
   const settings = usePrinter((s) => s.settings)
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const bedWarmAt = usePrinter((s) => warm(s.status.heater_bed?.temperature as number | undefined))
   const chamberWarmAt = usePrinter((s) => warm(chamberTemp(s)))
   const { busy } = usePrinterFlags()

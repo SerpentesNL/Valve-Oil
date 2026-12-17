@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { client, useConnected, usePrinter } from '../../state/printer'
+import { client, useConnected, useKlippyReady } from '../../state/printer'
 import { createStore, useStore } from '../../lib/store'
 import { setTotalMemory } from './metrics'
 
@@ -61,7 +61,7 @@ client.on('notify_service_state_changed', (p) => {
  */
 export function useLoadSystemInfo(wanted: boolean) {
   const open = useConnected()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   useEffect(() => {
     if (open && wanted) refreshSystemInfo()
   }, [open, ready, wanted])

@@ -3,7 +3,7 @@ import { Activity, Bell, Box, CircleHelp, Fan, Gauge, Play, RotateCcw, Save, Shi
 import { Stepper, Toggle } from '../ui'
 import { attempt } from '../toast'
 import { gcode } from '../control/gcode'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { useBoxPresent } from '../../state/box'
 import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingCommand, voSettingInUse, voSettingValue, type MeshGridStatus, type Pair, type VoChoice, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
 import { Row, SettingsCard } from './common'
@@ -37,7 +37,7 @@ export function PrinterSettings() {
     IN_USE.forEach(([object, field], i) => ((out[object] ??= {})[field] = inUseValues[i]))
     return out
   }, [inUseValues])
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const gridStatus = usePrinter((s) => s.status.vo_bed_mesh_grid)
   const grid = useMemo(() => meshGridStatus(gridStatus), [gridStatus])
   const context: VoSettingContext = { objects, closedLoop, box, meshGrid: !!grid }

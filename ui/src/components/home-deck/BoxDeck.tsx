@@ -13,7 +13,7 @@ import { Operation } from '../box/Operation'
 import { Card, Notice, Toggle } from '../ui'
 import { attempt } from '../toast'
 import { boxCommands, slotByIndex, useBox, boxSwitch, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, useKlippyReady } from '../../state/printer'
 import { href } from '../../lib/router'
 import { t } from '../../i18n'
 import { usePhoneFold } from './fold'
@@ -93,7 +93,7 @@ export function FilamentLibraryLink() {
  * while Klipper isn't ready or a print is running or paused, showing what the print uses.
  */
 function UseBoxSwitch({ box }: { box: BoxState }) {
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const { shown, locked } = boxSwitch(box, ready)
   if (!shown) return null
   const label = t('box.settings.enable_box')

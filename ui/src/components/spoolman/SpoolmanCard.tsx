@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
 import { Card, SectionLabel } from '../ui'
 import { fmtAgo, fmtWeight } from '../../lib/format'
-import { usePrinter } from '../../state/printer'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
 import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
@@ -29,7 +29,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const activeId = useSpoolman((s) => s.activeSpool)
   const url = useSpoolman((s) => s.url)
   const spoolmanModule = usePrinter((s) => s.status.vo_spoolman)
-  const klippyReady = usePrinter((s) => s.klippy === 'ready')
+  const klippyReady = useKlippyReady()
   const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined

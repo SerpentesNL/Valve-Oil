@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { Empty } from '../ui'
 import { toast } from '../toast'
-import { client, partlySubscribed, usePrinter, type Status } from '../../state/printer'
+import { client, partlySubscribed, useKlippyReady, usePrinter, type Status } from '../../state/printer'
 import { collectorPath } from './collectors'
 import { onPageShown, pageHidden } from '../visibility'
 import './system.css'
@@ -55,7 +55,7 @@ export function StateExplorer({ onPick }: { onPick?: (path: string) => void }) {
 /** The open objects this page doesn't subscribe to, read with one query each time. */
 function usePolled(open: Set<string>): Record<string, Status[string]> {
   const names = usePrinter((s) => [...open].filter((o) => ONCE.has(o) || partlySubscribed(o) || s.status[o] == null).sort())
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [polled, setPolled] = useState<Record<string, Status[string]>>({})
   const once = useRef(new Set<string>())
   // A Klipper restart can change the objects queried once.

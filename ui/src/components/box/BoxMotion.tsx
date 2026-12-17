@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { confirm, SectionLabel } from '../ui'
 import { qidiBoxSlotLabel, qidiBoxSlotNumber } from '../../qidi/qidi-box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -39,7 +39,7 @@ const isSet = (v: unknown) => v !== null && v !== undefined
 export function BoxMotion() {
   const raw = usePrinter((s) => s.status.vo_box_feed_motion)
   const printing = useJobActive()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [open, setOpen] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})

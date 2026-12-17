@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Box as BoxIcon, CircleAlert, Flame, LoaderCircle, RefreshCw, Square } from 'lucide-react'
 import { attempt } from '../toast'
 import { boxCommands, type BoxState } from '../../state/box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
 
 /** A running Box flow, or the failed step with Retry and Stop, as the fork's QIDI Box card shows them. */
 export function Operation({ box }: { box: BoxState }) {
   const [pending, setPending] = useState(false)
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const send = async (g: string) => {
     setPending(true)
     await attempt(() => runGcode(g))

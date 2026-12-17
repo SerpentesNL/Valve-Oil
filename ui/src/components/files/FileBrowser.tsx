@@ -93,7 +93,7 @@ import {
   type FileMeta,
   type HistoryJob,
 } from '../../state/files'
-import { client, runGcode, usePrinter } from '../../state/printer'
+import { client, runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
 import { displayName, fmtDuration } from '../../lib/format'
@@ -132,7 +132,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
 
   const { dir, error, loading } = useDirectory(root, path)
   const components = usePrinter((s) => s.server?.components ?? [])
-  const klippyReady = usePrinter((s) => s.klippy === 'ready')
+  const klippyReady = useKlippyReady()
   // Printing and preheating wait for Klipper, for any print to end, and for a dry on the bed to end.
   const { printStart } = useBedDryHome()
   const cantStart = useJobActive() || !klippyReady || !printStart
