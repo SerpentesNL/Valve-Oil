@@ -130,6 +130,15 @@ impl<'a, A: Clone + PartialEq> Ui<'a, A> {
         }
     }
 
+    /// Keeps only the touch targets recorded since the `from`th whose action `keep` accepts.
+    pub fn retain_hits(&mut self, from: usize, keep: impl Fn(&A) -> bool) {
+        let mut i = 0;
+        self.hits.retain(|(_, a)| {
+            i += 1;
+            i <= from || keep(a)
+        });
+    }
+
     /// Whether `action`'s target is held down now.
     pub fn is_pressed(&self, action: &A) -> bool {
         self.pressed.as_ref() == Some(action)

@@ -70,7 +70,7 @@ pub enum Event {
     Touch(Touch, Instant),
     Thumb(String, Option<Decoded>),
     /// The filament library's copy and its modified time: None when it couldn't be read or isn't JSON.
-    FilamentDb(Option<Vec<crate::data::filaments::Filament>>, Option<std::time::SystemTime>),
+    FilamentDb(crate::data::filaments::LibraryRead, Option<std::time::SystemTime>),
     /// A line from the control file (`VO_SCREEN_CONTROL`), for measuring: `tap X Y`, or `standby`.
     Control(String),
     /// A Files picture decoded.
@@ -713,10 +713,10 @@ impl App {
                 }
             }
             Event::Files(decoded) => self.files_done(decoded),
-            Event::FilamentDb(db, modified) => {
+            Event::FilamentDb(read, modified) => {
                 self.loading.remove("filament-db");
                 self.library_read = modified;
-                self.state.set_filament_db(db);
+                self.state.filament_library_read(read);
                 self.dry_library_read();
                 self.dirty = true;
             }
@@ -962,7 +962,7 @@ impl App {
                 }
             }
             Action::Calibration(calibration::Act::ConfirmBed) => {
-                if self.state.connected && self.state.printer.klippy == Klippy::Ready {
+                if self.state.connected && self.state.printer.ready() {
                     calibration::confirm_bed(&mut self.view.settings.calibration);
                 }
             }
@@ -1222,6 +1222,7 @@ impl App {
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
     fn klippy_lost(&mut self) {
+        self.state.printer.unanswered = true;
         self.view.print.recovery.disconnected = true;
         self.view.print.recovery.frame_at = None;
         self.listing = false;
@@ -1255,6 +1256,7 @@ impl App {
     /// Klipper is ready, or may be (`known` says it is): learn its objects and subscribe; the rest is read once the
     /// subscription is answered.
     fn klippy_ready(&mut self, known: bool) {
+        self.state.printer.unanswered = true;
         self.listing = true;
         self.listing_ready = known;
         self.subscribed = None;
@@ -1359,6 +1361,8 @@ impl App {
                 if !told {
                     self.state.printer.klippy = Klippy::Ready;
                 }
+                // The status is this connection's now: what Klipper reported before it no longer stands in.
+                self.state.printer.unanswered = false;
                 self.listing_ready = self.state.printer.klippy == Klippy::Ready;
                 self.request("printer.gcode.help", Value::Null, Req::Commands);
                 self.request("server.history.list", json!({"limit": 1, "order": "desc"}), Req::History);
@@ -1830,10 +1834,9 @@ impl App {
             .stack_size(256 * 1024)
             .spawn(move || {
                 // Streamed from the file: a few fields of each filament are kept.
-                let file = std::fs::File::open(paths::host(crate::data::filaments::DATABASE_PATH)).ok();
-                let modified = file.as_ref().and_then(|f| f.metadata().ok()).and_then(|m| m.modified().ok());
-                let db = file.and_then(crate::data::filaments::read_database);
-                let _ = tx.send(Event::FilamentDb(db, modified));
+                let path = paths::host(crate::data::filaments::DATABASE_PATH);
+                let (read, modified) = crate::data::filaments::read_library(&path);
+                let _ = tx.send(Event::FilamentDb(read, modified));
             })
             .ok();
     }
@@ -2023,6 +2026,72 @@ mod tests {
         app.pending.clear();
         app.notify("notify_klippy_ready", json!([]));
         assert_eq!(listed(&app), 1, "listed again once ready, since the start's objects can be partial");
+    }
+
+    #[test]
+    fn control_waits_for_the_subscription_after_a_reconnect_or_a_klipper_restart() {
+        let mut app = app();
+        let (state, view) = crate::fixture::load(Path::new("tests/fixtures/control-move.json")).unwrap();
+        app.state = state;
+        app.view = view;
+        let jog = Action::Control(control::Act::Jog('X', 1));
+        let hits = |app: &mut App| -> Vec<Action> {
+            app.draw(Instant::now());
+            app.hits.iter().map(|(_, a)| a.clone()).collect()
+        };
+        let sent = |app: &mut App| {
+            app.pending.clear();
+            app.act(Action::Control(control::Act::Jog('X', 1)));
+            app.act(Action::Control(control::Act::Home("G28")));
+            app.act(Action::Control(control::Act::FansOff));
+            asked(app, |r| matches!(r, Req::Action))
+        };
+        let answered = |app: &mut App| {
+            let objects: Vec<String> = app.state.printer.objects.clone();
+            app.reply(Req::Objects, json!({ "objects": objects }));
+            app.reply(Req::Subscribe, json!({"status": {"webhooks": {"state": "ready"}}}));
+        };
+        assert!(app.state.printer.ready() && hits(&mut app).contains(&jog));
+        assert!(sent(&mut app) >= 3);
+
+        // Moonraker comes back and says Klipper is ready before the subscription answers: the page keeps the last
+        // status, with its controls off.
+        app.moonraker(Incoming::Disconnected);
+        app.moonraker(Incoming::Connected);
+        app.reply(Req::Info, json!({"klippy_state": "ready", "components": []}));
+        assert_eq!(app.state.printer.klippy, Klippy::Ready);
+        assert!(!app.state.printer.ready());
+        assert!(!hits(&mut app).contains(&jog), "Move's jogs are off");
+        assert_eq!(sent(&mut app), 0);
+        assert!(crate::screens::status_line(&app.state) != "Loading…", "the page still shows the last status");
+        answered(&mut app);
+        assert!(app.state.printer.ready() && hits(&mut app).contains(&jog));
+        assert!(sent(&mut app) >= 3);
+
+        // Klipper restarts while Moonraker stays: notify_klippy_ready comes before the subscription's answer.
+        app.notify("notify_klippy_disconnected", json!([]));
+        app.notify("notify_klippy_ready", json!([]));
+        assert!(!app.state.printer.ready());
+        assert!(!hits(&mut app).contains(&jog));
+        assert_eq!(sent(&mut app), 0);
+        answered(&mut app);
+        assert!(app.state.printer.ready());
+        assert!(sent(&mut app) >= 3);
+    }
+
+    #[test]
+    fn a_refused_listing_while_klipper_is_ready_is_asked_again() {
+        let mut app = app();
+        app.moonraker(Incoming::Connected);
+        app.reply(Req::Info, json!({"klippy_state": "ready", "components": []}));
+        app.refused(Req::Objects, -32601, "Moonraker busy");
+        assert!(!app.state.printer.ready());
+        app.pending.clear();
+        app.system_tick(Instant::now() + Duration::from_secs(5));
+        let polled = asked(&app, |r| matches!(r, Req::System(system::MrReq::KlippyState)));
+        assert_eq!(polled, 1, "Klipper's state is asked for again");
+        app.system_reply(system::MrReq::KlippyState, json!({"klippy_state": "ready"}));
+        assert_eq!(listed(&app), 1, "and its objects listed");
     }
 
     #[test]

@@ -274,6 +274,8 @@ mod tests {
         app.state.printer.klippy = Klippy::Ready;
         drying(&mut app);
         assert!(app.view.toast.is_none());
+        assert!(!hits(&mut app).contains(&Action::Dry(Act::Stop)), "off until Klipper answers the subscription");
+        app.state.printer.unanswered = false;
         assert!(hits(&mut app).contains(&Action::Dry(Act::Stop)));
     }
 
@@ -284,7 +286,7 @@ mod tests {
         app.act(Action::Dry(Act::Open));
         let d = app.view.dry.as_ref().unwrap();
         assert_eq!((d.filament.as_deref(), d.temp, d.hours), (None, 50.0, 12.0));
-        app.handle(Event::FilamentDb(db, None));
+        app.handle(Event::FilamentDb(crate::data::filaments::LibraryRead::Filaments(db.unwrap()), None));
         let d = app.view.dry.as_ref().unwrap();
         assert_eq!((d.filament.as_deref(), d.temp, d.hours), (Some("QFG03"), 65.0, 12.0));
     }

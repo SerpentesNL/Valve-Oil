@@ -123,10 +123,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job) {
     let gone = s.last_job.as_ref().is_some_and(|j| j.filename == job.filename && !j.exists);
     if !job.filename.starts_with('/') && !gone && !crate::data::bed_dry::drying(&s.printer) {
         let action = Action::PrintAgain(job.filename.clone());
-        widgets::button(ui, again, ButtonKind::Primary, repeat, action, true);
+        widgets::button(ui, again, ButtonKind::Primary, repeat, action, s.printer.ready());
     }
     let label = Label::new(ui.tr("Done"), 16.0).icon(Icon::Check, 20.0);
-    widgets::button(ui, done, ButtonKind::Plain, label, Action::Print(PrintAction::Done), true);
+    widgets::button(ui, done, ButtonKind::Plain, label, Action::Print(PrintAction::Done), s.printer.ready());
 
     heaters(ui, column, s);
 }

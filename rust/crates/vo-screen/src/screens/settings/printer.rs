@@ -12,7 +12,7 @@ use crate::data::files;
 use crate::data::gcode;
 use crate::data::i18n::Language;
 use crate::data::mesh_grid::{self, Field, Grid};
-use crate::data::printer::{Klippy, Printer};
+use crate::data::printer::Printer;
 use crate::data::qbox;
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
@@ -408,7 +408,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, scroll: f32) {
 
 fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
     let c = viewport();
-    let ready = s.printer.klippy == Klippy::Ready;
+    let ready = s.printer.ready();
     let minutes = motors_off_choices(ui, s);
     let chosen = motors_off_minutes(&s.printer);
     let enabled = ready && s.printer.has("vo_motors_off");

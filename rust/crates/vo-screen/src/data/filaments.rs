@@ -16,6 +16,29 @@ use std::fmt;
 /// The filament library's copy in QIDI's format, which `vo-services filaments` writes whenever the library changes.
 pub const DATABASE_PATH: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
 
+/// What a read of the library's copy found.
+#[derive(Debug, PartialEq)]
+pub enum LibraryRead {
+    /// Its filaments, none when the copy lists none.
+    Filaments(Vec<Filament>),
+    /// No copy: the printer has no filament library.
+    Missing,
+    /// A copy that couldn't be read or isn't JSON. The filaments read before stay, as on VO UI.
+    Failed,
+}
+
+/// Reads the library's copy at `path`, and its modified time.
+pub fn read_library(path: &std::path::Path) -> (LibraryRead, Option<std::time::SystemTime>) {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (LibraryRead::Missing, None),
+        Err(_) => return (LibraryRead::Failed, None),
+    };
+    let modified = file.metadata().ok().and_then(|m| m.modified().ok());
+    let read = read_database(file).map_or(LibraryRead::Failed, LibraryRead::Filaments);
+    (read, modified)
+}
+
 /// An entry of the filament library, keyed by its QF filament ID.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Filament {
@@ -521,6 +544,33 @@ mod tests {
         .unwrap();
         let values: Vec<(Option<f64>, Option<f64>)> = d.iter().map(|f| (f.bed_dry, f.bed_dry_hours)).collect();
         assert_eq!(values, [(Some(70.0), Some(12.0)), (Some(80.0), Some(8.5)), (None, None), (None, None)]);
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_library_and_a_missing_copy_clears_it() {
+        let dir = std::env::temp_dir().join(format!("vo-screen-library-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("qidi-filaments.json");
+        let read = || read_library(&path).0;
+        assert_eq!(read(), LibraryRead::Missing);
+        std::fs::write(&path, r#"{"QIDI PLA Basic": {"filament_id": "QFA00", "type": "PLA"}}"#).unwrap();
+        let LibraryRead::Filaments(list) = read() else { panic!("not read") };
+        assert_eq!(list.len(), 1);
+        std::fs::write(&path, r#"{"QIDI PLA Basic": {"filament_id": "QFA00", "#).unwrap();
+        assert_eq!(read(), LibraryRead::Failed, "cut short");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+
+        let mut s = crate::data::state::State::default();
+        s.filament_library_read(LibraryRead::Filaments(db()));
+        assert!(!s.filament_db_error);
+        s.filament_library_read(LibraryRead::Failed);
+        assert_eq!(s.filament_db.as_deref(), Some(&db()[..]), "the filaments read before stay");
+        assert!(s.filament_db_error);
+        s.filament_library_read(LibraryRead::Filaments(db()));
+        assert!(!s.filament_db_error);
+        s.filament_library_read(LibraryRead::Missing);
+        assert!(s.filament_db.is_none() && s.filament_db_error, "no library on the printer");
     }
 
     #[test]
