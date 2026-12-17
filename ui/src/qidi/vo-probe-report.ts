@@ -1,6 +1,7 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-probe-report.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the fork's Klipper status types for vo_probe_report
-// (src/typings/klipper.d.ts). Keep behavior in step with the fork.
+// (src/typings/klipper.d.ts). Valve Oil UI is now its source.
+import { isRecord } from '../lib/json'
 
 export interface VoProbeReportPoint {
   x: number;
@@ -8,12 +9,6 @@ export interface VoProbeReportPoint {
   tries: number;
   spread: number;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' &&
-  value != null &&
-  !Array.isArray(value)
-)
 
 const isFiniteNumber = (value: unknown): value is number => (
   typeof value === 'number' &&

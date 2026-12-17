@@ -1,6 +1,8 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-bed-soak.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the fork's Klipper status types for vo_bed_soak
-// (src/typings/klipper.d.ts) added at the end. Keep behavior in step with the fork.
+// (src/typings/klipper.d.ts) added at the end. Valve Oil UI is now its source.
+import { isRecord, num } from '../lib/json'
+
 /**
  * Run files of Valve Oil's bed soak test (vo_bed_soak).
  *
@@ -146,18 +148,6 @@ export interface BedSoakProblemPoint {
   outOfLine: number[];
   maxChange: number;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' &&
-  value != null &&
-  !Array.isArray(value)
-)
-
-const num = (value: unknown): number | null => (
-  typeof value === 'number' && Number.isFinite(value)
-    ? value
-    : null
-)
 
 const pair = (value: unknown): [number, number] | null => {
   if (!Array.isArray(value) || value.length < 2) return null
