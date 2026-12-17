@@ -4,7 +4,9 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { AxisText, SERIES, Tip, beside, fmtValue, niceStep, pointerX, signed } from './chart'
+import { SERIES, fmtValue, niceStep, signed } from './chart'
+import { AxisText, beside, pointerX } from '../chart'
+import { ChartTip } from '../ui'
 import { useTween } from './phase-anim'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
@@ -351,7 +353,7 @@ export function XYChart({
         {hoverX != null && <line x1={sx(hoverX)} x2={sx(hoverX)} y1={T} y2={T + plotH} stroke="var(--ink-2)" strokeOpacity={0.5} />}
       </svg>
       {hoverX != null && readout.length > 0 && (
-        <Tip style={{ ...beside(sx(hoverX), width), top: T }}>
+        <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(hoverX), width), top: T }}>
           <div className="mb-0.5 text-ink-3">{xFmt(hoverX)}</div>
           {readout.map(({ s, v }) => (
             <div key={s.name} className="flex items-center gap-1.5">
@@ -362,7 +364,7 @@ export function XYChart({
               <span className="text-ink-3">{s.name}</span>
             </div>
           ))}
-        </Tip>
+        </ChartTip>
       )}
     </div>
   )
@@ -443,14 +445,14 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
         )}
       </svg>
       {h && hover && h.change != null && (
-        <Tip style={{ left: bx(hover.i, hover.g) > width / 2 ? undefined : Math.max(0, bx(hover.i, hover.g) - 20), right: bx(hover.i, hover.g) > width / 2 ? Math.max(0, width - bx(hover.i, hover.g) - bw - 20) : undefined, top: 0 }}>
+        <ChartTip className="whitespace-nowrap" style={{ left: bx(hover.i, hover.g) > width / 2 ? undefined : Math.max(0, bx(hover.i, hover.g) - 20), right: bx(hover.i, hover.g) > width / 2 ? Math.max(0, width - bx(hover.i, hover.g) - bw - 20) : undefined, top: 0 }}>
           <div className="text-ink-3">
             {groups[hover.g].name} · {speedFmt(h.speed)} {t('tune.phase.unit_mms')}
           </div>
           <b className="num">{fmtPct(h.change / 100)}</b>
           {h.ci && <span className="ml-1.5 text-ink-3">{t('tune.phase.ci_range', { lo: fmtPct(h.ci[0] / 100), hi: fmtPct(h.ci[1] / 100) })}</span>}
           {h.faded && <div className="text-ink-3">{t('tune.phase.ci_unsure')}</div>}
-        </Tip>
+        </ChartTip>
       )}
     </div>
   )
@@ -588,7 +590,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
         </g>
       </svg>
       {hc && hover && (
-        <Tip style={{ left: Math.min(width - 210, HL + hover.c * cw + cw + 6), top: Math.max(0, top + hover.r * ch - 10) }}>
+        <ChartTip className="whitespace-nowrap" style={{ left: Math.min(width - 210, HL + hover.c * cw + cw + 6), top: Math.max(0, top + hover.r * ch - 10) }}>
           <div className="text-ink-3">
             H{map.rows[hover.r].h} {map.rows[hover.r].dir > 0 ? '+' : '−'} · {fmtSpeed(map.speeds[hover.c])} {t('tune.phase.unit_mms')}
           </div>
@@ -596,7 +598,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
             <b className="num">{fmtUm(hc.before)}</b> <span className="text-ink-3">{t('tune.phase.before')}</span> → <b className="num">{fmtUm(hc.after)}</b> <span className="text-ink-3">{t('tune.phase.after')}</span> <span className="text-ink-3">{'µm' /* i18n-ignore: a unit */}</span>
           </div>
           {!hc.ok && hc.why && <div className="text-ink-3">{t('tune.phase.kept_none', { why: whyText(hc.why) })}</div>}
-        </Tip>
+        </ChartTip>
       )}
     </div>
   )

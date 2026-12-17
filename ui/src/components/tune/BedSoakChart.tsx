@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useWidth } from './common'
-import { AxisText, Legend, Tip, TipRow, beside, niceStep, pointerX } from './chart'
+import { Legend, TipRow, niceStep } from './chart'
+import { AxisText, beside, pointerX } from '../chart'
+import { ChartTip } from '../ui'
 import { t } from '../../i18n'
 
 export type BedSoakChartPoint = { x: number; y: number; name?: string }
@@ -179,7 +181,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
             })}
         </svg>
         {hx != null && pointerIn && (
-          <Tip style={{ ...beside(sx(hx), width), top }}>
+          <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(hx), width), top }}>
             <div className="mb-0.5 text-ink-3">{timeLabel(hx)}</div>
             {series.map((s) => {
               const p = nearest(s, hx)
@@ -190,7 +192,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
                 </TipRow>
               ) : null
             })}
-          </Tip>
+          </ChartTip>
         )}
       </div>
     </div>

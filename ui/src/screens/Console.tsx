@@ -11,7 +11,7 @@ import { useConsoleEntries, useConsoleSettings, useGcodeHelp } from '../componen
 import type { ConsoleEntry } from '../components/console/model'
 import { copyText } from '../components/console/clipboard'
 import { useDebounced } from '../components/visibility'
-import { DashboardPage, type GridDefinition, type PageDefinition } from '../dashboard'
+import { DashboardPage, regionPage, type GridDefinition } from '../dashboard'
 import '../components/console/console.css'
 import { locale, t } from '../i18n'
 
@@ -34,7 +34,7 @@ export function ConsoleScreen() {
   const { known } = useGcodeHelp()
   const desktop = useMedia('(min-width: 768px)')
   const wide = useMedia('(min-width: 1280px)')
-  const definition: PageDefinition<'console'> = {
+  const definition = regionPage({
     route: 'console',
     title: t('console.title'),
     actions: <>
@@ -45,18 +45,17 @@ export function ConsoleScreen() {
       <button className="btn btn-sm" onClick={() => settings.clear().catch(() => {})} title={t('console.clear_hint')}><Eraser size={14} /><span className="max-sm:hidden">{t('console.clear')}</span></button>
       {!wide && <button className="btn btn-sm" onClick={() => setList(true)}><BookOpen size={14} />{t('console.commands')}</button>}
     </>,
-    allowedKinds: ['input', 'output', 'commands'],
-    blocks: ['input', 'output', 'commands'].map((id) => ({ id, kind: 'region', widget: id })),
-    registry: {
-      input: { kind: 'region', render: () => <section className="card p-3!"><CommandInput autoFocus={desktop} dropUp={!settings.flip} /></section> },
-      output: { kind: 'region', render: () => <section className="card flex min-h-0 flex-col p-3!"><ConsoleOutput className="flex-1" entries={shown} known={known} search={filter} flip={settings.flip} empty={!loaded ? t('common.loading') : filter ? t('console.no_match') : t('console.empty')} />
+    regions: {
+      input: () => <section className="card p-3!"><CommandInput autoFocus={desktop} dropUp={!settings.flip} /></section>,
+      output: () => <section className="card flex min-h-0 flex-col p-3!"><ConsoleOutput className="flex-1" entries={shown} known={known} search={filter} flip={settings.flip} empty={!loaded ? t('common.loading') : filter ? t('console.no_match') : t('console.empty')} />
         <FiltersDialog open={manage} onClose={() => setManage(false)} />
         <Dialog open={list && !wide} onClose={() => setList(false)} title={t('console.commands')} size="wide"><CommandList className="h-[min(70dvh,640px)]" onPick={() => setList(false)} /></Dialog>
-      </section> },
-      commands: { kind: 'region', render: () => <section className="card flex min-h-0 flex-col"><h3 className="card-title"><BookOpen size={14} /> {t('console.commands')}</h3><CommandList className="flex-1" /></section> },
+      </section>,
+      commands: () => <section className="card flex min-h-0 flex-col"><h3 className="card-title"><BookOpen size={14} /> {t('console.commands')}</h3><CommandList className="flex-1" /></section>,
     },
-    template: { id: 'console', sizes: { desktop: consoleLayout(settings.flip, wide), tablet: consoleLayout(settings.flip, wide), phone: consoleLayout(settings.flip, false) } },
-  }
+    grid: consoleLayout(settings.flip, wide),
+    phone: consoleLayout(settings.flip, false),
+  })
   return <DashboardPage definition={definition} />
 }
 

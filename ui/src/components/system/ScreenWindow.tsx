@@ -46,7 +46,7 @@ function ScreenWindow() {
 
   return (
     <div className={`vo-screen-window ${phone ? 'sheet' : ''}`} style={style} role="dialog" aria-label={t('system.screen.title')}>
-      <div className="vo-screen-window__head" {...handlers('move')}>
+      <div className="window-head" {...handlers('move')}>
         <MonitorSmartphone size={15} className="flex-none text-accent-ink" />
         <b className="truncate text-[13px]">{t('system.screen.title')}</b>
         <div className="flex-1" />

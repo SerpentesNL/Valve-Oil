@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { usePrinter } from '../state/printer'
 import { prettyName } from '../lib/format'
 import { t } from '../i18n'
 import { ChartTip } from './ui'
+import { AxisText, pointerX } from './chart'
+import { useResize } from '../lib/resize'
 import { bucketPoints, chartRange, linePath, positiveSpan, timeTicks } from './temp-chart-points'
 
 // Series colors come from --series-N in fixed order; an entity keeps its slot whatever is hidden.
@@ -66,16 +68,8 @@ export function TempChart({ className = '' }: { className?: string }) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [win, setWin] = useState(600)
   const [hover, setHover] = useState<number | null>(null)
-  const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 600, h: 220 })
-
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setSize({ w: Math.max(200, e.contentRect.width), h: Math.max(140, e.contentRect.height) }))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  const box = useResize<HTMLDivElement>((_, r) => r && setSize({ w: Math.max(200, r.width), h: Math.max(140, r.height) }))
 
   const shown = useMemo(() => series.filter((x) => !hidden.has(x.obj)), [series, hidden])
   const n = Math.min(win, Math.max(0, ...series.map((x) => temps[x.obj]?.temperatures.length ?? 0)))
@@ -120,8 +114,7 @@ export function TempChart({ className = '' }: { className?: string }) {
   )
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const i = Math.round(((e.clientX - r.left - pad.l - offset) / iw) * (win - 1))
+    const i = Math.round(((pointerX(e) - pad.l - offset) / iw) * (win - 1))
     setHover(n && i >= 0 && i < n ? i : null)
   }
 
@@ -167,9 +160,9 @@ export function TempChart({ className = '' }: { className?: string }) {
         <svg width={W} height={H} className="absolute inset-0 block touch-none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={t('app.chart.aria')}>
           <YGrid bottom={bottom} top={top} step={step} left={pad.l} right={W - pad.r} yAt={yAt} />
           {ticks.map((tick) => (
-            <text key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : 'middle'} fontSize={10.5} fill="var(--ink-3)">
+            <AxisText key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : 'middle'}>
               {tick.text}
-            </text>
+            </AxisText>
           ))}
           {lines.map(({ x, target }) => (
             <path key={`${x.obj}-t`} d={target} fill="none" stroke={`var(--series-${x.slot})`} strokeOpacity={0.55} strokeWidth={1.25} strokeDasharray="4 4" />
@@ -222,9 +215,9 @@ export function YGrid({ bottom, top, step, left, right, yAt }: { bottom: number;
   return Array.from({ length: (top - bottom) / step + 1 }, (_, i) => bottom + i * step).map((v) => (
     <g key={v}>
       <line x1={left} x2={right} y1={yAt(v)} y2={yAt(v)} stroke="var(--line)" />
-      <text x={left - 6} y={yAt(v) + 3.5} textAnchor="end" fontSize={10.5} fill="var(--ink-3)" className="num">
+      <AxisText x={left - 6} y={yAt(v) + 3.5} textAnchor="end">
         {v}°
-      </text>
+      </AxisText>
     </g>
   ))
 }

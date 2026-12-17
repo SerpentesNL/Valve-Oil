@@ -9,7 +9,7 @@ import { TemperatureChartCard, HeatersCard, TemperatureFansCard, SensorsCard, Te
 import { FansCard, PinsCard, LedsCard, LED_TYPES, useOutputs, usePins } from '../components/control/Outputs'
 import { MacrosActions, MacrosTab } from '../components/control/Macros'
 import { LimitsCard, RunoutCard, RetractCard } from '../components/control/Limits'
-import { DashboardPage, type PageDefinition, type GridDefinition } from '../dashboard'
+import { DashboardPage, regionPage, type GridDefinition } from '../dashboard'
 import { t, type MessageKey } from '../i18n'
 
 type Tab = 'move' | 'temps' | 'outputs' | 'macros' | 'limits'
@@ -50,17 +50,17 @@ export function ControlScreen() {
   const retract = usePrinter((state) => !!state.settings.firmware_retraction && !!state.status.firmware_retraction)
   const optional: Record<string, boolean> = { 'box-tools': hasTools, 'temperature-fans': temperatureFans, pins, leds, retract }
   const regions = REGIONS[tab.value]
-  const definition: PageDefinition<'control'> = {
+  const definition = regionPage({
     route: 'control',
     title: t('control.screen.title'),
     actions: <>
       <Segmented label={t('control.screen.title')} value={tab.value} options={TABS.map((item) => ({ value: item.value, label: t(item.labelKey), href: href('control', item.value) }))} />
       {tab.actions && <div className="flex flex-wrap gap-1.5">{tab.actions()}</div>}
     </>,
-    allowedKinds: regions.map(([id]) => id),
-    blocks: regions.map(([id]) => ({ id, kind: 'region', widget: id })),
-    registry: Object.fromEntries(regions.map(([id, render]) => [id, { kind: 'region', render, available: optional[id] ?? true }])) as PageDefinition<'control'>['registry'],
-    template: { id: tab.value, sizes: { desktop: controlLayout(tab.value, 2), tablet: controlLayout(tab.value, 2), phone: controlLayout(tab.value, 1) } },
-  }
+    regions: Object.fromEntries(regions.map(([id, render]) => [id, { render, available: optional[id] ?? true }])),
+    grid: controlLayout(tab.value, 2),
+    phone: controlLayout(tab.value, 1),
+    layout: tab.value,
+  })
   return <DashboardPage definition={definition} />
 }

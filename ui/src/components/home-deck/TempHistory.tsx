@@ -7,6 +7,8 @@ import { TEMP_POINTS, usePrinter, type TempSeries } from '../../state/printer'
 import { useStored } from '../../lib/browser'
 import { bucketPoints, chartRange, linePath, positiveSpan, timeTicks } from '../temp-chart-points'
 import { YGrid } from '../TempChart'
+import { AxisText, pointerX } from '../chart'
+import { useResize } from '../../lib/resize'
 import { t } from '../../i18n'
 
 /** A line on the chart. Sensors carry the group the card lists them under (Box 1, Printer). */
@@ -139,16 +141,9 @@ function Legend({ series, groups, hidden, picked, onShow, onHide, onPick }: { se
 
 function HistoryChart({ series, picked, power, win }: { series: ChartSeries[]; picked: string | null; power: boolean; win: number }) {
   const temps = usePrinter((s) => s.temps)
-  const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 800, h: 420 })
+  const box = useResize<HTMLDivElement>((_, r) => r && setSize({ w: Math.max(240, r.width), h: Math.max(220, r.height) }))
   const [hover, setHover] = useState<number | null>(null)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setSize({ w: Math.max(240, e.contentRect.width), h: Math.max(220, e.contentRect.height) }))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
   // The lines are built again only when the history, the lines shown, or the chart's size change, not for each
   // render of the card behind or each move of the pointer.
   const seriesKey = JSON.stringify(series)
@@ -156,18 +151,18 @@ function HistoryChart({ series, picked, power, win }: { series: ChartSeries[]; p
   const { data, lane, W, H, pad, PH, ih, iw, laneTop, xAge, yAt, ticks, gridLines, paths } = g
 
   // Pointer moves are taken once a frame.
-  const move = useRef<{ x: number; left: number } | null>(null)
+  const move = useRef<number | null>(null)
   const moveFrame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(moveFrame.current), [])
   const longest = Math.max(0, ...data.map((d) => d.vals.length))
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    move.current = { x: e.clientX, left: e.currentTarget.getBoundingClientRect().left }
+    move.current = pointerX(e)
     if (moveFrame.current) return
     moveFrame.current = requestAnimationFrame(() => {
       moveFrame.current = 0
-      const m = move.current
-      if (!m) return
-      const age = Math.round(((pad.l + iw - (m.x - m.left)) / iw) * (win - 1))
+      const x = move.current
+      if (x == null) return
+      const age = Math.round(((pad.l + iw - x) / iw) * (win - 1))
       setHover(age >= 0 && age < longest ? age : null)
     })
   }
@@ -183,23 +178,23 @@ function HistoryChart({ series, picked, power, win }: { series: ChartSeries[]; p
         {gridLines}
         {lane && (
           <g>
-            <text x={pad.l} y={laneTop - 7} fontSize={10.5} fontWeight={600} fill="var(--ink-3)">
+            <AxisText x={pad.l} y={laneTop - 7} fontWeight={600}>
               {t('home.temps.power')}
-            </text>
+            </AxisText>
             {[0, 0.5, 1].map((p) => (
               <g key={p}>
                 <line x1={pad.l} x2={W - pad.r} y1={g.yPower(p)} y2={g.yPower(p)} stroke="var(--line)" strokeDasharray={p === 0.5 ? '2 4' : undefined} />
-                <text x={pad.l - 6} y={g.yPower(p) + 3.5} textAnchor="end" fontSize={10.5} fill="var(--ink-3)" className="num">
+                <AxisText x={pad.l - 6} y={g.yPower(p) + 3.5} textAnchor="end">
                   {p * 100}%
-                </text>
+                </AxisText>
               </g>
             ))}
           </g>
         )}
         {ticks.map((tick) => (
-          <text key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : tick.x === pad.l ? 'start' : 'middle'} fontSize={10.5} fill="var(--ink-3)">
+          <AxisText key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : tick.x === pad.l ? 'start' : 'middle'}>
             {tick.text}
-          </text>
+          </AxisText>
         ))}
         {paths}
         {hover != null && (

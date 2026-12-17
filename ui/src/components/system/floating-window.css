@@ -1,0 +1,4 @@
+/* The title bar of a window over any page, dragged by it except on a phone, where the window is a sheet. ScreenWindow's
+   HEAD is its height. */
+.window-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.sheet > .window-head { cursor: default; }

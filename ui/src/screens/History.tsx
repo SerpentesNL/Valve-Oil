@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Empty, Segmented } from '../components/ui'
-import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { DashboardPage, regionPage, stack } from '../dashboard'
 import { href, useSubPath } from '../lib/router'
 import { useComponent, useHistoryFeed, useQueue } from '../state/history'
 import { StatsCard } from '../components/history/StatsCard'
@@ -26,21 +26,17 @@ export function HistoryScreen() {
   ]
   const tab: Tab = sub === 'queue' && hasQueue === true ? 'queue' : sub === 'timelapse' && hasTimelapse === true ? 'timelapse' : 'jobs'
   const ids = tab === 'jobs' ? (hasHistory === false ? ['unavailable'] : ['stats', 'jobs']) : [tab]
-  const placements: Placement[] = ids.map((id, y) => ({ id, x: 0, y, width: 1, sizing: 'intrinsic' }))
-  const grid = { mode: 'flow' as const, columns: 1, gap: 14, placements }
-  const definition: PageDefinition<'history'> = {
+  const definition = regionPage({
     route: 'history', title: t('history.title'),
     actions: tabs.length > 1 && <Segmented value={tab} options={tabs} label={t('history.sections')} />,
-    allowedKinds: ['stats', 'jobs', 'queue', 'timelapse', 'unavailable'],
-    blocks: ['stats', 'jobs', 'queue', 'timelapse', 'unavailable'].map((id) => ({ id, kind: 'region', widget: id })),
-    registry: {
-      stats: { kind: 'region', render: () => <StatsCard /> },
-      jobs: { kind: 'region', render: () => <JobsCard /> },
-      queue: { kind: 'region', available: hasQueue === true, render: () => <QueueTab /> },
-      timelapse: { kind: 'region', available: hasTimelapse === true, render: () => <TimelapseTab /> },
-      unavailable: { kind: 'region', render: () => <Empty>{t('history.no_component')}</Empty> },
+    regions: {
+      stats: () => <StatsCard />,
+      jobs: () => <JobsCard />,
+      queue: { available: hasQueue === true, render: () => <QueueTab /> },
+      timelapse: { available: hasTimelapse === true, render: () => <TimelapseTab /> },
+      unavailable: () => <Empty>{t('history.no_component')}</Empty>,
     },
-    template: { id: 'history', sizes: { desktop: grid, tablet: grid, phone: grid } },
-  }
+    grid: stack(ids),
+  })
   return <DashboardPage definition={definition} />
 }
