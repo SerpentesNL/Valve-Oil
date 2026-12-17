@@ -120,6 +120,9 @@ export function moveGcode(movement: Partial<Record<'X' | 'Y' | 'Z', number>>, ra
 }
 
 /** An extrude (positive) or retract (negative) move, as Fluidd sends it. Rate is mm/s. */
+/** Moves the Z offset by `d`, moving the nozzle with it once Z is homed. */
+export const zAdjustGcode = (d: number, zHomed: boolean) => gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`
+
 export function extrudeGcode(amount: number, rate: number, clientMacro: string | null) {
   if (clientMacro) return gcode`${clientMacro.toUpperCase()} E=${amount} F=${rate * 60}`
   return gcode`SAVE_GCODE_STATE NAME=_ui_retract\nM83\nG1 E${amount} F${rate * 60}\nRESTORE_GCODE_STATE NAME=_ui_retract`

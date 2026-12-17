@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowDownToLine, Droplet, Fan, Gauge, Spline } from 'lucide-react'
 import { Choices, Dialog, Stepper } from '../ui'
-import { send, usePercent, useZOffset } from '../control/common'
+import { send, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { fanLabel } from '../control/Outputs'
 import { usePrinter } from '../../state/printer'
-import { gcode } from '../control/gcode'
+import { gcode, zAdjustGcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 
 // The in-print Tune panel, as the touchscreen's Tune screen: speed, flow, pressure advance (where Klipper reports it),
@@ -82,9 +82,12 @@ function PercentTile({ factor, icon, label, command, step, min, max }: { factor:
 
 function ZOffsetTile({ step }: { step: number }) {
   const z = useZOffset()
+  const zHomed = useHomedAxes().includes('z')
+  // Each click moves the offset by one step from where the clicks started, though Klipper may not have reported the last.
+  const set = (v: number, from = z) => send(zAdjustGcode(Math.round((v - from) * 1000) / 1000, zHomed))
   return (
     <Tile icon={<ArrowDownToLine size={14} />} label={t('home.tune.z_offset')}>
-      <Stepper label={t('home.tune.z_offset')} value={z} step={step} min={-5} max={5} digits={3} onChange={(v) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${Math.round((v - z) * 1000) / 1000} MOVE=1`)} />
+      <Stepper label={t('home.tune.z_offset')} value={z} step={step} min={-5} max={5} digits={3} relative onChange={set} />
     </Tile>
   )
 }

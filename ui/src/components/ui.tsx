@@ -388,9 +388,11 @@ export function Stepper({
   unit,
   disabled,
   label,
+  relative,
 }: {
   value: number
-  onChange: (v: number) => void
+  /** `from` is the value the clicks stepped from, given for clicks and not for a typed value. */
+  onChange: (v: number, from?: number) => void
   step?: number
   min?: number
   max?: number
@@ -398,11 +400,13 @@ export function Stepper({
   unit?: string
   disabled?: boolean
   label?: string
+  /** For a value the printer changes by a difference, such as the Z offset (see stepBurst). */
+  relative?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Number(v.toFixed(Math.max(digits, 4)))))
   // Quick clicks each count, and go to the printer as one change once they stop.
-  const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits))
+  const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits), relative)
   const commit = () => {
     if (draft == null) return
     const v = Number(draft)

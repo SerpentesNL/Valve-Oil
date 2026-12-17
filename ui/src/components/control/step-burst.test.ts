@@ -69,4 +69,26 @@ describe('stepBurst', () => {
     vi.advanceTimersByTime(STEP_BURST_MS)
     expect(sent).toEqual([2])
   })
+
+  it('steps a relative value from where the clicks started, though the printer hasn\'t reported the last change', () => {
+    const deltas: number[] = []
+    const shown: (number | null)[] = []
+    // The Z offset's Z_ADJUST, sent as the difference from where the clicks started.
+    const b = stepBurst({ send: (v, from) => deltas.push(Math.round((v - from) * 1000) / 1000), show: (v) => shown.push(v), relative: true })
+    b.click(b.base(0) + 0.01)
+    vi.advanceTimersByTime(STEP_BURST_MS)
+    // Klipper still reports 0, as during a Box tool change.
+    b.click(b.base(0) + 0.01)
+    vi.advanceTimersByTime(STEP_BURST_MS)
+    expect(deltas).toEqual([0.01, 0.01])
+    // A click back down undoes the last step, though Klipper still reports the value it stepped back to.
+    b.click(b.base(0) - 0.01)
+    vi.advanceTimersByTime(STEP_BURST_MS)
+    expect(deltas).toEqual([0.01, 0.01, -0.01])
+    // Once the hold ends with no report, a click still moves one step.
+    vi.advanceTimersByTime(STEP_HOLD_MS)
+    b.click(b.base(0) + 0.01)
+    vi.advanceTimersByTime(STEP_BURST_MS)
+    expect(deltas).toEqual([0.01, 0.01, -0.01, 0.01])
+  })
 })

@@ -11,6 +11,7 @@ import {
   gcodeMacroParams,
   misreadGcodeNumber,
   moveGcode,
+  zAdjustGcode,
   zEnds,
 } from './gcode'
 
@@ -136,6 +137,13 @@ describe('extrudeGcode', () => {
 
   it('never writes an amount as 1e-7, which Klipper reads as a retract of 7 mm', () => {
     expect(extrudeGcode(0.0000001, 5, null)).toContain('G1 E0 F300')
+  })
+})
+
+describe('zAdjustGcode', () => {
+  it('moves the Z offset by a signed step, moving the nozzle only once Z is homed', () => {
+    expect(zAdjustGcode(0.01, true)).toBe('SET_GCODE_OFFSET Z_ADJUST=+0.01 MOVE=1')
+    expect(zAdjustGcode(-0.005, false)).toBe('SET_GCODE_OFFSET Z_ADJUST=-0.005 MOVE=0')
   })
 })
 

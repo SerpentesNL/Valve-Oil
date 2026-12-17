@@ -3,7 +3,7 @@ import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLi
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
 import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { usePrinting } from '../../state/job'
-import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
+import { extrudeGcode, gcode, moveGcode, zAdjustGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, usePrinter } from '../../state/printer'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
@@ -403,7 +403,7 @@ export function useZOffsetControls() {
   return {
     probe: useHasCommand('Z_OFFSET_APPLY_PROBE'),
     endstop: useHasCommand('Z_OFFSET_APPLY_ENDSTOP'),
-    adjust: (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`),
+    adjust: (d: number) => send(zAdjustGcode(d, zHomed)),
     clear: `SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`,
   }
 }
