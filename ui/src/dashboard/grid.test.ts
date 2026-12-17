@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DashboardGrid } from './grid'
 import { DashboardDefinitionError, positionFlow, resolveLayout } from './resolve'
+import { regionPage, stack } from './region-page'
 import type { Block, DashboardSize, GridDefinition, PageDefinition, WidgetRegistry } from './model'
 
 const widgets: WidgetRegistry = {
@@ -123,5 +124,24 @@ describe('dashboard definition', () => {
     expect(resolveLayout(page, 'desktop').blocks.map((block) => block.id)).toEqual(['print'])
     failure({ ...page, registry: widgets, template: { ...page.template, sizes: { ...page.template.sizes, desktop: { ...cells, placements: cells.placements.map((p) => ({ ...p, x: 0 })) } } } }, 'desktop', 'invalid-placement')
     failure({ ...page, template: { ...page.template, sizes: { ...page.template.sizes, desktop: { ...cells, placements: [{ ...cells.placements[0], width: 3 }] } } } }, 'desktop', 'invalid-placement')
+  })
+})
+
+describe('regionPage', () => {
+  it('builds the definition a page of regions spells out', () => {
+    const header = () => 'Header'
+    const queue = () => 'Queue'
+    const grid = stack(['header', 'queue'])
+    const phone = stack(['queue'])
+    expect(regionPage({ route: 'history', title: 'History', regions: { header, queue: { available: false, render: queue } }, grid, phone, layout: 'jobs' })).toEqual({
+      route: 'history',
+      title: 'History',
+      allowedKinds: ['header', 'queue'],
+      blocks: [{ id: 'header', kind: 'region', widget: 'header' }, { id: 'queue', kind: 'region', widget: 'queue' }],
+      registry: { header: { kind: 'region', render: header }, queue: { kind: 'region', available: false, render: queue } },
+      template: { id: 'jobs', sizes: { desktop: grid, tablet: grid, phone } },
+    })
+    expect(grid).toEqual({ mode: 'flow', columns: 1, gap: 14, placements: [{ id: 'header', x: 0, y: 0, width: 1, sizing: 'intrinsic' }, { id: 'queue', x: 0, y: 1, width: 1, sizing: 'intrinsic' }] })
+    expect(regionPage({ route: 'system', regions: {}, grid }).template).toEqual({ id: 'system', sizes: { desktop: grid, tablet: grid, phone: grid } })
   })
 })

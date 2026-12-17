@@ -1,10 +1,10 @@
 // The shared folder listings behind tune-dirs.ts, apart from the connection so they can be tested.
+import type { FileChange } from '../../state/file-cache'
+
 export type FolderFile = { name: string; path: string; modified: number; size: number }
 
 /** A folder's files, null until the first listing answers; a folder that doesn't exist yet lists as empty. */
 export type FolderState = { files: FolderFile[] | null }
-
-export type FileChange = { action?: unknown; item?: { root?: unknown; path?: unknown }; source_item?: { root?: unknown; path?: unknown } }
 
 /** Files whose writes never change what a listing is used for: a write's temporary file (`.<name>.tmp`). */
 const TEMPORARY = /^\..*\.tmp$/

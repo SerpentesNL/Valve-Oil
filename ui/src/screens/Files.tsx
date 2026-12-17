@@ -5,7 +5,7 @@ import { PrintDialog } from '../components/PrintDialog'
 import { parentOf } from '../components/files/fs'
 import { href, navigate, useSubPath } from '../lib/router'
 import { usePrinter } from '../state/printer'
-import { DashboardPage, type PageDefinition, type GridDefinition } from '../dashboard'
+import { DashboardPage, regionPage, type GridDefinition } from '../dashboard'
 import { t } from '../i18n'
 
 // Both are heavy and only needed on their own routes.
@@ -28,14 +28,12 @@ export function FilesScreen() {
   const edit = sub[0] === 'edit' && !!sub[1]
   const id = preview ? 'preview' : edit ? 'editor' : 'browser'
   const loading = <Loading className="py-16" size={22} />
-  const definition: PageDefinition<'files'> = {
+  const definition = regionPage({
     route: 'files',
     title: id === 'browser' ? t('files.screen.title') : undefined,
     actions: id === 'browser' ? <Segmented value={root} label={t('files.screen.roots')} options={roots.map((r) => ({ ...r, href: href('files', r.value) }))} /> : undefined,
-    allowedKinds: [id],
-    blocks: [{ id, kind: 'region', widget: id }],
-    registry: {
-      [id]: { kind: 'region', render: () => id === 'preview' ? (
+    regions: {
+      [id]: () => id === 'preview' ? (
         <Suspense fallback={loading}><GcodePreview path={sub.slice(1).join('/')} /></Suspense>
       ) : id === 'editor' ? (
         <Suspense fallback={loading}>
@@ -44,9 +42,10 @@ export function FilesScreen() {
       ) : <>
         <FileBrowser key={root} root={root} path={path} dirHref={(p) => href('files', root, ...segs(p))} editHref={(p) => href('files', 'edit', root, ...segs(p))} previewHref={(p) => href('files', 'preview', ...segs(p))} onPrint={setPrinting} />
         {printing && <PrintDialog filename={printing} onClose={() => setPrinting(null)} />}
-      </> },
+      </>,
     },
-    template: { id, sizes: { desktop: workspace(id), tablet: workspace(id), phone: workspace(id) } },
-  }
+    grid: workspace(id),
+    layout: id,
+  })
   return <DashboardPage definition={definition} />
 }
