@@ -18,11 +18,14 @@ import { ICON_MAX_BYTES, iconFileProblem, iconHref, isSvgIcon, PALETTE } from '.
 import type { MessageKey } from '../../i18n'
 import { previewColor as showPreview, useAccentColor, useCurrentIcon, useIcon } from '../../state/identity'
 import { fmtSize } from '../../lib/format'
+import { usePrinter } from '../../state/printer'
 
 export function GeneralSettings() {
   const theme = useThemePreference()
   const [name, setName] = useUiSetting('general.instanceName')
   const model = useStore(valveOil, (s) => s.status?.printer.name ?? '')
+  // Only Trinamic drivers report overheating.
+  const trinamic = usePrinter((s) => s.objects.some((o) => /^tmc\d+ /.test(o)))
 
   return (
     <>
@@ -52,7 +55,7 @@ export function GeneralSettings() {
 
       <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />}>
         <UiToggleRow path="warnings.warnOnCpuThrottled" title={t('settings.general.warn_cpu')} sub={t('settings.general.warn_cpu_sub')} />
-        <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} />
+        {trinamic && <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} />}
       </SettingsCard>
 
       <SettingsCard title="Valve Oil UI" icon={<RotateCcw size={14} />}>
