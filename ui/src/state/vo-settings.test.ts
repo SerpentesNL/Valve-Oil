@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingInUse, voSettingValue, type MeshGridStatus, type VoSettingContext, type VoValueSetting } from './vo-settings'
+import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingSave, voSettingValue, type MeshGridStatus, type VoSettingContext, type VoValueSetting } from './vo-settings'
 
 const setting = (name: string) => {
   const s = VO_SETTINGS.find((x) => x.name === name)
@@ -59,24 +59,25 @@ describe('Valve Oil settings', () => {
     expect(speed.kind === 'number' && [speed.min, speed.max]).toEqual([60, 100])
   })
 
-  it("shows the hotend fan pin printer.cfg sets while none is saved, and offers to keep it", () => {
+  it('shows the hotend fan pin printer.cfg sets while none is saved, which the module then saves', () => {
     const pin = setting('vo_hotend_fan_pin')
     const pb10 = { vo_max4_fans: { hotend_fan_pin: 'THR:PB10' } }
     expect(voSettingValue(pin, {}, pb10)).toBe('thr:pb10')
-    expect(voSettingInUse(pin, {}, pb10)).toBe('thr:pb10')
     // Saved wins; the module reports the saved pin once Klipper restarts.
     expect(voSettingValue(pin, { vo_hotend_fan_pin: 'thr:pa15' }, pb10)).toBe('thr:pa15')
-    expect(voSettingInUse(pin, { vo_hotend_fan_pin: 'thr:pa15' }, pb10)).toBeUndefined()
-    // QIDI's pin needs no keeping, and a pin it can't set reads as QIDI's.
-    expect(voSettingInUse(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA15' } })).toBeUndefined()
+    // A pin it can't set reads as QIDI's.
     expect(voSettingValue(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA0' } })).toBe('thr:pa15')
-    expect(voSettingInUse(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA0' } })).toBeUndefined()
-    expect(voSettingInUse(pin, {}, {})).toBeUndefined()
+    expect(voSettingValue(pin, {}, {})).toBe('thr:pa15')
   })
 
-  it('shows the runout mode Klipper follows while none is saved, without offering to keep it', () => {
+  it('turns the step-loss monitor on with recovery', () => {
+    expect(voSettingSave(setting('vo_step_loss_recovery'), true)).toBe('SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=1\nSAVE_VARIABLE VARIABLE=vo_step_loss_recovery VALUE=1')
+    expect(voSettingSave(setting('vo_step_loss_recovery'), false)).toBe('SAVE_VARIABLE VARIABLE=vo_step_loss_recovery VALUE=0')
+    expect(voSettingSave(setting('vo_step_loss_monitor'), false)).toBe('SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0')
+  })
+
+  it('shows the runout mode Klipper follows while none is saved', () => {
     const runout = setting('vo_box_runout')
-    expect(runout.inUseMigrated).toBe(true)
     expect(voSettingValue(runout, {})).toBe('pause')
     expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type_color' } })).toBe('type_color')
     expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type' } })).toBe('type')

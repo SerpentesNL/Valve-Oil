@@ -6,7 +6,7 @@
 //! automatic updates and saves the update window ([`settings`]); starts Update now, Uninstall, and Check now from the
 //! installed bundle and runs the Diagnostics check ([`jobs`]); says which Klipper runs and switches it ([`klipper`]);
 //! says which app owns the touchscreen and switches it ([`screen`]); finds a Valve Oil USB drive and starts its installer
-//! for the VO screen ([`usb_drive`]); scans for and joins Wi-Fi networks, and changes
+//! for the VO screen ([`usb_drive`]); scans for and joins Wi-Fi networks, turns Wi-Fi off and on, and changes
 //! the qidi password ([`wifi`]); shows and sets the printer's time zone ([`time_zone`]) and its 12- or 24-hour clock
 //! ([`clock`]); makes the support bundle
 //! ([`support`]); streams the toolhead accelerometer to Valve Oil UI's Motion tab ([`accel`]); and names the processes
@@ -16,8 +16,8 @@
 //! - `GET api/status`, `GET api/wifi`, `GET api/diagnostics`, `GET api/support-bundle`, `GET api/time-zone`,
 //!   `GET api/clock`
 //! - `POST api/auto-update`, `api/update-now`, `api/uninstall`, `api/klipper`, `api/screen`, `api/check-now`,
-//!   `api/diagnostics`, `api/wifi-scan`, `api/wifi-join`, `api/password`, `api/time-zone`, `api/clock`,
-//!   `api/usb-install`
+//!   `api/diagnostics`, `api/wifi-scan`, `api/wifi-join`, `api/wifi-power`, `api/password`, `api/time-zone`,
+//!   `api/clock`, `api/usb-install`
 //! - `GET live`, a WebSocket from the same origin
 //!
 //! POSTs need the `X-Valve-Oil: status` header and a JSON body, and a same-origin Origin when a browser sends one.
@@ -64,7 +64,7 @@ const ACTION_CHECK: ActionCheck = ActionCheck {
     refuse_transfer_encoding: true,
     bad_length_status: 400,
 };
-const ROUTES: [&str; 16] = [
+const ROUTES: [&str; 17] = [
     "status",
     "auto-update",
     "update-now",
@@ -77,6 +77,7 @@ const ROUTES: [&str; 16] = [
     "wifi",
     "wifi-scan",
     "wifi-join",
+    "wifi-power",
     "password",
     "time-zone",
     "clock",
@@ -207,6 +208,7 @@ pub fn main(args: &[String]) -> u8 {
         wifi: Wifi::new(),
         shared: Shared::default(),
     });
+    service.wifi.keep_switch_at_start();
     server.serve(move |mut request| {
         if request.method() == "GET" && request.path() == "/live" {
             return accel::serve(request);
@@ -415,6 +417,7 @@ impl Service {
                 Ok(Reply::json(202, &self.wifi.start()?))
             }
             Some("wifi-join") => Ok(Reply::json(202, &self.wifi.join(&body)?)),
+            Some("wifi-power") => Ok(Reply::json(200, &self.wifi.power(&body)?)),
             Some("time-zone") => Ok(Reply::json(200, &time_zone::post(&body)?)),
             Some("clock") => Ok(Reply::json(200, &clock::post(&body)?)),
             Some("password") => {

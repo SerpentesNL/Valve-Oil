@@ -1,6 +1,7 @@
 //! Settings → Network (mockup `SettingsNetwork`): how the printer is connected, the Wi-Fi networks it sees with their
-//! signal, band, and lock, and joining one, as VO UI's Settings → Network does through the status service. A scan and
-//! a join are refused during a print, with the printer's reason shown.
+//! signal, band, and lock, joining one, and turning Wi-Fi off and on, as VO UI's Settings → Network does through the
+//! status service. A scan, a join, and the Wi-Fi switch are refused during a print, with the printer's reason shown.
+//! The switch turns Wi-Fi off only while the printer is on Ethernet, and on whenever it's off.
 
 use super::{para, Act, Local};
 use crate::data::state::State;
@@ -14,6 +15,7 @@ use crate::screens::frame::CONTENT;
 use crate::screens::Action;
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
+use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, Tone, BOLD, CONTROL, SEMIBOLD};
 
 const GAP: f32 = 12.0;
@@ -82,26 +84,46 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local) {
         return;
     };
     let busy = w.scan_state == "scanning" || n.starting;
+    let off = w.enabled == Some(false);
 
-    // How the printer is connected, and Scan.
+    // How the printer is connected, the Wi-Fi switch, and Scan.
     let head = Rect::new(c.x, c.y, c.w, 72.0);
     widgets::card(ui, head);
     let inner = head.inset_xy(16.0, 12.0);
     ui.push(Step::Icon { icon: Icon::Router, x: inner.x, y: inner.center_y() - 11.0, size: 22.0, color: t.ink_2 });
-    let (title, sub) = link_text(w, s.language());
-    let scan_w = 16.0 + 18.0 + 7.0 + ui.measure(ui.tr("Scan"), &TextStyle::new(15.0, CONTROL)) + 16.0;
+    let (title, sub) = link_text(w, n.connecting, s.language());
+    let mut right = inner.right();
+    if w.adapter && !off {
+        let scan_w = 16.0 + 18.0 + 7.0 + ui.measure(ui.tr("Scan"), &TextStyle::new(15.0, CONTROL)) + 16.0;
+        let b = Rect::new(right - scan_w, inner.center_y() - 24.0, scan_w, 48.0);
+        let icon = if busy { Icon::LoaderCircle } else { Icon::RefreshCw };
+        let enabled = !busy && w.scan_allowed && n.power_pending.is_none();
+        let label = Label::new(ui.tr("Scan"), 15.0).icon(icon, 18.0);
+        widgets::button(ui, b, ButtonKind::Plain, label, Action::Settings(Act::Scan), enabled);
+        right -= scan_w + 12.0;
+    }
+    if wifi::show_switch(w) {
+        // The switch shows what was asked for until the printer answers.
+        let on = n.power_pending.unwrap_or(w.enabled == Some(true));
+        let enabled =
+            w.scan_allowed && n.power_pending.is_none() && !busy && !n.join_pending && w.join.state != "joining";
+        let label = ui.tr("Wi-Fi");
+        let style = TextStyle::new(15.0, SEMIBOLD);
+        let label_w = ui.measure(label, &style);
+        let x = right - toggle::WIDTH;
+        let y = inner.center_y() - toggle::HEIGHT / 2.0;
+        let lx = x - 10.0 - label_w;
+        let color = if enabled { t.ink } else { t.ink_3 };
+        widgets::text(ui, lx, inner.center_y() - lh(15.0) / 2.0, lh(15.0), label, style, color);
+        let target = Rect::new(lx - 8.0, inner.center_y() - 24.0, right + 8.0 - (lx - 8.0), 48.0);
+        toggle::toggle(ui, x, y, on, target, Action::Settings(Act::WifiPower(!on)), enabled);
+        right = lx - 12.0;
+    }
     let tx = inner.x + 22.0 + 12.0;
-    let tw = inner.right() - scan_w - 12.0 - tx;
+    let tw = right - tx;
     let top = inner.center_y() - (lh(16.0) + lh(13.0)) / 2.0;
     widgets::text_fit(ui, tx, top, lh(16.0), &title, TextStyle::new(16.0, BOLD), t.ink, tw);
     widgets::text_fit(ui, tx, top + lh(16.0), lh(13.0), &sub, TextStyle::new(13.0, 400), t.ink_2, tw);
-    if w.adapter {
-        let b = Rect::new(inner.right() - scan_w, inner.center_y() - 24.0, scan_w, 48.0);
-        let icon = if busy { Icon::LoaderCircle } else { Icon::RefreshCw };
-        let enabled = !busy && w.scan_allowed;
-        let label = Label::new(ui.tr("Scan"), 15.0).icon(icon, 18.0);
-        widgets::button(ui, b, ButtonKind::Plain, label, Action::Settings(Act::Scan), enabled);
-    }
     if !w.adapter {
         return;
     }
@@ -119,7 +141,8 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local) {
         + if wrapped.is_empty() { 0.0 } else { 16.0 };
     let avail = c.bottom() - list_top - notes_h;
     let fit = (avail / ROW).floor().max(1.0) as usize;
-    let total = w.networks.len();
+    // With Wi-Fi off there are no networks to show or join.
+    let total = if off { 0 } else { w.networks.len() };
     let per_page = if total > fit { fit.saturating_sub(1).max(1) } else { fit };
     let pages = total.div_ceil(per_page).max(1);
     let page = local.page.min(pages - 1);
@@ -145,7 +168,9 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local) {
         y += 8.0;
     }
     if shown.is_empty() {
-        let text = ui.tr(if busy {
+        let text = ui.tr(if off {
+            "Wi-Fi is off."
+        } else if busy {
             "Looking for networks…"
         } else if w.scan_state == "done" {
             "The printer didn't find any Wi-Fi networks."
@@ -159,7 +184,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local) {
         widgets::text(ui, list.x + 16.0, y + (ROW - lh(15.0)) / 2.0, lh(15.0), text, style, t.ink_3);
         return;
     }
-    let can_join = w.scan_allowed && !busy && w.join.state != "joining";
+    let can_join = w.scan_allowed && !busy && w.join.state != "joining" && n.power_pending.is_none();
     for (i, net) in shown.iter().enumerate() {
         if i > 0 || !wrapped.is_empty() {
             line(ui, list.x, y, list.w);
@@ -199,14 +224,21 @@ fn line(ui: &mut Ui<Action>, x: f32, y: f32, w: f32) {
     ui.push(Step::Box { r: Rect::new(x, y, w, 1.0), radius: 0.0, fill: line, ring: None });
 }
 
-/// The header's title and line: the network the printer is on and its address, as VO UI's `wifiLinkText`.
-fn link_text(w: &Wifi, language: crate::data::i18n::Language) -> (String, String) {
+/// The header's title and line: the network the printer is on and its address, as VO UI's `wifiLinkText`. With Wi-Fi
+/// off, Ethernet when it's connected, or "Off"; with Wi-Fi turned on and not yet on a network, "Connecting…".
+fn link_text(w: &Wifi, connecting: bool, language: crate::data::i18n::Language) -> (String, String) {
+    let ethernet_or = |sub: &str| match (&w.ethernet.up, &w.ethernet.address) {
+        (true, Some(a)) => ("Ethernet".to_string(), format!("Ethernet · {a}")),
+        _ => ("Wi-Fi".to_string(), crate::data::i18n::text(language, sub).to_string()),
+    };
     if !w.adapter {
-        let sub = crate::data::i18n::text(language, "This printer has no Wi-Fi adapter.").to_string();
-        return match (&w.ethernet.up, &w.ethernet.address) {
-            (true, Some(a)) => ("Ethernet".into(), format!("Ethernet · {a}")),
-            _ => ("Wi-Fi".into(), sub),
-        };
+        return ethernet_or("This printer has no Wi-Fi adapter.");
+    }
+    if w.enabled == Some(false) {
+        return ethernet_or("Off");
+    }
+    if connecting && w.current.is_none() {
+        return ("Wi-Fi".into(), crate::data::i18n::text(language, "Connecting…").into());
     }
     match (&w.current, &w.wifi.address) {
         (Some(cur), Some(a)) => (cur.ssid.clone(), format!("Wi-Fi · {a}")),

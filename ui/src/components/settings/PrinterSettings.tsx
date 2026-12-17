@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from 'react'
-import { Activity, Bell, Box, CircleHelp, Fan, Gauge, Play, RotateCcw, Save, ShieldCheck } from 'lucide-react'
+import { Activity, Bell, Box, CircleHelp, Fan, Gauge, Play, RotateCcw, ShieldCheck } from 'lucide-react'
 import { Stepper, Toggle } from '../ui'
 import { gcode } from '../control/gcode'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { useBoxPresent } from '../../state/box'
-import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingCommand, voSettingInUse, voSettingValue, type MeshGridStatus, type Pair, type VoChoice, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
+import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingSave, voSettingValue, type MeshGridStatus, type Pair, type VoChoice, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
 import { Row, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
 import { send } from '../control/common'
@@ -46,6 +46,8 @@ export function PrinterSettings() {
     const setting = VO_SETTINGS.find((s) => s.name === name)
     return setting && setting.kind !== 'grid' ? voSettingValue(setting, variables) : undefined
   }
+  // A switch another one forces on while that is on, as the module keeps it on.
+  const forced = (name: string) => shown.some((s) => s.needs === name && s.forces && value(s.name) === true)
 
   return (
     <>
@@ -59,7 +61,7 @@ export function PrinterSettings() {
               s.kind === 'grid' ? (
                 grid && <MeshGridRow key={s.name} setting={s} status={grid} variables={variables} disabled={!ready} />
               ) : (
-                <SettingRow key={s.name} setting={s} value={voSettingValue(s, variables, status)} inUse={s.inUseMigrated ? undefined : voSettingInUse(s, variables, status)} disabled={!ready} inactive={!!s.needs && value(s.needs) === false} />
+                <SettingRow key={s.name} setting={s} value={forced(s.name) || voSettingValue(s, variables, status)} disabled={!ready} inactive={!!s.needs && value(s.needs) === false && !s.forces} locked={forced(s.name)} />
               ),
             )}
           </SettingsCard>
@@ -80,49 +82,30 @@ function SettingTitle({ name, doc }: { name: string; doc: string }) {
   )
 }
 
-/** A button that reads as a link in a setting's text. */
-function TextButton({ disabled, onClick, children }: { disabled: boolean; onClick: () => void; children: ReactNode }) {
+/** A button that reads as a link in a setting's text, putting printer.cfg's value back. */
+function ResetButton({ value, disabled, onClick }: { value: string; disabled: boolean; onClick: () => void }) {
   return (
     <button type="button" className="inline-flex items-center gap-1 border-0 bg-transparent p-0 align-baseline font-medium text-accent-ink hover:underline" disabled={disabled} onClick={onClick}>
-      {children}
+      <RotateCcw size={11} /> {t('settings.printer.reset', { value })}
     </button>
   )
 }
 
-function ResetButton({ value, disabled, onClick }: { value: string; disabled: boolean; onClick: () => void }) {
-  return (
-    <TextButton disabled={disabled} onClick={onClick}>
-      <RotateCcw size={11} /> {t('settings.printer.reset', { value })}
-    </TextButton>
-  )
-}
-
-// inUse: the config's own value, in use while nothing is saved, which a QIDI update puts back to stock.
-function SettingRow({ setting, value, inUse, disabled, inactive }: { setting: VoValueSetting; value: boolean | number | string; inUse?: boolean | number | string; disabled: boolean; inactive: boolean }) {
+function SettingRow({ setting, value, disabled, inactive, locked }: { setting: VoValueSetting; value: boolean | number | string; disabled: boolean; inactive: boolean; locked: boolean }) {
   const name = t(`settings.printer.${setting.name}` as MessageKey)
-  const save = (v: boolean | number | string) => send(voSettingCommand(setting, v))
-  const changed = inUse === undefined && value !== setting.default
+  const save = (v: boolean | number | string) => send(voSettingSave(setting, v))
   const title = <SettingTitle name={name} doc={setting.doc} />
-  const sub = (setting.bare ? setting.restart || changed || inUse !== undefined : true) && (
+  const sub = (!setting.bare || setting.restart) && (
     <>
       {!setting.bare && <>{t(`settings.printer.${setting.name}_sub` as MessageKey)} </>}
-      {setting.restart && <>{t('settings.printer.restart')} </>}
-      {inUse !== undefined && (
-        <>
-          {t('settings.printer.in_config')}{' '}
-          <TextButton disabled={disabled} onClick={() => save(inUse)}>
-            <Save size={11} /> {t('settings.printer.keep', { value: shownValue(setting, inUse) })}
-          </TextButton>
-        </>
-      )}
-      {changed && <ResetButton value={shownValue(setting, setting.default)} disabled={disabled} onClick={() => save(setting.default)} />}
+      {setting.restart && t('settings.printer.restart')}
     </>
   )
   const className = inactive ? 'opacity-55' : ''
   if (setting.kind === 'switch')
     return (
       <Row title={title} sub={sub} className={className}>
-        <Toggle checked={value as boolean} disabled={disabled} label={name} onChange={save} />
+        <Toggle checked={value as boolean} disabled={disabled || locked} label={name} onChange={save} />
       </Row>
     )
   return (
@@ -211,13 +194,6 @@ function MeshProfile({ value, disabled, onChange, label }: { value: string; disa
       ))}
     </select>
   )
-}
-
-function shownValue(setting: VoValueSetting, value: boolean | number | string) {
-  if (setting.kind === 'switch') return t(value ? 'settings.printer.on' : 'settings.printer.off')
-  if (setting.kind === 'number') return `${Number(value).toFixed(setting.digits)} ${unitLabel(setting.unit)}`
-  if (setting.kind === 'choice') return choiceLabel(setting, String(value))
-  return value ? String(value) : t('settings.printer.mesh_fresh')
 }
 
 /** Seconds and hours are words in some languages; °C and % stay as they are. */

@@ -41,6 +41,8 @@ const STOPPED_STATUS_POLL: Duration = Duration::from_secs(60);
 /// With sleep set to Never, Settings stops asking Valve Oil's status after this long without a touch, as it does
 /// after the sleep time otherwise.
 const NEVER_DOZE: Duration = Duration::from_secs(10 * 60);
+/// How long the Network page waits for Wi-Fi, turned on, to connect before it scans anyway.
+const CONNECT_SECS: f64 = 45.0;
 /// The longest a name or password typed on the keyboard may be.
 const TEXT_LIMIT: usize = wifi::MAX_PASSWORD;
 
@@ -57,6 +59,7 @@ pub enum Call {
     Wifi,
     WifiScan,
     WifiJoin,
+    WifiPower,
     TimeZone,
     SetTimeZone,
     SetClock,
@@ -96,6 +99,8 @@ pub struct Local {
     wifi_from: u64,
     zone_from: u64,
     next_wifi: Option<Instant>,
+    /// Until when the Network page waits for Wi-Fi, turned on, to connect before it scans anyway.
+    connecting_until: Option<Instant>,
     next_klippy: Instant,
     /// Whether the status was wanted at the last tick, to ask at once when it starts being wanted.
     status_wanted: bool,
@@ -180,6 +185,7 @@ impl Local {
             wifi_from: 0,
             zone_from: 0,
             next_wifi: None,
+            connecting_until: None,
             next_klippy: now,
             status_wanted: false,
             shown_pane: None,
@@ -255,7 +261,7 @@ impl App {
             }
             // The status carries the clock's format too.
             Call::SetClock => self.stop_status_read(),
-            Call::WifiScan | Call::WifiJoin => {
+            Call::WifiScan | Call::WifiJoin | Call::WifiPower => {
                 self.sys.wifi_from = self.sys.asked + 1;
                 self.sys.wifi_busy = false;
             }
@@ -446,9 +452,10 @@ impl App {
         }
         self.sys.status_wanted = wanted;
 
-        // The Wi-Fi every 2 seconds while a scan or a join runs and Network is open.
+        // The Wi-Fi every 2 seconds while a scan or a join runs, or Wi-Fi turned on is connecting, and Network is open.
         let n = &self.state.system.network;
-        let running = n.wifi.as_ref().is_some_and(|w| w.scan_state == "scanning" || w.join.state == "joining");
+        let running =
+            n.connecting || n.wifi.as_ref().is_some_and(|w| w.scan_state == "scanning" || w.join.state == "joining");
         if pane == Some(Pane::Network) && running && self.sys.next_wifi.is_some_and(|at| now >= at) {
             self.sys.next_wifi = None;
             self.load_wifi();
@@ -757,7 +764,7 @@ impl App {
         }
         let Some(page) = self.view.settings.timelapse.as_mut() else { return };
         let Some(base) = page.drag_from else { return };
-        let count = self.state.timelapse.rows(page.group).len();
+        let count = self.state.timelapse.rows(self.state.timelapse.group(page.group)).len();
         self.dirty |= settings::timelapse::LIST.drag(&mut page.top, base, from, to, count);
     }
 
@@ -1128,6 +1135,7 @@ impl App {
                 }
             }
             Act::Page(p) => local.page = p,
+            Act::WifiPower(on) => self.wifi_power(on),
             Act::DismissJoin => {
                 let n = &mut self.state.system.network;
                 n.dismissed = n.wifi.as_ref().and_then(|w| w.join.finished_at.clone());
@@ -1219,6 +1227,18 @@ impl App {
         n.starting = true;
         n.error.clear();
         self.status_call(Call::WifiScan, "wifi-scan", Some(json!({})));
+    }
+
+    /// Turn Wi-Fi on or off, when the switch shows and nothing holds it.
+    fn wifi_power(&mut self, on: bool) {
+        let n = &mut self.state.system.network;
+        let allowed = n.wifi.as_ref().is_some_and(|w| wifi::show_switch(w) && w.scan_allowed && w.enabled != Some(on));
+        if !allowed || n.power_pending.is_some() || n.starting || n.join_pending {
+            return;
+        }
+        n.power_pending = Some(on);
+        n.error.clear();
+        self.status_call(Call::WifiPower, "wifi-power", Some(json!({ "enabled": on })));
     }
 
     fn join(&mut self, ssid: &str, password: Option<String>) {
@@ -1450,10 +1470,25 @@ impl App {
                         }
                     }
                 }
-                // The first time Network opens with no list yet, it scans.
+                // Wi-Fi turned on has connected, or was given long enough: the networks it sees.
                 let n = &mut self.state.system.network;
-                let fresh = n.wifi.as_ref().is_some_and(|w| w.scan_state == "idle" && w.scan_allowed);
-                if !n.scanned_on_open && n.wifi.is_some() {
+                if n.connecting {
+                    let connected = n.wifi.as_ref().is_some_and(|w| w.wifi.up && w.wifi.address.is_some());
+                    let expired = self.sys.connecting_until.is_none_or(|at| Instant::now() >= at);
+                    if connected || expired {
+                        n.connecting = false;
+                        n.scanned_on_open = true;
+                        self.sys.connecting_until = None;
+                        self.scan();
+                    }
+                }
+                // The first time Network opens with no list yet, it scans, unless Wi-Fi is off or still connecting.
+                let n = &mut self.state.system.network;
+                let fresh = n
+                    .wifi
+                    .as_ref()
+                    .is_some_and(|w| w.scan_state == "idle" && w.scan_allowed && w.enabled != Some(false));
+                if !n.scanned_on_open && !n.connecting && n.wifi.is_some() {
                     n.scanned_on_open = true;
                     if fresh {
                         self.scan();
@@ -1530,6 +1565,30 @@ impl App {
                             None => n.error = e,
                         }
                         if refused {
+                            self.load_wifi();
+                        }
+                    }
+                }
+                self.sys.next_wifi = Some(Instant::now() + Duration::from_secs_f64(wifi::POLL_SECS));
+            }
+            Call::WifiPower => {
+                let n = &mut self.state.system.network;
+                let asked = n.power_pending.take();
+                match &r.result {
+                    Ok(a) if ok(a) => {
+                        if let Some(w) = wifi::parse(&a.body) {
+                            n.wifi = Some(w);
+                        }
+                        // Turned on: the page asks until the printer is on a network, then scans.
+                        if asked == Some(true) {
+                            n.connecting = true;
+                            self.sys.connecting_until = Some(Instant::now() + Duration::from_secs_f64(CONNECT_SECS));
+                        }
+                    }
+                    _ => {
+                        let (e, _) = refusal(&r.result);
+                        n.error = e;
+                        if matches!(&r.result, Ok(a) if a.status == 409) {
                             self.load_wifi();
                         }
                     }
@@ -1832,6 +1891,55 @@ mod tests {
     }
 
     #[test]
+    fn wifi_turns_off_only_on_ethernet_and_scans_once_it_connects_again() {
+        // Wi-Fi only: the switch doesn't show, and a stale tap sends nothing.
+        let mut first = app("tests/fixtures/settings-network.json");
+        first.state.system.network.wifi.as_mut().unwrap().enabled = Some(true);
+        first.settings_act(Act::WifiPower(false));
+        assert_eq!(first.state.system.network.power_pending, None);
+
+        let mut on_app = app("tests/fixtures/settings-network-off.json");
+        on_app.settings_act(Act::WifiPower(true));
+        assert_eq!(on_app.state.system.network.power_pending, Some(true));
+        // A second tap while the first is on its way does nothing.
+        on_app.settings_act(Act::WifiPower(false));
+        assert_eq!(on_app.state.system.network.power_pending, Some(true));
+        let mut body: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/settings-network-off.json")).unwrap();
+        body["wifi"]["enabled"] = json!(true);
+        let on = body["wifi"].clone();
+        on_app.status_reply(Reply {
+            call: Call::WifiPower,
+            result: Ok(Answer { status: 200, body: on.clone() }),
+            read: 0,
+        });
+        let n = &on_app.state.system.network;
+        assert_eq!((n.power_pending, n.connecting), (None, true));
+        assert_eq!(n.wifi.as_ref().unwrap().enabled, Some(true));
+        // Not on a network yet: still connecting, and no scan.
+        let read = on_app.sys.asked;
+        on_app.status_reply(Reply { call: Call::Wifi, result: Ok(Answer { status: 200, body: on.clone() }), read });
+        assert!(on_app.state.system.network.connecting && !on_app.state.system.network.starting);
+        let mut connected = on;
+        connected["wifi"] = json!({"present": true, "up": true, "address": "192.168.1.170"});
+        on_app.status_reply(Reply { call: Call::Wifi, result: Ok(Answer { status: 200, body: connected }), read });
+        let n = &on_app.state.system.network;
+        assert!(!n.connecting && n.starting, "connected, so it scans");
+
+        // A refusal is said, and the switch stays as it was.
+        let mut off_app = app("tests/fixtures/settings-network-switch.json");
+        off_app.settings_act(Act::WifiPower(false));
+        assert_eq!(off_app.state.system.network.power_pending, Some(false));
+        let body = json!({"error": "Wi-Fi can't be turned off now: the printer isn't connected over Ethernet.",
+                          "blocked_by": [{"code": "no_ethernet", "message": "the printer isn't connected over Ethernet"}]});
+        off_app.status_reply(Reply { call: Call::WifiPower, result: Ok(Answer { status: 409, body }), read: 0 });
+        let n = &off_app.state.system.network;
+        assert_eq!(n.power_pending, None);
+        assert_eq!(n.error, "Wi-Fi can't be turned off now: the printer isn't connected over Ethernet.");
+        assert_eq!(n.wifi.as_ref().unwrap().enabled, Some(true));
+    }
+
+    #[test]
     fn a_clock_pick_goes_to_the_status_service_and_its_answer_sets_the_clock() {
         let mut app = app("tests/fixtures/settings-about-12-hour.json");
         assert!(app.state.twelve_hour);
@@ -1905,7 +2013,7 @@ mod tests {
     fn dragging_the_timelapse_page_scrolls_a_row_at_a_time() {
         let mut app = app("tests/fixtures/settings-timelapse-parking.json");
         let rows = app.state.timelapse.rows(crate::data::timelapse::Group::Parking).len();
-        assert_eq!(rows, 10, "parked at a corner without firmware retraction");
+        assert_eq!(rows, 9, "parked at a corner without firmware retraction");
         let last = settings::timelapse::LIST.last_top(rows);
         app.view.settings.timelapse.as_mut().unwrap().top = 0;
         app.timelapse_press();

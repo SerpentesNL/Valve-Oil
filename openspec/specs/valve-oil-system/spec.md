@@ -110,6 +110,40 @@ A scan SHALL be refused while a print is running or paused, while the print stat
 - **WHEN** a scan is asked for while a print is running or paused
 - **THEN** it is refused with that reason, and nothing is sent to `wpa_supplicant`
 
+### Requirement: Turning Wi-Fi off and on
+Valve Oil UI and the VO screen SHALL turn the printer's Wi-Fi off and on through the status service. Turning Wi-Fi off SHALL be offered, and done, only while the printer is connected over Ethernet with an address, and turning it on SHALL be offered whenever it is off. Both SHALL be refused while a print is running or paused, while the print state can't be read, and while a scan, a join, or another switch runs. While QIDI's Wi-Fi switch can't be read, neither SHALL be offered.
+
+#### Scenario: Off on Ethernet
+- **WHEN** an operator turns Wi-Fi off on a printer connected over Ethernet
+- **THEN** the printer leaves its Wi-Fi network and stays reachable over Ethernet
+
+#### Scenario: Wi-Fi only
+- **WHEN** the printer is connected over Wi-Fi alone, or Valve Oil UI asks to turn Wi-Fi off after Ethernet was unplugged
+- **THEN** Valve Oil UI and the VO screen offer no way to turn Wi-Fi off, and the status service refuses the request with that reason
+
+#### Scenario: On again
+- **WHEN** an operator turns Wi-Fi on
+- **THEN** the printer reconnects to its saved network, and Valve Oil UI and the VO screen list the networks it sees once it has connected
+
+#### Scenario: A print is running
+- **WHEN** Wi-Fi is to be turned off or on while a print is running or paused
+- **THEN** it is refused with that reason, and nothing is sent to `wpa_supplicant`
+
+### Requirement: Wi-Fi stays off through a restart
+The status service SHALL keep the choice to turn Wi-Fi off or on in QIDI's own Wi-Fi switch, so that QIDI's touchscreen app shows it and applies it at its start. When the status service starts with the VO screen on the touchscreen and the switch off, it SHALL turn Wi-Fi off again only while the printer is connected over Ethernet, and otherwise SHALL leave Wi-Fi on and turn the switch on. A choice the switch couldn't keep SHALL leave Wi-Fi on.
+
+#### Scenario: Restart after turning Wi-Fi off
+- **WHEN** an operator turned Wi-Fi off on a printer connected over Ethernet, and the printer restarts
+- **THEN** Wi-Fi is off again after the restart, whichever touchscreen app runs
+
+#### Scenario: No Ethernet at a start
+- **WHEN** Wi-Fi was turned off and the printer starts with the VO screen on the touchscreen and no Ethernet connection
+- **THEN** Wi-Fi stays on and its switch shows on, so the printer stays on its Wi-Fi network
+
+#### Scenario: Moonraker doesn't save the switch
+- **WHEN** an operator turns Wi-Fi off and Moonraker doesn't save the switch
+- **THEN** Wi-Fi is left on and the operator is told why
+
 ### Requirement: Operators set the printer's time zone
 Valve Oil UI and the VO screen SHALL show the printer's time zone and its current local time, and SHALL set the printer's system time zone to any zone the printer's zone database knows. Valve Oil UI SHALL offer the browser's zone in one tap. Setting the zone SHALL work whatever the qidi password is, SHALL refuse a name the printer doesn't know, and SHALL change nothing else on the printer.
 

@@ -8,7 +8,7 @@
     "time_zone_sub_clock": "A gép órája, az érintőkijelző és a frissítési időszak is ezt használja. A nyomtatón most {{time}} van.",
     "time_zone_use": "{{zone}} használata",
     "time_zone_error": "Nem sikerült beállítani az időzónát: {{error}}",
-    "color_sub": "A nyomtató oldalain és lapikonján használt kiemelőszín. A gép tárolja.",
+    "color_sub": "A nyomtató oldalain és lapikonján használt kiemelőszín.",
     "color_default": "Alapértelmezett",
     "palette": "Javasolt színek",
     "palette_colors": {
@@ -22,34 +22,28 @@
       "slate": "Palaszürke"
     },
     "icon": "Ikon",
-    "icon_sub": "Legfeljebb {{size}} méretű SVG. Bal felül és a böngészőlapokon a Valve Oil logója helyén látszik. A gép tárolja.",
+    "icon_sub": "Legfeljebb {{size}} méretű SVG. Bal felül és a böngészőlapokon a Valve Oil logója helyén látszik.",
     "icon_upload": "SVG feltöltése",
     "icon_preview": "Lapikon",
     "icon_not_svg": "{{name}} nem SVG-fájl.",
     "icon_too_large": "{{name}} nagyobb ennél: {{size}}.",
     "icon_unreadable": "{{name}} nem jeleníthető meg SVG-képként.",
     "language": "Nyelv",
-    "language_sub": "Ez a böngésző tárolja. A géptől érkező üzenetek angolul maradnak.",
     "language_auto": "Böngésző nyelve ({{name}})",
     "clock": "Óra",
-    "clock_sub": "A Valve Oil webes felülete, az érintőkijelző és a Fluidd is ezt használja.",
     "clock_zone": "Időzóna szerint ({{example}})",
     "clock_12": "12 órás ({{example}})",
     "clock_24": "24 órás ({{example}})",
     "clock_error": "Az óra beállítása sikertelen: {{error}}",
     "theme": "Téma",
-    "theme_sub": "Ez a böngésző jegyzi meg.",
     "theme_dark": "Sötét",
     "theme_light": "Világos",
     "confirm_estop": "Megerősítés kérése vészleállítás előtt",
     "warnings": "Figyelmeztetések",
-    "warnings_footer": "A Fluidd is használja és megjeleníti ezeket a figyelmeztetéseket.",
     "warn_cpu": "Figyelmeztetés a CPU teljesítményének korlátozásakor",
     "warn_cpu_sub": "A CPU lassulása nyomtatási hibát okozhat.",
     "warn_drivers": "Figyelmeztetés motorvezérlő túlmelegedésekor",
-    "warn_drivers_sub": "Csak Trinamic meghajtók.",
     "reset": "Valve Oil UI alaphelyzetbe állítása",
-    "reset_sub": "Visszaállítja a felület saját beállításait, köztük a témát, a böngészőben és a nyomtatón mentett választásokat. A nyomtató neve, színe, ikonja, valamint a Fluidd beállításai, kamerái és előbeállításai megmaradnak.",
     "reset_confirm": "Visszaállítod a Valve Oil felület alapértékeit a böngészőben és a nyomtatón? A Fluidd beállításai megmaradnak."
   },
   "sections": {
@@ -124,7 +118,6 @@
     "update_waiting": "Frissítés vár"
   },
   "common": {
-    "shared_with_fluidd": "Közös a Fluidddel. Az itteni változás ott is megjelenik.",
     "managed_by_config": "A Moonraker beállításai vezérlik",
     "add_value": "Érték hozzáadása",
     "add_to": "Hozzáadás · {{label}}"
@@ -191,7 +184,6 @@
     "add": "Kamera hozzáadása",
     "edit": "Kamera szerkesztése",
     "remove": "Kamera eltávolítása",
-    "footer": "A kamerákat a Moonraker tárolja, így a Fluidd és a szeletelők ugyanazokat mutatják.",
     "empty": "Még nincs kamera.",
     "remove_confirm": "Eltávolítod ezt a kamerát: {{name}}?",
     "stream_type": "Közvetítés típusa",
@@ -233,7 +225,6 @@
     "add": "Profil hozzáadása",
     "edit": "Profil szerkesztése",
     "remove": "Profil eltávolítása",
-    "footer": "Közös a Fluidddel. A Vezérlés előbeállításai megadják a célértékeket, majd elküldik a hozzájuk tartozó G-kódot.",
     "empty": "Még nincs előbeállítás. Adj hozzá egyet minden anyaghoz, például PLA-hoz és PETG-hez.",
     "remove_confirm": "Eltávolítod ezt az előbeállítást: {{name}}?",
     "sets_nothing": "Nem állít be semmit",
@@ -251,7 +242,6 @@
   "timelapse": {
     "title": "Timelapse",
     "read_failed": "A timelapse beállításai nem olvashatók.",
-    "footer": "Közös a Fluidddel. A videókat a nyomtatón futó moonraker-timelapse készíti.",
     "enabled": "Engedélyezve",
     "camera": "Kamera",
     "default_camera": "Alapértelmezett kamera",
@@ -265,7 +255,6 @@
     "verbose_gcode": "Részletes G-kód",
     "parking": "Fej parkolása",
     "park_head": "Fej parkolása",
-    "park_head_sub": "Minden felvételhez félreállítja a fejet.",
     "park_position": "Parkolóhely",
     "park_x": "Parkolási X",
     "park_y": "Parkolási Y",
@@ -466,10 +455,6 @@
       "valve_oil": "VO-kijelző",
       "qidi": "QIDI kijelző"
     },
-    "sub": {
-      "valve_oil": "A Valve Oil saját érintőkijelzős alkalmazása. Ez az alapértelmezett.",
-      "qidi": "A nyomtató gyári QIDI-alkalmazása."
-    },
     "state": {
       "valve_oil": "Az érintőkijelzőn a VO felülete látható.",
       "qidi": "Az érintőkijelzőn a QIDI felülete látható.",
@@ -516,9 +501,7 @@
       }
     },
     "brightness": "Fényerő",
-    "brightness_sub": "A VO-kijelző fényereje.",
     "sleep": "Alvás tétlenségkor",
-    "sleep_sub": "Ennyi érintés nélküli idő után indul a képernyővédő.",
     "sleep_during_print": "Alvás nyomtatáskor",
     "sleep_minutes": "{{minutes}} perc",
     "screensaver": "Képernyővédő",
@@ -546,8 +529,7 @@
       "failed": "Sikertelen képmentés: {{error}}",
       "not_encoded": "A böngésző nem tudta elkészíteni a képet."
     },
-    "display_failed": "A VO-kijelző beállításának mentése sikertelen: {{error}}",
-    "footer": "Nyomtatás közben nem lehet váltani. A választás újraindítás és frissítés után is megmarad. USB-s telepítés előtt válts a QIDI alkalmazására. A fényerő, az alvás és a képernyővédő csak a VO-kijelzőre érvényes."
+    "display_failed": "A VO-kijelző beállításának mentése sikertelen: {{error}}"
   },
   "klipper": {
     "title": "Klipper",
@@ -557,10 +539,6 @@
     "name": {
       "qidi": "QIDI Klipper",
       "valve_oil": "Valve Oil Klipper"
-    },
-    "sub": {
-      "qidi": "A nyomtató gyári QIDI Klippere.",
-      "valve_oil": "Az eredeti Klipper a QIDI módosításaival, a Valve Oiltól. Ez az alapértelmezett."
     },
     "state": {
       "off": "Kikapcsolva, a QIDI Klipper fut.",
@@ -604,8 +582,7 @@
         "title": "Újrapróbálod a Valve Oil Klippert?",
         "body": "Újraindul és ismét megpróbálja elindítani a Valve Oil Klippert. A gép kb. egy percig nem használható."
       }
-    },
-    "footer": "A váltás újraindítja a Klippert, nyomtatás közben nem lehetséges. A konzolon a(z) {{status}} jelzi a futó változatot, a(z) {{valve_oil}} vagy {{qidi}} vált."
+    }
   },
   "network": {
     "title": "Hálózat",
@@ -620,12 +597,16 @@
     "connected_at": "Csatlakozva itt: {{address}}",
     "connected_to": "Csatlakozva ehhez: {{ssid}}",
     "connected_to_at": "Hálózat: {{ssid}}, cím: {{address}}",
+    "off": "Ki",
+    "connecting": "Kapcsolódás…",
     "networks": "Wi-Fi-hálózatok",
     "scan": "Keresés",
     "scanning": "Hálózatok keresése…",
     "not_scanned": "Indíts keresést az elérhető hálózatokhoz.",
     "none_found": "A gép nem talált Wi-Fi-hálózatot.",
+    "wifi_off": "A Wi-Fi ki van kapcsolva.",
     "scan_failed": "A keresés félbeszakadt: {{error}}",
+    "moved": "A Wi-Fi ki van kapcsolva. A Valve Oil UI Etherneten a(z) {{address}} címen érhető el.",
     "current": "Csatlakozva",
     "band": "{{band}} GHz",
     "security": {
@@ -661,10 +642,11 @@
     "blocked": {
       "scan_running": "Keresés folyamatban.",
       "join_running": "Kapcsolódás folyamatban.",
+      "switch_running": "A Wi-Fi be- vagy kikapcsolása folyamatban.",
       "no_wifi_adapter": "Nincs Wi-Fi-adapter a gépben.",
-      "printing": "Nyomtatás folyik vagy szünetel. Wi-Fi-keresés és csatlakozás utána lehetséges.",
-      "printer_state_unknown": "A kereséshez és csatlakozáshoz várd meg a Klipper nyomtatási állapotjelzését.",
-      "other": "Keresés és csatlakozás most nem lehetséges: {{message}}."
+      "printing": "Nyomtatás folyik vagy szünetel. A Wi-Fi a nyomtatás végéig nem módosítható.",
+      "printer_state_unknown": "A Wi-Fi módosításához várd meg a Klipper nyomtatási állapotjelzését.",
+      "other": "A Wi-Fi most nem módosítható: {{message}}."
     }
   },
   "password": {
@@ -702,10 +684,6 @@
     "more": "Mire való?",
     "reset": "Visszaállítás · {{value}}",
     "restart": "A Klipper következő újraindításakor lép életbe.",
-    "in_config": "A printer.cfg tárolja, amit a QIDI-frissítés gyári állapotra állít vissza.",
-    "keep": "{{value}} megtartása",
-    "on": "be",
-    "off": "ki",
     "mesh_fresh": "Új asztaltérkép mérése",
     "mesh_load": "{{name}} betöltése",
     "mesh_missing": "{{name}} betöltése (nincs mentve)",
@@ -713,9 +691,9 @@
     "vo_start_bed_mesh_profile": "Asztaltérkép indításkor",
     "vo_start_bed_mesh_profile_sub": "Indításkor mérje meg a nyomtatási területet, vagy töltsön be mentett asztaltérképet.",
     "vo_polar_cooler_attached": "Polárhűtő csatlakoztatva",
-    "vo_polar_cooler_attached_sub": "Kapcsold ki, ha nincs polárhűtő csatlakoztatva. A gép ezt nem érzékeli.",
+    "vo_polar_cooler_attached_sub": "Kapcsold ki, ha nincs polárhűtő csatlakoztatva.",
     "vo_staggered_start_heating": "Lépcsőzetes fűtés",
-    "vo_staggered_start_heating_sub": "Előbb az asztalt, majd a kamrát, végül a fúvókát fűti fel. Naprakész indító G-kód szükséges.",
+    "vo_staggered_start_heating_sub": "Előbb az asztalt, majd a kamrát, végül a fúvókát fűti fel.",
     "vo_staggered_start_heating_dwell_seconds": "Szünet a fűtési szakaszok között",
     "vo_staggered_start_heating_dwell_seconds_sub": "Várakozás a következő fűtőelem bekapcsolásáig lépcsőzetes fűtésnél.",
     "vo_chamber_heat_aux_fan": "Segédhűtő a kamra felfűtésekor",
@@ -732,22 +710,19 @@
     "vo_bed_mesh_max": "Asztaltérkép maximuma",
     "vo_bed_mesh_probe_count": "Asztaltérkép mérési pontjai",
     "vo_keep_loaded_between_prints": "A Box szála nyomtatás után maradjon betöltve",
-    "vo_keep_loaded_between_prints_sub": "Kikapcsolva a nyomtatás végén elvágja és visszahúzza a szálat.",
     "vo_motors_off_minutes": "Motorok kikapcsolása tétlenül",
-    "vo_motors_off_minutes_sub": "Kivéve, ha nyomtatás fut vagy szünetel. A fűtés és a ventilátorok változatlanok maradnak.",
+    "vo_motors_off_minutes_sub": "Kivéve, ha nyomtatás fut vagy szünetel.",
     "vo_motors_off_minutes_0": "Soha",
     "vo_motors_off_minutes_5": "5 perc",
     "vo_motors_off_minutes_10": "10 perc",
     "vo_motors_off_minutes_30": "30 perc",
     "vo_motors_off_minutes_60": "60 perc",
     "vo_homing_guard": "X/Y nullázás védelme",
-    "vo_homing_guard_sub": "X és Y nullázásakor mozgás előtt ellenőrzi az érzékelés készenlétét, és leállítja a keretnek feszülő mozgást.",
     "vo_step_loss_monitor": "Lépésvesztés figyelése",
     "vo_step_loss_monitor_sub": "X vagy Y motor lépésvesztésekor szünetelteti a nyomtatást, indítás közben megszakítja.",
     "vo_step_loss_recovery": "Helyzet korrekciója lépésvesztés után",
-    "vo_step_loss_recovery_sub": "Nyomtatásonként egyszer szünet helyett az eltéréssel korrigálja a Klipper helyzetét és folytatja a nyomtatást. Lépésvesztés-figyelés szükséges.",
+    "vo_step_loss_recovery_sub": "Nyomtatásonként egyszer szünet helyett az eltéréssel korrigálja a Klipper helyzetét és folytatja a nyomtatást.",
     "vo_hotend_fan_pin": "Hotendventilátor kivezetése",
-    "vo_hotend_fan_pin_sub": "Csak akkor válaszd a THR:PB10 kivezetést, ha a hotend ventilátora oda van kötve. Hibás választásnál a ventilátor áll, és 50 °C feletti fúvókánál a Klipper leáll.",
     "vo_hotend_fan_pin_thr:pa15": "THR:PA15",
     "vo_hotend_fan_pin_thr:pb10": "THR:PB10",
     "vo_board_fan_speed": "Alaplapi ventilátor fordulatszáma",

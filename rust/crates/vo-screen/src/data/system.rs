@@ -286,6 +286,10 @@ pub struct Network {
     pub scanned_on_open: bool,
     /// A join is being asked for (the password stays on the keyboard until the printer answers).
     pub join_pending: bool,
+    /// Wi-Fi is being turned on (true) or off (false), asked for and not yet answered.
+    pub power_pending: Option<bool>,
+    /// Wi-Fi was turned on and the printer hasn't connected to a network yet.
+    pub connecting: bool,
 }
 
 /// What About shows from Moonraker.

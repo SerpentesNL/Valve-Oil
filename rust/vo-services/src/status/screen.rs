@@ -68,7 +68,7 @@ fn fallback() -> Option<Value> {
 
 /// The touchscreen app running, "valve_oil" or "qidi", from systemd's unit states ([`units`]); None when neither runs.
 /// Without its unit the VO screen can't run, and isn't asked about.
-fn running() -> Option<&'static str> {
+pub fn running() -> Option<&'static str> {
     UNITS.into_iter().find_map(|(app, unit)| {
         matches!(units::active_state(unit).as_deref(), Some("active" | "activating")).then_some(app)
     })

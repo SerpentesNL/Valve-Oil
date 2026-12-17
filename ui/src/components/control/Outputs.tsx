@@ -1,6 +1,6 @@
 import { Fan, Lightbulb, ToggleRight } from 'lucide-react'
 import { Card, Empty, Toggle } from '../ui'
-import { ColorInput, Note, Slider, pickObjects, send } from './common'
+import { ColorInput, Slider, pickObjects, send } from './common'
 import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { useKlippyReady, usePrinter } from '../../state/printer'
@@ -81,9 +81,6 @@ export function FansCard() {
       ) : (
         <Empty>{t('control.outputs.no_fans')}</Empty>
       )}
-      <div className="mt-3">
-        <Note>{t('control.outputs.fans_note')}</Note>
-      </div>
     </Card>
   )
 }

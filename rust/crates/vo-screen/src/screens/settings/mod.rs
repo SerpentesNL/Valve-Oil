@@ -301,6 +301,8 @@ pub enum Act {
     Page(usize),
     /// Close the last join's outcome.
     DismissJoin,
+    /// Turn Wi-Fi on (true) or off (false).
+    WifiPower(bool),
     Key(Key),
     /// Show or hide the password.
     Eye,
@@ -350,7 +352,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
         return;
     }
     if let Some(page) = &local.timelapse {
-        timelapse::title(ui, title, page);
+        timelapse::title(ui, s, title, page);
         timelapse::draw(ui, s, page);
         timelapse::choices(ui, s, local.choose);
         return;

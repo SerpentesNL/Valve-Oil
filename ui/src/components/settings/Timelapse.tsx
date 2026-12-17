@@ -57,7 +57,7 @@ export function TimelapseSettingsSection() {
 
   return (
     <>
-      <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />} footer={t('settings.timelapse.footer')}>
+      <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>
         {bool('enabled', t('settings.timelapse.enabled'))}
         <Row title={t('settings.timelapse.camera')} sub={blocked('camera') ? t('settings.common.managed_by_config') : undefined} wide>
           <select className="field" value={String(s.camera ?? '')} disabled={blocked('camera')} onChange={(e) => save('camera', e.target.value)} aria-label={t('settings.timelapse.camera')}>
@@ -83,36 +83,34 @@ export function TimelapseSettingsSection() {
         {s.mode === 'hyperlapse' && num('hyperlapse_cycle', t('settings.timelapse.hyperlapse_cycle'), { min: 1, unit: 's' })}
         {num('stream_delay_compensation', t('settings.timelapse.delay_compensation'), { step: 0.01, digits: 2, unit: 's', sub: t('settings.timelapse.delay_compensation_sub') })}
         {bool('gcode_verbose', t('settings.timelapse.verbose_gcode'))}
+        {bool('parkhead', t('settings.timelapse.park_head'))}
       </SettingsCard>
 
-      <SettingsCard title={t('settings.timelapse.parking')} icon={<ParkingSquare size={14} />}>
-        {bool('parkhead', t('settings.timelapse.park_head'), t('settings.timelapse.park_head_sub'))}
-        {s.parkhead === true && (
-          <>
-            <Row title={t('settings.timelapse.park_position')} sub={blocked('parkpos') ? t('settings.common.managed_by_config') : undefined}>
-              <Choices value={String(s.parkpos)} disabled={blocked('parkpos')} onChange={(v) => save('parkpos', v)} options={parkPositions()} />
-            </Row>
-            {s.parkpos === 'custom' && (
-              <>
-                {num('park_custom_pos_x', t('settings.timelapse.park_x'), { step: 5, unit: 'mm' })}
-                {num('park_custom_pos_y', t('settings.timelapse.park_y'), { step: 5, unit: 'mm' })}
-              </>
-            )}
-            {num('park_custom_pos_dz', t('settings.timelapse.park_z_hop'), { step: 0.1, digits: 1, unit: 'mm' })}
-            {num('park_travel_speed', t('settings.timelapse.park_speed'), { step: 10, min: 1, unit: 'mm/s' })}
-            {num('park_time', t('settings.timelapse.park_time'), { step: 0.1, digits: 1, unit: 's' })}
-            {bool('fw_retract', t('settings.timelapse.fw_retract'))}
-            {s.fw_retract !== true && (
-              <>
-                {num('park_retract_distance', t('settings.timelapse.retract_distance'), { step: 0.1, digits: 1, unit: 'mm' })}
-                {num('park_retract_speed', t('settings.timelapse.retract_speed'), { step: 1, min: 1, unit: 'mm/s' })}
-                {num('park_extrude_distance', t('settings.timelapse.extrude_distance'), { step: 0.1, digits: 1, unit: 'mm' })}
-                {num('park_extrude_speed', t('settings.timelapse.extrude_speed'), { step: 1, min: 1, unit: 'mm/s' })}
-              </>
-            )}
-          </>
-        )}
-      </SettingsCard>
+      {s.parkhead === true && (
+        <SettingsCard title={t('settings.timelapse.parking')} icon={<ParkingSquare size={14} />}>
+          <Row title={t('settings.timelapse.park_position')} sub={blocked('parkpos') ? t('settings.common.managed_by_config') : undefined}>
+            <Choices value={String(s.parkpos)} disabled={blocked('parkpos')} onChange={(v) => save('parkpos', v)} options={parkPositions()} />
+          </Row>
+          {s.parkpos === 'custom' && (
+            <>
+              {num('park_custom_pos_x', t('settings.timelapse.park_x'), { step: 5, unit: 'mm' })}
+              {num('park_custom_pos_y', t('settings.timelapse.park_y'), { step: 5, unit: 'mm' })}
+            </>
+          )}
+          {num('park_custom_pos_dz', t('settings.timelapse.park_z_hop'), { step: 0.1, digits: 1, unit: 'mm' })}
+          {num('park_travel_speed', t('settings.timelapse.park_speed'), { step: 10, min: 1, unit: 'mm/s' })}
+          {num('park_time', t('settings.timelapse.park_time'), { step: 0.1, digits: 1, unit: 's' })}
+          {bool('fw_retract', t('settings.timelapse.fw_retract'))}
+          {s.fw_retract !== true && (
+            <>
+              {num('park_retract_distance', t('settings.timelapse.retract_distance'), { step: 0.1, digits: 1, unit: 'mm' })}
+              {num('park_retract_speed', t('settings.timelapse.retract_speed'), { step: 1, min: 1, unit: 'mm/s' })}
+              {num('park_extrude_distance', t('settings.timelapse.extrude_distance'), { step: 0.1, digits: 1, unit: 'mm' })}
+              {num('park_extrude_speed', t('settings.timelapse.extrude_speed'), { step: 1, min: 1, unit: 'mm/s' })}
+            </>
+          )}
+        </SettingsCard>
+      )}
 
       <SettingsCard title={t('settings.timelapse.render')} icon={<Clapperboard size={14} />}>
         {bool('autorender', t('settings.timelapse.autorender'), t('settings.timelapse.autorender_sub'))}

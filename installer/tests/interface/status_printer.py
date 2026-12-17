@@ -1,5 +1,5 @@
 """A printer for vo-status' interface tests: Valve Oil's bundle with fakes for the scripts the service runs from it
-(fakes.py: `bootstrap`, `wifi_scan`, `wifi_join`, and the real Diagnostics checker), Klipper's Python answering the
+(fakes.py: `bootstrap`, `wifi_scan`, `wifi_join`, `wifi_power`, and the real Diagnostics checker), Klipper's Python answering the
 launcher's `--check`, a fake Moonraker reporting an idle printer, the boot's ID and uptime, the zone files, and the
 service listening on 127.0.0.1:7133 as vo-status.service runs it."""
 from __future__ import annotations
@@ -26,6 +26,7 @@ BUNDLE = f"{HOME}/valve-oil"
 BOOTSTRAP = f"{BUNDLE}/installer/runtime/bootstrap.py"
 WIFI_SCAN = f"{BUNDLE}/installer/runtime/wifi_scan.py"
 WIFI_JOIN = f"{BUNDLE}/installer/runtime/wifi_join.py"
+WIFI_POWER = f"{BUNDLE}/installer/runtime/wifi_power.py"
 DIAGNOSTICS = f"{BUNDLE}/installer/runtime/diagnostics.py"
 STATE_DIR = f"{HOME}/.cache/valve-oil/status"
 # How long vo-status shares a status answer among the GETs that ask for it, with a margin.
@@ -174,6 +175,7 @@ class StatusCase:
         printer.add_fake("bootstrap", BOOTSTRAP)
         printer.add_fake("wifi_scan", WIFI_SCAN)
         printer.add_fake("wifi_join", WIFI_JOIN)
+        printer.add_fake("wifi_power", WIFI_POWER)
         printer.add_fake("klippy_python", KLIPPER_PYTHON)
         # The service's state folder, as an earlier start left it.
         printer.path(STATE_DIR).mkdir(parents=True)

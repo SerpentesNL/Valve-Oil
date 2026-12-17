@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinable, parseWifi, wifiBand, wifiBars, wifiPasswordProblem } from './wifi'
+import { ethernetConnected, joinable, parseWifi, showWifiSwitch, wifiBand, wifiBars, wifiPasswordProblem } from './wifi'
 
 const body = {
   adapter: true,
@@ -68,6 +68,34 @@ describe('joining', () => {
     expect(wifiPasswordProblem('tab\there')).toBe('characters')
     expect(wifiPasswordProblem('my "Wi-Fi" pass')).toBeNull()
     expect(wifiPasswordProblem('0123456789abcdef'.repeat(4))).toBeNull()
+  })
+})
+
+describe('the Wi-Fi switch', () => {
+  const onEthernet = { ...body, ethernet: { present: true, up: true, address: '10.1.2.3' } }
+
+  it('reads QIDI\'s Wi-Fi switch, and none from an older service or without an adapter', () => {
+    expect(parseWifi({ ...body, enabled: true })!.enabled).toBe(true)
+    expect(parseWifi({ ...body, enabled: false })!.enabled).toBe(false)
+    expect(parseWifi(body)!.enabled).toBeNull()
+    expect(parseWifi({ ...body, enabled: 'off' })!.enabled).toBeNull()
+    expect(parseWifi({ ...body, adapter: false, enabled: true })!.enabled).toBeNull()
+  })
+
+  it('counts Ethernet as connected only with an address', () => {
+    expect(ethernetConnected(parseWifi(onEthernet)!)).toBe(true)
+    expect(ethernetConnected(parseWifi(body)!)).toBe(false)
+    expect(ethernetConnected(parseWifi({ ...body, ethernet: { present: true, up: true, address: null } })!)).toBe(false)
+    expect(ethernetConnected(parseWifi({ ...onEthernet, ethernet: { ...onEthernet.ethernet, present: false } })!)).toBe(false)
+  })
+
+  it('offers turning Wi-Fi off only on Ethernet, and on whenever it is off', () => {
+    expect(showWifiSwitch(parseWifi({ ...onEthernet, enabled: true })!)).toBe(true)
+    expect(showWifiSwitch(parseWifi({ ...body, enabled: true })!)).toBe(false)
+    expect(showWifiSwitch(parseWifi({ ...body, enabled: false })!)).toBe(true)
+    expect(showWifiSwitch(parseWifi({ ...onEthernet, enabled: false })!)).toBe(true)
+    expect(showWifiSwitch(parseWifi(onEthernet)!)).toBe(false)
+    expect(showWifiSwitch(parseWifi({ ...onEthernet, adapter: false, enabled: false })!)).toBe(false)
   })
 })
 

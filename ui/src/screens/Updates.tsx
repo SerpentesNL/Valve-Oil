@@ -72,8 +72,9 @@ const BOARD_TONE: Record<VoBoardBadge, string> = {
   touchscreen: 'tone-muted',
   unknown: 'tone-muted',
 }
-// The builds a board's firmware can be, as the printer names them; another isn't shown.
-const BOARD_BUILDS = ['patched', 'qidi', 'stock', 'superseded']
+// The builds a board's firmware can be, as the printer names them, that are said beside it: Valve Oil's own build
+// ('patched') isn't, nor one this page doesn't know.
+const BOARD_BUILDS = ['qidi', 'stock', 'superseded']
 
 function boardFirmwareText(board: VoStatusBoard) {
   const version = board.firmware ? t('updates.boards.firmware', { version: board.firmware }) : t('updates.boards.firmware_unread')
@@ -233,7 +234,6 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="font-medium">{t('updates.window.title')}</div>
-          <div className="text-[12.5px] text-ink-3">{hours ? t('updates.window.hours') : t('updates.window.any_hour')}</div>
           {hours && (
             <div className="text-[12.5px] text-ink-3">
               {timezoneText}
@@ -333,8 +333,8 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
       </div>
 
       <div className="mt-2" />
-      <PendingToggleRow title={t('updates.card.auto')} sub={t('updates.card.auto_sub')} pending={s.autoUpdateRequest != null} checked={s.autoUpdateRequest ?? s.status?.auto_update.enabled === true} disabled={autoUpdateDisabled(s)} onChange={setAutoUpdate} />
-      <PendingToggleRow title={t('updates.card.experimental')} sub={t('updates.card.experimental_sub')} pending={s.experimentalRequest != null} checked={s.experimentalRequest ?? s.status?.auto_update.experimental === true} disabled={autoUpdateDisabled(s) || s.status?.auto_update.experimental == null} onChange={setExperimentalUpdates} />
+      <PendingToggleRow title={t('updates.card.auto')} pending={s.autoUpdateRequest != null} checked={s.autoUpdateRequest ?? s.status?.auto_update.enabled === true} disabled={autoUpdateDisabled(s)} onChange={setAutoUpdate} />
+      <PendingToggleRow title={t('updates.card.experimental')} pending={s.experimentalRequest != null} checked={s.experimentalRequest ?? s.status?.auto_update.experimental === true} disabled={autoUpdateDisabled(s) || s.status?.auto_update.experimental == null} onChange={setExperimentalUpdates} />
       {view.updateWindow && <UpdateWindow window={view.updateWindow} disabled={autoUpdateDisabled(s)} pending={s.windowPending} error={s.windowError} />}
 
       <CardRow
@@ -387,7 +387,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         {update && <UpdateProgress update={update} recoveryRequired={recoveryRequired} />}
       </div>
 
-      {view.supportIssueUrl && <ReportRow s={s} />}
+      {view.supportIssueUrl && <ReportRow />}
 
       <UninstallRow s={s} />
 

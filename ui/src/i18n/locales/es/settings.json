@@ -8,7 +8,7 @@
     "time_zone_sub_clock": "El reloj de la impresora, la pantalla táctil y la ventana de actualización la usan. Son las {{time}} en la impresora.",
     "time_zone_use": "Usar {{zone}}",
     "time_zone_error": "No se pudo cambiar la zona horaria: {{error}}",
-    "color_sub": "El color de acento de las páginas y el icono de pestaña de esta impresora. Se guarda en la impresora.",
+    "color_sub": "El color de acento de las páginas y el icono de pestaña de esta impresora.",
     "color_default": "Predeterminado",
     "palette": "Colores sugeridos",
     "palette_colors": {
@@ -22,34 +22,28 @@
       "slate": "Pizarra"
     },
     "icon": "Icono",
-    "icon_sub": "Un archivo SVG de hasta {{size}} que sustituye al logotipo de Valve Oil arriba a la izquierda y en las pestañas del navegador de esta impresora. Se guarda en la impresora.",
+    "icon_sub": "Un archivo SVG de hasta {{size}} que sustituye al logotipo de Valve Oil arriba a la izquierda y en las pestañas del navegador de esta impresora.",
     "icon_upload": "Subir SVG",
     "icon_preview": "Icono de pestaña",
     "icon_not_svg": "{{name}} no es un archivo SVG.",
     "icon_too_large": "{{name}} ocupa más de {{size}}.",
     "icon_unreadable": "{{name}} no se puede mostrar como imagen SVG.",
     "language": "Idioma",
-    "language_sub": "Se guarda en este navegador. Los mensajes de la impresora siguen en inglés.",
     "language_auto": "Idioma del navegador ({{name}})",
     "clock": "Reloj",
-    "clock_sub": "Lo usan Valve Oil UI, la pantalla táctil y Fluidd.",
     "clock_zone": "Según la zona horaria ({{example}})",
     "clock_12": "12 horas ({{example}})",
     "clock_24": "24 horas ({{example}})",
     "clock_error": "No se pudo cambiar el reloj: {{error}}",
     "theme": "Tema",
-    "theme_sub": "Se guarda en este navegador.",
     "theme_dark": "Oscuro",
     "theme_light": "Claro",
     "confirm_estop": "Pedir confirmación en la parada de emergencia",
     "warnings": "Avisos",
-    "warnings_footer": "Compartido con Fluidd, que muestra estos avisos.",
     "warn_cpu": "Avisar si se detecta limitación de la CPU",
     "warn_cpu_sub": "La limitación de la CPU puede hacer que fallen las impresiones.",
     "warn_drivers": "Avisar si un driver de motor se sobrecalienta",
-    "warn_drivers_sub": "Solo drivers Trinamic.",
     "reset": "Restablecer las preferencias de Valve Oil UI",
-    "reset_sub": "Devuelve a sus valores predeterminados las preferencias propias de esta aplicación: el tema y otras opciones guardadas en este navegador, y las guardadas en la impresora. El nombre, el color y el icono de pestaña de la impresora, y los ajustes, cámaras y preajustes de Fluidd no cambian.",
     "reset_confirm": "¿Devolver las preferencias de Valve Oil UI a sus valores predeterminados, en este navegador y en la impresora? Los ajustes de Fluidd no cambian."
   },
   "sections": {
@@ -124,7 +118,6 @@
     "update_waiting": "Actualización pendiente"
   },
   "common": {
-    "shared_with_fluidd": "Compartido con Fluidd: un cambio aquí también se ve allí.",
     "managed_by_config": "Lo gestiona tu configuración de Moonraker",
     "add_value": "Añade un valor",
     "add_to": "Añadir a {{label}}"
@@ -191,7 +184,6 @@
     "add": "Añadir cámara",
     "edit": "Editar cámara",
     "remove": "Quitar cámara",
-    "footer": "Las cámaras se guardan en Moonraker, así que Fluidd y los laminadores muestran las mismas.",
     "empty": "Aún no hay cámaras.",
     "remove_confirm": "¿Seguro que quieres quitar la cámara {{name}}?",
     "stream_type": "Tipo de transmisión",
@@ -233,7 +225,6 @@
     "add": "Añadir preajuste",
     "edit": "Editar preajuste",
     "remove": "Quitar preajuste",
-    "footer": "Compartido con Fluidd. Los preajustes de la pantalla Control fijan estos objetivos y luego envían el G-code del preajuste.",
     "empty": "Aún no hay preajustes. Añade uno para cada material que imprimes, como PLA o PETG.",
     "remove_confirm": "¿Seguro que quieres quitar el preajuste {{name}}?",
     "sets_nothing": "No fija nada",
@@ -251,7 +242,6 @@
   "timelapse": {
     "title": "Timelapse",
     "read_failed": "No se pudieron leer los ajustes de timelapse.",
-    "footer": "Compartido con Fluidd. Los timelapses los hace moonraker-timelapse en la impresora.",
     "enabled": "Activado",
     "camera": "Cámara",
     "default_camera": "Cámara predeterminada",
@@ -265,7 +255,6 @@
     "verbose_gcode": "G-code detallado",
     "parking": "Aparcado del cabezal",
     "park_head": "Aparcar el cabezal",
-    "park_head_sub": "Aparta el cabezal en cada fotograma.",
     "park_position": "Posición de aparcado",
     "park_x": "Posición de aparcado X",
     "park_y": "Posición de aparcado Y",
@@ -466,10 +455,6 @@
       "valve_oil": "VO screen",
       "qidi": "App de QIDI"
     },
-    "sub": {
-      "valve_oil": "La app de pantalla táctil propia de Valve Oil. La predeterminada.",
-      "qidi": "La app de pantalla táctil que QIDI incluye con la impresora."
-    },
     "state": {
       "valve_oil": "La pantalla táctil muestra la VO screen.",
       "qidi": "La pantalla táctil muestra la app de QIDI.",
@@ -516,9 +501,7 @@
       }
     },
     "brightness": "Brillo",
-    "brightness_sub": "El brillo de la VO screen.",
     "sleep": "Reposo sin uso",
-    "sleep_sub": "Muestra el salvapantallas tras este tiempo sin tocarla.",
     "sleep_minutes": "{{minutes}} min",
     "screensaver": "Salvapantallas",
     "screensaver_sub": "Lo que muestra la VO screen cuando entra en reposo. Apagado apaga su retroiluminación.",
@@ -546,8 +529,7 @@
       "failed": "No se guardó la imagen: {{error}}",
       "not_encoded": "El navegador no pudo crear la imagen."
     },
-    "display_failed": "No se guardó el ajuste de la VO screen: {{error}}",
-    "footer": "No se puede cambiar durante una impresión. La elección se mantiene tras reinicios y actualizaciones. Para instalar Valve Oil desde una memoria USB, cambia primero a la app de QIDI. El brillo, el reposo y el salvapantallas son de la VO screen y no cambian la app de QIDI."
+    "display_failed": "No se guardó el ajuste de la VO screen: {{error}}"
   },
   "klipper": {
     "title": "Klipper",
@@ -557,10 +539,6 @@
     "name": {
       "qidi": "Klipper de QIDI",
       "valve_oil": "Klipper de Valve Oil"
-    },
-    "sub": {
-      "qidi": "El Klipper que QIDI incluye con la impresora.",
-      "valve_oil": "Klipper original con los cambios de QIDI, de Valve Oil. El predeterminado."
     },
     "state": {
       "off": "Desactivado: se está ejecutando el Klipper de QIDI.",
@@ -604,8 +582,7 @@
         "title": "¿Volver a probar el Klipper de Valve Oil?",
         "body": "Klipper se reinicia y vuelve a probar el Klipper de Valve Oil, así que la impresora no se puede usar durante un minuto más o menos."
       }
-    },
-    "footer": "Cambiar reinicia Klipper y no es posible durante una impresión. En la consola, {{status}} dice qué Klipper se ejecuta, y {{valve_oil}} o {{qidi}} lo cambia."
+    }
   },
   "network": {
     "title": "Red",
@@ -620,12 +597,16 @@
     "connected_at": "Conectada, en {{address}}",
     "connected_to": "Conectada a {{ssid}}",
     "connected_to_at": "Conectada a {{ssid}}, en {{address}}",
+    "off": "Apagado",
+    "connecting": "Conectando…",
     "networks": "Redes Wi-Fi",
     "scan": "Buscar",
     "scanning": "Buscando redes…",
     "not_scanned": "Busca para ver las redes que alcanza la impresora.",
     "none_found": "La impresora no encontró ninguna red Wi-Fi.",
+    "wifi_off": "El Wi-Fi está apagado.",
     "scan_failed": "La búsqueda no terminó: {{error}}",
+    "moved": "El Wi-Fi está apagado. Valve Oil UI está en {{address}} por Ethernet.",
     "current": "Conectada",
     "band": "{{band}} GHz",
     "security": {
@@ -661,10 +642,11 @@
     "blocked": {
       "scan_running": "Hay una búsqueda en curso.",
       "join_running": "Se está uniendo a una red.",
+      "switch_running": "Se está encendiendo o apagando el Wi-Fi.",
       "no_wifi_adapter": "Esta impresora no tiene adaptador Wi-Fi.",
-      "printing": "Hay una impresión en curso o en pausa. No se busca ni se une a Wi-Fi hasta que termine.",
-      "printer_state_unknown": "Klipper no ha indicado si hay una impresión en curso. Podrás buscar y unirte cuando lo indique.",
-      "other": "No se puede buscar ni unirse ahora: {{message}}."
+      "printing": "Hay una impresión en curso o en pausa. No se puede cambiar el Wi-Fi hasta que termine.",
+      "printer_state_unknown": "Klipper no ha indicado si hay una impresión en curso. Podrás cambiar el Wi-Fi cuando lo indique.",
+      "other": "No se puede cambiar el Wi-Fi ahora: {{message}}."
     }
   },
   "password": {
@@ -703,10 +685,6 @@
     "more_named": "Qué hace {{name}}",
     "reset": "Restablecer a {{value}}",
     "restart": "Se aplica la próxima vez que Klipper se reinicie.",
-    "in_config": "Lo fija printer.cfg, y una actualización de QIDI lo devuelve al valor de fábrica.",
-    "keep": "Mantener {{value}}",
-    "on": "encendido",
-    "off": "apagado",
     "unit_s": "s",
     "unit_h": "h",
     "mesh_fresh": "Medir una malla nueva",
@@ -716,9 +694,9 @@
     "vo_start_bed_mesh_profile": "Malla de la cama al iniciar",
     "vo_start_bed_mesh_profile_sub": "Mide una malla del área de la impresión en cada inicio, o carga en su lugar una malla guardada.",
     "vo_polar_cooler_attached": "Enfriador polar conectado",
-    "vo_polar_cooler_attached_sub": "Desactívalo si no hay ningún enfriador polar conectado. La impresora no lo detecta.",
+    "vo_polar_cooler_attached_sub": "Desactívalo si no hay ningún enfriador polar conectado.",
     "vo_staggered_start_heating": "Calentamiento escalonado",
-    "vo_staggered_start_heating_sub": "Calienta la cama, luego el recinto y luego la boquilla, uno tras otro, en lugar de todo a la vez. Necesita el G-code de inicio actual.",
+    "vo_staggered_start_heating_sub": "Calienta la cama, luego el recinto y luego la boquilla, uno tras otro, en lugar de todo a la vez.",
     "vo_staggered_start_heating_dwell_seconds": "Pausa entre etapas",
     "vo_staggered_start_heating_dwell_seconds_sub": "Cuánto espera el calentamiento escalonado antes de encender el siguiente calentador.",
     "vo_chamber_heat_aux_fan": "Ventilador auxiliar mientras se calienta la cámara",
@@ -735,22 +713,19 @@
     "vo_bed_mesh_max": "Máximo de la malla de la cama",
     "vo_bed_mesh_probe_count": "Puntos de la malla de la cama",
     "vo_keep_loaded_between_prints": "Dejar cargado el filamento del Box al terminar",
-    "vo_keep_loaded_between_prints_sub": "Apagado, corta y descarga el filamento al terminar una impresión.",
     "vo_motors_off_minutes": "Apagar los motores en reposo",
-    "vo_motors_off_minutes_sub": "Salvo con una impresión en curso o en pausa. Los calentadores y ventiladores siguen como están.",
+    "vo_motors_off_minutes_sub": "Salvo con una impresión en curso o en pausa.",
     "vo_motors_off_minutes_0": "Nunca",
     "vo_motors_off_minutes_5": "5 minutos",
     "vo_motors_off_minutes_10": "10 minutos",
     "vo_motors_off_minutes_30": "30 minutos",
     "vo_motors_off_minutes_60": "60 minutos",
     "vo_homing_guard": "Protección del homing X/Y",
-    "vo_homing_guard_sub": "Comprueba que cada toque de homing en X e Y esté armado antes de moverse, y detiene uno que choca contra el marco.",
     "vo_step_loss_monitor": "Monitor de pérdida de pasos",
     "vo_step_loss_monitor_sub": "Pausa la impresión cuando un motor X o Y se salta pasos, y la cancela durante el inicio.",
     "vo_step_loss_recovery": "Corregir la posición tras un salto",
-    "vo_step_loss_recovery_sub": "En lugar de pausar, mueve la posición de Klipper según el salto y sigue imprimiendo, una vez por impresión. Necesita el monitor de pérdida de pasos.",
+    "vo_step_loss_recovery_sub": "En lugar de pausar, mueve la posición de Klipper según el salto y sigue imprimiendo, una vez por impresión.",
     "vo_hotend_fan_pin": "Pin del ventilador del hotend",
-    "vo_hotend_fan_pin_sub": "Elige THR:PB10 solo si el ventilador del hotend está conectado ahí. En el pin equivocado el ventilador no gira y Klipper se apaga cuando la boquilla pasa de 50 °C.",
     "vo_hotend_fan_pin_thr:pa15": "THR:PA15",
     "vo_hotend_fan_pin_thr:pb10": "THR:PB10",
     "vo_board_fan_speed": "Velocidad del ventilador de la placa base",

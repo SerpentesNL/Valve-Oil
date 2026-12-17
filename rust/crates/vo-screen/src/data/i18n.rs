@@ -722,6 +722,7 @@ pub fn text(language: Language, source: &str) -> &str {
             "Установленная на принтере версия Valve Oil не показывает список сетей. Обновите Valve Oil, чтобы увидеть их здесь."
         }
         "Looking for networks…" => "Поиск сетей…",
+        "Wi-Fi is off." => "Wi-Fi выключен.",
         "The printer didn't find any Wi-Fi networks." => "Принтер не нашёл сети Wi-Fi.",
         "Scan to see the networks the printer can reach." => "Запустите поиск доступных принтеру сетей.",
         "Klipper reports no fans Valve Oil sets." => "Klipper не сообщает о вентиляторах, которыми может управлять Valve Oil.",
@@ -1373,6 +1374,7 @@ fn hungarian(source: &str) -> &str {
         "This printer has no Wi-Fi adapter." => "Nincs Wi-Fi-adapter a gépben.",
         "This printer's Valve Oil doesn't list networks. Update Valve Oil to see them here." => "A hálózatok megjelenítéséhez frissítsd a Valve Oilt.",
         "Looking for networks…" => "Hálózatok keresése…",
+        "Wi-Fi is off." => "A Wi-Fi ki van kapcsolva.",
         "The printer didn't find any Wi-Fi networks." => "A gép nem talált Wi-Fi-hálózatot.",
         "Scan to see the networks the printer can reach." => "Indíts keresést az elérhető hálózatokhoz.",
         "Klipper reports no fans Valve Oil sets." => "A Klipper nem jelez vezérelhető ventilátort.",

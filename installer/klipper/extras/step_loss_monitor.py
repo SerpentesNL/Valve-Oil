@@ -34,7 +34,8 @@
 # the strike itself isn't reported.
 #
 # The monitor is on unless the saved variable `vo_step_loss_monitor` is set
-# false. On printers without QIDI's closed-loop drivers it does nothing.
+# false and recovery is off. On printers without QIDI's closed-loop drivers it
+# does nothing.
 #
 # QIDI's closed_loop module writes `$0x<function>` to klippy.log for every
 # reply from a driver. The monitor's reads, about five a second, made the
@@ -299,7 +300,9 @@ class StepLossMonitor:
         return _is_true(variables[name])
 
     def _enabled(self):
-        return self._variable(ENABLE_VARIABLE, default=True)
+        # Recovery needs the monitor's reads, so it keeps the monitor on.
+        return (self._variable(ENABLE_VARIABLE, default=True)
+                or self._recovery_enabled())
 
     def _recovery_enabled(self):
         return self.corexy and self._variable(RECOVERY_VARIABLE)

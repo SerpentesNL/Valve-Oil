@@ -1,6 +1,6 @@
-// Settings → Network: the printer's network links, the Wi-Fi networks it sees, and the last join, from Valve Oil's
-// status service (GET api/wifi, POST api/wifi-scan, and POST api/wifi-join in rust/vo-services/src/status/wifi.rs,
-// which ask the wpa_supplicant QIDI's firmware runs). This file reads what the service sends, defensively, as src/qidi/vo-status.ts does: a body it doesn't
+// Settings → Network: the printer's network links, whether its Wi-Fi is on, the Wi-Fi networks it sees, and the last
+// join, from Valve Oil's status service (GET api/wifi, POST api/wifi-scan, POST api/wifi-join, and POST api/wifi-power
+// in rust/vo-services/src/status/wifi.rs, which ask the wpa_supplicant QIDI's firmware runs). This file reads what the service sends, defensively, as src/qidi/vo-status.ts does: a body it doesn't
 // understand is no answer, and a network without a name is left out. Network names are shown as they arrive.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
@@ -54,17 +54,21 @@ export interface WifiBlocker {
 export interface WifiStatus {
   /** The printer has a Wi-Fi adapter. */
   adapter: boolean
+  /** QIDI's Wi-Fi switch, which Valve Oil turns on and off too; null when the printer couldn't say, or an older service. */
+  enabled: boolean | null
   wifi: NetworkLink
   ethernet: NetworkLink
   scan: WifiScan
   join: WifiJoin
-  /** Whether a scan or a join would start now. */
+  /** Whether a scan or a join would start now, or Wi-Fi be turned on or off. */
   scanAllowed: boolean
   blockedBy: WifiBlocker[]
 }
 
 /** The reasons for not scanning that the page words itself; another is shown as the printer says it. */
-export const WIFI_BLOCKERS: readonly string[] = ['scan_running', 'join_running', 'no_wifi_adapter', 'printing', 'printer_state_unknown']
+export const WIFI_BLOCKERS: readonly string[] = ['scan_running', 'join_running', 'switch_running', 'no_wifi_adapter', 'printing', 'printer_state_unknown']
+/** How long the section waits for Wi-Fi to connect after turning it on, before it scans anyway. */
+export const WIFI_CONNECT_MS = 45_000
 /** How often the section asks again while a scan or a join runs. */
 export const WIFI_POLL_MS = 2000
 
@@ -111,6 +115,7 @@ export function parseWifi(value: unknown): WifiStatus | null {
   const current = parseNetwork(scan.current)
   return {
     adapter: value.adapter,
+    enabled: value.adapter && typeof value.enabled === 'boolean' ? value.enabled : null,
     wifi: parseLink(value.wifi),
     ethernet: parseLink(value.ethernet),
     scan: {
@@ -126,6 +131,17 @@ export function parseWifi(value: unknown): WifiStatus | null {
       ? value.blocked_by.filter(isRecord).flatMap((b) => (typeof b.code === 'string' && b.code ? [{ code: b.code, message: typeof b.message === 'string' ? b.message : b.code }] : []))
       : [],
   }
+}
+
+/** Whether the printer is on a network over Ethernet. */
+export function ethernetConnected(wifi: WifiStatus): boolean {
+  return wifi.ethernet.present && wifi.ethernet.up && wifi.ethernet.address != null
+}
+
+/** Whether the section offers Wi-Fi's switch: turning Wi-Fi on whenever it's off, and off only while Ethernet keeps the
+ * printer on the network. */
+export function showWifiSwitch(wifi: WifiStatus): boolean {
+  return wifi.adapter && wifi.enabled != null && (!wifi.enabled || ethernetConnected(wifi))
 }
 
 /** Signal bars, 0 to 4, from a signal level in dBm. */

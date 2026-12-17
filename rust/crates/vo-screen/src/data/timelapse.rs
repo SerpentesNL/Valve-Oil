@@ -110,6 +110,20 @@ impl Timelapse {
         }
     }
 
+    /// The tabs shown now: Parking only while Park Head is on, as VO UI shows its Toolhead parking card.
+    pub fn groups(&self) -> Vec<Group> {
+        [Capture, Parking, Render].into_iter().filter(|g| *g != Parking || self.on("parkhead")).collect()
+    }
+
+    /// The tab `asked` shows as: Capture in place of a tab no longer shown.
+    pub fn group(&self, asked: Group) -> Group {
+        if self.groups().contains(&asked) {
+            asked
+        } else {
+            Capture
+        }
+    }
+
     /// The rows a group shows now.
     pub fn rows(&self, group: Group) -> Vec<&'static Row> {
         let shown = |r: &&Row| match r.key {
@@ -130,10 +144,10 @@ impl Timelapse {
 /// VO UI's three cards, the page's three tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Group {
-    /// "Timelapse": on or off, the camera, and when frames are taken.
+    /// "Timelapse": on or off, the camera, when frames are taken, and whether the toolhead parks.
     #[default]
     Capture,
-    /// "Toolhead parking".
+    /// "Toolhead parking", while Park Head is on.
     Parking,
     /// "Render settings".
     Render,
@@ -185,7 +199,7 @@ pub const ROWS: [Row; 28] = [
     row("hyperlapse_cycle", "Hyperlapse Cycle", Capture, num(1.0, 1.0, 0, "s")),
     row("stream_delay_compensation", "Delay Compensation", Capture, num(0.01, 0.0, 2, "s")),
     row("gcode_verbose", "Verbose Gcode", Capture, Kind::Switch),
-    row("parkhead", "Park Head", Parking, Kind::Switch),
+    row("parkhead", "Park Head", Capture, Kind::Switch),
     row("parkpos", "Park Position", Parking, Kind::ParkPosition),
     row("park_custom_pos_x", "Park Position X", Parking, num(5.0, 0.0, 0, "mm")),
     row("park_custom_pos_y", "Park Position Y", Parking, num(5.0, 0.0, 0, "mm")),
@@ -282,8 +296,13 @@ mod tests {
     #[test]
     fn shows_the_rows_vo_ui_shows() {
         let t = with(json!({"mode": "layermacro", "parkhead": false, "variable_fps": false}));
-        assert_eq!(keys(&t, Capture), ["enabled", "camera", "mode", "stream_delay_compensation", "gcode_verbose"]);
-        assert_eq!(keys(&t, Parking), ["parkhead"]);
+        assert_eq!(
+            keys(&t, Capture),
+            ["enabled", "camera", "mode", "stream_delay_compensation", "gcode_verbose", "parkhead"]
+        );
+        assert_eq!(keys(&t, Parking), Vec::<&str>::new());
+        assert_eq!(t.groups(), [Capture, Render], "no Parking tab with Park Head off");
+        assert_eq!(t.group(Parking), Capture);
         assert_eq!(
             keys(&t, Render),
             [
@@ -300,7 +319,9 @@ mod tests {
             json!({"mode": "hyperlapse", "parkhead": true, "parkpos": "custom", "fw_retract": false, "variable_fps": true}),
         );
         assert!(keys(&t, Capture).contains(&"hyperlapse_cycle"));
-        assert_eq!(keys(&t, Parking).len(), 12);
+        assert_eq!(keys(&t, Parking).len(), 11);
+        assert_eq!(t.groups(), [Capture, Parking, Render]);
+        assert_eq!(t.group(Parking), Parking);
         assert_eq!(
             keys(&t, Render),
             [
@@ -318,7 +339,7 @@ mod tests {
         let t = with(json!({"parkhead": true, "parkpos": "back_left", "fw_retract": true}));
         assert_eq!(
             keys(&t, Parking),
-            ["parkhead", "parkpos", "park_custom_pos_dz", "park_travel_speed", "park_time", "fw_retract"]
+            ["parkpos", "park_custom_pos_dz", "park_travel_speed", "park_time", "fw_retract"]
         );
     }
 

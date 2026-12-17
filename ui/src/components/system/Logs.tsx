@@ -1,10 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Download, FileText, LifeBuoy, RefreshCw, ScrollText } from 'lucide-react'
+import { Download, FileText, RefreshCw, ScrollText } from 'lucide-react'
 import { CancelButton, Card, Dialog, Empty, Loading, Spinner, Toggle, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
-import { href } from '../../lib/router'
 import { errorText } from '../../lib/browser'
 import { fmtAgo } from '../../lib/format'
 import { LogButtons, RefreshButton, useLogFiles, type LogFile } from './bits'
@@ -12,7 +11,6 @@ import { fmtSize } from '../../lib/format'
 import { hasMore, readEarlier, readNew, readTail, shownBytes, type LogTail } from './log-tail'
 import { onPageShown, pageHidden, useDebounced } from '../visibility'
 import { locale, t } from '../../i18n'
-import { tr } from '../../i18n/rich'
 
 export function Logs() {
   const { files, error, loading, load } = useLogFiles()
@@ -39,12 +37,6 @@ export function Logs() {
           </span>
         }
       >
-        <a href={href('updates')} className="tone-info mb-3 flex items-start gap-2.5 rounded-xl px-3 py-2.5">
-          <LifeBuoy size={16} className="mt-0.5 flex-none" />
-          <span className="text-ink">
-            {tr('system.logs.report_hint', {}, { b: (c) => <b>{c}</b> })}
-          </span>
-        </a>
         {error ? (
           <Empty>{error}</Empty>
         ) : !files ? (

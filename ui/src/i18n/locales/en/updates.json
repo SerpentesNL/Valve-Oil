@@ -9,7 +9,6 @@
   "card": {
     "source_changed": "The next check looks for development builds, or Update now installs the latest one.",
     "experimental": "Receive experimental updates",
-    "experimental_sub": "Install development builds. Turned off, the printer keeps its build until a stable release at least as new is out.",
     "leaving_dev": "This development build stays installed until a stable release at least as new is out.",
     "experimental_error": "Could not change experimental updates: {{error}}",
     "installed_build": "Installed build: {{build}}",
@@ -23,7 +22,6 @@
     "qidi_firmware": "QIDI firmware",
     "target_firmware": "This Valve Oil release updates it to {{version}}",
     "auto": "Automatic updates",
-    "auto_sub": "Install new Valve Oil releases, QIDI firmware, and board firmware by themselves while the printer is idle.",
     "auto_error": "Automatic updates couldn't be changed: {{error}}",
     "nothing_waiting": "Nothing is waiting.",
     "update_now": "Update now",
@@ -33,7 +31,6 @@
     "check_failed": "The last check for updates failed.",
     "check_failed_message": "The last check for updates failed: {{message}}",
     "report": "Report a problem",
-    "report_sub": "Downloads a support bundle with Klipper's, Moonraker's, and Valve Oil's logs, then opens a bug report on GitHub to attach it to.",
     "open_issue": "Open an issue",
     "support_error": "The support bundle couldn't be downloaded: {{error}}",
     "last_checked": "Last checked for updates {{time}}",
@@ -48,8 +45,6 @@
   },
   "window": {
     "title": "Update window",
-    "hours": "Automatic updates start only between these hours.",
-    "any_hour": "Automatic updates can start at any hour.",
     "timezone": {
       "printer": "In the printer's time zone, {{timezone}}.",
       "this_browser": "Times are in {{timezone}} (this browser's timezone)."
@@ -150,7 +145,6 @@
     "firmware": "Firmware {{version}}",
     "firmware_unread": "Firmware not read",
     "build": {
-      "patched": "Valve Oil's build",
       "qidi": "QIDI's build",
       "stock": "QIDI's build",
       "superseded": "An earlier Valve Oil build"
@@ -240,7 +234,6 @@
   },
   "uninstall": {
     "title": "Uninstall Valve Oil",
-    "sub": "Puts QIDI's Fluidd, Klipper and Moonraker files, and touchscreen app back, and removes Valve Oil UI. The firmware stays as it is.",
     "button": "Uninstall",
     "confirm": "Uninstall Valve Oil from this printer? It puts back everything Valve Oil changed in QIDI's files: QIDI's Fluidd, Klipper and Moonraker files, and QIDI's touchscreen app, which offers QIDI's firmware updates again. It removes Valve Oil UI, this page included, and turns automatic updates off. It also puts QIDI's firmware back on the toolhead board (THR), the mainboard, and the USB Boxes that run Valve Oil's. The QIDI firmware version stays as it is. Klipper and Moonraker restart several times while it runs, so the printer can't be used for up to ten minutes. Keep it powered on until it finishes.",
     "undo_optimizations": "Also undo the OS optimizations",
@@ -263,11 +256,12 @@
     "title": "Report a problem",
     "needed": "Bug reports need the support bundle. Without it, most problems can't be tracked down.",
     "downloading": "Downloading the support bundle…",
+    "download_step": "This downloads the support bundle, a zip of the printer's logs. You'll need to attach it to the issue.",
+    "download": "Download support bundle",
     "saved": "Saved {{name}} to this browser's downloads folder.",
     "open_step": "Open the issue on GitHub. The printer and its details are already filled in.",
     "attach": "Drag the zip into <b>Logs and files</b> before you submit the issue.",
     "reminder": "Reports without it get an automatic reminder until it's attached.",
-    "again": "Download again",
     "open": "Open the issue on GitHub"
   }
 }
