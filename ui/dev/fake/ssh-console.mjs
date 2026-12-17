@@ -401,12 +401,7 @@ ${dim('q quits')}`))
   }
   apply(mode)
 
-  fake.gcode((C, p) => {
-    if (C === 'VO_SSH') {
-      apply((p.NAME ?? 'normal').toLowerCase())
-      fake.pushConsole(`// SSH console: ${mode}`)
-      return true
-    }
+  fake.gcode((C) => {
     if (C === 'VO_SSH_LOCK') {
       for (const sh of sessions.values()) {
         if (sh.phantom) continue
@@ -428,5 +423,6 @@ ${dim('q quits')}`))
     }
     return false
   })
-  fake.commands({ VO_SSH: 'Fake: the SSH console service (NAME=normal|full|absent)', VO_SSH_LOCK: 'Fake: lock every SSH console shell', VO_SSH_RESTART: 'Fake: restart the SSH console service, ending every shell' })
+  fake.scenarioCommand('VO_SSH', 'Fake: the SSH console service (NAME=normal|full|absent)', 'normal', (name) => (apply(name), `SSH console: ${mode}`))
+  fake.commands({ VO_SSH_LOCK: 'Fake: lock every SSH console shell', VO_SSH_RESTART: 'Fake: restart the SSH console service, ending every shell' })
 }

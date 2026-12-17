@@ -60,7 +60,13 @@ const FILES = [
   { path: 'calibration/flow_cube.gcode', est: 900, types: 'PLA', colors: ['#2F6BFF'], used: [0], hue: 200 },
 ]
 const now = () => Date.now() / 1000
-// Older than the seeded print history (back to 140 days), as on a printer: a file is printed after it's uploaded.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+/** A local time as the installer and Klipper modules name files with it: 20261217-143205. */
+const stamp = (d) => {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+// Older than the seeded print history (history.mjs), as on a printer: a file is printed after it's uploaded.
 const fileEntries = FILES.map((f, i) => ({ path: f.path, modified: now() - 150 * 86400 - 3600 * (i * 9 + 2), size: 400000 + i * 233000, permissions: 'rw' }))
 
 function metadata(path) {
@@ -307,21 +313,6 @@ function pushConsole(text) {
   broadcast('notify_gcode_response', [text])
 }
 
-// ---------- history ----------
-;(function seedHistory() {
-  let id = 1000
-  for (let d = 140; d >= 1; d--) {
-    const n = (d * 7) % 5 === 0 ? 0 : (d * 13) % 3
-    for (let k = 0; k < n; k++) {
-      const f = FILES[(d + k) % FILES.length]
-      const start = now() - d * 86400 + k * 7200
-      const status = (d + k) % 23 === 7 ? 'error' : (d + k) % 17 === 3 ? 'cancelled' : 'completed'
-      state.history.push({ job_id: String(id++).padStart(6, '0'), filename: f.path, status, start_time: start, end_time: start + f.est, print_duration: f.est, total_duration: f.est + 300, filament_used: 9000, exists: true })
-    }
-  }
-  state.history.sort((a, b) => b.start_time - a.start_time)
-})()
-
 // ---------- websocket ----------
 const clients = new Set()
 const subs = new Map()
@@ -416,8 +407,7 @@ async function gcode(script) {
     else if (C === 'SET_GCODE_OFFSET') {
       const z = state.status.gcode_move.homing_origin[2] + Number(p.Z_ADJUST ?? 0)
       set('gcode_move', { homing_origin: [0, 0, Math.round(z * 1000) / 1000, 0] })
-    } else if (C === 'SET_FAN_SPEED') set(`fan_generic ${p.FAN}`, { speed: Number(p.SPEED) })
-    else if (C === 'SET_PIN') set(`output_pin ${p.PIN}`, { value: Number(p.VALUE) })
+    } else if (C === 'SET_PIN') set(`output_pin ${p.PIN}`, { value: Number(p.VALUE) })
     else if (C === 'G28') {
       const axes = rest.map((r) => r.toLowerCase()).filter((r) => 'xyz'.includes(r))
       const want = axes.length ? axes : ['x', 'y', 'z']
@@ -471,9 +461,7 @@ async function gcode(script) {
       for (const [i, ax] of ['X', 'Y', 'Z'].entries()) if (p[ax] != null) pos[i] = Number(p[ax])
       set('toolhead', { homed_axes: 'xyz', position: pos })
     }
-    else if (C === 'M107' || C === 'M106') {
-      /* accepted */
-    } else if (/^T\d+$/.test(C)) throw rpcError(`${C} not run: QIDI's tool change runs only during a print. To load a slot, use Load on the QIDI Box card or LOAD_FILAMENT_CONTROL SLOT=<n>.`)
+    else if (/^T\d+$/.test(C)) throw rpcError(`${C} not run: QIDI's tool change runs only during a print. To load a slot, use Load on the QIDI Box card or LOAD_FILAMENT_CONTROL SLOT=<n>.`)
     else if (C && !(await runGcodeHooks(C, p, words, line))) pushConsole(`// fake: accepted ${C}`)
   }
   return 'ok'
@@ -504,6 +492,12 @@ const fake = {
   broadcast,
   pushConsole,
   rpcError,
+  printing,
+  homed,
+  sleep,
+  stamp,
+  json,
+  jsonBody,
   get scenario() {
     return scenario
   },
@@ -542,6 +536,11 @@ const fake = {
   commands: (map) => Object.assign(extraCommands, map),
   /** configfile.settings sections. */
   settings: (map) => Object.assign(extraSettings, map),
+  /** `<command> NAME=<name>` from the console: apply(name) switches a plugin's scenario and returns what the console says. */
+  scenarioCommand: (command, help, fallback, apply) => {
+    fake.commands({ [command]: help })
+    fake.gcode((C, p) => C === command && (pushConsole(`// ${apply((p.NAME ?? fallback).toLowerCase())}`), true))
+  },
 }
 
 // VO_BOX_RFID_TEST and VO_BOX_RFID_WRITE: each reader's tags, as the spools turn past it. `side` is the slot of the
@@ -632,6 +631,23 @@ function startFlow(slot, steps, kind = 'load') {
   if (steps[0] === 'BOX_HEAT' || steps[0] === 'EXT_HEAT') set('extruder', { target: 230 })
 }
 
+/** Answers with JSON, never cached, as Valve Oil's services do. */
+function json(res, code, body) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body))
+  return true
+}
+
+/** A request's JSON body, {} when empty, or undefined once it has answered 400 for one that isn't JSON. */
+async function jsonBody(req, res) {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  try {
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    json(res, 400, { error: 'Expected a JSON request.' })
+  }
+}
+
 function rpcError(message) {
   const e = new Error(message)
   e.code = 400
@@ -674,26 +690,6 @@ const handlers = {
     if (!m) throw rpcError(`Metadata not available for <${p.filename}>`)
     return m
   },
-  'server.files.metascan': (p) => metadata(p.filename),
-  'server.files.delete_file': (p) => {
-    const path = p.path.replace(/^gcodes\//, '')
-    const i = fileEntries.findIndex((f) => f.path === path)
-    if (i >= 0) fileEntries.splice(i, 1)
-    broadcast('notify_filelist_changed', [{ action: 'delete_file', item: { path, root: 'gcodes' } }])
-    return { item: { path, root: 'gcodes' }, action: 'delete_file' }
-  },
-  'server.history.list': (p) => ({ count: state.history.length, jobs: state.history.slice(0, p.limit ?? 50) }),
-  'server.history.totals': () => ({
-    job_totals: {
-      total_jobs: state.history.length,
-      total_time: state.history.reduce((a, j) => a + j.total_duration, 0),
-      total_print_time: state.history.reduce((a, j) => a + j.print_duration, 0),
-      total_filament_used: state.history.reduce((a, j) => a + j.filament_used, 0),
-      longest_job: 16800,
-      longest_print: 16500,
-    },
-  }),
-  'server.webcams.list': () => ({ webcams: [{ name: 'Chamber', enabled: true, service: 'mjpegstreamer', stream_url: '/webcam/?action=stream', snapshot_url: '/webcam/?action=snapshot', flip_horizontal: false, flip_vertical: false, rotation: 0 }] }),
   'printer.gcode.script': (p) => gcode(p.script),
   'printer.gcode.help': () => ({
     ...extraCommands,
@@ -748,7 +744,6 @@ const handlers = {
 
 let uptime = 86400 * 3 + 5000
 let pausedNozzleTarget = 0
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 function procStats(initial) {
   const cpu = 18 + Math.random() * 14
   const mr = { time: now(), cpu_usage: 3 + Math.random() * 3, memory: 52000, mem_units: 'kB' }
@@ -1004,7 +999,7 @@ function applyUpdates(name) {
   } else if (name === 'interrupted') {
     vo.run = { id: 'run-interrupted', firmware_update: true, kind: 'automatic', state: 'interrupted', step: 'install_firmware', step_label: "Installing QIDI's firmware package", started_at: iso(7200), finished_at: null, message: '', resumed: false }
   } else if (name === 'running') {
-    if (voPrinterBusy()) applyScenario('idle')
+    if (printing()) applyScenario('idle')
     startUpdate()
   }
   voWarnings()
@@ -1049,8 +1044,14 @@ function voWarnings() {
   set('vo_printer_warnings', { warnings: [...kept, ...warnings] })
 }
 
-function voPrinterBusy() {
+/** A print is running or paused. */
+function printing() {
   return ['printing', 'paused'].includes(state.status.print_stats?.state)
+}
+
+/** X, Y, and Z are homed. */
+function homed() {
+  return ['x', 'y', 'z'].every((a) => (state.status.toolhead?.homed_axes ?? '').includes(a))
 }
 
 function voInWindow() {
@@ -1076,7 +1077,7 @@ function voStatus() {
 
 function voStatusBody() {
   const live = []
-  if (voPrinterBusy()) live.push('printing')
+  if (printing()) live.push('printing')
   else if (state.status.extruder?.target > 0 || state.status.heater_bed?.target > 0 || Date.now() < vo.installerBusyUntil) live.push('heaters_on')
   const blockers = [...live]
   const outside = !voInWindow()
@@ -1103,7 +1104,7 @@ function voStatusBody() {
     // The job names its run once the run has begun and is the latest.
     job: vo.job && { ...vo.job, log: vo.job.log.slice(-200), message: vo.job.log.findLast((l) => l.trim()) ?? '', run_id: vo.run?.job === vo.job.id ? vo.run.id : null },
     busy: running || vo.progress?.state === 'running',
-    printer_busy: voPrinterBusy(),
+    printer_busy: printing(),
     update_now: { allowed: refusal.length === 0, blocked_by: refusal.map((code) => ({ code, message: BLOCKERS[code] })) },
     // status/body.rs uninstall: Update now's reasons, and a QIDI firmware update that hasn't finished.
     uninstall: voUninstallOffer(running, live),
@@ -1221,10 +1222,7 @@ const INSTALL_TO = '26.11.18.2'
 
 function startInstall(origin = 'ssh', { fail = 0, interrupt = 0 } = {}) {
   const generation = voGeneration
-  const d = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-  const log = `valve-oil-${origin === 'usb' ? 'usb' : 'install'}-${stamp}.log`
+  const log = `valve-oil-${origin === 'usb' ? 'usb' : 'install'}-${stamp(new Date())}.log`
   const lines = [`${iso()} install: Valve Oil ${INSTALL_TO} (from ${vo.release}), started ${origin}`]
   const writeLog = () => fake.addLog?.(log, lines.join('\n') + '\n', 0)
   writeLog()
@@ -1368,15 +1366,9 @@ async function statusApi(req, res, path) {
   if (req.method === 'GET') return route === 'status' ? send(200, voStatus()) : send(404, { error: 'Not found.' })
   if (req.method !== 'POST') return send(405, { error: 'Use GET.' })
   if (req.headers['x-valve-oil'] !== 'status') return send(403, { error: 'Missing X-Valve-Oil header.' })
-  let raw = ''
-  for await (const chunk of req) raw += chunk
-  let body
-  try {
-    body = raw ? JSON.parse(raw) : {}
-  } catch {
-    return send(400, { error: 'Expected a JSON request.' })
-  }
-  await new Promise((r) => setTimeout(r, 400))
+  const body = await jsonBody(req, res)
+  if (body === undefined) return
+  await sleep(400)
   if (route === 'auto-update') {
     // status/mod.rs auto_update: any of enabled, experimental, window, and timezone.
     const keys = Object.keys(body)
@@ -1479,15 +1471,6 @@ const server = createServer(async (req, res) => {
       // Moonraker (Tornado's static handler) lets the browser keep a file asked for with ?v= for good.
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', ...(url.searchParams.has('v') ? { 'Cache-Control': 'max-age=315360000' } : {}) })
       return res.end(thumbSvg(name))
-    }
-    if (path === '/server/files/upload' && req.method === 'POST') {
-      let body = ''
-      for await (const chunk of req) body += chunk.toString('latin1')
-      const name = /filename="([^"]+)"/.exec(body)?.[1] ?? 'upload.gcode'
-      fileEntries.unshift({ path: name, modified: now(), size: body.length, permissions: 'rw' })
-      broadcast('notify_filelist_changed', [{ action: 'create_file', item: { path: name, root: 'gcodes' } }])
-      res.writeHead(201, { 'Content-Type': 'application/json' })
-      return res.end(JSON.stringify({ item: { path: name, root: 'gcodes' }, action: 'create_file' }))
     }
     res.writeHead(404).end('not found')
   } catch {

@@ -62,7 +62,7 @@ export function install(fake) {
   setInterval(() => {
     const st = state.status
     if (Number(st.save_variables?.variables?.vo_box_off_for_external_tool) !== 1) return
-    if (['printing', 'paused'].includes(st.print_stats?.state)) return
+    if (fake.printing()) return
     set('save_variables', { variables: { ...vars(), enable_box: 1, vo_box_off_for_external_tool: 0 } })
     pushConsole('Use QIDI Box is on again.')
   }, 1000)

@@ -20,6 +20,7 @@ import {
   WifiLow,
 } from 'lucide-react'
 import { Frame, Segments } from './main'
+import { Toggle } from './flow'
 
 export function Back({ children }: { children: ReactNode }) {
   return (
@@ -29,14 +30,6 @@ export function Back({ children }: { children: ReactNode }) {
       </button>
       <div className="min-w-0 truncate text-[18px] font-bold">{children}</div>
     </div>
-  )
-}
-
-function Toggle({ on }: { on: boolean }) {
-  return (
-    <span className={`relative inline-block h-[32px] w-[56px] flex-none rounded-full ${on ? 'bg-accent' : 'bg-inset shadow-[inset_0_0_0_1px_var(--line-strong)]'}`}>
-      <span className={`absolute top-[4px] h-[24px] w-[24px] rounded-full ${on ? 'left-[28px] bg-[#1b1407]' : 'left-[4px] bg-ink-3'}`} />
-    </span>
   )
 }
 

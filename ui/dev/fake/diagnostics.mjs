@@ -129,7 +129,7 @@ export function install(fake) {
     check = ['idle', 'absent'].includes(name) ? null : finish('all', name, new Date(Date.now() - 2 * 3600 * 1000))
   }
 
-  const send = (res, code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body))
+  const send = fake.json
 
   fake.http(async (req, res, path) => {
     if (path !== '/vo-status/api/diagnostics') return false
@@ -139,14 +139,8 @@ export function install(fake) {
     if (req.method === 'GET') return send(res, 200, check ?? idle)
     if (req.method !== 'POST') return send(res, 405, { error: 'Use GET or POST.' })
     if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let body
-    try {
-      body = raw ? JSON.parse(raw) : {}
-    } catch {
-      return send(res, 400, { error: 'Expected a JSON request.' })
-    }
+    const body = await fake.jsonBody(req, res)
+    if (body === undefined) return true
     const since = body?.since ?? 'all'
     if (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'since') || !['all', 'day', 'start'].includes(since))
       return send(res, 400, { error: 'Expected {"since": "all"}, "day", or "start".' })
@@ -161,13 +155,7 @@ export function install(fake) {
     return send(res, 202, check)
   })
 
-  fake.gcode((C, p) => {
-    if (C !== 'VO_DIAGNOSTICS') return false
-    apply((p.NAME ?? 'found').toLowerCase())
-    fake.pushConsole(`// Diagnostics: ${scenario}`)
-    return true
-  })
-  fake.commands({ VO_DIAGNOSTICS: `Fake: switch the Diagnostics check to a scenario (NAME=${SCENARIOS.join('|')})` })
+  fake.scenarioCommand('VO_DIAGNOSTICS', `Fake: switch the Diagnostics check to a scenario (NAME=${SCENARIOS.join('|')})`, 'found', (name) => (apply(name), `Diagnostics: ${scenario}`))
 
   apply(fake.args.diagnostics ?? 'found')
 }

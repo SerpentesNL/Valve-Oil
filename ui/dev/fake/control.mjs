@@ -313,15 +313,10 @@ export function install(fake) {
     }
   }
 
-  const handlers = fake.handle({})
-  const core = handlers['printer.gcode.script']
-  fake.handle({
-    'printer.gcode.script': async (params, ws) => {
-      for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
-      const s = st()
-      // The live position follows the toolhead, as motion_report would once a move finishes.
-      fake.set('motion_report', { live_position: [...s.toolhead.position] })
-      return 'ok'
-    },
+  fake.wrap('printer.gcode.script', async (params, ws, core) => {
+    for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
+    // The live position follows the toolhead, as motion_report would once a move finishes.
+    fake.set('motion_report', { live_position: [...st().toolhead.position] })
+    return 'ok'
   })
 }
