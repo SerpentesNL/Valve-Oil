@@ -23,3 +23,6 @@ export const strings = (value: unknown): string[] => (Array.isArray(value) ? val
 
 /** The value when it's a string, else ''. */
 export const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** The entry at `index` when the value is a list, else undefined. */
+export const at = (value: unknown, index: number): unknown => (Array.isArray(value) ? value[index] : undefined)

@@ -56,13 +56,11 @@ function DryDialog({ onClose }: { onClose: () => void }) {
     }
   }, [])
   // The first pick, once the library has arrived: the filament at the toolhead, else QIDI PLA Basic.
-  useEffect(() => {
-    if (filament != null || !database.length) return
-    const f = defaultDryFilament(database, toolhead)
-    if (!f) return
-    setFilament(f.id)
-    setValues((v) => bedDryValues(f, v))
-  }, [database, filament, toolhead])
+  const first = filament == null && database.length ? defaultDryFilament(database, toolhead) : null
+  if (first) {
+    setFilament(first.id)
+    setValues((v) => bedDryValues(first, v))
+  }
   // A dry started elsewhere, from the VO screen or another page, ends this one's form.
   useEffect(() => {
     if (running && (step === 'form' || step === 'check')) onClose()

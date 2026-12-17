@@ -61,7 +61,7 @@ export function NetworkSettings() {
     } finally {
       setStarting(false)
     }
-  }, [load])
+  }, [load, setError, setWifi])
 
   /** Starts joining; the printer's reason when it refuses, or '' once it's joining. */
   const join = useCallback(
@@ -77,7 +77,7 @@ export function NetworkSettings() {
         return errorText(e)
       }
     },
-    [load],
+    [load, setError, setWifi],
   )
 
   /** Turns Wi-Fi on or off; after turning it on, waits for it to connect before scanning. */
@@ -101,7 +101,7 @@ export function NetworkSettings() {
         setSwitching(false)
       }
     },
-    [wifi, load],
+    [wifi, load, setError, setWifi],
   )
 
   // The first time the section opens with Wi-Fi on and no list yet, it scans.

@@ -9,6 +9,7 @@ import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxSlot } from '../q
 import { qidiBoxTask } from '../qidi/qidi-box-task'
 import { deriveBox, heatLeft, TAG_FORMAT_KEY, tagFormat, type BoxClimate, type BoxState, type Lists } from './box-model'
 import { useCheckedItem } from './database'
+import { record } from '../lib/json'
 
 export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
 export type { QidiBoxSlot }
@@ -33,7 +34,7 @@ export function sharedBox(state: PrinterState, lists: Lists): BoxState {
 
 export function useBox(): BoxState {
   const lists = useStore(filamentLists, (l) => l, Object.is)
-  const wanted = usePrinter((s) => s.klippy === 'ready' && (Number(s.status.save_variables?.variables?.box_count ?? 0) > 0 || s.status.multi_color_controller != null))
+  const wanted = usePrinter((s) => s.klippy === 'ready' && (Number(record(s.status.save_variables?.variables).box_count ?? 0) > 0 || s.status.multi_color_controller != null))
   useEffect(() => {
     if (wanted) ensureFilamentLists()
   }, [wanted])
@@ -41,7 +42,7 @@ export function useBox(): BoxState {
 }
 
 export function useBoxPresent() {
-  return usePrinter((s) => Number(s.status.save_variables?.variables?.box_count ?? 0) > 0)
+  return usePrinter((s) => Number(record(s.status.save_variables?.variables).box_count ?? 0) > 0)
 }
 
 export function useBoxBusy() {

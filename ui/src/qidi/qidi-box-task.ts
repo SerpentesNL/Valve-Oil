@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/qidi-box-task.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source.
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, qidiBoxSlotNumber, type QidiBoxSlot } from './qidi-box'
+import { num, record } from '../lib/json'
+import type { Status } from '../state/printer'
 
 // QIDI's Box flows (multi_color_controller.task) run a queue of steps. A failed step leaves the task paused on it
 // until FLOW_RETRY reruns it or FLOW_STOP ends the flow.
@@ -54,10 +55,11 @@ const boxSlot = (value: unknown): number | null => {
 
 // A finished flow resets current_queue and current_step but never publishes flow_id going back to null, so judge
 // activity from the fields that do reset.
-export const qidiBoxTask = (printer: Record<string, any>): QidiBoxTask | null => {
-  const task = printer.multi_color_controller?.task
+export const qidiBoxTask = (printer: Status): QidiBoxTask | null => {
+  const task = record(printer.multi_color_controller?.task)
+  const queued = Array.isArray(task.current_queue) && task.current_queue.length > 0
 
-  if (!(task?.current_queue?.length || task?.current_step || task?.is_paused)) return null
+  if (!(queued || task.current_step || task.is_paused)) return null
 
   return {
     step: typeof task.current_step === 'string' && task.current_step !== '' ? task.current_step : null,
@@ -67,18 +69,19 @@ export const qidiBoxTask = (printer: Record<string, any>): QidiBoxTask | null =>
 
 // operation.active_slot is the flow's target slot. A load with another slot's filament at the hub first unloads
 // that slot, last_load_slot.
-export const qidiBoxStepSlot = (printer: Record<string, any>, step: string | null): number | null => {
+export const qidiBoxStepSlot = (printer: Status, step: string | null): number | null => {
   const kind = step != null ? STEPS[step]?.slot : null
-  const controller = printer.multi_color_controller
+  const controller = record(printer.multi_color_controller)
+  const activeSlot = record(controller.operation).active_slot
 
   switch (kind) {
     case 'external':
       return QIDI_BOX_EXTERNAL_SLOT
     case 'unloading':
-      return boxSlot(controller?.box?.last_load_slot ?? printer.save_variables?.variables?.last_load_slot) ??
-        boxSlot(controller?.operation?.active_slot)
+      return boxSlot(record(controller.box).last_load_slot ?? record(printer.save_variables?.variables).last_load_slot) ??
+        boxSlot(activeSlot)
     case 'active':
-      return boxSlot(controller?.operation?.active_slot)
+      return boxSlot(activeSlot)
     default:
       return null
   }
@@ -109,7 +112,7 @@ export const qidiBoxStepText = (step: string | null, slot: string | null, temp: 
 }
 
 // The running or failed step's text, naming its slot and, while heating, the nozzle target.
-export const qidiBoxTaskText = (printer: Record<string, any>): QidiBoxStepText | null => {
+export const qidiBoxTaskText = (printer: Status): QidiBoxStepText | null => {
   const task = qidiBoxTask(printer)
 
   if (task == null) return null
@@ -195,32 +198,37 @@ export const qidiBoxWarnings = (value: unknown): string[] => {
   return [...new Set(warnings)]
 }
 
-export const qidiBoxHubSensor = (printer: Record<string, any>): number | null => {
-  return printer.box_extras?.b_endstop_state ?? printer.multi_color_controller?.box?.b_endstop_state ?? null
+const printActive = (printer: Status): boolean => {
+  const state = printer.print_stats?.state
+  return state === 'printing' || state === 'paused'
+}
+
+export const qidiBoxHubSensor = (printer: Status): number | null => {
+  return num(printer.box_extras?.b_endstop_state) ?? num(record(printer.multi_color_controller?.box).b_endstop_state)
 }
 
 // Filament stopped between the hub and the toolhead, outside a print: the hub sensor sees it and the toolhead
 // sensor doesn't. Valve Oil's Unload and Eject then pull back the slot at the hub, even while a failed
 // flow is paused.
-export const qidiBoxStranded = (printer: Record<string, any>): boolean => {
+export const qidiBoxStranded = (printer: Status): boolean => {
   return printer['filament_switch_sensor filament_switch_sensor']?.filament_detected === false &&
     qidiBoxHubSensor(printer) === 0 &&
-    !['printing', 'paused'].includes(printer.print_stats?.state)
+    !printActive(printer)
 }
 
 // With a Box connected, filament the toolhead sensor detects while the hub sensor is clear can't be a Box slot's, so
 // it's the external spool's, outside a print. QIDI refuses its unload while it still records a Box slot as loaded;
 // Valve Oil's unload of slot 16 records the external spool first.
-export const qidiBoxExternalAtToolhead = (printer: Record<string, any>): boolean => {
+export const qidiBoxExternalAtToolhead = (printer: Status): boolean => {
   const hub = qidiBoxHubSensor(printer)
   return printer['filament_switch_sensor filament_switch_sensor']?.filament_detected === true &&
     hub != null && hub !== 0 &&
-    !['printing', 'paused'].includes(printer.print_stats?.state)
+    !printActive(printer)
 }
 
 // Stranded filament can be unloaded or ejected while no flow runs or a failed flow is paused, unless the Box's
 // button is busy.
-export const qidiBoxStrandedRecovery = (printer: Record<string, any>): boolean => {
+export const qidiBoxStrandedRecovery = (printer: Status): boolean => {
   const task = qidiBoxTask(printer)
 
   return !printer.box_extras?.box_button_state && (task == null || task.paused) && qidiBoxStranded(printer)
@@ -229,8 +237,8 @@ export const qidiBoxStrandedRecovery = (printer: Record<string, any>): boolean =
 // The slot whose filament is at the hub, picked like Valve Oil's Unload and Eject: the slot it recorded
 // at the hub or the last-loaded slot, each only while its inlet has filament, then the only slot with filament at
 // its inlet. Two different named slots can't be told apart.
-export const qidiBoxHubSlot = (printer: Record<string, any>, slots: Pick<QidiBoxSlot, 'index' | 'present'>[]): number | null => {
-  const variables = printer.save_variables?.variables ?? {}
+export const qidiBoxHubSlot = (printer: Status, slots: Pick<QidiBoxSlot, 'index' | 'present'>[]): number | null => {
+  const variables = record(printer.save_variables?.variables)
   const present = slots.filter(slot => slot.index !== QIDI_BOX_EXTERNAL_SLOT && slot.present).map(slot => slot.index)
   const named = [...new Set([boxSlot(variables.vo_box_hub_slot), boxSlot(variables.last_load_slot)])]
     .filter((slot): slot is number => slot != null && present.includes(slot))
@@ -243,8 +251,8 @@ export const qidiBoxHubSlot = (printer: Record<string, any>, slots: Pick<QidiBox
 // The slot feeding the extruder. QIDI's slot_sync names the Box slot synced to the extruder, but QIDI leaves it at
 // 'slot-1' while a Box slot is printing or unloading. With no slot synced and filament at the toolhead, filament at
 // the hub is the Box slot's, picked as for the hub; otherwise it's the external spool's, which doesn't pass the hub.
-export const qidiBoxLoadedSlot = (printer: Record<string, any>, slots: Pick<QidiBoxSlot, 'index' | 'present'>[]): number | null => {
-  const sync = printer.save_variables?.variables?.slot_sync
+export const qidiBoxLoadedSlot = (printer: Status, slots: Pick<QidiBoxSlot, 'index' | 'present'>[]): number | null => {
+  const sync = record(printer.save_variables?.variables).slot_sync
   const slot = qidiBoxSlotNumber(sync)
 
   if (slot != null) return slot

@@ -1,7 +1,7 @@
 // The Box card for Home, and the only place the Box is run from: Use QIDI Box, every slot, each Box's air and heater,
 // the filament path in one row, the selected slot's details and actions, tool mapping, Box settings, warnings, and a
 // link to the filament library.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Box as BoxIcon, CircleAlert, Disc3, Pencil, Settings2 } from 'lucide-react'
 import { BoxUnits } from '../box/BoxUnits'
 import { BoxSettingsDialog } from '../box/BoxSettingsDialog'
@@ -24,9 +24,12 @@ export function BoxDeck() {
   const [mapOpen, setMapOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [heater, setHeater] = useState<number | null>(null)
-  useEffect(() => {
+  // The slot with stranded filament is selected when it appears.
+  const [stranded, setStranded] = useState<number | null>(null)
+  if (box.strandedSlot !== stranded) {
+    setStranded(box.strandedSlot)
     if (box.strandedSlot != null) setSelected(box.strandedSlot)
-  }, [box.strandedSlot])
+  }
   const fallback = box.loadedSlot ?? box.slots.find((s) => s.present && s.index !== QIDI_BOX_EXTERNAL_SLOT)?.index ?? box.slots[0]?.index ?? null
   const current = slotByIndex(box, selected) ? selected : fallback
   const slot = slotByIndex(box, current)

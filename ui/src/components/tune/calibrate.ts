@@ -1,6 +1,7 @@
 // Probe accuracy, which Klipper reports only in the console, and screws_tilt_adjust's status, read into something
 // Tune's Probe and Bed tabs can draw.
 import { t } from '../../i18n'
+import { nums, record } from '../../lib/json'
 
 /** Console entries as lines, without Klipper's "// " prefix. An entry can hold several lines. */
 export function consoleLines(entries: { text: string; time: number }[]): { text: string; time: number }[] {
@@ -71,13 +72,13 @@ export type BedScrew = { key: string; name: string; x: number; y: number }
 const UNNAMED = /^screw at -?[\d.]+,-?[\d.]+$/
 
 /** The screws a [screws_tilt_adjust] or [bed_screws] section sets, each named from its config or else "Screw N". */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function configScrews(config: Record<string, any> | undefined): BedScrew[] {
+export function configScrews(config: Record<string, unknown> | undefined): BedScrew[] {
   const screws: BedScrew[] = []
   for (let i = 1; Array.isArray(config?.[`screw${i}`]); i++) {
     const key = `screw${i}`
     const name = config?.[`${key}_name`]
-    screws.push({ key, name: typeof name === 'string' && name && !UNNAMED.test(name) ? name : t('tune.helpers.screw_n', { n: i }), x: config?.[key][0], y: config?.[key][1] })
+    const [x, y] = nums(config?.[key])
+    screws.push({ key, name: typeof name === 'string' && name && !UNNAMED.test(name) ? name : t('tune.helpers.screw_n', { n: i }), x, y })
   }
   return screws
 }
@@ -91,19 +92,18 @@ export type TiltScrew = BedScrew & { z: number | null; sign: 'CW' | 'CCW' | null
  * Screws from [screws_tilt_adjust] with SCREWS_TILT_CALCULATE's results. Klipper reports results keyed screw1…,
  * and an empty list before the first run.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function tiltScrews(config: Record<string, any> | undefined, status: Record<string, any> | undefined): TiltScrew[] {
-  const results = status?.results && typeof status.results === 'object' && !Array.isArray(status.results) ? status.results : {}
+export function tiltScrews(config: Record<string, unknown> | undefined, status: Record<string, unknown> | undefined): TiltScrew[] {
+  const results = record(status?.results)
   const screws: TiltScrew[] = configScrews(config).map((screw) => {
-    const r = results[screw.key]
-    const [h, m] = typeof r?.adjust === 'string' ? r.adjust.split(':').map(Number) : [NaN, NaN]
+    const r = record(results[screw.key])
+    const [h, m] = typeof r.adjust === 'string' ? r.adjust.split(':').map(Number) : [NaN, NaN]
     const minutes = Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null
-    const isBase = !!r?.is_base
+    const isBase = !!r.is_base
     return {
       ...screw,
-      z: typeof r?.z === 'number' ? r.z : null,
-      sign: r?.sign === 'CW' || r?.sign === 'CCW' ? r.sign : null,
-      adjust: typeof r?.adjust === 'string' ? r.adjust : null,
+      z: typeof r.z === 'number' ? r.z : null,
+      sign: r.sign === 'CW' || r.sign === 'CCW' ? r.sign : null,
+      adjust: typeof r.adjust === 'string' ? r.adjust : null,
       minutes,
       isBase,
       relativeZ: null,

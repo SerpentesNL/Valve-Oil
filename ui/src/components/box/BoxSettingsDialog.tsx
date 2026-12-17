@@ -8,13 +8,14 @@ import { usePrinter, useKlippyReady } from '../../state/printer'
 import { BoxMotion } from './BoxMotion'
 import { t, type MessageKey } from '../../i18n'
 import { send } from '../control/common'
+import { record } from '../../lib/json'
 
 // Each setting's title and help are box.settings.<key> and box.settings.<key>_help.
 const SETTINGS: BoxSetting[] = ['auto_read_rfid', 'auto_init_detect']
 const row = (key: BoxSetting, value: boolean) => ({ key, title: t(`box.settings.${key}` as MessageKey), help: t(`box.settings.${key}_help` as MessageKey), value })
 
 export function BoxSettingsDialog({ box, open, onClose }: { box: BoxState; open: boolean; onClose: () => void }) {
-  const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
+  const variables = usePrinter((s) => record(s.status.save_variables?.variables))
   const ready = useKlippyReady()
   const hasMotion = usePrinter((s) => s.status.vo_box_feed_motion != null)
   const rows = SETTINGS.map((key) => row(key, Number(variables[key] ?? 0) === 1))

@@ -807,7 +807,7 @@ export function install(fake) {
         const save = { ...(pending.items.input_shaper ?? {}), [`shaper_type_${a}`]: String(p.SHAPER).toLowerCase(), [`shaper_freq_${a}`]: Number(p.FREQ).toFixed(1) }
         if (p.DAMPING) save[`damping_ratio_${a}`] = Number(p.DAMPING).toFixed(3)
         pending.items.input_shaper = save
-        fake.shaketune?.useShaper(a, String(p.SHAPER).toLowerCase(), Number(p.FREQ), p.DAMPING ? Number(p.DAMPING) : null)
+        fake.shaketune?.setShaper(a, String(p.SHAPER).toLowerCase(), Number(p.FREQ), p.DAMPING ? Number(p.DAMPING) : null)
         pushConsole(`// Input shaper ${a.toUpperCase()}: ${save[`shaper_type_${a}`].toUpperCase()} at ${save[`shaper_freq_${a}`]} Hz.`)
         if (p.SAVE === '1') saveWithoutRestart()
         else (publishPending(), pushConsole('// SAVE_CONFIG saves it to printer.cfg.'))

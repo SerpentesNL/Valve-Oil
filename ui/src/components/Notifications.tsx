@@ -5,6 +5,8 @@ import { fmtAgo } from '../lib/format'
 import { client, usePrinter } from '../state/printer'
 import { attempt } from './toast'
 import { usePopup } from '../lib/browser'
+import { num, record, text } from '../lib/json'
+import { webAddress } from '../lib/links'
 import { t, type MessageKey } from '../i18n'
 
 // The top bar's notifications, as Fluidd's bell menu: Moonraker announcements (with dismiss and snooze), and the
@@ -12,7 +14,8 @@ import { t, type MessageKey } from '../i18n'
 
 export type Announcement = {
   entry_id: string
-  url: string
+  /** Only an http: or https: address, else null. */
+  url: string | null
   title: string
   description: string
   priority: 'normal' | 'high'
@@ -26,10 +29,34 @@ export type Announcement = {
 
 const announcements = createStore<Announcement[]>([])
 
+/** Moonraker's announcement entries, each field read as absent when it isn't the type it should be. */
+export function parseAnnouncements(value: unknown): Announcement[] {
+  const entries = record(value).entries
+  if (!Array.isArray(entries)) return []
+  return entries.flatMap((item: unknown) => {
+    const e = record(item)
+    if (typeof e.entry_id !== 'string') return []
+    return [
+      {
+        entry_id: e.entry_id,
+        url: webAddress(e.url),
+        title: text(e.title),
+        description: text(e.description),
+        priority: e.priority === 'high' ? 'high' : 'normal',
+        date: num(e.date) ?? 0,
+        dismissed: e.dismissed === true,
+        date_dismissed: num(e.date_dismissed),
+        dismiss_wake: num(e.dismiss_wake),
+        source: text(e.source),
+        feed: text(e.feed),
+      },
+    ]
+  })
+}
+
 async function loadAnnouncements() {
   try {
-    const r = await client.call<{ entries: Announcement[] }>('server.announcements.list', { include_dismissed: false })
-    announcements.set(r.entries ?? [])
+    announcements.set(parseAnnouncements(await client.call('server.announcements.list', { include_dismissed: false })))
   } catch {
     // No announcements component.
     announcements.set([])
@@ -42,9 +69,9 @@ function setDismissed(entry_id: string, dismissed: boolean) {
 
 client.onState((c) => c === 'open' && loadAnnouncements())
 if (client.state === 'open') loadAnnouncements()
-client.on('notify_announcement_update', (p) => announcements.set(((p[0] as { entries?: Announcement[] })?.entries ?? []) as Announcement[]))
-client.on('notify_announcement_dismissed', (p) => setDismissed(String((p[0] as { entry_id: string })?.entry_id), true))
-client.on('notify_announcement_wake', (p) => setDismissed(String((p[0] as { entry_id: string })?.entry_id), false))
+client.on('notify_announcement_update', (p) => announcements.set(parseAnnouncements(p[0])))
+client.on('notify_announcement_dismissed', (p) => setDismissed(String(record(p[0]).entry_id), true))
+client.on('notify_announcement_wake', (p) => setDismissed(String(record(p[0]).entry_id), false))
 
 const dismiss = (entry_id: string, wake_time?: number) => attempt(() => client.call('server.announcements.dismiss', wake_time ? { entry_id, wake_time } : { entry_id }))
 

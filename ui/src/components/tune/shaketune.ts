@@ -7,8 +7,8 @@
 // [key, value] pairs (openspec/changes/archive/2026-12-06-add-shaketune/design.md, rust/vo-services/src/shaketune/README.md).
 // Everything here reads missing or misshapen fields as absent, so a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
-import { isObj, sessionTime, type Json, type Obj } from './json'
-import { num, nums, pair, strings } from '../../lib/json'
+import { sessionTime, type Json, type Obj } from './json'
+import { isRecord, num, nums, pair, strings } from '../../lib/json'
 
 export const SHAKETUNE_ROOT = 'config'
 export const SHAKETUNE_FOLDER = 'vo_shaketune'
@@ -79,8 +79,7 @@ function holdOf(v: unknown): ShakeTuneHold | null {
  * vo_shaketune's status. `stage` is `moving` or `analyzing` while a tool runs; `phase` is the running measurement
  * (`hold_x` or `hold_y` for a hold). Before the live view's change, `phase` held the stage, so that's taken too.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function shakeTuneStatus(raw: Record<string, any> | undefined): ShakeTuneStatus {
+export function shakeTuneStatus(raw: Record<string, unknown> | undefined): ShakeTuneStatus {
   const active = !!raw?.active
   const phase = typeof raw?.phase === 'string' ? raw.phase : ''
   const stage = typeof raw?.stage === 'string' ? raw.stage : phase === 'moving' || phase === 'analyzing' ? phase : ''
@@ -225,7 +224,7 @@ const matrix = (v: Json): number[][] => (Array.isArray(v) && v.every(Array.isArr
 /** A dict keyed by numbers, written as [key, value] pairs, or as an object. */
 function pairs(v: Json): [number, Json][] {
   if (Array.isArray(v)) return v.filter((p): p is [number, Json] => Array.isArray(p) && p.length === 2 && typeof p[0] === 'number')
-  if (isObj(v))
+  if (isRecord(v))
     return Object.entries(v)
       .map(([k, x]) => [Number(k), x] as [number, Json])
       .filter(([k]) => Number.isFinite(k))
@@ -369,7 +368,7 @@ export type VibrationsData = {
   motorProfiles: { angle: number; values: number[] }[]
   motorFr: number | null
   motorZeta: number | null
-  motors: { name: string; config: Obj; registers: Record<string, Obj> }[]
+  motors: { name: string; config: Obj; registers: Obj }[]
   motorsDifferences: string | null
   maxFreq: number | null
 }
@@ -405,15 +404,15 @@ export type ShakeTuneResult =
 
 /** A result file's JSON, or null when it isn't a Valve Oil Shake&Tune result. */
 export function parseResult(raw: Json, fallbackTool?: ShakeTuneTool): ShakeTuneResult | null {
-  if (!isObj(raw)) return null
+  if (!isRecord(raw)) return null
   if (raw.format != null && raw.format !== 'vo-shaketune-result') return null
   const tool = isShakeTuneTool(raw.tool) ? raw.tool : fallbackTool
   if (!tool) return null
-  const d = isObj(raw.data) ? raw.data : {}
+  const d = isRecord(raw.data) ? raw.data : {}
   const base = {
     name: str(raw.name) ?? '',
     created: str(raw.created),
-    params: isObj(raw.params) ? raw.params : {},
+    params: isRecord(raw.params) ? raw.params : {},
     summary: strings(raw.summary),
     warnings: strings(raw.warnings),
   }
@@ -432,12 +431,12 @@ export function parseResult(raw: Json, fallbackTool?: ShakeTuneTool): ShakeTuneR
 }
 
 export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShaperData {
-  const cal = isObj(d.calibration_data) ? d.calibration_data : {}
+  const cal = isRecord(d.calibration_data) ? d.calibration_data : {}
   const freqs = nums(cal.freq_bins ?? cal.freqs ?? d.freqs)
   const psd = { sum: nums(cal.psd_sum), x: nums(cal.psd_x), y: nums(cal.psd_y), z: nums(cal.psd_z) }
-  const table = isObj(d.shaper_table_data) ? d.shaper_table_data : {}
+  const table = isRecord(d.shaper_table_data) ? d.shaper_table_data : {}
   // The table's responses are on the spectrum's frequencies; Klipper's own results may be on each shaper's.
-  const fromTable: FittedShaper[] = (Array.isArray(table.shapers) ? table.shapers : []).filter(isObj).map((s: Obj) => ({
+  const fromTable: FittedShaper[] = (Array.isArray(table.shapers) ? table.shapers : []).filter(isRecord).map((s: Obj) => ({
     name: String(s.type ?? s.name ?? '').toLowerCase(),
     freq: num(s.frequency ?? s.freq) ?? NaN,
     vals: nums(s.vals),
@@ -445,7 +444,7 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
     smoothing: num(s.smoothing) ?? NaN,
     maxAccel: num(s.max_accel),
   }))
-  const fromKlipper: FittedShaper[] = (Array.isArray(d.shapers) ? d.shapers : []).filter(isObj).map((s: Obj) => {
+  const fromKlipper: FittedShaper[] = (Array.isArray(d.shapers) ? d.shapers : []).filter(isRecord).map((s: Obj) => {
     const vals = nums(s.vals)
     const bins = nums(s.freq_bins)
     return {
@@ -460,7 +459,7 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
   const shapers = (fromKlipper.length ? fromKlipper : fromTable).filter((s) => s.name)
   const find = (n: string | undefined) => (n ? shapers.find((s) => s.name === n) ?? null : null)
   // `recommended` ([{role, type, freq}]) is what VO_SHAKETUNE_APPLY takes; shaper_choices is upstream's.
-  const recommended: Obj[] = (Array.isArray(d.recommended) ? d.recommended : []).filter(isObj)
+  const recommended: Obj[] = (Array.isArray(d.recommended) ? d.recommended : []).filter(isRecord)
   const byRole = (...roles: string[]): FittedShaper | null => {
     const r = recommended.find((x) => roles.includes(String(x.role)))
     if (!r || typeof r.type !== 'string') return null
@@ -505,7 +504,7 @@ function peakTriple(v: Json): (FreqPoint & { index: number }) | null {
 }
 
 function beltSignal(s: Json, fallbackName: string, freqs: number[]): BeltSignal {
-  const o = isObj(s) ? s : {}
+  const o = isRecord(s) ? s : {}
   const psd = nums(o.psd)
   return {
     belt: fallbackName,
@@ -520,7 +519,7 @@ function beltSignal(s: Json, fallbackName: string, freqs: number[]): BeltSignal 
 const beltName = (v: Json, fallback: string) => (str(v) ?? fallback).replace(/\s*\(.*\)\s*$/, '') || fallback
 
 export function beltsData(d: Obj): BeltsData {
-  const s1 = isObj(d.signal1) ? d.signal1 : {}
+  const s1 = isRecord(d.signal1) ? d.signal1 : {}
   const freqs = nums(s1.freqs ?? d.freqs)
   const signal1 = beltSignal(d.signal1, beltName(d.signal1_belt, 'A'), freqs)
   const signal2 = beltSignal(d.signal2, beltName(d.signal2_belt, 'B'), freqs)
@@ -532,7 +531,7 @@ export function beltsData(d: Obj): BeltsData {
     if (a && b) paired.push({ label: '', a: { freq: a.freq, psd: a.psd }, b: { freq: b.freq, psd: b.psd }, freqOffset: null, ampOffset: null })
   }
   // The offset table is per paired peak, in the same order; the analyzer computes it from each belt's own peak.
-  const offsets: Obj[] = (Array.isArray(d.offsets) ? d.offsets : []).filter(isObj)
+  const offsets: Obj[] = (Array.isArray(d.offsets) ? d.offsets : []).filter(isRecord)
   paired.forEach((p, i) => {
     const o = offsets[i]
     p.label = (o && str(o.label)) || String(i + 1)
@@ -540,7 +539,7 @@ export function beltsData(d: Obj): BeltsData {
     p.ampOffset = o ? num(o.amplitude_offset) : null
   })
   const unpaired = (sig: Json, signal: BeltSignal) =>
-    nums(isObj(sig) ? sig.unpaired_peaks : [])
+    nums(isRecord(sig) ? sig.unpaired_peaks : [])
       .filter((i) => Number.isInteger(i) && i >= 0 && i < signal.psd.length)
       .map((i) => ({ freq: freqs[i], psd: signal.psd[i] }))
   return {
@@ -565,8 +564,8 @@ export function beltsData(d: Obj): BeltsData {
  * earlier shape, `{"belt", "ratio", "range": [from, to]}`, is read too.
  */
 export function imbalanceOf(v: Json): BeltImbalance | null {
-  const o = Array.isArray(v) ? v.find(isObj) : v
-  if (!isObj(o)) return null
+  const o = Array.isArray(v) ? v.find(isRecord) : v
+  if (!isRecord(o)) return null
   if (o.state != null && o.state !== 'found') return null
   const belt = str(o.stronger) ?? str(o.belt)
   if (!belt) return null
@@ -590,7 +589,7 @@ function ranges(v: Json, axis: number[]): [number, number, number][] {
 function differences(diff: Obj): string | null {
   const parts: string[] = []
   const walk = (o: Json, prefix: string) => {
-    if (isObj(o)) for (const [k, v] of Object.entries(o)) walk(v, prefix ? `${prefix}.${k}` : k)
+    if (isRecord(o)) for (const [k, v] of Object.entries(o)) walk(v, prefix ? `${prefix}.${k}` : k)
     else parts.push(`${prefix}: ${String(o)}`)
   }
   for (const [k, v] of Object.entries(diff)) walk(v, k === 'config' ? '' : k === 'registers' ? '' : k)
@@ -623,8 +622,8 @@ export function vibrationsData(d: Obj, params: Obj = {}): VibrationsData {
     .filter((m) => m.values.length)
   const motorList: Json[] = Array.isArray(d.motors) ? d.motors : Array.isArray(params.motors) ? params.motors : []
   const motors = motorList
-    .filter(isObj)
-    .map((m: Obj) => ({ name: String(m.name ?? m._name ?? ''), config: isObj(m.config) ? m.config : {}, registers: isObj(m.registers) ? m.registers : {} }))
+    .filter(isRecord)
+    .map((m: Obj) => ({ name: String(m.name ?? m._name ?? ''), config: isRecord(m.config) ? m.config : {}, registers: isRecord(m.registers) ? m.registers : {} }))
   const diff = d.motors_config_differences
   return {
     kinematics: str(d.kinematics ?? params.kinematics),
@@ -649,7 +648,7 @@ export function vibrationsData(d: Obj, params: Obj = {}): VibrationsData {
     motorFr: num(d.motor_fr),
     motorZeta: num(d.motor_zeta),
     motors,
-    motorsDifferences: typeof diff === 'string' ? diff : isObj(diff) ? differences(diff) : null,
+    motorsDifferences: typeof diff === 'string' ? diff : isRecord(diff) ? differences(diff) : null,
     maxFreq: num(d.max_freq ?? params.max_freq),
   }
 }
@@ -690,7 +689,7 @@ export function axesMapData(d: Obj, params: Obj = {}): AxesMapData {
     current: str(d.current_axes_map ?? params.current_axes_map),
     gravity: num(d.gravity),
     noise: num(d.noise_level),
-    quality: isObj(q) ? { status: String(q.status ?? ''), messages: strings(q.messages) } : null,
+    quality: isRecord(q) ? { status: String(q.status ?? ''), messages: strings(q.messages) } : null,
     axes,
     euler: euler.length === 3 && euler.every(Number.isFinite) ? euler : null,
     traces,

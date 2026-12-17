@@ -64,8 +64,9 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
     root.current.querySelectorAll<HTMLElement>('[data-dashboard-id]').forEach((element) => observer.observe(element))
     return () => observer.disconnect()
   }, [blockIds, layout.mode])
+  const hasFill = layout.blocks.some((block) => block.sizing === 'fill')
   useLayoutEffect(() => {
-    if (!layout.blocks.some((block) => block.sizing === 'fill') || !root.current) return
+    if (!hasFill || !root.current) return
     const grid = root.current
     let scroller: HTMLElement | null = grid.parentElement
     while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
@@ -80,7 +81,7 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
     observer.observe(scroll)
     window.addEventListener('resize', measure)
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
-  }, [blockIds, layout.size])
+  }, [blockIds, layout.size, hasFill])
 
   const measured = { ...heights }
   for (const [index, block] of layout.blocks.entries()) {
@@ -125,10 +126,11 @@ function DashboardPanel({ placement, byId, registry, editor, style }: {
   style: CSSProperties
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const panelRef = editor?.panelRef
   useLayoutEffect(() => {
-    editor?.panelRef?.(placement.id, ref.current)
-    return () => editor?.panelRef?.(placement.id, null)
-  }, [placement.id, editor?.panelRef])
+    panelRef?.(placement.id, ref.current)
+    return () => panelRef?.(placement.id, null)
+  }, [placement.id, panelRef])
   return (
     <div ref={ref} data-dashboard-id={placement.id} data-sizing={placement.sizing} data-sticky={placement.sticky || undefined} className="dashboard-block" style={{ ...style, ...editor?.panelStyle?.(placement.id) }}>
       <div className="dashboard-live" inert={editor ? true : undefined}>

@@ -65,7 +65,7 @@ function Cropper({ file, onSaved, onClose }: { file: File; onSaved: () => void; 
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [picture])
+  }, [picture, frame])
 
   async function save() {
     if (!picture || !at) return

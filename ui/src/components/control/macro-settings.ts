@@ -31,8 +31,7 @@ export const UNCATEGORIZED = '0'
 const DEFAULTS = { alias: '', visible: true, disabledWhilePrinting: false, color: '', categoryId: UNCATEGORIZED, order: undefined }
 const STORED_KEYS = ['name', ...Object.keys(DEFAULTS)]
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Settings = Record<string, Record<string, any>>
+type Settings = Record<string, Record<string, unknown>>
 
 /** Categories as Fluidd reads them: very old Fluidd stored plain strings, which it drops. */
 export function categoriesOf(db: MacrosDb): MacroCategory[] {
@@ -59,7 +58,9 @@ export function listMacros(objects: string[], settings: Settings, db: MacrosDb, 
       const own = users.get(name.toLowerCase())
       const config = own ? { description: own.description || undefined, gcode: own.gcode } : settings[`gcode_macro ${name.toLowerCase()}`]
       const stored = db.stored?.find((m) => m.name?.toLowerCase() === name.toLowerCase())
-      const macro: Macro = { ...DEFAULTS, ...stored, name, description: config && config.description !== 'G-Code macro' ? config.description : undefined, gcode: config?.gcode, user: !!own }
+      const description = config?.description
+      const gcode = config?.gcode
+      const macro: Macro = { ...DEFAULTS, ...stored, name, description: typeof description === 'string' && description !== 'G-Code macro' ? description : undefined, gcode: typeof gcode === 'string' ? gcode : undefined, user: !!own }
       if (!categories.some((c) => c.id === macro.categoryId)) macro.categoryId = UNCATEGORIZED
       return macro
     })

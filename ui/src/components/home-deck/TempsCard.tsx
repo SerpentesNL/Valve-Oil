@@ -167,7 +167,10 @@ function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string;
   const on = target > 0
   const temps = history?.temperatures ?? []
   // Drawn again only when the history moves, once a second, not on every temperature update.
-  const spark = useMemo(() => <Spark vals={temps.slice(-SPARK_SECONDS)} first={(history?.end ?? temps.length) - Math.min(temps.length, SPARK_SECONDS)} color={color} />, [history, color])
+  const spark = useMemo(() => {
+    const temps = history?.temperatures ?? []
+    return <Spark vals={temps.slice(-SPARK_SECONDS)} first={(history?.end ?? temps.length) - Math.min(temps.length, SPARK_SECONDS)} color={color} />
+  }, [history, color])
   const set = (v: number) => {
     const err = targetError(v, range)
     if (err) return toast(err, 'error')

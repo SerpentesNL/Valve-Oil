@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
 import { Choices, MenuButton, Spinner, Stepper, Toggle, Notice } from '../ui'
 import { usePrinter, useKlippyReady } from '../../state/printer'
@@ -35,9 +35,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
   const [timeLimit, setTimeLimit] = useState(last?.time_limit ?? 90)
   const [keepHeating, setKeepHeating] = useState(last?.keep_heating ?? false)
   const [starting, setStarting] = useState(false)
-  useEffect(() => {
-    if (!chamberAvailable) setChamber(0)
-  }, [chamberAvailable])
+  if (!chamberAvailable && chamber !== 0) setChamber(0)
 
   const bedMax = Number(settings.heater_bed?.max_temp ?? 120)
   const chamberMax = Number(settings['heater_generic chamber']?.max_temp ?? 70)

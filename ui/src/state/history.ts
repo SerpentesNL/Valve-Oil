@@ -244,8 +244,10 @@ function onTimelapseEvent(e: TimelapseEvent) {
 /** The timelapse folder, kept current from Moonraker's file changes. */
 export function useTimelapseFiles(): TimelapseFile[] | null {
   const s = useRead(rootList('timelapse'))
-  const list = s.value ?? (s.error ? [] : null)
-  return useMemo(() => list && (list as TimelapseFile[]).filter((x) => !x.path.startsWith('.') && !x.path.includes('/.')), [list])
+  return useMemo(() => {
+    const list = s.value ?? (s.error ? [] : null)
+    return list && (list as TimelapseFile[]).filter((x) => !x.path.startsWith('.') && !x.path.includes('/.'))
+  }, [s.value, s.error])
 }
 
 // ---------------------------------------------------------------------------------------------------------------

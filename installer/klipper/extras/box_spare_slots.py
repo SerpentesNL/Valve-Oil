@@ -67,7 +67,8 @@
 # tools the file names, read once per print from its first and last MiB in
 # READ_CHUNK pieces (`; used_extruders =` from QIDI Studio, `;
 # referenced_tools =`, or the filaments `; filament used [mm] =` gives a
-# length), each mapped through value_t<tool> (an unmapped tool is slot<tool>
+# length; for a 3MF, from the plate's G-code the virtual SD card extracted,
+# since its file_path() names the 3MF), each mapped through value_t<tool> (an unmapped tool is slot<tool>
 # with QIDI's Box controller), then the slots at the hub, toolhead, and
 # auto-feed, then every slot QIDI's automatic reload or Valve Oil's automatic
 # runout continue could switch to. Until the file is read, or when it names
@@ -156,6 +157,17 @@ def parse_tools(found):
         if tools:
             return tools
     return None
+
+
+def tools_file(sdcard, path):
+    """The file to read a print's tools from: PATH, or for a 3MF the plate's
+    G-code the virtual SD card extracted, which its file object lists among
+    the files it removes on close."""
+    current = getattr(sdcard, "current_file", None)
+    for extracted in getattr(current, "physical_paths", None) or ():
+        if isinstance(extracted, str) and extracted.endswith(".gcode"):
+            return extracted
+    return path
 
 
 class FileTools:
@@ -631,7 +643,8 @@ class BoxSpareSlots:
             # A new print: its tools are read again.
             self.print_file = path
             self.file_tools = None
-            self.reader = FileTools(path) if path else None
+            self.reader = FileTools(tools_file(sdcard, path)) if path \
+                else None
         elif state not in PRINT_STATES:
             self.print_file = self.file_tools = self.reader = None
         self.print_state = state

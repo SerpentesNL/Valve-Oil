@@ -1,7 +1,7 @@
 // The live accelerometer for Motion: one WebSocket to vo-status at /vo-status/live, opened while the component that
 // calls this is mounted, the page is visible and no print runs, with the frames kept in a LiveData for the scope to
 // draw.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { client } from '../../../state/printer'
 import { LiveConnection, type ConnectionState, type LiveEnv } from './live-connection'
 import { LiveData } from './live-data'
@@ -45,7 +45,7 @@ export function useLiveAccel(
   { printing = false, holding = false, shown = true }: { printing?: boolean; holding?: boolean; shown?: boolean } = {},
   env?: () => LiveEnv,
 ): LiveAccel {
-  const data = useMemo(() => new LiveData(), [])
+  const [data] = useState(() => new LiveData())
   const [state, setState] = useState<ConnectionState>('connecting')
   const [reason, setReason] = useState<string | null>(null)
   const [peaks, setPeaks] = useState<LivePeak[]>([])

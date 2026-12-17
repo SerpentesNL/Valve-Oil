@@ -89,7 +89,9 @@ export function MacrosTab() {
 export function MacrosActions() {
   const [open, setOpen] = useState(false)
   // The printer refuses a save during a print, and the operator's macros aren't shown then.
-  const canAdd = useUserMacrosAvailable() && !useJobActive()
+  const available = useUserMacrosAvailable()
+  const jobActive = useJobActive()
+  const canAdd = available && !jobActive
   return (
     <span className="inline-flex flex-wrap items-center gap-2.5">
       {canAdd && (
@@ -214,12 +216,12 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <button className={`choice ${category === 'all' ? 'on' : ''}`} onClick={() => setCategory('all')}>
+            <button className={`choice ${category === 'all' ? 'on' : ''}`} aria-pressed={category === 'all'} onClick={() => setCategory('all')}>
               {t('control.macros.all')} <span className="text-ink-3">{macros.length}</span>
             </button>
             {categories.map((c) => (
               <span key={c.id} className={`choice gap-1! pr-1.5! ${category === c.id ? 'on' : ''}`}>
-                <button type="button" className="border-0 bg-transparent p-0 font-[inherit] text-inherit" onClick={() => setCategory(c.id)}>
+                <button type="button" className="border-0 bg-transparent p-0 font-[inherit] text-inherit" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
                   {c.name} <span className="text-ink-3">{count(c.id)}</span>
                 </button>
                 <button
@@ -248,7 +250,7 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
                 </button>
               </span>
             ))}
-            <button className={`choice ${category === UNCATEGORIZED ? 'on' : ''}`} onClick={() => setCategory(UNCATEGORIZED)}>
+            <button className={`choice ${category === UNCATEGORIZED ? 'on' : ''}`} aria-pressed={category === UNCATEGORIZED} onClick={() => setCategory(UNCATEGORIZED)}>
               {t('control.macros.uncategorized')} <span className="text-ink-3">{count(UNCATEGORIZED)}</span>
             </button>
           </div>

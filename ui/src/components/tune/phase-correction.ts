@@ -6,8 +6,8 @@
 // calibration-<session>.json and verify-<session>.json. Everything here reads missing or misshapen fields as absent, so
 // a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
-import { isObj, sessionTime, type Json, type Obj } from './json'
-import { num, nums, pair, strings } from '../../lib/json'
+import { sessionTime, type Json, type Obj } from './json'
+import { isRecord, num, nums, pair, record, strings } from '../../lib/json'
 
 export const PHASE_ROOT = 'config'
 export const PHASE_FOLDER = 'vo_phase_correction'
@@ -49,12 +49,10 @@ export function reportPath(v: string | null): string | null {
 export function phaseStatus(raw: Obj | undefined): PhaseStatus {
   const present = !!raw && Object.keys(raw).length > 0
   const phase = raw?.phase === 'moving' || raw?.phase === 'analyzing' ? raw.phase : null
-  const p = raw?.progress
-  const done = num(p?.done)
-  const total = num(p?.total)
-  const motors: MotorState[] = isObj(raw?.motors)
-    ? Object.entries(raw.motors as Obj).map(([name, m]) => ({ name, corrected: !!m?.corrected, why: str(m?.why) }))
-    : []
+  const p = record(raw?.progress)
+  const done = num(p.done)
+  const total = num(p.total)
+  const motors: MotorState[] = Object.entries(record(raw?.motors)).map(([name, m]) => ({ name, corrected: !!record(m).corrected, why: str(record(m).why) }))
   motors.sort((a, b) => a.name.localeCompare(b.name))
   return {
     present,
@@ -114,25 +112,33 @@ export type Progress = {
 }
 
 export function parseProgress(raw: Json): Progress | null {
-  if (!isObj(raw) || raw.format !== 'vo-phase-correction-progress') return null
+  if (!isRecord(raw) || raw.format !== 'vo-phase-correction-progress') return null
   const mode = raw.mode === 'verify' ? 'verify' : 'calibrate'
-  const c = raw.current
+  const c = record(raw.current)
+  const currentMotor = str(c.motor)
+  const currentSpeed = num(c.speed)
+  const currentDir = dirOf(c.dir)
   const points: ProgressPoint[] = Array.isArray(raw.points)
-    ? raw.points.flatMap((p: Obj) => {
-        const speed = num(p?.speed)
-        const dir = dirOf(p?.dir)
-        const h = num(p?.harmonic ?? p?.h)
-        const b = num(p?.before_um)
-        const a = num(p?.after_um)
-        return str(p?.motor) && speed != null && dir && h != null && b != null && a != null ? [{ motor: p.motor, speed, dir, harmonic: h, beforeUm: b, afterUm: a, ok: !!p.ok }] : []
+    ? raw.points.flatMap((item: unknown) => {
+        const p = record(item)
+        const motor = str(p.motor)
+        const speed = num(p.speed)
+        const dir = dirOf(p.dir)
+        const h = num(p.harmonic ?? p.h)
+        const b = num(p.before_um)
+        const a = num(p.after_um)
+        return motor && speed != null && dir && h != null && b != null && a != null ? [{ motor, speed, dir, harmonic: h, beforeUm: b, afterUm: a, ok: !!p.ok }] : []
       })
     : []
   const runs: ProgressRun[] = Array.isArray(raw.runs)
-    ? raw.runs.flatMap((r: Obj) => {
-        const speed = num(r?.speed)
-        const dir = dirOf(r?.dir)
-        return str(r?.motor) && speed != null && dir && str(r?.arm)
-          ? [{ motor: r.motor, speed, dir, arm: r.arm, repeat: num(r.repeat) ?? 0, harmonicUm: num(r.harmonic_um) ?? NaN, bandUm: num(r.band_um) ?? NaN }]
+    ? raw.runs.flatMap((item: unknown) => {
+        const r = record(item)
+        const motor = str(r.motor)
+        const speed = num(r.speed)
+        const dir = dirOf(r.dir)
+        const arm = str(r.arm)
+        return motor && speed != null && dir && arm
+          ? [{ motor, speed, dir, arm, repeat: num(r.repeat) ?? 0, harmonicUm: num(r.harmonic_um) ?? NaN, bandUm: num(r.band_um) ?? NaN }]
           : []
       })
     : []
@@ -141,10 +147,7 @@ export function parseProgress(raw: Json): Progress | null {
     mode,
     done: num(raw.done) ?? 0,
     total: num(raw.total) ?? 0,
-    current:
-      isObj(c) && str(c.motor) && num(c.speed) != null && dirOf(c.dir)
-        ? { motor: c.motor, speed: c.speed, dir: dirOf(c.dir)!, kind: str(c.kind) ?? '', arm: str(c.arm) }
-        : null,
+    current: currentMotor && currentSpeed != null && currentDir ? { motor: currentMotor, speed: currentSpeed, dir: currentDir, kind: str(c.kind) ?? '', arm: str(c.arm) } : null,
     points,
     runs,
   }
@@ -220,10 +223,10 @@ export type Profile = { harmonics: number[]; saved: string | null; calibration: 
 
 function parseTables(v: Json): Tables {
   const out: Tables = { pos: {}, neg: {} }
-  if (!isObj(v)) return out
+  if (!isRecord(v)) return out
   for (const d of ['pos', 'neg'] as const) {
     const byH = v[d]
-    if (!isObj(byH)) continue
+    if (!isRecord(byH)) continue
     for (const [h, pts] of Object.entries(byH)) {
       const hn = Number(h)
       if (!Number.isInteger(hn) || !Array.isArray(pts)) continue
@@ -236,25 +239,28 @@ function parseTables(v: Json): Tables {
 export const hasTables = (t: Tables) => [...Object.values(t.pos), ...Object.values(t.neg)].some((p) => p.length > 0)
 
 /** The electrical period in mm from a driver fingerprint: phases × step distance. */
-export function fingerprintPeriod(fp: Obj | null | undefined): number | null {
-  const phases = num(fp?.phases)
-  const step = num(fp?.step_dist)
-  if (num(fp?.period_mm) != null) return fp!.period_mm
-  return phases != null && step != null ? phases * step : null
+export function fingerprintPeriod(fingerprint: unknown): number | null {
+  const fp = record(fingerprint)
+  const phases = num(fp.phases)
+  const step = num(fp.step_dist)
+  return num(fp.period_mm) ?? (phases != null && step != null ? phases * step : null)
 }
 
 export function parseProfile(raw: Json): Profile | null {
-  if (!isObj(raw) || !isObj(raw.steppers)) return null
-  const motors = Object.entries(raw.steppers as Obj)
-    .filter(([, m]) => isObj(m))
-    .map(([name, m]) => ({
-      name,
-      tables: parseTables(m.tables),
-      fingerprint: isObj(m.fingerprint) ? m.fingerprint : {},
-      calibrated: str(m.calibrated),
-      periodMm: fingerprintPeriod(m.fingerprint),
-      dirInverted: typeof m.fingerprint?.dir_inverted === 'boolean' ? m.fingerprint.dir_inverted : null,
-    }))
+  if (!isRecord(raw) || !isRecord(raw.steppers)) return null
+  const motors = Object.entries(raw.steppers)
+    .flatMap(([name, m]) => (isRecord(m) ? [[name, m] as const] : []))
+    .map(([name, m]) => {
+      const fingerprint = record(m.fingerprint)
+      return {
+        name,
+        tables: parseTables(m.tables),
+        fingerprint,
+        calibrated: str(m.calibrated),
+        periodMm: fingerprintPeriod(fingerprint),
+        dirInverted: typeof fingerprint.dir_inverted === 'boolean' ? fingerprint.dir_inverted : null,
+      }
+    })
     .sort((a, b) => a.name.localeCompare(b.name))
   return { harmonics: nums(raw.harmonics).filter(Number.isFinite), saved: str(raw.saved), calibration: str(raw.calibration), motors }
 }
@@ -338,24 +344,31 @@ export type VerifyReport = {
 export type PhaseReport = CalibrationReport | VerifyReport
 
 function parseChange(v: Json): Change | null {
-  if (!isObj(v)) return null
+  if (!isRecord(v)) return null
   const speed = num(v.speed)
   const change = num(v.change)
   return speed != null && change != null ? { speed, change, offUm: num(v.off_um) ?? NaN, onUm: num(v.on_um) ?? NaN } : null
 }
 
 const parseSkipped = (v: Json) =>
-  Array.isArray(v) ? v.flatMap((s: Obj) => (num(s?.speed) != null ? [{ speed: s.speed as number, reason: typeof s.reason === 'string' ? s.reason : '' }] : [])) : []
+  Array.isArray(v)
+    ? v.flatMap((item: unknown) => {
+        const s = record(item)
+        const speed = num(s.speed)
+        return speed != null ? [{ speed, reason: typeof s.reason === 'string' ? s.reason : '' }] : []
+      })
+    : []
 
 function parseCalMotor(name: string, m: Obj): CalMotor | null {
   const periodMm = num(m.period_mm) ?? fingerprintPeriod(m.fingerprint)
   if (periodMm == null || !(periodMm > 0)) return null
   const points: CalPoint[] = Array.isArray(m.points)
-    ? m.points.flatMap((p: Obj) => {
-        const speed = num(p?.speed)
-        const dir = dirOf(p?.dir)
-        const h = num(p?.h)
-        const b = num(p?.before_um)
+    ? m.points.flatMap((item: unknown) => {
+        const p = record(item)
+        const speed = num(p.speed)
+        const dir = dirOf(p.dir)
+        const h = num(p.h)
+        const b = num(p.before_um)
         if (speed == null || !dir || h == null || b == null) return []
         return [
           {
@@ -375,9 +388,16 @@ function parseCalMotor(name: string, m: Obj): CalMotor | null {
       })
     : []
   const curve = Array.isArray(m.curve)
-    ? m.curve.flatMap((c: Obj) => (num(c?.speed) != null && num(c?.off_um) != null && num(c?.on_um) != null ? [{ speed: c.speed, offUm: c.off_um, onUm: c.on_um, change: num(c.change) ?? c.on_um / c.off_um - 1 }] : []))
+    ? m.curve.flatMap((item: unknown) => {
+        const c = record(item)
+        const speed = num(c.speed)
+        const offUm = num(c.off_um)
+        const onUm = num(c.on_um)
+        return speed != null && offUm != null && onUm != null ? [{ speed, offUm, onUm, change: num(c.change) ?? onUm / offUm - 1 }] : []
+      })
     : []
-  const s = m.summary
+  const s = record(m.summary)
+  const summaryChange = num(s.change)
   const speeds = nums(m.speeds).filter(Number.isFinite)
   return {
     name,
@@ -388,22 +408,27 @@ function parseCalMotor(name: string, m: Obj): CalMotor | null {
     points,
     curve,
     summary:
-      isObj(s) && num(s.change) != null
-        ? { change: s.change, offUm: num(s.off_um) ?? NaN, onUm: num(s.on_um) ?? NaN, lo: num(s.lo), hi: num(s.hi), worst: parseChange(s.worst), best: parseChange(s.best), ok: num(s.ok), n: num(s.n) }
+      summaryChange != null
+        ? { change: summaryChange, offUm: num(s.off_um) ?? NaN, onUm: num(s.on_um) ?? NaN, lo: num(s.lo), hi: num(s.hi), worst: parseChange(s.worst), best: parseChange(s.best), ok: num(s.ok), n: num(s.n) }
         : null,
     tables: parseTables(m.tables),
   }
 }
 
 function parseComparison(v: Json): Comparison | null {
-  if (!isObj(v)) return null
+  if (!isRecord(v)) return null
   const cells: CompareCell[] = Array.isArray(v.cells)
-    ? v.cells.flatMap((c: Obj) => (num(c?.speed) != null ? [{ speed: c.speed, pairs: num(c.pairs) ?? 0, offUm: num(c.off_um) ?? NaN, onUm: num(c.on_um) ?? NaN, change: num(c.change), ci: pair(c.ci) }] : []))
+    ? v.cells.flatMap((item: unknown) => {
+        const c = record(item)
+        const speed = num(c.speed)
+        return speed != null ? [{ speed, pairs: num(c.pairs) ?? 0, offUm: num(c.off_um) ?? NaN, onUm: num(c.on_um) ?? NaN, change: num(c.change), ci: pair(c.ci) }] : []
+      })
     : []
-  const tot = v.total
+  const tot = record(v.total)
+  const totalChange = num(tot.change)
   return {
     cells,
-    total: isObj(tot) && num(tot.change) != null ? { change: tot.change, ci: pair(tot.ci), offUm: num(tot.off_um) ?? NaN, onUm: num(tot.on_um) ?? NaN } : null,
+    total: totalChange != null ? { change: totalChange, ci: pair(tot.ci), offUm: num(tot.off_um) ?? NaN, onUm: num(tot.on_um) ?? NaN } : null,
     overall: num(v.overall),
     worst: parseChange(v.worst),
     best: parseChange(v.best),
@@ -411,29 +436,30 @@ function parseComparison(v: Json): Comparison | null {
   }
 }
 
-function parseVerifyMotor(name: string, m: Obj, rows: Obj[]): VerifyMotor | null {
+function parseVerifyMotor(name: string, m: Obj, rows: unknown[]): VerifyMotor | null {
   const periodMm = num(m.period_mm)
   if (periodMm == null || !(periodMm > 0)) return null
   const ph = m.per_harmonic
   let perHarmonic: VerifyMotor['perHarmonic'] = null
-  if (isObj(ph) && isObj(ph.arms)) {
+  if (isRecord(ph) && isRecord(ph.arms)) {
     const hs = nums(ph.harmonics).filter(Number.isFinite)
-    const arm = (a: Json) => Object.fromEntries(hs.map((h) => [h, isObj(a) ? nums(a[String(h)]) : []]))
+    const arm = (a: Json) => Object.fromEntries(hs.map((h) => [h, isRecord(a) ? nums(a[String(h)]) : []]))
     perHarmonic = { speeds: nums(ph.speeds), harmonics: hs, off: arm(ph.arms.off), on: arm(ph.arms.on) }
   }
   const sp = m.spectra
   let spectra: VerifyMotor['spectra'] = null
-  if (isObj(sp) && isObj(sp.arms) && Array.isArray(sp.edges)) {
+  if (isRecord(sp) && isRecord(sp.arms) && Array.isArray(sp.edges)) {
     const mat = (a: Json) => (Array.isArray(a) ? a.map(nums) : [])
     spectra = { edges: nums(sp.edges), speeds: nums(sp.speeds), off: mat(sp.arms.off), on: mat(sp.arms.on) }
   }
   // Phasors for the toolhead trace: the mean over repeats of each arm's displacement phasor, direction +.
   const acc = new Map<string, { off: [number, number, number]; on: [number, number, number] }>()
-  for (const r of rows) {
-    if (r?.motor !== name || r.dir !== 1 || r.disturbed || !isObj(r.phasor_um)) continue
+  for (const row of rows) {
+    const r = record(row)
+    if (r.motor !== name || r.dir !== 1 || r.disturbed || !isRecord(r.phasor_um)) continue
     const arm = r.arm === 'on' ? 'on' : r.arm === 'off' ? 'off' : null
     if (!arm || num(r.speed) == null) continue
-    for (const [h, v] of Object.entries(r.phasor_um as Obj)) {
+    for (const [h, v] of Object.entries(r.phasor_um)) {
       const p = pair(v)
       if (!p) continue
       const k = `${r.speed}@${h}`
@@ -464,7 +490,7 @@ function parseVerifyMotor(name: string, m: Obj, rows: Obj[]): VerifyMotor | null
 }
 
 export function parseReport(raw: Json): PhaseReport | null {
-  if (!isObj(raw) || !isObj(raw.motors)) return null
+  if (!isRecord(raw) || !isRecord(raw.motors)) return null
   const base = {
     session: str(raw.session) ?? '',
     finished: str(raw.finished),
@@ -473,15 +499,15 @@ export function parseReport(raw: Json): PhaseReport | null {
     summary: strings(raw.summary),
     warnings: strings(raw.warnings),
   }
-  const entries = Object.entries(raw.motors as Obj)
-    .filter(([, m]) => isObj(m))
+  const entries = Object.entries(raw.motors)
+    .flatMap(([name, m]) => (isRecord(m) ? [[name, m] as const] : []))
     .sort(([a], [b]) => a.localeCompare(b))
   if (raw.format === 'vo-phase-correction-calibration') {
     const motors = entries.map(([n, m]) => parseCalMotor(n, m)).filter((m): m is CalMotor => !!m)
     return { kind: 'calibration', ...base, motors }
   }
   if (raw.format === 'vo-phase-correction-verify') {
-    const rows = Array.isArray(raw.rows) ? (raw.rows as Obj[]) : []
+    const rows: unknown[] = Array.isArray(raw.rows) ? raw.rows : []
     const motors = entries.map(([n, m]) => parseVerifyMotor(n, m, rows)).filter((m): m is VerifyMotor => !!m)
     return { kind: 'verify', ...base, repeats: num(raw.repeats), motors }
   }

@@ -349,6 +349,7 @@
     },
     "find": {
       "placeholder": "Keresés",
+      "label": "Keresés a konzolban",
       "next": "Következő",
       "previous": "Előző"
     },
@@ -432,6 +433,7 @@
     "paste_input": {
       "title": "Beillesztés",
       "placeholder": "Beillesztés ide",
+      "label": "Beillesztendő szöveg",
       "paste": "Beillesztés",
       "paste_run": "Beillesztés és futtatás"
     },

@@ -4,6 +4,7 @@ import { Dialog, confirm } from '../ui'
 import { send } from '../control/common'
 import { excludeObjectGcode } from '../control/gcode'
 import { printer, useKlippyReady, usePrinter } from '../../state/printer'
+import { at, num } from '../../lib/json'
 import { printIdentity, samePrint } from '../../state/job'
 import { t } from '../../i18n'
 
@@ -91,9 +92,17 @@ export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
 /** The bed from above, with each object's outline, as Fluidd draws them over the G-code preview. */
 function ObjectMap({ eo, hover, onHover, onPick }: { eo: ExcludeObjectState; hover: string | null; onHover: (n: string | null) => void; onPick: (n: string) => void }) {
   const bed = usePrinter((s) => {
-    const min = (s.status.toolhead?.axis_minimum as number[] | undefined) ?? [s.settings.stepper_x?.position_min ?? 0, s.settings.stepper_y?.position_min ?? 0]
-    const max = (s.status.toolhead?.axis_maximum as number[] | undefined) ?? [s.settings.stepper_x?.position_max ?? 300, s.settings.stepper_y?.position_max ?? 300]
-    return { x0: Math.max(0, min[0]), y0: Math.max(0, min[1]), x1: max[0], y1: max[1] }
+    const th = s.status.toolhead
+    const x = s.settings.stepper_x
+    const y = s.settings.stepper_y
+    // Klipper's axis limits, else the steppers' configured range.
+    const limit = (reported: unknown, i: number, setting: unknown, fallback: number) => num(at(reported, i)) ?? num(setting) ?? fallback
+    return {
+      x0: Math.max(0, limit(th?.axis_minimum, 0, x?.position_min, 0)),
+      y0: Math.max(0, limit(th?.axis_minimum, 1, y?.position_min, 0)),
+      x1: limit(th?.axis_maximum, 0, x?.position_max, 300),
+      y1: limit(th?.axis_maximum, 1, y?.position_max, 300),
+    }
   })
   const w = bed.x1 - bed.x0
   const h = bed.y1 - bed.y0
