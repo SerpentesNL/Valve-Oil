@@ -38,7 +38,7 @@ export function TuneScreen() {
   const tab = tuneTab(sub, has)
   const phaseSupported = useObject('vo_phase_correction').supported !== false
   const phase = useHasCommand('VO_PHASE_CORRECTION_CALIBRATE') && phaseSupported
-  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('tune.screen.tab_bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion') }
+  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('common.bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion') }
   const hasMesh = usePrinter((s) => 'bed_mesh' in s.status)
   const hasSoak = usePrinter((s) => 'vo_bed_soak' in s.status)
   const leveling = useLeveling().any

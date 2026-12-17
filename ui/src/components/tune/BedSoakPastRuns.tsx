@@ -131,7 +131,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
             <tr>
               <th className="w-8 pl-4!" />
               <th>{t('tune.soak.col_date')}</th>
-              <th className="text-right">{t('tune.soak.bed')}</th>
+              <th className="text-right">{t('common.bed')}</th>
               <th className="text-right">{t('common.chamber')}</th>
               <th>{t('tune.soak.mesh')}</th>
               <th className="text-right">{t('tune.soak.col_bed_at_temp')}</th>
@@ -187,10 +187,10 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
                   <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.soak.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
                     <FolderOpen size={15} />
                   </button>
-                  <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('tune.shared.download')} aria-label={t('tune.soak.download_named', { name: r.filename })}>
+                  <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('tune.soak.download_named', { name: r.filename })}>
                     <Download size={15} />
                   </a>
-                  <button className="iconbtn inline-grid" disabled={r.path === liveFile} title={t('common.delete')} aria-label={t('tune.soak.delete_named', { name: r.filename })} onClick={() => remove(r.filename)}>
+                  <button className="iconbtn inline-grid" disabled={r.path === liveFile} title={t('common.delete')} aria-label={t('common.delete_named', { name: r.filename })} onClick={() => remove(r.filename)}>
                     <Trash2 size={15} />
                   </button>
                 </td>

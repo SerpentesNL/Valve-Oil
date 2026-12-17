@@ -246,7 +246,7 @@ function DatabaseCard() {
                     <button className="btn btn-ghost btn-sm" disabled={printing || busy != null} onClick={() => restore(b)} title={printing ? t('system.not_while_printing') : t('system.overview.database.restore')}>
                       {busy === `r:${b}` ? <Spinner size={13} /> : <RotateCcw size={14} />} {t('system.overview.database.restore')}
                     </button>
-                    <button className="iconbtn inline-grid h-7 w-7 align-middle" disabled={busy != null} onClick={() => remove(b)} aria-label={t('system.overview.database.delete_named', { name: b })} title={t('common.delete')}>
+                    <button className="iconbtn inline-grid h-7 w-7 align-middle" disabled={busy != null} onClick={() => remove(b)} aria-label={t('common.delete_named', { name: b })} title={t('common.delete')}>
                       {busy === `d:${b}` ? <Spinner size={13} /> : <Trash2 size={14} />}
                     </button>
                   </td>
@@ -301,7 +301,7 @@ function McuCard({ name }: { name: string }) {
         {name}
       </Row>
       <Row k={t('system.mcu.micro_controller')}>{c.MCU}</Row>
-      <Row k={t('system.mcu.frequency')}>{c.CLOCK_FREQ ? fmtFreq(+c.CLOCK_FREQ) : undefined}</Row>
+      <Row k={t('common.frequency')}>{c.CLOCK_FREQ ? fmtFreq(+c.CLOCK_FREQ) : undefined}</Row>
       <Row k={t('system.mcu.version')} mono>
         {mcu.mcu_version}
       </Row>

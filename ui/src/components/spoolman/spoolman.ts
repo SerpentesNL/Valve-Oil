@@ -189,7 +189,7 @@ export const DEFAULT_SORT: SortOrder = { key: 'last_used', desc: false }
 
 // Fluidd's table columns, by the key its sort order stores, with their label's message.
 export const SORT_KEYS: { key: string; msg: MessageKey }[] = [
-  { key: 'filament_name', msg: 'spoolman.sort.filament_name' },
+  { key: 'filament_name', msg: 'common.filament' },
   { key: 'id', msg: 'spoolman.sort.id' },
   { key: 'filament.material', msg: 'spoolman.sort.material' },
   { key: 'remaining_weight', msg: 'spoolman.sort.remaining_weight' },

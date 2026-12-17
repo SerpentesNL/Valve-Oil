@@ -114,7 +114,7 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
   return (
     <div className="grid gap-3">
       <div className="grid gap-x-6 sm:grid-cols-2">
-        <SwitchRow label={t('system.diagnostics.editor.enable')} checked={axis.enabled} onChange={(v) => onChange({ ...axis, enabled: v })} />
+        <SwitchRow label={t('common.enable')} checked={axis.enabled} onChange={(v) => onChange({ ...axis, enabled: v })} />
         <SwitchRow label={t('system.diagnostics.editor.show_legend')} checked={axis.showLegend} onChange={(v) => onChange({ ...axis, showLegend: v })} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -139,7 +139,7 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
                 <span className="min-w-0 flex-none truncate font-semibold">{m.name || t('system.diagnostics.editor.unnamed')}</span>
                 <span className="code min-w-0 flex-1 truncate text-ink-3">{m.collector}</span>
               </button>
-              <button className="iconbtn h-7 w-7" onClick={() => onChange({ ...axis, metrics: axis.metrics.filter((_, j) => j !== i) })} aria-label={t('system.diagnostics.editor.remove_named', { name: m.name })} title={t('common.remove')}>
+              <button className="iconbtn h-7 w-7" onClick={() => onChange({ ...axis, metrics: axis.metrics.filter((_, j) => j !== i) })} aria-label={t('common.remove_named', { name: m.name })} title={t('common.remove')}>
                 <Trash2 size={14} />
               </button>
             </div>
@@ -182,7 +182,7 @@ function MetricEditor({ metric, unit, onChange }: { metric: Metric; unit: string
   return (
     <div className="grid gap-3 border-t border-line px-3 py-3">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <Field label={t('system.diagnostics.editor.name')}>
+        <Field label={t('common.name')}>
           <input className="field" value={metric.name} onChange={(e) => onChange({ ...metric, name: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.line_color')}>

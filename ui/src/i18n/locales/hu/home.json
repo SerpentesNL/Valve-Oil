@@ -17,7 +17,6 @@
     "stage_temp": "{{temp}}°",
     "stage_to": "{{temp}}°-ra",
     "stage_adaptive": "Adaptív",
-    "paused": "Szünetel",
     "finished": "Befejezve",
     "cancelled": "Megszakítva",
     "error": "Hiba miatt leállt",
@@ -28,7 +27,6 @@
     "resuming_button": "Folytatás…",
     "resuming_heating": "Fúvóka felfűtése {{target}}°-ra",
     "resuming_purging": "Fúvóka öblítése és törlése",
-    "pause": "Szünet",
     "tune": "Finomhangolás",
     "cancel_hold": "Megszakítás <hint>nyomva tartva</hint>",
     "cancel_confirm_title": "Megszakítod a nyomtatást?",
@@ -38,7 +36,6 @@
     "speed": "Sebesség {{pct}}%",
     "flow": "Anyagáram {{pct}}%",
     "printing": "Nyomtatás",
-    "filament": "Filament",
     "slicer": "Szeletelő",
     "print_again": "Újranyomtatás"
   },
@@ -123,7 +120,6 @@
     "none": "Még nincs fájl."
   },
   "camera": {
-    "view": "Nézet",
     "camera": "Kamera",
     "layers": "Rétegek",
     "unavailable": "Kamera nem érhető el",
@@ -166,7 +162,6 @@
   "tune": {
     "title": "Finomhangolás",
     "z_step": "Z-eltolás lépése",
-    "speed": "Sebesség",
     "flow": "Anyagáram",
     "z_offset": "Z-eltolás",
     "part_fan": "Tárgyhűtő",
@@ -258,8 +253,6 @@
     "effect_spread": "Terjedés",
     "effect_flash": "Villogás",
     "status_note": "A QIDI állapotfénye várakozáskor pulzál, nyomtatáskor a haladást mutatja. Másik hatás után a Gépállapot választásával állítható vissza.",
-    "color": "Szín",
-    "speed": "Sebesség",
     "speed_slow": "Lassú",
     "speed_normal": "Normál",
     "speed_fast": "Gyors",
@@ -371,16 +364,12 @@
   "dry": {
     "dry": "Szárítás",
     "title": "Szál szárítása",
-    "filament": "Filament",
-    "temperature": "Hőmérséklet",
     "time": "Idő",
-    "hours_unit": "ó",
     "start": "Indítás",
     "empty_bed": "Ellenőrizd, hogy üres az asztal.",
     "getting_ready": "Előkészítés…",
     "spools": "Tedd a tekercseket az asztalra.",
     "drying": "Szál szárad",
-    "time_left": "Hátralévő idő",
-    "stop": "Leállítás"
+    "time_left": "Hátralévő idő"
   }
 }

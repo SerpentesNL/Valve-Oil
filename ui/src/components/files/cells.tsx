@@ -33,7 +33,7 @@ export function outcomeText(job: HistoryJob): string {
     case 'cancelled':
       return t('files.outcome.cancelled')
     case 'in_progress':
-      return t('files.outcome.printing')
+      return t('common.printing')
     case 'klippy_shutdown':
     case 'klippy_disconnect':
     case 'interrupted':

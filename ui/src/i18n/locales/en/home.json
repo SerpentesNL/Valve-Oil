@@ -17,7 +17,6 @@
     "stage_temp": "{{temp}}°",
     "stage_to": "To {{temp}}°",
     "stage_adaptive": "Adaptive",
-    "paused": "Paused",
     "finished": "Finished",
     "cancelled": "Cancelled",
     "error": "Stopped with an error",
@@ -28,7 +27,6 @@
     "resuming_button": "Resuming…",
     "resuming_heating": "Heating the nozzle to {{target}}°",
     "resuming_purging": "Purging and wiping the nozzle",
-    "pause": "Pause",
     "tune": "Tune",
     "cancel_hold": "Cancel <hint>hold</hint>",
     "cancel_confirm_title": "Cancel this print?",
@@ -38,7 +36,6 @@
     "speed": "Speed {{pct}}%",
     "flow": "Flow {{pct}}%",
     "printing": "Printing",
-    "filament": "Filament",
     "slicer": "Slicer",
     "print_again": "Print again"
   },
@@ -123,7 +120,6 @@
     "none": "No files yet."
   },
   "camera": {
-    "view": "View",
     "camera": "Camera",
     "layers": "Layers",
     "unavailable": "Camera unavailable",
@@ -166,7 +162,6 @@
   "tune": {
     "title": "Tune",
     "z_step": "Z offset step",
-    "speed": "Speed",
     "flow": "Flow",
     "z_offset": "Z offset",
     "part_fan": "Part fan",
@@ -258,8 +253,6 @@
     "effect_spread": "Spread",
     "effect_flash": "Flash",
     "status_note": "QIDI's own status light. It breathes while idle and fills with the print's progress. Another effect replaces it until you pick Printer status again.",
-    "color": "Color",
-    "speed": "Speed",
     "speed_slow": "Slow",
     "speed_normal": "Normal",
     "speed_fast": "Fast",
@@ -371,16 +364,12 @@
   "dry": {
     "dry": "Dry",
     "title": "Dry filament",
-    "filament": "Filament",
-    "temperature": "Temperature",
     "time": "Time",
-    "hours_unit": "h",
     "start": "Start",
     "empty_bed": "Make sure the bed is empty.",
     "getting_ready": "Getting ready…",
     "spools": "Put the spools on the bed.",
     "drying": "Drying filament",
-    "time_left": "Time left",
-    "stop": "Stop"
+    "time_left": "Time left"
   }
 }

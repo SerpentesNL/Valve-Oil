@@ -6,7 +6,6 @@
     "fan": "Fan speed"
   },
   "layer_of": "Layer {{layer}} of {{total}}",
-  "printing": "Printing",
   "no_moves": "This file has no moves to preview.",
   "canvas_label": "G-code layer view",
   "viewer": {
@@ -59,7 +58,6 @@
     "failed": "Failed to preview G-code file. {{reason}}",
     "failed_detail": "Failed to preview G-code file",
     "cancelled": "Preview cancelled.",
-    "try_again": "Try again",
     "load": "Load preview",
     "gcode_size": "The G-code in this file is {{size}}."
   },

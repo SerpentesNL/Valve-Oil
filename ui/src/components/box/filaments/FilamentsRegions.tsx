@@ -96,7 +96,7 @@ export function useFilamentsRegions() {
   }
 
   const reset = async (f: VoFilament) => {
-    const ok = await confirm({ title: t('box.filaments.reset_title'), body: t('box.filaments.reset_body', { name: f.name }), confirm: t('box.filaments.reset'), danger: true })
+    const ok = await confirm({ title: t('box.filaments.reset_title'), body: t('box.filaments.reset_body', { name: f.name }), confirm: t('common.reset'), danger: true })
     if (!ok) return
     try {
       await resetFilament(f)
@@ -159,10 +159,10 @@ export function useFilamentsRegions() {
   const actions = (f: VoFilament, d: FilamentDraft) => {
     const name = nameOf(d)
     const buttons = [
-      { key: 'edit', run: edit, icon: <Pencil size={14} />, title: t('common.edit'), label: t('box.filaments.edit_named', { name }) },
+      { key: 'edit', run: edit, icon: <Pencil size={14} />, title: t('common.edit'), label: t('common.edit_named', { name }) },
       { key: 'copy', run: duplicate, icon: <Copy size={14} />, title: t('box.filaments.duplicate'), label: t('box.filaments.duplicate_named', { name }) },
       // Only the operator's own and retired filaments can go; Valve Oil's come back with every update.
-      ...(f.origin === 'own' || f.origin === 'retired' ? [{ key: 'delete', run: remove, icon: <Trash2 size={14} />, title: t('common.delete'), label: t('box.filaments.delete_named', { name }) }] : []),
+      ...(f.origin === 'own' || f.origin === 'retired' ? [{ key: 'delete', run: remove, icon: <Trash2 size={14} />, title: t('common.delete'), label: t('common.delete_named', { name }) }] : []),
     ]
     return (
       <span className="inline-flex">
@@ -212,7 +212,7 @@ export function useFilamentsRegions() {
               </button>
             </>
           )}
-          <button className="btn btn-sm btn-ghost" disabled={busy || loading} onClick={() => void loadLibrary()} aria-label={t('box.filaments.refresh')} title={t('box.filaments.refresh')}>
+          <button className="btn btn-sm btn-ghost" disabled={busy || loading} onClick={() => void loadLibrary()} aria-label={t('common.refresh')} title={t('common.refresh')}>
             <RefreshCw size={13} />
           </button>
         </span>
@@ -221,11 +221,11 @@ export function useFilamentsRegions() {
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative w-full sm:w-[240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t('box.filaments.search')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('box.filaments.search_label')} />
+          <input className="field pl-8" placeholder={t('common.search')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('box.filaments.search_label')} />
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           <button className={`choice ${vendor == null && !mine ? 'on' : ''}`} onClick={() => (setVendor(null), setMine(false))}>
-            {t('box.filaments.all')}
+            {t('common.all')}
           </button>
           {anyMine && (
             <button className={`choice ${mine ? 'on' : ''}`} aria-pressed={mine} onClick={() => setMine(!mine)}>
@@ -249,10 +249,10 @@ export function useFilamentsRegions() {
             <thead>
               <tr>
                 <th>{t('box.filaments.edit.vendor')}</th>
-                <th>{t('box.filaments.edit.filament')}</th>
+                <th>{t('common.filament')}</th>
                 <th>{t('box.filaments.edit.type')}</th>
                 <th>ID</th>
-                <th>{t('box.filaments.nozzle')}</th>
+                <th>{t('common.nozzle')}</th>
                 <th>{t('box.filaments.edit.box_max')}</th>
                 <th>{t('box.filaments.edit.box_dry_temp')}</th>
                 <th>{t('box.filaments.edit.bed_dry_temp')}</th>

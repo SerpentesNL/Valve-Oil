@@ -19,8 +19,8 @@ import { useCoolDownAction } from './use-cool-down'
 
 /** A heater's name as people know it: Nozzle, Bed, Chamber, Box 1 heater. */
 export function heaterLabel(obj: string) {
-  if (obj === 'extruder') return t('control.temps.nozzle')
-  if (obj === 'heater_bed') return t('control.temps.bed')
+  if (obj === 'extruder') return t('common.nozzle')
+  if (obj === 'heater_bed') return t('common.bed')
   const box = boxHeaterNumber(obj)
   if (box != null) return t('control.temps.box_heater', { n: box })
   return objectLabel(obj)

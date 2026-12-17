@@ -85,8 +85,8 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
     <div className="grid gap-3.5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <label className="grid gap-1.5">
-          <span className="section-label">{t('tune.soak.bed')}</span>
-          <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('tune.soak.bed')} />
+          <span className="section-label">{t('common.bed')}</span>
+          <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('common.bed')} />
         </label>
         {chamberAvailable && (
           <label className="grid gap-1.5">

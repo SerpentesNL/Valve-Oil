@@ -124,7 +124,7 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
       <h3 id="spoolman-setup-title" className="m-0 text-[15px] font-bold">Spoolman</h3>
       <p className="text-[13px] text-ink-2" role="status">
         {saving ? t('spoolman.setup.connecting') : unavailable ? t('spoolman.setup.unavailable') : !status ? t('settings.addons.loading') :
-          status.connected ? t('spoolman.setup.connected') : status.server ? t('spoolman.setup.disconnected') : t('spoolman.setup.not_configured')}
+          status.connected ? t('common.connected') : status.server ? t('spoolman.setup.disconnected') : t('spoolman.setup.not_configured')}
       </p>
       <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void save() }}>
         <label htmlFor="spoolman-address" className="block text-[13px] font-medium">{t('spoolman.setup.address')}</label>

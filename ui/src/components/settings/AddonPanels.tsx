@@ -133,7 +133,7 @@ export function OctoEverywherePanel({ addon }: { addon: VoAddon }) {
       {status && (
         <>
           <KV k="OctoEverywhere">
-            <span className={`font-semibold ${connected ? 'text-good' : 'text-warn'}`}>{connected ? t('settings.addons.panel.octo.connected') : t('settings.addons.panel.octo.not_connected')}</span>
+            <span className={`font-semibold ${connected ? 'text-good' : 'text-warn'}`}>{connected ? t('common.connected') : t('settings.addons.panel.octo.not_connected')}</span>
           </KV>
           <Account linked={linked}>
             <Ext href="https://octoeverywhere.com/dashboard">{t('settings.addons.panel.octo.dashboard')}</Ext>
@@ -338,7 +338,7 @@ export function TailscalePanel({ addon }: { addon: VoAddon }) {
             <>
               {status.tailnet && <KV k={t('settings.addons.panel.tailscale.tailnet')}>{status.tailnet}</KV>}
               {status.name && (
-                <KV k={t('settings.addons.panel.tailscale.name')}>
+                <KV k={t('common.name')}>
                   <HostLink host={status.name} />
                 </KV>
               )}

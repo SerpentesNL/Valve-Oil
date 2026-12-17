@@ -360,7 +360,7 @@ function StatusStrip() {
   const phase = useSession((s) => s.console.phase)
   const host = new URL(client.httpBase).hostname
   const label: MessageKey =
-    phase === 'attached' ? 'system.ssh.status.connected' : phase === 'locked' ? 'system.ssh.status.locked' : phase === 'connecting' ? 'system.ssh.status.connecting' : 'system.ssh.status.offline'
+    phase === 'attached' ? 'common.connected' : phase === 'locked' ? 'system.ssh.status.locked' : phase === 'connecting' ? 'system.ssh.status.connecting' : 'system.ssh.status.offline'
   return (
     <div className="ssh-strip">
       <span className="text-ink-2">{t(label)}</span>

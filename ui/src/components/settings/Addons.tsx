@@ -55,7 +55,7 @@ function AddonCard({ addon }: { addon: VoAddon }) {
 
   const run = async (action: VoAddonAction | null, body?: Record<string, unknown>) => {
     if (!action || actionsDisabled(s) || (action === 'install' && blocked)) return
-    if (action === 'remove' && !(await confirm({ title: t('settings.common.remove_named', { name: addon.name }), body: t('settings.addons.remove_confirm', { name: addon.name }), confirm: t('common.remove'), danger: true }))) return
+    if (action === 'remove' && !(await confirm({ title: t('common.remove_named', { name: addon.name }), body: t('settings.addons.remove_confirm', { name: addon.name }), confirm: t('common.remove'), danger: true }))) return
     runAddonAction(addon, action, body)
   }
 

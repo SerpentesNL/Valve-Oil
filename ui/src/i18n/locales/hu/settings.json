@@ -8,7 +8,6 @@
     "time_zone_sub_clock": "A gép órája, az érintőkijelző és a frissítési időszak is ezt használja. A nyomtatón most {{time}} van.",
     "time_zone_use": "{{zone}} használata",
     "time_zone_error": "Nem sikerült beállítani az időzónát: {{error}}",
-    "color": "Szín",
     "color_sub": "A nyomtató oldalain és lapikonján használt kiemelőszín. A gép tárolja.",
     "color_default": "Alapértelmezett",
     "palette": "Javasolt színek",
@@ -51,7 +50,6 @@
     "warn_drivers_sub": "Csak Trinamic meghajtók.",
     "reset": "Valve Oil UI alaphelyzetbe állítása",
     "reset_sub": "Visszaállítja a felület saját beállításait, köztük a témát, a böngészőben és a nyomtatón mentett választásokat. A nyomtató neve, színe, ikonja, valamint a Fluidd beállításai, kamerái és előbeállításai megmaradnak.",
-    "reset_button": "Visszaállítás",
     "reset_confirm": "Visszaállítod a Valve Oil felület alapértékeit a böngészőben és a nyomtatón? A Fluidd beállításai megmaradnak."
   },
   "sections": {
@@ -128,8 +126,6 @@
   "common": {
     "shared_with_fluidd": "Közös a Fluidddel. Az itteni változás ott is megjelenik.",
     "managed_by_config": "A Moonraker beállításai vezérlik",
-    "edit_named": "{{name}} szerkesztése",
-    "remove_named": "{{name}} eltávolítása",
     "add_value": "Érték hozzáadása",
     "add_to": "Hozzáadás · {{label}}"
   },
@@ -198,8 +194,6 @@
     "footer": "A kamerákat a Moonraker tárolja, így a Fluidd és a szeletelők ugyanazokat mutatják.",
     "empty": "Még nincs kamera.",
     "remove_confirm": "Eltávolítod ezt a kamerát: {{name}}?",
-    "enable": "Engedélyezés",
-    "name": "Név",
     "stream_type": "Közvetítés típusa",
     "stream_url": "Élőkép URL-je",
     "snapshot_url": "Pillanatkép URL-je",
@@ -234,8 +228,6 @@
   },
   "presets": {
     "title": "Hőmérsékletprofilok",
-    "nozzle": "Fúvóka",
-    "bed": "Asztal",
     "aux_fan": "Segédventilátor",
     "box_heater": "Box {{n}} fűtése",
     "add": "Profil hozzáadása",
@@ -317,7 +309,6 @@
     "dev_build_n": "Fejlesztői kiadás {{n}}",
     "qidi_firmware": "QIDI firmware",
     "host_name": "Gépnév",
-    "unknown": "Ismeretlen",
     "updates": "Valve Oil-frissítések",
     "github": "Valve Oil a GitHubon",
     "open_fluidd": "Fluidd megnyitása"
@@ -387,7 +378,6 @@
       "address": "Cím",
       "octo": {
         "no_code": "Az OctoEverywhere nem adott párosító kódot.",
-        "connected": "Csatlakozva",
         "not_connected": "Nincs kapcsolat",
         "dashboard": "Áttekintés",
         "link_account": "Fiók összekapcsolása",
@@ -427,7 +417,6 @@
         "logout_body": "Kijelentkezteted a nyomtatót a Tailscale-ből? Új bejelentkezésig kilép a hálózatodból.",
         "logout": "Kijelentkezés",
         "tailnet": "Tailnet",
-        "name": "Név",
         "key_expiry": "Bejelentkezés lejárata",
         "reach": "A tailnet eszközei a fenti néven vagy címen elérik a Valve Oil felületét és más szolgáltatásokat, például az SSH-t is.",
         "needs_approval": "A nyomtató jóváhagyásra vár a tailnet kezelőfelületén a login.tailscale.com oldalon.",
@@ -531,7 +520,6 @@
     "sleep": "Alvás tétlenségkor",
     "sleep_sub": "Ennyi érintés nélküli idő után indul a képernyővédő.",
     "sleep_during_print": "Alvás nyomtatáskor",
-    "sleep_never": "Soha",
     "sleep_minutes": "{{minutes}} perc",
     "screensaver": "Képernyővédő",
     "screensaver_sub": "A VO-kijelző tartalma alvó módban. A Ki lekapcsolja a háttérvilágítást.",

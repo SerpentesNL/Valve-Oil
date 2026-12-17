@@ -334,7 +334,7 @@ export function ExtruderCard() {
             <Labeled label={t('control.extruder.length')}>
               <Stepper label={t('control.extruder.extrude_length')} value={eLength} onChange={(v) => setPref({ eLength: v })} step={5} min={0.1} max={maxLength} digits={1} unit="mm" />
             </Labeled>
-            <Labeled label={t('control.extruder.speed')}>
+            <Labeled label={t('common.speed')}>
               <Stepper label={t('control.extruder.extrude_speed')} value={eSpeed} onChange={(v) => setPref({ eSpeed: v })} step={1} min={0.1} max={maxSpeed} digits={1} unit="mm/s" />
             </Labeled>
           </div>
@@ -447,7 +447,7 @@ export function ZOffsetCard() {
               className="btn btn-sm btn-primary"
               disabled={printing}
               onClick={() =>
-                confirmAndSaveConfig({ title: t('control.z_offset.save_config_title'), body: t('control.z_offset.save_config_body'), confirm: t('control.z_offset.save_config_confirm') })
+                confirmAndSaveConfig({ title: t('control.z_offset.save_config_title'), body: t('control.z_offset.save_config_body'), confirm: t('common.save_and_restart') })
               }
             >
               {t('control.z_offset.save_config')}
@@ -465,7 +465,7 @@ export function SpeedFlowCard() {
   const speed = usePercent('speed_factor')
   const flow = usePercent('extrude_factor')
   const rows = [
-    { label: t('control.speed_flow.speed'), value: speed, command: 'M220', step: 5, max: 500 },
+    { label: t('common.speed'), value: speed, command: 'M220', step: 5, max: 500 },
     { label: t('control.speed_flow.flow'), value: flow, command: 'M221', step: 1, max: 200 },
   ]
   return (
@@ -477,7 +477,7 @@ export function SpeedFlowCard() {
               {label}
               {value !== 100 && (
                 <ResetButton onClick={() => send(`${command} S100`)}>
-                  {t('control.speed_flow.reset')}
+                  {t('common.reset')}
                 </ResetButton>
               )}
             </span>

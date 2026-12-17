@@ -80,7 +80,7 @@ export function EndstopsCard() {
       icon={<Crosshair size={14} />}
       help={<HelpTip topic="endstops" />}
       aside={
-        <button className="iconbtn" onClick={refresh} disabled={loading} title={t('tune.calibrate.refresh')} aria-label={t('tune.calibrate.refresh_endstops')}>
+        <button className="iconbtn" onClick={refresh} disabled={loading} title={t('common.refresh')} aria-label={t('tune.calibrate.refresh_endstops')}>
           {loading ? <Spinner size={15} /> : <RefreshCw size={15} />}
         </button>
       }

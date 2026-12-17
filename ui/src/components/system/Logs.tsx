@@ -55,7 +55,7 @@ export function Logs() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t('system.logs.name')}</th>
+                  <th>{t('common.name')}</th>
                   <th className="hidden text-right sm:table-cell">{t('system.logs.size')}</th>
                   <th className="hidden sm:table-cell">{t('system.logs.modified')}</th>
                   <th />
@@ -210,7 +210,7 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
             </button>
           )}
           <a className="btn btn-sm" href={url} download={file.filename}>
-            <Download size={14} /> {t('system.logs.download')}
+            <Download size={14} /> {t('common.download')}
           </a>
         </>
       }
@@ -219,7 +219,7 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="relative min-w-0 flex-1 basis-56">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <input className="field pl-8" placeholder={t('system.logs.search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('system.logs.search_log')} />
+            <input className="field pl-8" placeholder={t('common.search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('system.logs.search_log')} />
           </label>
           {q && <span className="num text-[12.5px] text-ink-3">{t('system.logs.matching', { count: matches })}</span>}
           {q && (
@@ -231,7 +231,7 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
             <Toggle checked={follow} onChange={setFollow} label={t('system.logs.follow')} /> {t('system.logs.follow')}
           </label>
           <button className="btn btn-sm" onClick={refresh} disabled={loading}>
-            <RefreshCw size={14} className={loading ? 'spin' : ''} /> {t('system.refresh')}
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> {t('common.refresh')}
           </button>
         </div>
         <div
@@ -327,7 +327,7 @@ function RolloverDialog({ open, onClose, onDone }: { open: boolean; onClose: () 
     >
       <p className="mt-0 text-ink-2">{busyPrinting ? t('system.logs.rollover_about_printing') : t('system.logs.rollover_about')}</p>
       <div className="grid gap-0.5">
-        {opt('', t('system.logs.all'), busyPrinting)}
+        {opt('', t('common.all'), busyPrinting)}
         {opt(
           'klipper',
           <>

@@ -133,7 +133,7 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         <div className="grid gap-x-[18px] @sm:grid-cols-2">
         <Row k={t('spoolman.row.vendor')}>{f.vendor?.name || '—'}</Row>
         <Row k={t('spoolman.row.material')}>{f.material || '—'}</Row>
-        <Row k={t('spoolman.row.filament')}>{f.name || '—'}</Row>
+        <Row k={t('common.filament')}>{f.name || '—'}</Row>
         <Row k={t('spoolman.row.colors')}>
           {color ? (
             <span className="inline-flex items-center gap-1">
@@ -155,8 +155,8 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         </Row>
         {spool.location && <Row k={t('spoolman.row.location')}>{spool.location}</Row>}
         {spool.lot_nr && <Row k={t('spoolman.row.lot_nr')}>{spool.lot_nr}</Row>}
-        <Row k={t('spoolman.row.first_used')}>{spool.first_used ? fmtAgo(spool.first_used / 1000) : t('spoolman.row.never')}</Row>
-        <Row k={t('spoolman.row.last_used')}>{spool.last_used ? fmtAgo(spool.last_used / 1000) : t('spoolman.row.never')}</Row>
+        <Row k={t('spoolman.row.first_used')}>{spool.first_used ? fmtAgo(spool.first_used / 1000) : t('common.never')}</Row>
+        <Row k={t('spoolman.row.last_used')}>{spool.last_used ? fmtAgo(spool.last_used / 1000) : t('common.never')}</Row>
         </div>
       </div>
       {spool.comment && <p className="mt-2 mb-0 text-[12.5px] text-ink-2">{spool.comment}</p>}

@@ -78,7 +78,7 @@ export function MeshCard() {
         <>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <Segmented
-              label={t('tune.mesh.view')}
+              label={t('common.view')}
               value={view.mode}
               onChange={(mode) => setView({ mode })}
               options={[
@@ -235,7 +235,7 @@ export function ProfilesCard() {
           <table className="table">
             <thead>
               <tr>
-                <th>{t('tune.mesh.name')}</th>
+                <th>{t('common.name')}</th>
                 <th className="text-right">{t('tune.shared.range')}</th>
                 <th />
               </tr>
@@ -258,7 +258,7 @@ export function ProfilesCard() {
                         <FolderOpen size={16} />
                       </button>
                     )}
-                    <button className="iconbtn inline-grid" title={t('tune.mesh.remove_profile')} aria-label={t('tune.mesh.remove_named', { name: p.name })} disabled={p.adaptive || printing} onClick={() => remove(p.name)}>
+                    <button className="iconbtn inline-grid" title={t('tune.mesh.remove_profile')} aria-label={t('common.remove_named', { name: p.name })} disabled={p.adaptive || printing} onClick={() => remove(p.name)}>
                       <Trash2 size={15} />
                     </button>
                   </td>

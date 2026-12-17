@@ -35,7 +35,7 @@ export function TuneDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onClose={onClose} title={t('home.tune.title')} size="wide">
       <div className="grid gap-3">
         <div className={`grid gap-2.5 ${hasPa ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
-          <PercentTile factor="speed_factor" icon={<Gauge size={14} />} label={t('home.tune.speed')} command="M220" step={5} min={10} max={500} />
+          <PercentTile factor="speed_factor" icon={<Gauge size={14} />} label={t('common.speed')} command="M220" step={5} min={10} max={500} />
           <PercentTile factor="extrude_factor" icon={<Droplet size={14} />} label={t('home.tune.flow')} command="M221" step={1} min={50} max={200} />
           {hasPa && <PressureAdvanceTile />}
           <ZOffsetTile step={zStep} />

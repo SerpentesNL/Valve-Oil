@@ -53,7 +53,6 @@
     "extruding": "Экструзия",
     "length": "Длина",
     "extrude_length": "Длина экструзии",
-    "speed": "Скорость",
     "extrude_speed": "Скорость экструзии",
     "retract": "Ретракт",
     "extrude": "Выдавить",
@@ -75,16 +74,13 @@
     "save_label": "Сохранить смещение Z",
     "save_config_title": "Сохранить конфигурацию и перезапустить Klipper?",
     "save_config_body": "SAVE_CONFIG записывает сохранённые изменения в printer.cfg и перезапускает Klipper.",
-    "save_config_confirm": "Сохранить и перезапустить",
     "save_config": "Сохранить конфигурацию",
     "note_probe": "Смещение действует до перезапуска Klipper. «Сохранить» переносит его в смещение датчика стола, а SAVE_CONFIG затем сохраняет.",
     "note_endstop": "Смещение действует до перезапуска Klipper. «Сохранить» переносит его в смещение концевика, а SAVE_CONFIG затем сохраняет."
   },
   "speed_flow": {
     "title": "Скорость и поток",
-    "speed": "Скорость",
-    "flow": "Поток",
-    "reset": "Сбросить"
+    "flow": "Поток"
   },
   "limits": {
     "back_to_configured": "Вернуть значение из конфигурации: {{value}} {{unit}}",
@@ -109,8 +105,6 @@
     "unretract_speed": "Скорость возврата"
   },
   "temps": {
-    "nozzle": "Сопло",
-    "bed": "Стол",
     "box_heater": "Нагреватель Box {{n}}",
     "presets": "Предустановки",
     "no_presets": "Предустановок пока нет. Добавьте их в настройках.",
@@ -177,7 +171,6 @@
     "with_parameters": "{{name}} с параметрами",
     "parameters": "Параметры",
     "send": "Отправить",
-    "reset": "Сбросить",
     "organize_title": "Упорядочить макросы",
     "categories": "Категории",
     "add_category": "Добавить категорию",
@@ -196,7 +189,6 @@
     "alias": "Псевдоним",
     "alias_for": "Псевдоним для {{name}}",
     "category_for": "Категория для {{name}}",
-    "color": "Цвет",
     "color_for": "Цвет для {{name}}",
     "clear_color": "Убрать цвет",
     "disable_while_printing": "Отключать {{name}} во время печати",

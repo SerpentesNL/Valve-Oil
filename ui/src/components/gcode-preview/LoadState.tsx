@@ -48,7 +48,7 @@ export function LoadState({ file, size, modified, compact }: { file: PreviewFile
       <div className="grid max-w-[340px] justify-items-center gap-3 text-center">
         <div className="text-ink-2">{file.phase === 'error' ? t('preview.load.failed', { reason }) : t('preview.load.cancelled')}</div>
         <button className="btn btn-sm btn-primary" onClick={load}>
-          {file.phase === 'error' ? t('preview.load.try_again') : t('preview.load.load')}
+          {file.phase === 'error' ? t('common.try_again') : t('preview.load.load')}
         </button>
       </div>
     )

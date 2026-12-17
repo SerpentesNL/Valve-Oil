@@ -192,7 +192,7 @@ export function BedSoakCard() {
   const openedEntry = opened ? entries.find((e) => e.path === opened) : undefined
 
   const stop = async () => {
-    if (!(await confirm({ title: t('tune.soak.stop_title'), body: t('tune.soak.stop_body'), confirm: t('tune.soak.stop'), danger: true }))) return
+    if (!(await confirm({ title: t('tune.soak.stop_title'), body: t('tune.soak.stop_body'), confirm: t('common.stop'), danger: true }))) return
     setStopping(true)
     await attempt(() => client.call('printer.vo_bed_soak.stop'))
     setStopping(false)
@@ -202,7 +202,7 @@ export function BedSoakCard() {
 
   const action = running && tab === 'run' ? (
     <button className="btn btn-sm btn-danger" disabled={status.stop_requested || stopping} onClick={stop}>
-      {stopping ? <Spinner size={12} /> : <Square size={12} />} {t('tune.soak.stop')}
+      {stopping ? <Spinner size={12} /> : <Square size={12} />} {t('common.stop')}
     </button>
   ) : tab === 'run' && !showSetup ? (
     <button className="btn btn-sm" onClick={() => setDismissed(status.file)}>

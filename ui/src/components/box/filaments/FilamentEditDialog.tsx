@@ -40,7 +40,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
   const shownValue = (k: DraftField, value: FilamentDraft[DraftField]) =>
     typeof value === 'boolean' ? (value ? t('common.yes') : t('common.no'))
     : value == null ? '–'
-    : k.endsWith('Hours') ? `${value} ${t('box.filaments.edit.hours')}`
+    : k.endsWith('Hours') ? `${value} ${t('common.hours_unit')}`
     : typeof value === 'number' ? `${value} °C`
     : value
   // Valve Oil's value under a field that differs from it.
@@ -62,7 +62,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         <>
           {filament?.origin === 'edited' && (
             <button className="btn mr-auto" disabled={busy} onClick={onReset}>
-              {t('box.filaments.reset')}
+              {t('common.reset')}
             </button>
           )}
           <CancelButton onClick={onClose} />
@@ -79,7 +79,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
       )}
       <form className="grid grid-cols-2 gap-x-3 gap-y-3" onSubmit={(e) => (e.preventDefault(), save())}>
         {field('vendor', t('box.filaments.edit.vendor'), (id) => <ListInput id={id} value={d.vendor} options={vendors} onChange={(v) => set('vendor', v)} />, undefined, 'col-span-2 sm:col-span-1')}
-        {field('name', t('box.filaments.edit.filament'), (id) => <input id={id} className="field" spellCheck={false} value={d.name} onChange={(e) => set('name', e.target.value)} />, undefined, 'col-span-2 sm:col-span-1')}
+        {field('name', t('common.filament'), (id) => <input id={id} className="field" spellCheck={false} value={d.name} onChange={(e) => set('name', e.target.value)} />, undefined, 'col-span-2 sm:col-span-1')}
         {field('type', t('box.filaments.edit.type'), (id) => <ListInput id={id} value={d.type} options={types} onChange={(v) => set('type', v)} />, undefined, 'col-span-2 sm:col-span-1')}
         {filament && (
           <Field label="ID" error={null} className="col-span-2 sm:col-span-1">
@@ -99,9 +99,9 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         </div>
         <SectionLabel className="col-span-2 mt-1">{t('box.filaments.edit.drying')}</SectionLabel>
         {field('boxDryTemp', t('box.filaments.edit.box_dry_temp'), (id) => <Unit id={id} value={d.boxDryTemp} unit="°C" onChange={(v) => set('boxDryTemp', num(v))} />)}
-        {field('boxDryHours', t('box.filaments.edit.box_dry_hours'), (id) => <Unit id={id} value={d.boxDryHours} unit={t('box.filaments.edit.hours')} onChange={(v) => set('boxDryHours', num(v))} />)}
+        {field('boxDryHours', t('box.filaments.edit.box_dry_hours'), (id) => <Unit id={id} value={d.boxDryHours} unit={t('common.hours_unit')} onChange={(v) => set('boxDryHours', num(v))} />)}
         {field('bedDryTemp', t('box.filaments.edit.bed_dry_temp'), (id) => <Unit id={id} value={d.bedDryTemp} unit="°C" onChange={(v) => set('bedDryTemp', num(v))} />)}
-        {field('bedDryHours', t('box.filaments.edit.bed_dry_hours'), (id) => <Unit id={id} value={d.bedDryHours} unit={t('box.filaments.edit.hours')} onChange={(v) => set('bedDryHours', num(v))} />)}
+        {field('bedDryHours', t('box.filaments.edit.bed_dry_hours'), (id) => <Unit id={id} value={d.bedDryHours} unit={t('common.hours_unit')} onChange={(v) => set('bedDryHours', num(v))} />)}
         <button type="submit" hidden />
       </form>
       <div className="mt-4 text-[12.5px] text-ink-3">{t('box.filaments.edit.listed_as', { name: fullName(d) })}</div>

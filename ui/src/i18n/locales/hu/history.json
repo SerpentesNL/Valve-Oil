@@ -70,7 +70,6 @@
     "remove_all_title": "Eltávolítod az összes feladatot?",
     "remove_all_body": "Biztosan törlöd az összes munkát? A nyomtató statisztikái megmaradnak.",
     "search": "Keresés az előzményekben",
-    "all": "Mind",
     "empty": "Még nincs nyomtatási előzmény.",
     "no_match": "Nincs egyező feladat.",
     "job_actions": "Feladatműveletek",
@@ -124,9 +123,7 @@
       "starting": "Indul",
       "paused": "Szünetel"
     },
-    "refresh": "Frissítés",
     "start": "Sor indítása",
-    "pause": "Szünet",
     "add_files": "Fájlok hozzáadása",
     "selected_one": "{{count}} kijelölve",
     "selected_other": "{{count}} kijelölve",
@@ -139,7 +136,6 @@
     "ready_hint": "Kész. Amint a nyomtató felszabadul, indul a következő munka.",
     "drag_hint": "Húzással módosíthatod a sorrendet.",
     "empty": "A sor üres. Adj hozzá fájlokat egymás utáni nyomtatáshoz.",
-    "select": "{{name}} kiválasztása",
     "file_not_found": "A fájl nem található",
     "added": "Hozzáadva {{time}}",
     "in_queue": "sorban {{time}} óta",
@@ -195,7 +191,6 @@
     "frames_unit_other": "képkocka",
     "crf": "Állandó minőségi tényező",
     "crf_sub": "Kisebb értéknél jobb minőség és nagyobb fájl",
-    "reset": "Visszaállítás",
     "thumbnail": "Bélyegkép készítése",
     "files_title": "Timelapse videók",
     "videos_one": "{{count}} videó",
@@ -208,7 +203,6 @@
     "open": "{{name}} megnyitása",
     "kind_frames": "képkocka",
     "kind_image": "kép",
-    "actions": "Videóműveletek",
-    "download": "Letöltés"
+    "actions": "Videóműveletek"
   }
 }

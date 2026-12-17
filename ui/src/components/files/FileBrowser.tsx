@@ -310,7 +310,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
       one && { label: t('files.menu.info'), icon: <Info size={I} />, onSelect: () => setInfo(one) },
       gcodes && printable && { label: t('files.menu.refresh_metadata'), icon: <RefreshCw size={I} />, onSelect: () => rescan(list) },
       'sep',
-      { label: file ? t('files.browser.download') : t('files.menu.download_zip'), icon: <Download size={I} />, onSelect: () => download(list) },
+      { label: file ? t('common.download') : t('files.menu.download_zip'), icon: <Download size={I} />, onSelect: () => download(list) },
       !props.readonly && !(file && file.name.endsWith('.zip')) && { label: t('files.menu.create_zip'), icon: <FileArchive size={I} />, onSelect: () => zip(list) },
       root === 'config_examples' && file && { label: t('files.menu.copy_to_config'), icon: <Copy size={I} />, onSelect: () => copyToConfig(file) },
       !ro && one && { label: t('common.rename'), icon: <Pencil size={I} />, onSelect: () => rename(one) },
@@ -389,7 +389,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     </nav>
   )
 
-  const sortOptions: Column[] = [{ value: 'name', label: t('files.browser.name'), visible: true }, ...columns.filter((c) => c.value === 'modified' || c.value === 'size' || c.visible)]
+  const sortOptions: Column[] = [{ value: 'name', label: t('common.name'), visible: true }, ...columns.filter((c) => c.value === 'modified' || c.value === 'size' || c.visible)]
   const sortPicker = (
     <div className={`flex items-center gap-1 ${view === 'list' ? 'md:hidden' : ''}`}>
       <select className="field h-[30px] w-auto py-0 text-[12.5px]" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label={t('files.browser.sort_by')}>
@@ -417,7 +417,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
         </button>
       )}
       <button className="btn btn-sm" onClick={() => download(picked)}>
-        <Download size={14} /> {t('files.browser.download')}
+        <Download size={14} /> {t('common.download')}
       </button>
       {!props.readonly && (
         <>
@@ -449,7 +449,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
         <Segmented
           value={view}
           onChange={(v) => setView(v)}
-          label={t('files.browser.view')}
+          label={t('common.view')}
           options={[
             { value: 'list', label: <List size={16} aria-label={t('files.browser.list')} /> },
             { value: 'grid', label: <LayoutGrid size={16} aria-label={t('files.browser.grid')} /> },
@@ -530,7 +530,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
             <th className="w-8 pr-0!">
               <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('files.browser.select_all')} checked={entries.length > 0 && picked.length === entries.length} onChange={(e) => setSelected(new Set(e.target.checked ? entries.map((x) => x.path) : []))} />
             </th>
-            {[{ value: 'name', label: t('files.browser.name') }, ...shownColumns].map((c: Pick<Column, 'value' | 'label' | 'numeric'>) => (
+            {[{ value: 'name', label: t('common.name') }, ...shownColumns].map((c: Pick<Column, 'value' | 'label' | 'numeric'>) => (
               <SortHeader key={c.value} label={c.label} on={sortBy === c.value} desc={sortDesc} onSort={() => (setSortBy(c.value), setSortDesc(sortBy === c.value ? !sortDesc : !!c.numeric))} />
             ))}
             <th className="sticky right-0 w-10 bg-surface" />
@@ -555,7 +555,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const gridDirs = shown.filter((e) => e.kind === 'dir')
   const gridFiles = shown.filter((e) => e.kind === 'file')
   const check = (e: FsEntry) => (
-    <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={selected.has(e.path)} onChange={(ev) => select(e, ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} onClick={(ev) => ev.stopPropagation()} aria-label={t('files.browser.select', { name: e.name })} />
+    <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={selected.has(e.path)} onChange={(ev) => select(e, ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} onClick={(ev) => ev.stopPropagation()} aria-label={t('common.select_named', { name: e.name })} />
   )
   const gridBody = (
     <div className="grid gap-3">
@@ -721,7 +721,7 @@ function TableRow({ root, entry: e, searching, selected, dropTarget, job, rowPro
       onClick={(ev) => (ev.shiftKey || ev.metaKey || ev.ctrlKey ? onSelect(!selected, ev.shiftKey) : onOpen(ev.clientX, ev.clientY))}
     >
       <td className="pr-0!" onClick={(ev) => ev.stopPropagation()}>
-        <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('files.browser.select', { name: e.name })} checked={selected} onChange={(ev) => onSelect(ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} />
+        <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('common.select_named', { name: e.name })} checked={selected} onChange={(ev) => onSelect(ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} />
       </td>
       <td className="max-w-[420px] min-w-[200px]">
         <NameCell root={root} entry={e} meta={meta} searching={searching} />
@@ -744,7 +744,7 @@ function PhoneRow({ root, entry: e, searching, selected, job, rowProps, onOpen, 
   const { onContextMenu } = rowProps as { onContextMenu: (ev: ReactMouseEvent) => void }
   return (
     <div ref={ref} className={`flex items-center gap-2 rounded-lg px-1 ${selected ? 'bg-accent-tint' : ''}`} onContextMenu={onContextMenu}>
-      <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" aria-label={t('files.browser.select', { name: e.name })} checked={selected} onChange={(ev) => onSelect(ev.target.checked, false)} />
+      <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" aria-label={t('common.select_named', { name: e.name })} checked={selected} onChange={(ev) => onSelect(ev.target.checked, false)} />
       <button className="flex min-w-0 flex-1 items-center gap-2.5 border-0 bg-transparent py-2 text-left text-inherit" onClick={(ev) => onOpen(ev.clientX, ev.clientY)}>
         <NameCell root={root} entry={e} meta={meta} searching={searching} sub={<SubLine entry={e} meta={meta} job={job} />} />
       </button>
@@ -791,7 +791,7 @@ function SubLine({ entry, meta, job }: { entry: FsEntry; meta: FileMeta | undefi
   return (
     <span className="block truncate text-[12px] text-ink-3">
       {parts.join(' · ')}
-      {job && <span className={job.status === 'completed' ? 'text-good' : job.status === 'cancelled' ? '' : 'text-bad'}> · {job.status === 'completed' ? t('files.browser.printed') : job.status === 'cancelled' ? t('files.outcome.cancelled') : job.status === 'in_progress' ? t('files.outcome.printing') : t('files.outcome.failed')}</span>}
+      {job && <span className={job.status === 'completed' ? 'text-good' : job.status === 'cancelled' ? '' : 'text-bad'}> · {job.status === 'completed' ? t('files.browser.printed') : job.status === 'cancelled' ? t('files.outcome.cancelled') : job.status === 'in_progress' ? t('common.printing') : t('files.outcome.failed')}</span>}
     </span>
   )
 }

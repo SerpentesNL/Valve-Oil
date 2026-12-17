@@ -42,7 +42,6 @@
     "level": "Level",
     "shake": "Shake",
     "hz": "{{value}} Hz",
-    "frequency": "Frequency",
     "stop": "Stop",
     "hold": "Hold",
     "tap": "Tap test",

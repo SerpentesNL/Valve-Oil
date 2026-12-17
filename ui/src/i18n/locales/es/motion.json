@@ -42,7 +42,6 @@
     "level": "Nivel",
     "shake": "Agitar",
     "hz": "{{value}} Hz",
-    "frequency": "Frecuencia",
     "stop": "Detener",
     "hold": "Mantener",
     "tap": "Prueba de golpe",

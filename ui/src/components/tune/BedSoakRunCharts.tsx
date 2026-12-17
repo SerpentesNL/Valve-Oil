@@ -16,7 +16,7 @@ export const BedSoakRunCharts = memo(function BedSoakRunCharts({ run, temps, mil
   const timeLabel = (minutes: number) => (minutes < 0 ? t('tune.soak.time_before', { time: bedSoakClock(-minutes * 60) }) : t('tune.soak.time_after', { time: bedSoakClock(minutes * 60) }))
 
   const degrees = (v: number) => `${v.toFixed(1)} °C`
-  const temperature: BedSoakChartSeries[] = [{ name: t('tune.soak.bed'), color: BedSoakColors.bed, format: degrees, data: temps.filter((s) => s[1] != null).map((s) => ({ x: s[0] / 60, y: s[1] ?? 0 })) }]
+  const temperature: BedSoakChartSeries[] = [{ name: t('common.bed'), color: BedSoakColors.bed, format: degrees, data: temps.filter((s) => s[1] != null).map((s) => ({ x: s[0] / 60, y: s[1] ?? 0 })) }]
   if (temps.some((s) => s[2] != null)) temperature.push({ name: t('common.chamber'), color: BedSoakColors.chamber, format: degrees, data: temps.filter((s) => s[2] != null).map((s) => ({ x: s[0] / 60, y: s[2] ?? 0 })) })
 
   const temperatureEvents: BedSoakChartEvent[] = []
@@ -47,7 +47,7 @@ export const BedSoakRunCharts = memo(function BedSoakRunCharts({ run, temps, mil
   const common = { xMin, xMax, timeLabel, hoverX, onHover: setHoverX }
   return (
     <div className="grid min-w-0 gap-3">
-      <BedSoakChart title={t('tune.soak.chart_temperature')} unit="°C" series={temperature} events={temperatureEvents} references={[{ y: run.settings.bed }, ...(run.settings.chamber ? [{ y: run.settings.chamber }] : [])]} height={150} {...common} />
+      <BedSoakChart title={t('common.temperature')} unit="°C" series={temperature} events={temperatureEvents} references={[{ y: run.settings.bed }, ...(run.settings.chamber ? [{ y: run.settings.chamber }] : [])]} height={150} {...common} />
       <BedSoakChart title={t('tune.soak.chart_movement')} unit="µm" series={movement} events={movementEvents} height={150} {...common} />
       <BedSoakChart
         title={t('tune.soak.chart_still_moving')}

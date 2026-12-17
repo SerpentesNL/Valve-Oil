@@ -148,7 +148,7 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
         ))}
         <span className="flex-1" />
         {downloadHref && (
-          <a className="iconbtn" href={downloadHref} download={file!.split('/').pop()} title={t('tune.shared.download')} aria-label={t('tune.shared.download')}>
+          <a className="iconbtn" href={downloadHref} download={file!.split('/').pop()} title={t('common.download')} aria-label={t('common.download')}>
             <Download size={15} />
           </a>
         )}

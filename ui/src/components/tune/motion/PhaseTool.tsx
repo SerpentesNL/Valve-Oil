@@ -349,7 +349,7 @@ function Running({ status, progress, harmonics }: { status: PhaseStatus; progres
           </span>
           <span className="flex-1" />
           <button className="btn btn-sm btn-danger" disabled={stopping} onClick={stop}>
-            {stopping ? <Spinner size={12} /> : <Square size={12} />} {stopping ? t('tune.phase.stopping') : t('tune.phase.stop')}
+            {stopping ? <Spinner size={12} /> : <Square size={12} />} {stopping ? t('tune.phase.stopping') : t('common.stop')}
           </button>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuemin={0} aria-valuemax={p?.total ?? 0} aria-valuenow={p?.done ?? 0}>
@@ -463,10 +463,10 @@ function ReportActions({ entry, onDeleted }: { entry: ReportEntry; onDeleted: ()
   }
   return (
     <span className="flex items-center gap-1">
-      <a className="iconbtn" href={client.fileUrl(PHASE_ROOT, entry.path)} download={entry.filename} title={t('tune.shared.download')} aria-label={t('tune.phase.download_named', { name: entry.filename })}>
+      <a className="iconbtn" href={client.fileUrl(PHASE_ROOT, entry.path)} download={entry.filename} title={t('common.download')} aria-label={t('tune.phase.download_named', { name: entry.filename })}>
         <Download size={16} />
       </a>
-      <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('tune.phase.delete_named', { name: entry.filename })} onClick={remove}>
+      <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: entry.filename })} onClick={remove}>
         <Trash2 size={16} />
       </button>
     </span>

@@ -233,7 +233,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[180px] flex-1">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <input className="field pl-8!" type="search" placeholder={t('spoolman.select.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} onFocus={(e) => e.target.select()} />
+            <input className="field pl-8!" type="search" placeholder={t('common.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} onFocus={(e) => e.target.select()} />
           </label>
           {sorting && (
             <div className="flex items-center gap-1">

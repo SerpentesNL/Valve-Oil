@@ -71,7 +71,7 @@ export function GcodePreview({ path }: { path: string }) {
   return (
     <>
       <PageHeader title={title}>
-        {printing && <span className="pill tone-accent">{t('preview.printing')}</span>}
+        {printing && <span className="pill tone-accent">{t('common.printing')}</span>}
         {meta?.size != null && <span className="chip num hidden sm:inline-flex">{fmtBytes(meta.size)}</span>}
         {meta?.slicer && <span className="chip hidden sm:inline-flex">{meta.slicer}</span>}
         {data && meta?.size != null && meta.modified != null && (

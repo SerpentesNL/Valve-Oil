@@ -68,7 +68,7 @@ function RunActions({ run, onDeleted }: { run: ResultRun; onDeleted: () => void 
   return (
     <span className="flex items-center gap-1">
       {run.entries.map((e) => (
-        <a key={e.path} className={`iconbtn ${run.entries.length > 1 ? "w-auto! grid-flow-col gap-0.5 px-1.5" : ""}`} href={resultUrl(e.path)} download={e.filename} title={t('tune.shared.download')} aria-label={t('tune.shaketune.download_named', { name: e.filename })}>
+        <a key={e.path} className={`iconbtn ${run.entries.length > 1 ? "w-auto! grid-flow-col gap-0.5 px-1.5" : ""}`} href={resultUrl(e.path)} download={e.filename} title={t('common.download')} aria-label={t('tune.shaketune.download_named', { name: e.filename })}>
           <Download size={16} />
           {run.entries.length > 1 && <span className="text-[11px] font-bold">{e.label?.toUpperCase()}</span>}
         </a>

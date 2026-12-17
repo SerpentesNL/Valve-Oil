@@ -35,7 +35,6 @@
     "klipper_unknown": "Klipper állapota ismeretlen",
     "klipper_state": "Klipper {{state}}",
     "printing": "Nyomtatás · {{pct}}%",
-    "paused": "Szünetel",
     "resuming": "Folytatás",
     "box_busy": "A Box foglalt",
     "busy": "Foglalt"
@@ -54,7 +53,6 @@
     "confirm_title": "Mented a beállításokat és újraindítod a Klippert?",
     "confirm_body": "A SAVE_CONFIG a printer.cfg fájlba írja a függő módosításokat, majd újraindítja a Klippert.",
     "changed": "Módosult · {{sections}}",
-    "confirm": "Mentés és újraindítás",
     "button": "Beállítások mentése"
   },
   "topbar": {
@@ -137,9 +135,7 @@
     "printed": "Nyomtatva",
     "printed_times": "{{n}}× nyomtatva",
     "cancelled": "Megszakítva",
-    "printing": "Nyomtatás",
     "failed": "Sikertelen",
-    "select": "{{name}} kiválasztása",
     "more_for": "Továbbiak · {{name}}"
   },
   "print": {
