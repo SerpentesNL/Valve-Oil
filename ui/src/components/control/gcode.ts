@@ -41,6 +41,8 @@ export function gcode(strings: TemplateStringsArray, ...values: unknown[]) {
 
 // A number Klipper misreads: `1e-7` is 1 and an E word, and `nan` and `inf` pass its range checks.
 const misreadNumberRegexp = /^[+-]?((\d+\.?\d*|\.\d+)e[+-]?\d+|nan|inf(inity)?)$/i
+// Parameters Klipper hands to a macro as text. VO_BOX_RFID_WRITE's COLORS takes hex colours, and 00E676 looks like 0e676.
+const textParams = new Set(['COLORS'])
 
 /**
  * The first word of a script with a number Klipper would misread, or null. Valve Oil UI writes its numbers with
@@ -53,6 +55,7 @@ export function misreadGcodeNumber(script: string): string | null {
     if (!command || getParamNameForRawGcodeCommand(command.toUpperCase())) continue
     for (const word of words) {
       const equals = word.indexOf('=')
+      if (equals > 0 && textParams.has(word.slice(0, equals).toUpperCase())) continue
       if (misreadNumberRegexp.test(equals >= 0 ? word.slice(equals + 1) : word.slice(1))) return word
     }
   }
@@ -120,6 +123,12 @@ export function moveGcode(movement: Partial<Record<'X' | 'Y' | 'Z', number>>, ra
 }
 
 /** An extrude (positive) or retract (negative) move, as Fluidd sends it. Rate is mm/s. */
+/** Whether a G28 homes Z, which on a paused print would bring the nozzle down at the bed's centre, onto the part. */
+export const homesZ = (command: string) => command.trim() === 'G28' || /\bZ\b/i.test(command)
+
+/** Moves the Z offset by `d`, moving the nozzle with it once Z is homed. */
+export const zAdjustGcode = (d: number, zHomed: boolean) => gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`
+
 export function extrudeGcode(amount: number, rate: number, clientMacro: string | null) {
   if (clientMacro) return gcode`${clientMacro.toUpperCase()} E=${amount} F=${rate * 60}`
   return gcode`SAVE_GCODE_STATE NAME=_ui_retract\nM83\nG1 E${amount} F${rate * 60}\nRESTORE_GCODE_STATE NAME=_ui_retract`

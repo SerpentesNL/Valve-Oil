@@ -2,8 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, ChevronDown, Gauge, House, Move as MoveIcon, Pipette, Snowflake, Wrench } from 'lucide-react'
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
 import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
-import { usePrinting } from '../../state/job'
-import { extrudeGcode, gcode, moveGcode, zEnds } from './gcode'
+import { useJobActive, usePrinting } from '../../state/job'
+import { extrudeGcode, gcode, homesZ, moveGcode, zAdjustGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
@@ -49,15 +49,16 @@ export function ToolheadCard() {
   const homed = useHomedAxes()
   const homing = useHoming()
   const printing = usePrinting()
+  // While a print is paused, homing Z or turning the motors off would lose the position RESUME goes back to.
+  const active = useJobActive()
   // Until Klipper has answered on this connection, the card shows its last state and nothing moves.
   const ready = useKlippyReady()
-  const locked = printing || !ready
   const steppersOn = useSteppersOn()
   const clientMacro = useClientMacro()
   const { step } = usePrefs()
   const zUp = useZUp()
   const move = (axis: 'X' | 'Y' | 'Z', dir: 1 | -1, Icon: typeof ArrowUp, text: string, label = text, sub?: string) => (
-    <Jog label={label} text={text} sub={sub} icon={<Icon size={18} />} disabled={locked || !homed.includes(axis.toLowerCase())} onClick={() => jogAxis(axis, dir * (axis === 'Z' ? Math.min(step, Z_STEP_MAX) : step), axisSpeed(axis), clientMacro)} />
+    <Jog label={label} text={text} sub={sub} icon={<Icon size={18} />} disabled={printing || !ready || !homed.includes(axis.toLowerCase())} onClick={() => jogAxis(axis, dir * (axis === 'Z' ? Math.min(step, Z_STEP_MAX) : step), axisSpeed(axis), clientMacro)} />
   )
   // Z+ moves the bed down and Z− moves it up; the buttons say which, whichever way "Invert Z control" puts them.
   const zJog = (dir: 1 | -1, Icon: typeof ArrowUp) =>
@@ -72,7 +73,7 @@ export function ToolheadCard() {
         <span className="ax">Z {end.z}</span>
       </button>
     )
-  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={locked} onClick={() => sendHome(command)} />
+  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={!ready || (homesZ(command) ? active : printing)} onClick={() => sendHome(command)} />
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   return (
     <Card
@@ -113,14 +114,14 @@ export function ToolheadCard() {
             <div className="section-label mb-1.5">{t('control.toolhead.home')}</div>
             <div className="flex flex-wrap gap-1.5">
               {['X', 'Y', 'Z'].map((a) => (
-                <button key={a} className="btn btn-sm" disabled={locked} onClick={() => sendHome(`G28 ${a}`)}>
+                <button key={a} className="btn btn-sm" disabled={!ready || (homesZ(a) ? active : printing)} onClick={() => sendHome(`G28 ${a}`)}>
                   {a}
                 </button>
               ))}
-              <button className="btn btn-sm btn-primary" disabled={locked} onClick={() => sendHome('G28')}>
+              <button className="btn btn-sm btn-primary" disabled={active || !ready} onClick={() => sendHome('G28')}>
                 <House size={13} /> {t('control.toolhead.home_all')}
               </button>
-              <button className="btn btn-sm" disabled={locked || !steppersOn} onClick={() => send('M84')}>
+              <button className="btn btn-sm" disabled={active || !ready || !steppersOn} onClick={() => send('M84')}>
                 {t('control.toolhead.motors_off')}
               </button>
             </div>
@@ -275,8 +276,7 @@ export function useToolItems() {
   const homed = usePrinter((s) => s.status.toolhead?.homed_axes === 'xyz')
   const printing = usePrinting()
   const ready = useKlippyReady()
-  const locked = printing || !ready
-  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: locked || tool.disabled } : null))
+  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: printing || !ready || tool.disabled } : null))
 }
 
 /** The Tools menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them. */
@@ -412,7 +412,7 @@ export function useZOffsetControls() {
   return {
     probe: useHasCommand('Z_OFFSET_APPLY_PROBE'),
     endstop: useHasCommand('Z_OFFSET_APPLY_ENDSTOP'),
-    adjust: (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`),
+    adjust: (d: number) => send(zAdjustGcode(d, zHomed)),
     clear: `SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`,
   }
 }
