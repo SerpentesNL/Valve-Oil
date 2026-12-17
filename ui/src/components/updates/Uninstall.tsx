@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CircleCheck, CircleX, ExternalLink, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
 import { Dialog, Notice } from '../ui'
+import { CardRow } from './CardRow'
 import { LogoMark } from '../Logo'
 import { JobView, RunningBox } from '../settings/job-view'
 import { rootUrl } from '../../lib/links'
@@ -20,11 +21,15 @@ import { t, type MessageKey } from '../../i18n'
 // Uninstall's own reasons; the rest are Update now's, worded the same.
 const OWN_BLOCKERS = ['firmware_update_pending', 'installer_missing']
 
-function blockedText(blockedBy: VoStatusBlocker[]) {
+/**
+ * Why an action can't run now. A recovery is shown as the printer says it, as its message names what to run first; a
+ * code this page doesn't word is shown as the printer says it too. `own` is Uninstall's own reasons.
+ */
+export function blockedText(blockedBy: VoStatusBlocker[], own: string[] = []) {
   if (blockedBy.length === 0) return t('updates.blocked.none')
   return blockedBy
     .map((b) =>
-      OWN_BLOCKERS.includes(b.code)
+      own.includes(b.code)
         ? t(`updates.uninstall.blocked.${b.code}` as MessageKey)
         : VO_UPDATE_NOW_BLOCKERS.includes(b.code)
           ? t(`updates.blocked.code.${b.code}` as MessageKey)
@@ -46,23 +51,20 @@ export function UninstallRow({ s }: { s: ValveOilState }) {
 
   return (
     <>
-      <div className="sep my-2" />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-1">
-        <div className="min-w-[180px] flex-1">
-          <div className="font-medium">{t('updates.uninstall.title')}</div>
-          <div className="text-[12.5px] text-ink-3">{t('updates.uninstall.sub')}</div>
-        </div>
-        <div className="ml-auto grid max-w-[320px] justify-items-end gap-1">
+      <CardRow
+        title={t('updates.uninstall.title')}
+        sub={t('updates.uninstall.sub')}
+        action={
           <button className="btn btn-sm btn-danger" disabled={disabled} onClick={() => setConfirm(true)}>
             {u.pending ? <LoaderCircle size={13} className="spin" /> : <Trash2 size={13} />}
             {t('updates.uninstall.button')}
           </button>
-          {!offer.allowed && <div className="text-right text-[12px] text-ink-3">{blockedText(offer.blocked_by)}</div>}
-        </div>
-      </div>
+        }
+        note={!offer.allowed && blockedText(offer.blocked_by, OWN_BLOCKERS)}
+      />
       {u.error && (
         <Notice tone="bad" onClose={clearUninstallError}>
-          {u.blockedBy.length > 0 ? t('updates.uninstall.blocked_now', { reasons: blockedText(u.blockedBy) }) : t('updates.uninstall.error', { error: u.error })}
+          {u.blockedBy.length > 0 ? t('updates.uninstall.blocked_now', { reasons: blockedText(u.blockedBy, OWN_BLOCKERS) }) : t('updates.uninstall.error', { error: u.error })}
         </Notice>
       )}
 
@@ -89,10 +91,9 @@ export function UninstallRow({ s }: { s: ValveOilState }) {
         }
       >
         <div className="grid gap-3">
-          <div className="tone-warn flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-            <TriangleAlert size={16} className="mt-0.5 flex-none" />
-            <span className="text-ink">{t('updates.uninstall.confirm')}</span>
-          </div>
+          <Notice tone="warn" icon={<TriangleAlert size={16} />}>
+            {t('updates.uninstall.confirm')}
+          </Notice>
           <label className="flex items-start gap-2.5">
             <input type="checkbox" className="mt-1 h-4 w-4 flex-none accent-[var(--accent)]" checked={undoOptimizations} onChange={(e) => setUndoOptimizations(e.target.checked)} />
             <span>
