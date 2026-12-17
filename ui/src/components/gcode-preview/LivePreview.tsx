@@ -21,7 +21,7 @@ const AUTO_LOAD_BYTES = 25 * 1024 * 1024
  * The file being printed at its current layer, for Home's print card: fitted to the print, following the printer's
  * position, and opening the full preview when tapped. Renders nothing when no print is running.
  */
-export function LivePreview({ className = 'aspect-square' }: { className?: string }) {
+export function LivePreview({ className }: { className: string }) {
   const filename = usePrinter((s) => s.status.print_stats?.filename ?? '')
   const state = usePrinter((s) => s.status.print_stats?.state ?? 'standby')
   const active = !!filename && isActive(state)
@@ -54,7 +54,6 @@ export function LivePreview({ className = 'aspect-square' }: { className?: strin
       ) : data && data.moves.length > 0 ? (
         <a href={href('files', 'preview', ...path.split('/'))} aria-label={t('preview.live.open')} className="absolute inset-0 block">
           <PreviewCanvas
-            className="absolute inset-0"
             data={data}
             layers={layers}
             bounds={bounds}

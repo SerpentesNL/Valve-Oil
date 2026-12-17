@@ -19,8 +19,8 @@ export function Thumb({ filename, meta, size = 40, exists = true, className = ''
   )
 }
 
-export function StatusPill({ status, className = '' }: { status: string; className?: string }) {
-  return <span className={`pill tone-${statusTone(status)} px-2.5 py-0.5 text-[12px] ${className}`}>{statusLabel(status)}</span>
+export function StatusPill({ status }: { status: string }) {
+  return <span className={`pill tone-${statusTone(status)} px-2.5 py-0.5 text-[12px]`}>{statusLabel(status)}</span>
 }
 
 export function Swatches({ colors }: { colors: string[] }) {

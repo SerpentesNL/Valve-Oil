@@ -156,12 +156,12 @@ function SettingsCard({ onRenderSettings }: { onRenderSettings: () => void }) {
   )
 }
 
-/** A number setting that saves on Enter or leaving the field, when it's valid. */
-function NumField({ value, onSave, min = 0, max, above, unit, disabled, step }: { value: number; onSave: (v: number) => void; min?: number; max?: number; above?: number; unit?: string; disabled?: boolean; step?: number }) {
+/** A number setting that saves on Enter or leaving the field, when it's valid (0 or more). */
+function NumField({ value, onSave, unit, disabled }: { value: number; onSave: (v: number) => void; unit?: string; disabled?: boolean }) {
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? String(value)
   const n = Number(text)
-  const valid = text.trim() !== '' && Number.isFinite(n) && n >= min && (max == null || n <= max) && (above == null || n > above)
+  const valid = text.trim() !== '' && Number.isFinite(n) && n >= 0
   const commit = () => {
     if (draft != null && valid && n !== value) onSave(n)
     setDraft(null)
@@ -172,7 +172,6 @@ function NumField({ value, onSave, min = 0, max, above, unit, disabled, step }: 
         className="field num text-right"
         inputMode="decimal"
         value={text}
-        step={step}
         disabled={disabled}
         aria-invalid={!valid}
         style={{ paddingRight: unit ? 16 + unit.length * 7.5 : undefined, ...(valid ? {} : { boxShadow: 'inset 0 0 0 1.5px var(--crimson)' }) }}
