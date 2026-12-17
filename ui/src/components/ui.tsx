@@ -352,7 +352,7 @@ export function Choices<T extends string | number>({ value, options, onChange, d
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map((o) => (
-        <button key={String(o.value)} type="button" disabled={disabled} className={`choice ${o.value === value ? 'on' : ''}`} onClick={() => onChange(o.value)}>
+        <button key={String(o.value)} type="button" disabled={disabled} className={`choice ${o.value === value ? 'on' : ''}`} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

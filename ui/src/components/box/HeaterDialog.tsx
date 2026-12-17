@@ -181,11 +181,11 @@ function TurnOffAfter({ value, timed, shown, onChange }: { value: TurnOff; timed
     <div className="hd-field">
       <span className="k">{t('box.heater.turn_off_after')}</span>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" className={`choice ${never ? 'on' : ''}`} onClick={() => onChange('never')}>
+        <button type="button" className={`choice ${never ? 'on' : ''}`} aria-pressed={never} onClick={() => onChange('never')}>
           {t('common.never')}
         </button>
         {HOURS.map((h) => (
-          <button key={h} type="button" className={`choice ${value === h ? 'on' : ''}`} onClick={() => onChange(h)}>
+          <button key={h} type="button" className={`choice ${value === h ? 'on' : ''}`} aria-pressed={value === h} onClick={() => onChange(h)}>
             {t('box.heater.hours', { h })}
           </button>
         ))}
