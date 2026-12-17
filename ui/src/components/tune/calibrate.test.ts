@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { acceptedScrews, configScrews, consoleLines, formatOffset, formatTurn, lastProbeAccuracy, probingScrew, sampleScale, screwSummary, tiltScrews } from './calibrate'
+import { acceptedScrews, configScrews, consoleLines, endstopStates, formatOffset, formatTurn, lastProbeAccuracy, probingScrew, sampleScale, screwSummary, tiltScrews } from './calibrate'
 import { meshProfiles, meshScale, meshStats } from './mesh'
 
 const lines = (...texts: string[]) => consoleLines(texts.map((text, time) => ({ text, time })))
@@ -160,5 +160,21 @@ describe('meshScale', () => {
     expect(s.zMin).toBeCloseTo(-0.15)
     expect(s.zMax).toBeCloseTo(0.15)
     expect([s.zBoxMin, s.zBoxMax]).toEqual([-1, 1])
+  })
+})
+
+describe('endstopStates', () => {
+  it('shows a Refresh until the printer reports a newer query, then that query', () => {
+    const before = { x: 'open', y: 'open', z: 'open' }
+    const refreshed = { states: { x: 'TRIGGERED', y: 'open', z: 'open' }, over: JSON.stringify(before) }
+    expect(endstopStates(before, refreshed)).toEqual({ x: 'TRIGGERED', y: 'open', z: 'open' })
+    // QUERY_ENDSTOPS typed in the console later.
+    expect(endstopStates({ x: 0, y: 1, z: 0 }, refreshed)).toEqual({ x: 'open', y: 'TRIGGERED', z: 'open' })
+  })
+
+  it('shows the last query when there was no Refresh, and nothing before any query', () => {
+    expect(endstopStates({ x: 'TRIGGERED', y: 0 }, null)).toEqual({ x: 'TRIGGERED', y: 'open' })
+    expect(endstopStates(undefined, null)).toBeNull()
+    expect(endstopStates(undefined, { states: { x: 'open' }, over: 'null' })).toEqual({ x: 'open' })
   })
 })

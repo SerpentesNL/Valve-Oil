@@ -33,7 +33,7 @@ class FakeSocket implements SocketLike {
   }
 }
 
-function setup({ hidden = false, token = 'tok' } = {}) {
+function setup({ hidden = false, token = 'tok' as string | Error } = {}) {
   const sockets: FakeSocket[] = []
   const timers: { fn: () => void; ms: number; id: number }[] = []
   const listeners = new Set<() => void>()
@@ -44,7 +44,10 @@ function setup({ hidden = false, token = 'tok' } = {}) {
   }
   let nextId = 1
   const env: LiveEnv = {
-    token: async () => token,
+    token: async () => {
+      if (token instanceof Error) throw token
+      return token
+    },
     url: (t) => socketUrl('/vo-status/live', 'http://printer.local', t),
     socket: (url) => {
       const s = new FakeSocket(url)
@@ -88,6 +91,14 @@ describe('live connection', () => {
 
   it('leaves the token out when Moonraker gives none', async () => {
     expect(socketUrl('/vo-status/live', 'https://printer.local', '')).toBe('wss://printer.local/vo-status/live')
+  })
+
+  it('opens the socket without a token when asking Moonraker for one fails, as the other services do', async () => {
+    const t = setup({ token: new Error('Moonraker refused') })
+    t.conn.start()
+    await flush()
+    expect(t.sockets.map((s) => s.url)).toEqual(['ws://printer.local/vo-status/live'])
+    expect(t.states).toEqual(['connecting'])
   })
 
   it('closes the socket when Motion is left, and doesn’t come back', async () => {
