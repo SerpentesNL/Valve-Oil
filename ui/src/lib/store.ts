@@ -24,6 +24,9 @@ export function createStore<T>(initial: T): Store<T> {
   }
 }
 
+/** A setter that merges `changes` into an object store's state. */
+export const patcher = <T extends object>(store: Store<T>) => (changes: Partial<T>) => store.set((s) => ({ ...s, ...changes }))
+
 export function shallowEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false

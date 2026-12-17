@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useTicking } from '../lib/browser'
 import { usePrinter } from './printer'
 import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
 import type { FileMeta, HistoryJob } from './files'
@@ -121,19 +122,9 @@ export function useBedDryHome() {
   return usePrinter(bedDryHome)
 }
 
-/** Renders again every 15 seconds while `on`, for a countdown worked out from the clock at each render. */
-export function useTicking(on: boolean) {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (!on) return
-    const t = setInterval(() => tick((n) => n + 1), 15_000)
-    return () => clearInterval(t)
-  }, [on])
-}
-
 /** A dry's seconds left, from the clock at each render, which runs again every 15 seconds while it dries. */
 export function useBedDryLeft(): number | null {
   const dry = useBedDry()
-  useTicking(dry != null)
+  useTicking(dry != null, 15_000)
   return dry ? bedDryLeft(dry, Date.now() / 1000) : null
 }

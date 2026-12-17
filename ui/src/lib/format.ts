@@ -1,4 +1,4 @@
-import { dateTimeFormat, t } from '../i18n'
+import { dateTimeFormat, locale, t } from '../i18n'
 
 export function fmtDuration(seconds: number | null | undefined): string {
   if (seconds == null || !isFinite(seconds) || seconds < 0) return '—'
@@ -14,6 +14,11 @@ export function fmtEta(remainingSeconds: number | null | undefined): string {
   if (remainingSeconds == null || !isFinite(remainingSeconds)) return '—'
   return dateTimeFormat({ hour: 'numeric', minute: '2-digit' }).format(Date.now() + remainingSeconds * 1000)
 }
+
+/** A date and time from epoch milliseconds, in the locale's medium date and short time. */
+export const fmtDateTime = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
+/** A time from epoch milliseconds, in the locale's short time. */
+export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { timeStyle: 'short' })
 
 export function fmtBytes(n: number): string {
   if (n < 1024) return t('common.bytes.b', { n })

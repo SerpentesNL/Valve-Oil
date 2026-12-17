@@ -4,7 +4,7 @@
 // While it runs, the page asks the service how it's going. Once the service has stopped answering and the page's own
 // version.json is gone (nginx then answers with Fluidd's page, or not found), Valve Oil UI has been removed, and the
 // page says so and leads to Fluidd. A printer that doesn't answer at all is still restarting its services.
-import { createStore, useStore } from '../lib/store'
+import { createStore, patcher, useStore } from '../lib/store'
 import { errorText } from '../lib/browser'
 import { parseVoStatus, parseVoStatusJob, type VoStatusBlocker, type VoStatusJob } from '../qidi/vo-status'
 import { blockedBy, poll, recentStatus, statusRequest, valveOil, type ValveOilState } from './valve-oil'
@@ -68,7 +68,7 @@ export const uninstall = createStore<UninstallState>({
   closed: null,
 })
 
-const patch = (changes: Partial<UninstallState>) => uninstall.set((s) => ({ ...s, ...changes }))
+const patch = patcher(uninstall)
 
 export const uninstallDisabled = (s: ValveOilState, u: UninstallState) => s.status?.uninstall?.allowed !== true || u.pending || s.reconnectingSince != null
 

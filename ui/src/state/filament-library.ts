@@ -1,7 +1,7 @@
 // Valve Oil's filament library (filament-library-model.ts), from the filament service the printer's nginx serves at
 // /vo-filaments/api. Two stores: the Box pickers' filaments, read from the service's QIDI shape, and the whole library
 // for the Filaments page. A change saved on the page updates both, so every picker offers it at once.
-import { createStore, useStore } from '../lib/store'
+import { createStore, patcher, useStore } from '../lib/store'
 import { client, onKlippyReady, printer, usePrinter, type PrinterState } from './printer'
 import type { Lists } from './box-model'
 import {
@@ -74,7 +74,7 @@ onKlippyReady(() => {
 export type LibraryState = { library: VoLibrary | null; loading: boolean; unavailable: boolean; busy: boolean }
 
 export const filamentLibrary = createStore<LibraryState>({ library: null, loading: false, unavailable: false, busy: false })
-const patch = (changes: Partial<LibraryState>) => filamentLibrary.set((s) => ({ ...s, ...changes }))
+const patch = patcher(filamentLibrary)
 
 export const useFilamentLibrary = () => useStore(filamentLibrary, (s) => s)
 

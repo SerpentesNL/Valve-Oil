@@ -10,7 +10,7 @@
 // While an update runs, a service that doesn't answer is taken to be restarting for it. Klipper's vo_printer_warnings
 // reads the same run record as the service and says while a run is going, so once Klipper has been ready for a while
 // without saying so, the page stops waiting: the update stopped (its own warning says so) or ended unseen.
-import { createStore, useStore } from '../lib/store'
+import { createStore, patcher, useStore } from '../lib/store'
 import { getRenamedItem, readIdList } from '../lib/storage'
 import { errorText, saveBlob, saveLocal } from '../lib/browser'
 import { client, printer, type PrinterState } from './printer'
@@ -145,7 +145,7 @@ export const valveOil = createStore<ValveOilState>({
   screenBlockedBy: [],
 })
 
-const patch = (changes: Partial<ValveOilState>) => valveOil.set((s) => ({ ...s, ...changes }))
+const patch = patcher(valveOil)
 
 // Valve Oil UI talks only to the Moonraker of the web server that served it. In development the dev server proxies
 // /vo-status to the printer or the fake (vite.config.ts), so the page's own origin is used there too.

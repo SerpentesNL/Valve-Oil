@@ -3,7 +3,7 @@
 // service is polled only while the Add-ons settings are shown: every 30 s, every 10 s while an add-on waits on a
 // sign-in, link, or approval, every 2 s while a change runs, and when a print starts or ends, which allows or blocks
 // changes.
-import { createStore, useStore } from '../lib/store'
+import { createStore, patcher, useStore } from '../lib/store'
 import { readIdList } from '../lib/storage'
 import { errorText, saveLocal } from '../lib/browser'
 import { client, printer } from './printer'
@@ -41,7 +41,7 @@ const OLD_DISMISSED_JOBS_KEY = 'tltg-addons.dismissed-jobs'
 const DISMISSED_JOBS_KEPT = 20
 
 export const addons = createStore<AddonsState>({ list: null, unavailable: false, failures: 0, pendingAction: null, actionErrors: {}, dismissedJobs: readIdList(DISMISSED_JOBS_KEY, OLD_DISMISSED_JOBS_KEY) })
-const patch = (changes: Partial<AddonsState>) => addons.set((s) => ({ ...s, ...changes }))
+const patch = patcher(addons)
 
 export function useAddons() {
   return useStore(addons, (s) => s)

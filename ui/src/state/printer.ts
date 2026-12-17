@@ -1,5 +1,6 @@
 import { MoonrakerClient, resolveMoonrakerOrigin, type ConnectionState } from '../moonraker/client'
 import { createStore, useStore } from '../lib/store'
+import { isRecord } from '../lib/json'
 import { readLocal, saveLocal } from '../lib/browser'
 import { misreadGcodeNumber } from '../components/control/gcode'
 import { t } from '../i18n'
@@ -258,7 +259,6 @@ function flush() {
 // (DEEP_COMPARISON_MODULES in its webhooks.py), so they merge all the way down, as extra.filament_info needs.
 // Every other object's fields arrive whole.
 const DEEP_MERGE = new Set(['multi_color_controller'])
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 function mergeChanges(prev: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...prev }
   for (const [k, v] of Object.entries(next)) {

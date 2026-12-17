@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { deepEqual, useStore } from '../lib/store'
 import { usePrinter, type PrinterState } from './printer'
-import { useTicking } from './job'
+import { useTicking } from '../lib/browser'
 import { ensureFilamentLists, filamentLists } from './filament-library'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxSlot } from '../qidi/qidi-box'
 import { qidiBoxTask } from '../qidi/qidi-box-task'
@@ -54,7 +54,7 @@ export function useBoxBusy() {
 
 /** heatLeft for a Box, from the clock at each render, which runs again every 15 seconds while the Box heats on a timer. */
 export function useHeatLeft(c: BoxClimate | undefined): number | null {
-  useTicking(!!c?.target && c.endsAt != null)
+  useTicking(!!c?.target && c.endsAt != null, 15_000)
   return heatLeft(c, Date.now() / 1000)
 }
 

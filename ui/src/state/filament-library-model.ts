@@ -6,6 +6,7 @@
 // import it directly; src/state/filament-library.ts adds the stores.
 
 import { parseQidiFilamentDatabase, qidiBoxSlotNumber, type QidiFilament } from '../qidi/qidi-box'
+import { isRecord, text } from '../lib/json'
 
 export type VoFilamentOrigin = 'valve_oil' | 'edited' | 'own' | 'retired'
 
@@ -54,12 +55,6 @@ export interface LibraryFilament extends QidiFilament {
 }
 
 const ORIGINS: readonly string[] = ['valve_oil', 'edited', 'own', 'retired']
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-)
-
-const text = (value: unknown): string => typeof value === 'string' ? value : ''
 
 const texts = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 
