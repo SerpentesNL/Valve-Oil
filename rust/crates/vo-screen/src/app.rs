@@ -43,8 +43,8 @@ use vo_common::{notify, paths};
 
 mod files;
 
-/// Exit status for a panel the VO screen can't draw on: the service doesn't restart it, and QIDI's app takes the
-/// screen.
+/// Exit status for a panel the VO screen can't draw on. The service doesn't restart it, and its fallback screen says
+/// why.
 pub const UNSUPPORTED_PANEL: u8 = 78;
 /// How long the warning to wait for a move shows at most; it goes as soon as the move finishes.
 const WAIT_SHOWN: Duration = Duration::from_millis(3500);

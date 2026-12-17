@@ -1,5 +1,10 @@
 # Changelog
 
+## 26.12.17.2
+- While Valve Oil is installed, the touchscreen always runs the [VO screen](docs/vo-screen.md). The installer no longer asks **Use the VO screen?**, `--keep-stock-screen` is gone, and Valve Oil UI's **Settings → Touchscreen** and the VO screen's **Settings → Screen** no longer switch to QIDI's app. A printer that kept QIDI's app moves to the VO screen at its next install or update, which says so. [Uninstalling](docs/install.md#uninstall) still gives the touchscreen back to QIDI's app.
+- When the VO screen keeps stopping, the touchscreen now says **The VO screen stopped**, with its last message and Valve Oil UI's address, instead of starting QIDI's app. **Try again** in Valve Oil UI's **Settings → Touchscreen** starts the VO screen again, as restarting the printer does. See [If the VO screen keeps stopping](docs/vo-screen.md#if-the-vo-screen-keeps-stopping).
+- An install or update on a printer whose touchscreen is neither 800x480 nor 480x272 now stops before it changes anything and says why, since the VO screen can't draw on it.
+
 ## 26.12.17.1
 - Valve Oil UI works better with screen readers. They now announce toasts, say which option in a row of choices is picked, and name the SSH console's find and paste fields. On Home's jog wheel, Space now presses the Home X and Y button as Enter does.
 - In Valve Oil UI's console, turning a filter on or off from the keyboard now keeps focus on it.

@@ -1,8 +1,8 @@
-//! The `ActiveState` of the units the status reports on (the update check's service and the touchscreen apps), read
-//! from systemd with one `systemctl is-active` for all of them, which needs no privilege. Kept for just under the status
-//! pages' 10 s poll, as each read starts a process, and read again after any action ([`forget`]). `is-active` asks
-//! systemd for each unit's `ActiveState` alone; `systemctl show` would have systemd send every property of each unit,
-//! which costs it more than the three `busctl` this replaced.
+//! The `ActiveState` of the units the status reports on (the update check's service and what draws on the touchscreen),
+//! read from systemd with one `systemctl is-active` for all of them, which needs no privilege. Kept for just under the
+//! status pages' 10 s poll, as each read starts a process, and read again after any action ([`forget`]). `is-active`
+//! asks systemd for each unit's `ActiveState` alone; `systemctl show` would have systemd send every property of each
+//! unit, which costs it more than the three `busctl` this replaced.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -14,6 +14,8 @@ use super::util::is_file;
 
 pub const CHECK_SERVICE: &str = "vo-auto-update.service";
 pub const VO_SCREEN: &str = "vo-screen.service";
+/// The VO screen's `OnFailure=` unit, active while its screen is up.
+pub const VO_SCREEN_FALLBACK: &str = "vo-screen-fallback.service";
 pub const QIDI_CLIENT: &str = "qidi-client.service";
 const CACHE_SECONDS: f64 = 9.0;
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -30,8 +32,8 @@ static STATES: Mutex<Cached> = Mutex::new(Cached {
     states: Vec::new(),
 });
 
-/// The units asked about: the update check's service only while its timer is installed, and the VO screen only while
-/// its unit is, as neither can run without it.
+/// The units asked about: the update check's service only while its timer is installed, and the VO screen and its
+/// fallback each only while its unit is, as none can run without it.
 fn asked() -> Vec<&'static str> {
     let mut units = Vec::new();
     if is_file(super::timer::TIMER) {
@@ -39,6 +41,9 @@ fn asked() -> Vec<&'static str> {
     }
     if is_file(super::screen::UNIT_FILE) {
         units.push(VO_SCREEN);
+    }
+    if is_file(super::screen::FALLBACK_UNIT_FILE) {
+        units.push(VO_SCREEN_FALLBACK);
     }
     units.push(QIDI_CLIENT);
     units

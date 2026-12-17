@@ -2,29 +2,21 @@
 
 [← Back to the README](../README.md)
 
-Valve Oil can run its own app on the printer's touchscreen in place of QIDI's. Three names mean three different things here:
+Valve Oil runs its own app on the printer's touchscreen in place of QIDI's. Three names mean three different things here:
 
 - **VO screen**: Valve Oil's touchscreen app, on the printer's own screen.
 - **VO UI**: [Valve Oil UI](valve-oil-ui.md), the web interface at `http://<your printer's ip>/valve-oil/`.
-- **VO remote screen**: the live picture of the touchscreen in Valve Oil UI's [Printer screen](valve-oil-ui.md#printer-screen) window and Fluidd's [Printer screen](fluidd.md#printer-screen) card. It shows whichever app is on the touchscreen.
-
-QIDI's touchscreen app stays on the printer, so you can go back to it at any time.
+- **VO remote screen**: the live picture of the touchscreen in Valve Oil UI's [Printer screen](valve-oil-ui.md#printer-screen) window and Fluidd's [Printer screen](fluidd.md#printer-screen) card. It shows whatever is on the touchscreen.
 
 ## Which app is on the touchscreen
 
-A new install puts the VO screen on the touchscreen. To keep QIDI's app instead, answer **Keep QIDI's app** when the installer asks **Use the VO screen?**, or install with `--keep-stock-screen`. A printer that had Valve Oil before the VO screen gets it too, at its next update of any kind, without being asked. To keep QIDI's app there, update with `~/valve-oil/install.sh --keep-stock-screen`, or switch back afterwards. The USB installer's **Change settings** asks again, and `--use-vo-screen` or `--keep-stock-screen` answers without asking. After that, updates, automatic updates, and QIDI firmware updates keep the app you chose.
+While Valve Oil is installed, the touchscreen runs the VO screen. QIDI's touchscreen app stays on the printer, and [uninstalling Valve Oil](install.md#uninstall) gives the touchscreen back to it. Starting QIDI's app does nothing while Valve Oil is installed, including **Start** or **Restart** on `qidi-client` in Fluidd's or Valve Oil UI's services list.
 
-The VO screen draws on 800x480 and 480x272 touchscreens.
+A printer that kept QIDI's app with an earlier release moves to the VO screen at its next update of any kind, and the update says so.
 
-Only the app you chose runs. Starting the other one does nothing, including **Start** or **Restart** on `qidi-client` in Fluidd's or Valve Oil UI's services list while the VO screen is chosen.
+The VO screen draws on 800x480 and 480x272 touchscreens. On a touchscreen of another size, the installer stops before it changes anything and says `Valve Oil can't be installed on this printer, because the VO screen draws only on 800x480 and 480x272 touchscreens`, followed by the touchscreen's size.
 
-While an install, a [QIDI firmware update](install.md#qidi-firmware-updates), or a board flash has the touchscreen, it shows Valve Oil's install screen, and the app you chose comes back when it ends. On a Q2 the install screen is drawn scaled down to fit its touchscreen.
-
-## Switching
-
-Switch in Valve Oil UI's **Settings → Touchscreen**, or in the VO screen's **Settings → Screen**. Fluidd and QIDI's app don't have the switch, so to come back from QIDI's app, use Valve Oil UI. The touchscreen goes dark for a few seconds while one app stops and the other starts, and the app you chose stays through restarts and updates.
-
-Switching isn't possible while a print is running, paused, or starting, while Valve Oil is installing, updating, or checking for updates, or while a QIDI firmware update hasn't finished. **Settings → Touchscreen** says which one is stopping it.
+While an install, a [QIDI firmware update](install.md#qidi-firmware-updates), or a board flash has the touchscreen, it shows Valve Oil's install screen, and the VO screen comes back when it ends. On a Q2 the install screen is drawn scaled down to fit its touchscreen.
 
 ## Brightness and sleep
 
@@ -108,9 +100,9 @@ After a power cut, or a Klipper stop while a print is paused, Home offers to res
 
 ## If the VO screen keeps stopping
 
-When the VO screen stops again and again, or doesn't support the printer's touchscreen, QIDI's app takes the touchscreen until the printer restarts. **Settings → Touchscreen** in Valve Oil UI says so, with the VO screen's last message. **Try the VO screen again** starts it once more, and restarting the printer does too. The VO screen stays your choice.
+When the VO screen stops again and again, or can't use the printer's touchscreen, the touchscreen says **The VO screen stopped**, with the VO screen's last message and the address of Valve Oil UI. QIDI's app doesn't take over. **Settings → Touchscreen** in Valve Oil UI shows the same message, and **Try again** starts the VO screen once more. Restarting the printer starts it again too. **Try again** shows only while the VO screen is stopped, and waits until a print or a Valve Oil install has finished.
 
-If it keeps happening, [report it](troubleshooting.md#reporting-a-problem) with the support bundle and the message Valve Oil UI shows. A [community-supported printer](community-printers.md) whose touchscreen the VO screen doesn't know gets QIDI's app this way.
+If it keeps happening, [report it](troubleshooting.md#reporting-a-problem) with the support bundle and the message Valve Oil UI shows.
 
 ## Installing from a USB drive
 

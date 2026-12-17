@@ -89,9 +89,9 @@ class Status(StatusCase):
             "klipper": {"available": False, "unavailable_reason": "not installed", "selected": "qidi",
                         "running": "qidi", "fallback_reason": None, "version": None, "restart_error": None,
                         "switch": {"to": "valve_oil", "allowed": False, "blocked_by": [NOT_AVAILABLE]}},
-            # Without the VO screen's unit, nothing asks systemd whether it runs, and the switch can't go to it.
-            "screen": {"selected": "valve_oil", "installed": False, "running": None, "fallback": None,
-                       "switch": {"to": "valve_oil", "allowed": False, "blocked_by": [
+            # Without the VO screen's unit, nothing asks systemd whether it runs, and it can't be tried again.
+            "screen": {"installed": False, "running": None, "fallback": None,
+                       "retry": {"allowed": False, "blocked_by": [
                            {"code": "vo_screen_unavailable",
                             "message": "the VO screen isn't installed on this printer yet"}]}},
             # No USB drive with Valve Oil for this printer (test_status_usb.py).

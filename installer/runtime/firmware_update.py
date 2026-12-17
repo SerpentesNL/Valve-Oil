@@ -74,8 +74,8 @@ LOG_NAME = "update.log"
 PACKAGE_LOG_NAME = "qidi-package.log"
 PACKAGE_LOG_TAIL_LINES = 20  # shown when dpkg fails
 SCHEMA = 1
-# The touchscreen app the operator chose, QIDI's or the VO screen, stopped and started through touchscreen.py: stopping
-# it stops whichever runs, and starting it starts the chosen one.
+# The touchscreen app, the VO screen or its fallback screen, or QIDI's app without the VO screen, stopped and started
+# through touchscreen.py. Stopping it stops whichever runs, and starting it starts the one that should run.
 TOUCHSCREEN = "touchscreen"
 QIDI_SERVICES = (TOUCHSCREEN, "klipper.service", "moonraker.service")  # stopped in this order
 KLIPPER_AND_MOONRAKER = ("moonraker.service", "klipper.service")

@@ -7,20 +7,25 @@ CHECKING_INSTALLED_PACKAGE = "checking installed package"
 PERFORMING_UNINSTALL_PREFLIGHT_CHECKS = "performing uninstall preflight checks"
 UNINSTALLING = "uninstalling"
 
-VO_SCREEN_PROMPT_INSTRUCTION = "Type Y/YES to use the VO screen, Valve Oil's touchscreen app, or N/NO to keep QIDI's app."
 QIDI_APP_NOT_STARTED = ("QIDI's touchscreen app could not be started: {reason} Start it with: "
                         "sudo systemctl start qidi-client.service")
-VO_SCREEN_SWITCHED = {"valve_oil": "The touchscreen shows the VO screen.", "qidi": "The touchscreen shows QIDI's app."}
-VO_SCREEN_SWITCH_REFUSED = "The touchscreen app wasn't switched: {reasons}."
-VO_SCREEN_SWITCH_FAILED = "The touchscreen app couldn't be switched: {reason}"
-VO_SCREEN_SWITCH_BLOCKERS = {
+# An install or update on a printer where an earlier release kept QIDI's app on the touchscreen.
+VO_SCREEN_REPLACES_QIDI_APP = ("The touchscreen shows the VO screen now. QIDI's touchscreen app comes back only if "
+                               "Valve Oil is uninstalled.")
+# An install or update on a touchscreen the VO screen can't draw on (vo_screen_service.unsupported_reason).
+VO_SCREEN_UNSUPPORTED_PANEL = ("Valve Oil can't be installed on this printer, because {reason}. Valve Oil's touchscreen "
+                               "app is the only one it runs. Nothing was changed.")
+VO_SCREEN_RETRIED = "The touchscreen shows the VO screen."
+VO_SCREEN_RETRY_FELL_BACK = "The VO screen didn't start, and the touchscreen shows the fallback screen."
+VO_SCREEN_RETRY_REFUSED = "The VO screen wasn't started again: {reasons}."
+VO_SCREEN_RETRY_FAILED = "The VO screen couldn't be started again: {reason}"
+VO_SCREEN_RETRY_BLOCKERS = {
     "printing": "a print is running, paused, or starting",
     "printer_state_unknown": "the printer's state can't be read",
     "installer_busy": "another installer run is in progress",
     "firmware_update_pending": "a QIDI firmware update is pending",
     "recovery_required": "an unfinished installer or board operation needs recovery first",
     "vo_screen_unavailable": "the VO screen isn't installed on this printer yet",
-    "vo_screen_unsupported_panel": "the VO screen can't draw on this printer's touchscreen",
 }
 SYSTEM_CHANGES_APPLYING = "Applying system changes. This can take a few minutes."
 SYSTEM_CHANGES_RESTORING = "Restoring system changes. This can take a few minutes."

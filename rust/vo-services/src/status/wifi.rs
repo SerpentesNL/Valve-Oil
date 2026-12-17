@@ -399,12 +399,12 @@ impl Wifi {
         Ok(self.body(Some(&live)))
     }
 
-    /// While the VO screen has the touchscreen, turn Wi-Fi off at this service's start when QIDI's switch is off, as
-    /// QIDI's app does at its own start, so the choice lasts through a reboot. Only on Ethernet: without it Wi-Fi stays
-    /// on and the switch is turned back on, so the printer stays on the network. Nothing is done while QIDI's app has
-    /// the touchscreen, as it applies its switch itself.
+    /// While the VO screen is installed, turn Wi-Fi off at this service's start when QIDI's switch is off, as QIDI's
+    /// app does at its own start, so the choice lasts through a reboot. It does so only on Ethernet. Without it Wi-Fi
+    /// stays on and the switch is turned back on, so the printer stays on the network. Nothing is done while QIDI's app
+    /// has the touchscreen, as it applies its switch itself.
     pub fn keep_switch_at_start(&self) {
-        if !adapter() || !super::screen::installed() || super::screen::choice() != "valve_oil" {
+        if !adapter() || !super::screen::installed() {
             return;
         }
         let wifi = self.clone();

@@ -19,11 +19,13 @@ import subprocess
 import threading
 from contextlib import contextmanager
 
-from .touchscreen import RUNNING_STATES, UNITS as TOUCHSCREEN_UNITS, VO_SCREEN
+from .touchscreen import QIDI_APP, RUNNING_STATES, VO_SCREEN
 
 # Stopped while a board is read or flashed, so nothing holds its port and nobody uses the printer: Klipper, the
 # touchscreen app (whichever of the two runs; only it starts again), and the update check's timer, under its name
 # before 26.11.22.3 too. scripts/flash_box_firmware.py and scripts/flash_thr_firmware.py list the same.
+# The VO screen's fallback screen isn't one of them. It holds no port and takes no touch, and once drawn it runs nothing.
+TOUCHSCREEN_UNITS = (VO_SCREEN, QIDI_APP)
 SERVICES = ("klipper.service", *TOUCHSCREEN_UNITS, "vo-auto-update.timer", "tltg-optimized-auto-update.timer")
 # May be absent: the timers, and the VO screen before an install or after an uninstall.
 OPTIONAL_SERVICES = frozenset({VO_SCREEN, "vo-auto-update.timer", "tltg-optimized-auto-update.timer"})
