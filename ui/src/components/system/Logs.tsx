@@ -233,8 +233,8 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
         </div>
         <div
           ref={pre}
-          className="code min-h-0 flex-1 overflow-auto rounded-xl bg-inset p-3 text-[12px] leading-[1.55]"
-          style={{ boxShadow: 'inset 0 0 0 1px var(--line)', minHeight: 240 }}
+          className="code well min-h-0 flex-1 overflow-auto rounded-xl p-3 text-[12px] leading-[1.55]"
+          style={{ minHeight: 240 }}
           onScroll={(e) => {
             const el = e.currentTarget
             atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40

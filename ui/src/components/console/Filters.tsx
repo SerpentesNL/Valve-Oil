@@ -90,7 +90,7 @@ export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () =>
       ) : (
         <div className="grid gap-1.5">
           {s.filters.map((f) => (
-            <div key={f.id} className="flex items-center gap-3 rounded-xl bg-inset px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            <div key={f.id} className="flex items-center gap-3 rounded-xl well px-3 py-2">
               <Toggle checked={f.enabled} onChange={(v) => attempt(() => s.setFilters(s.filters.map((x) => (x.id === f.id ? { ...x, enabled: v } : x))))} label={t('console.filters.use', { name: f.name })} />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{f.name}</div>

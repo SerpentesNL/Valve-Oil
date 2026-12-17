@@ -316,7 +316,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         </div>
       </div>
 
-      <div className="mt-3 rounded-xl bg-inset px-3.5 py-1 shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="mt-3 rounded-xl well px-3.5 py-1">
         <KV
           k={t('updates.card.release')}
           after={

@@ -755,7 +755,7 @@ function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: 
   const locked = isLocked(root, entry.path) || entry.permissions === 'r'
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      <span className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-md bg-inset shadow-[inset_0_0_0_1px_var(--line)]">{thumb ? <img src={thumb} alt="" loading="lazy" className="max-h-[90%] max-w-[90%] object-contain" /> : <EntryIcon entry={entry} />}</span>
+      <span className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-md well">{thumb ? <img src={thumb} alt="" loading="lazy" className="max-h-[90%] max-w-[90%] object-contain" /> : <EntryIcon entry={entry} />}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate font-medium" title={entry.path}>

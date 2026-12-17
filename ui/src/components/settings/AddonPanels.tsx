@@ -39,7 +39,7 @@ function Panel({ addon, unavailable, children }: { addon: VoAddon; unavailable?:
   const state = addon.service?.active ?? 'unknown'
   const service = Object.hasOwn(SERVICE, state) ? { label: t(`settings.addons.panel.service_state.${state}` as MessageKey), cls: SERVICE[state] } : { label: state, cls: 'text-warn' }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-0.5 rounded-[10px] bg-inset px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="grid min-w-0 grid-cols-1 gap-0.5 rounded-[10px] well px-3 py-2">
       <KV k={t('settings.addons.panel.service')}>
         <span className={`font-semibold ${service.cls}`}>{service.label}</span>
       </KV>

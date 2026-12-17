@@ -407,7 +407,7 @@ function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }
       ) : (
         <div className="grid gap-2.5">
           {list.map((d, i) => (
-            <div key={i} className="rounded-xl bg-inset p-3" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+            <div key={i} className="rounded-xl well p-3">
               <div className="mb-1 flex items-center gap-2 font-semibold">
                 <Cable size={14} className="text-accent-ink" />
                 {String(d.product ?? d.camera_name ?? d.device_name ?? d.device_path ?? t('system.overview.devices.device'))}

@@ -131,7 +131,7 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
       <div className="section-label mt-1">{t('system.diagnostics.editor.metrics')}</div>
       <div className="grid gap-2">
         {axis.metrics.map((m, i) => (
-          <div key={i} className="min-w-0 rounded-xl bg-inset" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+          <div key={i} className="min-w-0 rounded-xl well">
             <div className="flex items-center gap-2 px-3 py-2">
               <button className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
                 {open === i ? <ChevronDown size={15} /> : <ChevronRight size={15} />}

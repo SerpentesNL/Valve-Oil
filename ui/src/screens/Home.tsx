@@ -117,7 +117,7 @@ export function JobCard() {
   return (
     <section className="card grid content-start gap-3.5 @container">
       <div className="flex gap-3.5">
-        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well">
           {thumb ? (
             <>
               <img src={thumb} alt="" className="max-h-[90%] max-w-[90%] object-contain opacity-35 grayscale" />

@@ -283,7 +283,7 @@ export function useFilamentsRegions() {
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           {shown.map(({ f, d }) => (
-            <div key={f.id} className="flex items-center gap-2 rounded-xl bg-inset px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            <div key={f.id} className="flex items-center gap-2 rounded-xl well px-3 py-2">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="truncate font-semibold">{nameOf(d)}</span>

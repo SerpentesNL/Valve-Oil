@@ -85,7 +85,7 @@ export function FileRow({ path, last, count, onOpen }: { path: string; last?: Hi
   const outcome = outcomeLabel(last, count)
   return (
     <button ref={ref} onClick={onOpen} className="flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-1.5 py-1.5 text-left text-inherit hover:bg-hover">
-      <span className="grid h-10 w-10 flex-none place-items-center overflow-hidden rounded-md bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+      <span className="grid h-10 w-10 flex-none place-items-center overflow-hidden rounded-md well">
         {thumb ? <img src={thumb} alt="" loading="lazy" className="max-h-[90%] max-w-[90%] object-contain" /> : <Layers size={16} className="text-ink-3" />}
       </span>
       <span className="min-w-0 flex-1">

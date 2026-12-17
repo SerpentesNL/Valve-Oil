@@ -138,7 +138,7 @@ function ServiceRow({ name, active, sub, printing, locked }: { name: string; act
     if (result !== 'blocked') refreshSystemInfo()
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-inset px-3 py-2.5" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl well px-3 py-2.5">
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex flex-wrap items-center gap-2">
           <span className="code font-semibold text-ink">{name}</span>

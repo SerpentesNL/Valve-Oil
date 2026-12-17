@@ -14,7 +14,7 @@ export function Thumb({ filename, meta, size = 40, exists = true, className = ''
   const [failed, setFailed] = useState(false)
   const url = exists && !failed ? thumbnailUrl(filename, meta as FileMeta | null, size) : null
   return (
-    <span className={`grid flex-none place-items-center overflow-hidden rounded-lg bg-inset text-ink-3 ${className}`} style={{ width: size, height: size, boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+    <span className={`grid flex-none place-items-center overflow-hidden rounded-lg well text-ink-3 ${className}`} style={{ width: size, height: size }}>
       {url ? <img src={url} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setFailed(true)} /> : exists ? <FileText size={size * 0.45} /> : <FileX size={size * 0.45} />}
     </span>
   )

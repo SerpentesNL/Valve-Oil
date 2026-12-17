@@ -123,7 +123,7 @@ export function JobsCard() {
           {!wide && (
             <div className="grid gap-1.5">
               {rows.map((j) => (
-                <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 bg-inset p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }} onClick={() => setOpen(j.job_id)}>
+                <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 well p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} onClick={() => setOpen(j.job_id)}>
                   <Thumb filename={j.filename} meta={j.metadata} exists={j.exists} size={46} />
                   <span className="grid min-w-0 flex-1 gap-1">
                     <span className="truncate font-semibold">{displayName(j.filename)}</span>

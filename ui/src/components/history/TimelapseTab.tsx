@@ -57,7 +57,7 @@ function StatusCard({ onRender }: { onRender: () => void }) {
 
   return (
     <Card title={t('history.timelapse.status_title')} icon={<Film size={14} />} aside={count ? t('history.timelapse.frames', { count }) : undefined}>
-      <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-inset" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+      <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl well">
         {url ? (
           <img src={url} alt={t('history.timelapse.frame_n', { n: selected })} className="h-full w-full object-contain" style={{ filter: rendering ? `saturate(${progress}%)` : undefined }} />
         ) : (
@@ -315,7 +315,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
   const [broken, setBroken] = useState(false)
   const Icon = item.kind === 'archive' ? Archive : item.kind === 'image' ? ImageIcon : Film
   return (
-    <div className="overflow-hidden rounded-xl bg-inset" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+    <div className="overflow-hidden rounded-xl well">
       <button className="group relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'history.timelapse.open', { name: item.title })}>
         {item.poster && !broken ? <img src={fileUrl(item.poster.path)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} /> : <Icon size={30} />}
         {item.kind === 'video' && (
