@@ -6,7 +6,7 @@ import { AFTER, BEFORE, Caption, Panel, ChangeBars, ChartHead, DASH, DOT, Heatma
 import { HeadlineFigure, MotorRing, ToolheadTrace } from './PhaseHero'
 import { ConsoleSummary } from './ShakeTuneResults'
 import { ChangeHeatmap, LandscapeSurface } from './PhaseLandscape'
-import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, motorRing, nearestIndex, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
+import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, lineBins, motorRing, nearestIndex, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
 import { hasTables, type CalMotor, type CalibrationReport, type PhaseReport, type Profile, type VerifyMotor, type VerifyReport } from './phase-correction'
 import { t } from '../../i18n'
 
@@ -201,11 +201,7 @@ function SpectrumPanel({ m, harmonics }: { m: VerifyMotor; harmonics: number[] }
   const [i, setI] = useState(() => (worst != null ? nearestIndex(sp.speeds, worst) : 0))
   // The frequencies any speed has a line at, so the axis ends where the data does.
   const [x, j0, j1] = useMemo(() => {
-    const has = (j: number) => sp.off.some((r) => r[j] > 0) || sp.on.some((r) => r[j] > 0)
-    let a = 0
-    let b = sp.edges.length - 2
-    while (a < b && !has(a)) a++
-    while (b > a && !has(b)) b--
+    const [a, b] = lineBins(sp)
     return [binCenters(sp.edges).slice(a, b + 1), a, b] as const
   }, [sp])
   const speed = sp.speeds[i]
