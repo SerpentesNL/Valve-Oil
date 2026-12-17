@@ -106,7 +106,7 @@ function SettingRow({ setting, value, inUse, disabled, inactive }: { setting: Vo
           </button>
         </>
       )}
-      {changed && <ResetButton value={shownDefault(setting)} disabled={disabled} onClick={() => save(setting.default)} />}
+      {changed && <ResetButton value={shownValue(setting, setting.default)} disabled={disabled} onClick={() => save(setting.default)} />}
     </>
   )
   const className = inactive ? 'opacity-55' : ''
@@ -203,8 +203,6 @@ function MeshProfile({ value, disabled, onChange, label }: { value: string; disa
     </select>
   )
 }
-
-const shownDefault = (setting: VoValueSetting) => shownValue(setting, setting.default)
 
 function shownValue(setting: VoValueSetting, value: boolean | number | string) {
   if (setting.kind === 'switch') return t(value ? 'settings.printer.on' : 'settings.printer.off')

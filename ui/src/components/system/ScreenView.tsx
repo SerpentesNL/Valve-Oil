@@ -150,13 +150,8 @@ export function ScreenView({ control, onTouch, ref }: { control: boolean; onTouc
       if (closed || document.hidden || socket.current || connecting) return
       clearTimeout(timer)
       connecting = true
-      let token = ''
-      try {
-        // A one-shot token proves this session when Moonraker requires logins.
-        token = (await client.call<string>('access.oneshot_token')) ?? ''
-      } catch {
-        token = ''
-      }
+      // A one-shot token proves this session when Moonraker requires logins.
+      const token = await client.call<string>('access.oneshot_token').then((v) => v ?? '', () => '')
       connecting = false
       if (closed || document.hidden || socket.current) return
       const ws = new WebSocket(socketUrl(token))
