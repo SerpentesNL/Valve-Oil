@@ -1,9 +1,8 @@
 // History screen fakes: print history with QIDI-shaped metadata, Moonraker's job queue, and moonraker-timelapse (its
 // settings, frames during a print, renders, saved frames, and a `timelapse` folder of videos and thumbnails).
 //
-// Moonraker on the printers loads job_queue and timelapse; this adds them to server.info's components. The timelapse
-// folders are listed through server.files.list and get_directory and served at /server/files/timelapse/; other roots
-// fall through to the handlers this replaces.
+// The timelapse folders are listed through server.files.list and get_directory and served at /server/files/timelapse/;
+// other roots fall through to the handlers this wraps.
 
 // A 2 s, 128x72 H.264 test pattern, so the player has something real to play.
 const VIDEO = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAP1bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAyB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAIAAAABIAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAQAAABAAAAAAKYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACQ21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAgNzdGJsAAAAw3N0c2QAAAAAAAAAAQAAALNhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAIAASABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAAOWF2Y0MBZAAL/+EAG2dkAAuscgRCC/lwEQAAAwABAAADABAPFCmEYAEAB2joQ4E0siz9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAANoQAAAAAAAAAGHN0dHMAAAAAAAAAAQAAABAAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAACIY3R0cwAAAAAAAAAPAAAAAQAAEAAAAAABAAAgAAAAAAIAAAgAAAAAAQAAKAAAAAABAAAQAAAAAAEAAAAAAAAAAQAACAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAAAEAACgAAAAAAQAAEAAAAAABAAAAAAAAAAEAAAgAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAQAAAAAQAAAFRzdHN6AAAAAAAAAAAAAAAQAAAE6wAAASkAAAA/AAAAQwAAATQAAAB7AAAAUgAAAEkAAAE6AAAAgQAAAEwAAABOAAAAxwAAAKUAAABmAAAAmgAAABRzdGNvAAAAAAAAAAEAAAQlAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMgAAAAhmcmVlAAANqW1kYXQAAAKvBgX//6vcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY1IHIzMjIyIGIzNTYwNWEgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI1IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MTYgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDEzMyBtZT11bWggc3VibWU9MTAgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0yNCBjaHJvbWFfbWU9MSB0cmVsbGlzPTIgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0yIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9OCBiX3B5cmFtaWQ9MiBiX2FkYXB0PTIgYl9iaWFzPTAgZGlyZWN0PTMgd2VpZ2h0Yj0xIG9wZW5fZ29wPTAgd2VpZ2h0cD0yIGtleWludD0yNTAga2V5aW50X21pbj04IHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj00NS4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAACNGWIgQA/ip+cjQ570i7ILToBlV6WAMQrURNZV2arR4fvalki6BMgD7iYLUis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', 'base64')
@@ -251,7 +250,7 @@ export function install(fake) {
     broadcast('notify_timelapse_event', [started])
     ;(async () => {
       for (let p = 0; p <= 100; p += 10) {
-        await new Promise((r) => setTimeout(r, 450))
+        await fake.sleep(450)
         broadcast('notify_timelapse_event', [{ action: 'render', status: 'running', progress: p }])
       }
       const b = addRender(print, now(), 180000 + tl.frames * 3000)
@@ -289,28 +288,15 @@ export function install(fake) {
     fileEvent('delete_file', rel)
     return { item: { root: 'timelapse', path: rel }, action: 'delete_file' }
   }
-  // Chain onto whatever answers these for other roots (the core, or the Files plugin loaded earlier).
-  const handlers = fake.handlers
-  const prev = (m) => handlers[m]
-  const listPrev = prev('server.files.list')
-  const dirPrev = prev('server.files.get_directory')
-  const deletePrev = prev('server.files.delete_file')
-  const infoPrev = prev('server.info')
-  fake.handle({
-    'server.files.list': (p, ws) => (p.root === 'timelapse' ? listTimelapse() : p.root === 'timelapse_frames' ? frameList() : listPrev(p, ws)),
-    'server.files.get_directory': (p, ws) => {
-      const root = String(p.path ?? '').split('/')[0]
-      if (root !== 'timelapse' && root !== 'timelapse_frames') return dirPrev(p, ws)
-      const files = (root === 'timelapse' ? listTimelapse() : frameList()).map(({ path, ...f }) => ({ filename: path, ...f }))
-      return { dirs: [], files, disk_usage: { total: 7.2e9, used: 3.1e9, free: 4.1e9 }, root_info: { name: root, permissions: root === 'timelapse' ? 'rw' : 'r' } }
-    },
-    'server.files.delete_file': (p, ws) => (String(p.path).startsWith('timelapse/') ? deleteTimelapse(p.path.slice(10)) : deletePrev(p, ws)),
-    // Moonraker on the printers loads job_queue and timelapse, with their folders.
-    'server.info': async (p, ws) => {
-      const info = await infoPrev(p, ws)
-      return { ...info, components: [...new Set([...(info.components ?? []), 'job_queue', 'timelapse'])], registered_directories: [...new Set([...(info.registered_directories ?? []), 'timelapse', 'timelapse_frames'])] }
-    },
+  // Other roots go on to whatever answered these before (the Files plugin, loaded earlier).
+  fake.wrap('server.files.list', (p, ws, next) => (p.root === 'timelapse' ? listTimelapse() : p.root === 'timelapse_frames' ? frameList() : next(p, ws)))
+  fake.wrap('server.files.get_directory', (p, ws, next) => {
+    const root = String(p.path ?? '').split('/')[0]
+    if (root !== 'timelapse' && root !== 'timelapse_frames') return next(p, ws)
+    const files = (root === 'timelapse' ? listTimelapse() : frameList()).map(({ path, ...f }) => ({ filename: path, ...f }))
+    return { dirs: [], files, disk_usage: { total: 7.2e9, used: 3.1e9, free: 4.1e9 }, root_info: { name: root, permissions: root === 'timelapse' ? 'rw' : 'r' } }
   })
+  fake.wrap('server.files.delete_file', (p, ws, next) => (String(p.path).startsWith('timelapse/') ? deleteTimelapse(p.path.slice(10)) : next(p, ws)))
   function frameList() {
     return Array.from({ length: tl.frames }, (_, i) => ({ path: `frame${String(i + 1).padStart(6, '0')}.jpg`, modified: now() - (tl.frames - i) * 10, size: 140000, permissions: 'r' }))
   }

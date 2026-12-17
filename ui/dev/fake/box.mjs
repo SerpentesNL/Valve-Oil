@@ -157,13 +157,9 @@ export function install(fake) {
     return true
   })
 
-  const handlers = fake.handle({})
-  const core = handlers['printer.gcode.script']
-  fake.handle({
-    'printer.gcode.script': async (params, ws) => {
-      for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
-      return 'ok'
-    },
+  fake.wrap('printer.gcode.script', async (params, ws, core) => {
+    for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
+    return 'ok'
   })
 
   // Keep derived status in step with what the core changes: while a Box heater has a target, each of its empty slots
