@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Status } from './printer'
 import { fakeStorage } from './test-moonraker'
-import { answering, statusResponse, stubPage } from './test-page'
+import { answering, hanging, statusResponse, stubPage } from './test-page'
 
 const UPDATING_KEY = 'vo-status.updating-since'
 
@@ -102,4 +102,19 @@ it('does not let a delayed idle response overwrite a newly observed update', asy
 
   expect(await check).toBe('running')
   expect(updateRunningNow()).toBe(true)
+})
+
+it('counts a status poll that never answers as failed, and polls again', async () => {
+  const fetch = hanging()
+  stubPage(fetch)
+  const { watchValveOil, valveOil, statusReading, POLL_TIMEOUT_MS } = await import('./valve-oil')
+  const stop = watchValveOil()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetch).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(POLL_TIMEOUT_MS)
+  expect(valveOil.get().failures).toBe(1)
+  expect(statusReading()).toBe(false)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(fetch.mock.calls.length).toBeGreaterThan(1)
+  stop()
 })

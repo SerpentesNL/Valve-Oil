@@ -20,6 +20,10 @@ export function stubPage(fetch: unknown, page: { session?: Storage | ReturnType<
 export const answering = (result: Response | Error) =>
   vi.fn().mockImplementation(() => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)))
 
+/** A fetch that never answers and fails only when aborted, as over a kept-alive connection to a printer that went away. */
+export const hanging = () =>
+  vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))))
+
 /** The status service's answer, with an update running when `busy`. */
 export function statusResponse(busy: boolean) {
   return new Response(

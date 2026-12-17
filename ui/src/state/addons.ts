@@ -36,6 +36,8 @@ const FAILURES_BEFORE_UNAVAILABLE = 3
 // by itself after a few seconds, and stays cleared across reloads. The key is the fork's: both UIs share the origin. Jobs
 // closed under the key's old tltg- name stay closed.
 const SUCCESS_VISIBLE_MS = 8000
+/** How long a poll waits for its answer. */
+export const POLL_TIMEOUT_MS = 10_000
 const DISMISSED_JOBS_KEY = 'vo-addons.dismissed-jobs'
 const OLD_DISMISSED_JOBS_KEY = 'tltg-addons.dismissed-jobs'
 const DISMISSED_JOBS_KEPT = 20
@@ -106,14 +108,22 @@ export async function poll() {
   }
   const controller = new AbortController()
   abortController = controller
+  // A request over a kept-alive connection to a printer that went away may never settle, so it fails after a while.
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, POLL_TIMEOUT_MS)
   try {
     const list = parseVoAddonsList(await addonsRequest('/addons', 'GET', controller.signal))
-    if (controller.signal.aborted) return
-    if (list) setList(list)
+    if (abortController !== controller) return
+    if (list && !timedOut) setList(list)
     else onPollFailed()
   } catch {
-    if (controller.signal.aborted) return
+    if (abortController !== controller) return
     onPollFailed()
+  } finally {
+    clearTimeout(timeout)
   }
   if (abortController === controller) abortController = null
   schedule()

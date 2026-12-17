@@ -166,6 +166,8 @@ export const blockedBy = (e: unknown) => (e instanceof VoStatusRequestError && e
 export const SWITCH_POLL_MS = 30_000
 /** An answer this recent serves a screen that reads the status once when it opens. */
 export const READ_ONCE_FRESH_MS = 10_000
+/** How long a status poll waits for its answer. */
+export const POLL_TIMEOUT_MS = 10_000
 
 /** Screens that keep the status polled: the Updates screen, and Settings' switch screens. */
 const watchers = { live: 0, switches: 0 }
@@ -278,16 +280,25 @@ export async function poll() {
   if (document.hidden) return
   const controller = new AbortController()
   abortController = controller
+  // A request over a kept-alive connection to a printer that went away may never settle, so it fails after a while.
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, POLL_TIMEOUT_MS)
   try {
     const body = await request('/status', 'GET', controller.signal)
-    if (controller.signal.aborted) return
-    const status = readBody(body)
+    if (abortController !== controller) return
+    const status = timedOut ? undefined : readBody(body)
     // A body this page doesn't understand, such as a newer schema, means the status isn't available.
     if (status) applyStatus(status)
+    else if (timedOut) onPollFailed()
     else patch({ status: null, unavailable: true, reconnectingSince: null })
   } catch {
-    if (controller.signal.aborted) return
+    if (abortController !== controller) return
     onPollFailed()
+  } finally {
+    clearTimeout(timeout)
   }
   if (abortController === controller) abortController = null
   schedule()
