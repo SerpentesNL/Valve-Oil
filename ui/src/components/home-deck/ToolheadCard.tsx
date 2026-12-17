@@ -191,7 +191,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             </button>
           )}
         </div>
-        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!printing && ready} onJog={move} onHome={() => sendHome('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
+        <JogWheel small={small} big={big} canX={can('x')} canY={can('y')} canHome={!active && ready} onJog={move} onHome={() => sendHome('G28 X Y')} hotX={free && !homed.includes('x')} hotY={free && !homed.includes('y')} />
         <div className="zrock" role="group" aria-label={t('control.toolhead.move_z')}>
           {zCap(zUp > 0)}
           {zEnd(zUp > 0 ? ends.down : ends.up, <ArrowUpToLine size={14} />)}

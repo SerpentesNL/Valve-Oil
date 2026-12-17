@@ -11,7 +11,6 @@ import {
   gcodeMacroParams,
   misreadGcodeNumber,
   moveGcode,
-  homesZ,
   zAdjustGcode,
   zEnds,
 } from './gcode'
@@ -138,13 +137,6 @@ describe('extrudeGcode', () => {
 
   it('never writes an amount as 1e-7, which Klipper reads as a retract of 7 mm', () => {
     expect(extrudeGcode(0.0000001, 5, null)).toContain('G1 E0 F300')
-  })
-})
-
-describe('homesZ', () => {
-  it('finds the homes a paused print must not run: all axes, or Z', () => {
-    for (const c of ['G28', 'G28 Z', 'Z', 'G28 X Y Z']) expect(homesZ(c), c).toBe(true)
-    for (const c of ['G28 X Y', 'G28 X', 'X', 'Y']) expect(homesZ(c), c).toBe(false)
   })
 })
 

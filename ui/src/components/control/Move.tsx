@@ -3,7 +3,7 @@ import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLi
 import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
 import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { useJobActive, usePrinting } from '../../state/job'
-import { extrudeGcode, gcode, homesZ, moveGcode, zAdjustGcode, zEnds } from './gcode'
+import { extrudeGcode, gcode, moveGcode, zAdjustGcode, zEnds } from './gcode'
 import { registerObjects, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
@@ -73,7 +73,7 @@ export function ToolheadCard() {
         <span className="ax">Z {end.z}</span>
       </button>
     )
-  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={!ready || (homesZ(command) ? active : printing)} onClick={() => sendHome(command)} />
+  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={!ready || active} onClick={() => sendHome(command)} />
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   return (
     <Card
@@ -114,7 +114,7 @@ export function ToolheadCard() {
             <div className="section-label mb-1.5">{t('control.toolhead.home')}</div>
             <div className="flex flex-wrap gap-1.5">
               {['X', 'Y', 'Z'].map((a) => (
-                <button key={a} className="btn btn-sm" disabled={!ready || (homesZ(a) ? active : printing)} onClick={() => sendHome(`G28 ${a}`)}>
+                <button key={a} className="btn btn-sm" disabled={!ready || active} onClick={() => sendHome(`G28 ${a}`)}>
                   {a}
                 </button>
               ))}
