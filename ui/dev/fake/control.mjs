@@ -1,6 +1,6 @@
 // The Control screen's fake printer: fans, pins, and the case LEDs as a Max 4 has them, printer limits, pressure
 // advance, Z offset, exclude-object polygons, pause at layer, macros with parameters, the runout sensor, and the
-// manual probe and bed screws helpers. Commands it handles are taken before the core's G-code, line by line.
+// manual probe helper. Commands it handles are taken before the core's G-code, line by line.
 
 const SPEED_TO_RPM = { cooling_fan: 8200, auxiliary_cooling_fan: 5200, auxiliary_cooling_fan2: 5200, chamber_circulation_fan: 3100 }
 
@@ -108,8 +108,6 @@ export function install(fake) {
     'filament_switch_sensor filament_switch_sensor': { pause_on_runout: false, runout_gcode: '\nVO_FILAMENT_SENSOR_RUNOUT', insert_gcode: '\nVO_FILAMENT_SENSOR_INSERTED' },
     stepper_z: { position_min: -5, position_max: 342 },
     z_tilt: { retries: 5, retry_tolerance: 0.0075 },
-    screws_tilt_adjust: { screw_thread: 'CW-M4' },
-    bed_screws: { screw1: [30, 30], screw2: [360, 30], screw3: [360, 360], screw4: [30, 360] },
     force_move: { enable_force_move: true },
     ...Object.fromEntries(Object.entries(MACROS).map(([n, m]) => [`gcode_macro ${n.toLowerCase()}`, m])),
   })
@@ -273,25 +271,15 @@ export function install(fake) {
         set('manual_probe', { z_position: Math.round(z * 1000) / 1000, z_position_lower: Number(p.Z) < 0 || p.Z === '-' ? z : mp.z_position_lower, z_position_upper: Number(p.Z) > 0 || p.Z === '+' ? z + 0.1 : mp.z_position_upper })
         return true
       }
-      case 'BED_SCREWS_ADJUST':
-        set('bed_screws', { is_active: true, state: 'adjust', current_screw: 0, accepted_screws: 0 })
-        return true
-      case 'ADJUSTED':
-        if (s.bed_screws.is_active) set('bed_screws', { current_screw: (s.bed_screws.current_screw + 1) % 4 })
-        return true
+      // Bed screws go on to tune.mjs, which walks Klipper's helper.
       case 'ACCEPT':
-        if (s.manual_probe.is_active) {
-          pushConsole(`// probe: z_offset: ${s.manual_probe.z_position.toFixed(3)}`)
-          set('manual_probe', { is_active: false })
-        } else if (s.bed_screws.is_active) {
-          const accepted = s.bed_screws.accepted_screws + 1
-          if (accepted >= 4) set('bed_screws', { is_active: false, accepted_screws: 0, current_screw: 0 })
-          else set('bed_screws', { accepted_screws: accepted, current_screw: (s.bed_screws.current_screw + 1) % 4 })
-        }
+        if (!s.manual_probe.is_active) return false
+        pushConsole(`// probe: z_offset: ${s.manual_probe.z_position.toFixed(3)}`)
+        set('manual_probe', { is_active: false })
         return true
       case 'ABORT':
+        if (!s.manual_probe.is_active) return false
         set('manual_probe', { is_active: false })
-        set('bed_screws', { is_active: false, current_screw: 0, accepted_screws: 0 })
         return true
       case 'SET_PAUSE_NEXT_LAYER': {
         const v = s['gcode_macro SET_PRINT_STATS_INFO']
@@ -303,12 +291,6 @@ export function install(fake) {
         set('gcode_macro SET_PRINT_STATS_INFO', { pause_at_layer: { enable: p.ENABLE !== '0', layer: Number(p.LAYER ?? v.pause_at_layer.layer), call: p.MACRO ?? v.pause_at_layer.call } })
         return true
       }
-      case 'Z_TILT_ADJUST':
-      case 'SCREWS_TILT_CALCULATE':
-        if (s.toolhead.homed_axes !== 'xyz') throw fake.rpcError('Must home before probe')
-        await new Promise((r) => setTimeout(r, 1500))
-        pushConsole(`// ${C}: done`)
-        return true
       // Mirrored here so absolute_coordinates follows, then passed on to the core.
       case 'G90':
       case 'G91':

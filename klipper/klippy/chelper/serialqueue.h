@@ -17,7 +17,15 @@ struct fastreader {
     fastreader_cb func;
     int prefix_len;
     uint8_t prefix[MESSAGE_MAX];
+    // Valve Oil: set, the messages it matches don't go to the receive queue
+    int consume;
 };
+
+// Valve Oil: a consuming fast reader that calls a plain function pointer,
+// such as one from a library Python loaded separately
+struct fastsink;
+typedef void (*fastsink_cb)(void *ctx, double eventtime
+                            , uint8_t *data, int len);
 
 struct pull_queue_message {
     uint8_t msg[MESSAGE_MAX];
@@ -35,6 +43,10 @@ struct command_queue *serialqueue_alloc_commandqueue(void);
 void serialqueue_free_commandqueue(struct command_queue *cq);
 void serialqueue_add_fastreader(struct serialqueue *sq, struct fastreader *fr);
 void serialqueue_rm_fastreader(struct serialqueue *sq, struct fastreader *fr);
+struct fastsink *serialqueue_add_fastsink(struct serialqueue *sq
+                                          , uint8_t *prefix, int prefix_len
+                                          , fastsink_cb cb, void *ctx);
+void serialqueue_free_fastsink(struct serialqueue *sq, struct fastsink *fs);
 void serialqueue_send_batch(struct serialqueue *sq, struct command_queue *cq
                             , struct list_head *msgs);
 void serialqueue_send_one(struct serialqueue *sq, struct command_queue *cq

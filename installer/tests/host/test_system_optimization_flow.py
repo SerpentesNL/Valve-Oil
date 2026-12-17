@@ -2454,6 +2454,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 self.assertEqual((tree / module.destination).read_bytes(), (paths.installer_root / module.source).read_bytes())
                 self.assertEqual((tree / "klippy/extras/box_stepper.so").read_bytes(), (qidi / "klippy/extras/box_stepper.so").read_bytes())
                 self.assertEqual((tree / klipper_tree.CHELPER).read_bytes(), klipper_tree.CHELPER_PAYLOAD.read_bytes())
+                self.assertEqual((tree / klipper_tree.VO_KLIPPY).read_bytes(), klipper_tree.VO_KLIPPY_PAYLOAD.read_bytes())
                 self.assertTrue(klipper_tree.chelper_newest(tree))
                 # Moonraker serves config/ and docs/ as config_examples and docs, and warns when they're missing.
                 for name in klipper_tree.MOONRAKER_DIRS:

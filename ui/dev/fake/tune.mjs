@@ -193,21 +193,29 @@ export function install(fake) {
     const s = SETTINGS.screws_tilt_adjust
     return [1, 2, 3, 4].map((i) => ({ key: `screw${i}`, xy: s[`screw${i}`], name: s[`screw${i}_name`] }))
   }
+  // Each run alternates between a bed with screws to turn (one level, one 00:11 clockwise, one 01:15 counterclockwise)
+  // and one turned level, so Check again shows both.
+  let screwRuns = 0
   async function screwsTilt() {
     requireHomed()
     await busy(0, async () => {
-      const zs = [2.4612, 2.4398, 2.4875, 2.4521]
+      const zs = screwRuns++ % 2 ? [2.4612, 2.4589, 2.4641, 2.4598] : [2.4612, 2.3387, 3.3362, 2.4566]
       const results = {}
+      for (const [i, s] of screws().entries()) {
+        // The probe's two samples at the screw.
+        for (const dz of [0.0004, -0.0004]) {
+          await sleep(450)
+          pushConsole(`// probe at ${s.xy[0].toFixed(3)},${s.xy[1].toFixed(3)} is z=${(zs[i] + dz).toFixed(6)}`)
+        }
+      }
       pushConsole('// 01:20 means 1 full turn and 20 minutes, CW=clockwise, CCW=counter-clockwise')
       for (const [i, s] of screws().entries()) {
-        await sleep(900)
-        const diff = zs[i] - zs[0]
-        // CW-M4 is 0.7 mm per turn.
-        const turns = Math.abs(diff) / 0.7
-        const full = Math.floor(turns)
-        const minutes = Math.round((turns - full) * 60)
-        const sign = diff < 0 ? 'CCW' : 'CW'
-        results[s.key] = { z: zs[i], sign, adjust: i === 0 ? '00:00' : `${String(full).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`, is_base: i === 0 }
+        // As Klipper works it out for CW-M4, 0.7 mm a turn: a screw below the base turns clockwise.
+        const turns = (zs[0] - zs[i]) / 0.7
+        const full = Math.trunc(Math.abs(turns))
+        const minutes = Math.round((Math.abs(turns) - full) * 60)
+        const sign = turns >= 0 ? 'CW' : 'CCW'
+        results[s.key] = { z: zs[i], sign: i === 0 ? 'CW' : sign, adjust: i === 0 ? '00:00' : `${String(full).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`, is_base: i === 0 }
         pushConsole(i === 0 ? `// ${s.name} (base) : x=${s.xy[0].toFixed(1)}, y=${s.xy[1].toFixed(1)}, z=${zs[i].toFixed(5)}` : `// ${s.name} : x=${s.xy[0].toFixed(1)}, y=${s.xy[1].toFixed(1)}, z=${zs[i].toFixed(5)} : adjust ${sign} ${results[s.key].adjust}`)
       }
       set('screws_tilt_adjust', { error: false, max_deviation: null, results })

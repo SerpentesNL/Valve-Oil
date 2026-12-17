@@ -9,6 +9,7 @@
 | `crates/vo-http/` | The HTTP server for the services that listen, and the `X-Valve-Oil` check. |
 | `crates/vo-moonraker/` | Moonraker's Unix socket (JSON-RPC) and its HTTP API. |
 | `crates/vo-screen/` | The VO screen, `vo-services screen` (read its `README.md`). |
+| `crates/vo-klippy/` | A library Klippy loads with cffi, which decodes accelerometer data and plans the resonance test's moves off Python's thread (read its `README.md`). |
 
 There is no async runtime. Each service is a few threads with blocking I/O, as the Python services were.
 
@@ -16,8 +17,9 @@ There is no async runtime. Each service is a few threads with blocking I/O, as t
 
 - `cargo test` in `rust/` runs the unit tests with the toolchain `rust-toolchain.toml` pins. `cargo fmt` and `cargo clippy --all-targets -- -D warnings` must be clean.
 - `python3 scripts/build_vo_services.py --install` builds the printers' program in its pinned container (Docker, arm64) and copies it to `installer/system/vo_services/vo-services`. Commit that file with the source change. Without `--install` the script fails when the committed program isn't the source's build.
+- The same script builds `crates/vo-klippy`, the library Valve Oil's Klipper loads with cffi, and `--install` copies it to `installer/system/klipper_tree/vo_klippy.so`, which the installer puts in the tree's `klippy/chelper/`. Klipper's Python is a glibc program, so the library builds with `-C target-feature=-crt-static` in a target directory of its own, and the build fails when it needs a shared library, exports anything but `vo_bulk_` and `vo_sweep_` functions, or leaves a symbol outside `LIBRARY_UNDEFINED` to the process that loads it. Set `VO_KLIPPY_SHA256` in `installer/runtime/klipper_tree.py` to the digest it prints, and commit both.
 - `python3 scripts/rust_licenses.py` rewrites the crates' notices in `THIRD_PARTY_NOTICES.md` and `LICENSES/vo-services-crates.txt` after a dependency change.
-- `python3 scripts/check_vo_services.py` is the `rust` check in `scripts/check_changed.py`: the above, plus the interface tests against a host build, spread over one worker per CPU. Its container build runs alongside and is skipped when the same source built here before (`scripts/build_vo_services.py`).
+- `python3 scripts/check_vo_services.py` is the `rust` check in `scripts/check_changed.py`: the above, plus the interface tests against a host build, spread over one worker per CPU, and the Klipper tests that cross-check a host build of `vo_klippy` against Klipper's Python (they need cffi, from `installer/tests/requirements.txt`). Its container build runs alongside and is skipped when the same source built here before (`scripts/build_vo_services.py`).
 - The build container has a musl C toolchain and CMake, so a crate that builds C, such as libjpeg-turbo for `turbojpeg`, needs nothing more. A CMake build follows its crate's `opt-level`, so `Cargo.toml` gives `turbojpeg-sys` level 3 instead of the program's `s`, which would build libjpeg-turbo as `MinSizeRel`. `scripts/rust_licenses.py` takes a bundled C library's license files from `BUNDLED_LICENSES`.
 - The release profile is mixed. The program builds at `opt-level = "s"`, since its size is its services' memory, and two packages build at level 3 because their inner loops run a pixel at a time at `s`: `turbojpeg-sys` (above) and `vo-screen`, whose drawing has a tap-to-panel budget. Give another package its own level only with a measurement on the printers' target, and say it in a comment above the override.
 - The container reads the whole checkout, since the VO screen builds in `scripts/fonts/Montserrat-VF.ttf` and `ui/public/favicon.svg`. The `rust` check runs when either changes.
