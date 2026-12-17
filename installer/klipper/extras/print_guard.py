@@ -42,6 +42,11 @@
 # its frame back, so parking, cleaning the nozzle, cutting filament, and
 # jogging the toolhead aside while paused still work.
 #
+# The operator's own macros (vo_user_macros) are refused while a print runs
+# or is paused too. Valve Oil can't tell what one does, and one that moves
+# the axes, such as a rail lubrication run, moves the toolhead the print is
+# using.
+#
 # QIDI's TOOL_CHANGE_START, sent by the operator during a print, dropped the
 # print's moves from then on, and print start's levelling then probed from
 # the chute, on the Plus 5 across the rear window's corner. Only the print
@@ -131,6 +136,8 @@ LEAVE_CHUTE_FIRST = ("Z_TILT_ADJUST", "BED_MESH_CALIBRATE",
                      "SCREWS_TILT_CALCULATE")
 LEAVE_CHUTE = ("SAVE_GCODE_STATE NAME=vo_leave_chute\n_VO_KNOWN_FRAME\n"
                "_VO_LEAVE_CHUTE\nRESTORE_GCODE_STATE NAME=vo_leave_chute")
+USER_MACRO = ("%s is a macro you added, and it could move the toolhead the "
+              "print is using. Run it after the print ends.")
 NO_FILAMENT = ("Load filament before resuming the print. The toolhead's "
                "filament sensor sees none.")
 # Klipper's own split of a line into its command and parameters (gcode.py).
@@ -207,6 +214,7 @@ class PrintGuard:
         """(command, message) for the first line of an operator's script
         that can't run during the print, or None."""
         running = not self._paused()
+        user_macros = self.printer.lookup_object("vo_user_macros", None)
         for line in script.split("\n"):
             line = line.strip()
             comment = line.find(";")
@@ -222,6 +230,8 @@ class PrintGuard:
                     or command.startswith(OPERATOR_MOVE_PREFIXES):
                 return command, ("%s can't run while a print is running or "
                                  "paused. Cancel the print first." % (command,))
+            if user_macros is not None and user_macros.is_user_macro(command):
+                return command, USER_MACRO % (command,)
             if command == OPERATOR_RESUME and not running \
                     and self._resume_without_filament():
                 return command, NO_FILAMENT

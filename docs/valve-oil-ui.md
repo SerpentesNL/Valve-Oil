@@ -33,6 +33,16 @@ When Klipper stops, every screen stays as it was, and a strip across the top giv
 
 For a full calibration after installation, open **Tune → Full calibration**. It runs the same steps as the [VO screen's Settings → Calibration](vo-screen.md#full-calibration), one at a time, and shows the same progress while each runs. A step already done shows **Done**, and **Calibrate again** or **Mesh again** runs it again. Finally, start a print and adjust the *print* Z offset on **Home** while it prints. Don't use the probe's factory Z offset for that. If the connection drops before the printer confirms the bed mesh, check it in **Tune → Bed**, then choose **I checked the saved mesh**.
 
+## Your own macros
+
+**Control → Macros → New macro** adds a macro of your own, which runs from Control and Home like any other macro. Build it from **Steps**, such as Home, Move back and forth, Repeat, Heat, and Wait, and the G-code they send shows beside them. **Start from the relube example** builds one that runs each axis end to end to spread fresh grease. Or switch to **G-code** and write it as you would a `[gcode_macro]`, with Jinja, parameters, and variables. Pasting a whole `[gcode_macro NAME]` section, such as one you already use, takes its name, description, variables, and G-code. The pencil beside one of your macros opens it again.
+
+Saving loads the macro straight away, without restarting Klipper. If Klipper can't load one, Control and the editor show why, and your other macros and Klipper itself still load. A name that is already a printer command, such as `G28`, can't be taken.
+
+Your macros don't show and won't run from the screen or the console while a print is running or paused, since they could move the toolhead the print is using. The print's own G-code and other macros can still call them.
+
+They're kept in `vo-user-macros.cfg` in the config folder, in Klipper config syntax, so you can also edit them in **Files**. Send `VO_USER_MACROS_RELOAD` after editing the file by hand. Installs and updates leave the file as it is.
+
 ## Telling printers apart
 
 With several printers open in one browser, **Settings → General** sets each one apart. They're kept on the printer, so every browser shows them.
