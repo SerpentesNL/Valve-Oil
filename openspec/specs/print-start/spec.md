@@ -301,7 +301,7 @@ The bed mesh settings SHALL take only whole probe counts of 3 to 6 for `lagrange
 - **THEN** Klipper starts with `printer.cfg`'s value for it, and the log says why
 
 ### Requirement: Bed mesh and polar cooler chosen for one print
-VO UI's print dialog SHALL let the operator choose, for the print it starts, an adaptive bed mesh or any mesh saved in Klipper by name, and, on printers known to have a polar cooler attached, whether to run it. The dialog SHALL start from the printer's settings. The choice SHALL apply to that print only and SHALL NOT change the printer's settings. The dialog SHALL NOT offer a full-bed mesh.
+VO UI's print dialog SHALL let the operator choose, for the print it starts, an adaptive bed mesh or any mesh saved in Klipper by name, and, where the polar cooler is offered, whether to run it. The dialog SHALL start from the printer's settings. The choice SHALL apply to that print only and SHALL NOT change the printer's settings. The dialog SHALL NOT offer a full-bed mesh.
 
 #### Scenario: Saved mesh chosen for one print
 - **WHEN** an operator picks a saved mesh in the print dialog and starts the file
@@ -319,9 +319,16 @@ VO UI's print dialog SHALL let the operator choose, for the print it starts, an 
 - **WHEN** a choice is made but that file's print doesn't start, or another file starts first
 - **THEN** no print uses the choice, and the print that starts uses the printer's settings
 
-#### Scenario: No polar cooler known to be attached
-- **WHEN** the print dialog opens on a printer with no polar cooler known to be attached, including a Max 4 or Plus 5 whose configuration defines the cooler's pin
-- **THEN** the dialog offers no polar cooler choice
+### Requirement: Polar cooler offered where one may be attached
+Valve Oil SHALL offer the polar cooler, as a print choice and as a switch with the fans, on printers whose configuration defines its pin while the saved setting `vo_polar_cooler_attached` is on, as it is until the operator turns it off, since the printer can't tell whether one is plugged in. VO UI's Fans and lights and Output pins SHALL show its switch only where it is offered.
+
+#### Scenario: Polar cooler offered by default
+- **WHEN** the print dialog opens on a Max 4 or Plus 5 where Polar cooler attached was never saved
+- **THEN** the dialog offers the polar cooler choice, and Fans and lights shows its switch
+
+#### Scenario: No polar cooler attached
+- **WHEN** the print dialog opens on a printer whose configuration has no polar cooler pin, or with Polar cooler attached turned off
+- **THEN** the dialog offers no polar cooler choice, and neither Fans and lights nor Output pins shows its switch
 
 ### Requirement: Filament source chosen for one print
 VO UI's print dialog SHALL offer each Box slot that suits a filament and the external spool as that filament's source, for the print it starts. With Use QIDI Box on, choosing the external spool for any filament SHALL choose it for every filament, and the print SHALL run from the external spool with the Box back on at its end. With Use QIDI Box off, the dialog SHALL show every filament on the external spool and say the Box is off.

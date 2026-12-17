@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Fan, Info, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lucide-react'
 import { Segmented } from '../ui'
 import { ColorInput, Note, Slider, objectLabel, send } from '../control/common'
-import { FAN_TYPES, FanRow, LED_TYPES, LedRow, PIN_TYPES, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, setLedGcode, typeOf, useOutputs } from '../control/Outputs'
+import { FAN_TYPES, FanRow, LED_TYPES, LedRow, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
 import { TemperatureFanRow } from '../control/Thermals'
 import { useHasCommand, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -23,7 +23,7 @@ type Tab = 'fans' | 'lights'
 
 export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
   const fans = useOutputs(FAN_TYPES)
-  const pins = useOutputs(PIN_TYPES)
+  const pins = usePins()
   const leds = useOutputs(LED_TYPES)
   const settings = usePrinter((s) => s.settings)
   const hasM106Macro = usePrinter((s) => s.objects.includes('gcode_macro M106'))

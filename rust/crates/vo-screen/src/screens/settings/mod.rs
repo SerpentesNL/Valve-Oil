@@ -249,6 +249,8 @@ pub enum Act {
     AlertLight(bool),
     /// The RGB light breathing when a print finishes.
     FinishLight(bool),
+    /// Polar cooler attached.
+    PolarCoolerAttached(bool),
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
     /// Open the keypad for the X (0) or Y (1) of a bed mesh value.

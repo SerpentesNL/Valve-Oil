@@ -9,6 +9,7 @@
     "heater_generic chamber",
     "fan_generic auxiliary_cooling_fan",
     "save_variables",
+    "output_pin polar_cooler",
     "vo_motors_off",
     "vo_bed_mesh_grid",
     "vo_box_runout_continue",
