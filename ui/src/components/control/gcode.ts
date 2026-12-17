@@ -120,6 +120,9 @@ export function moveGcode(movement: Partial<Record<'X' | 'Y' | 'Z', number>>, ra
 }
 
 /** An extrude (positive) or retract (negative) move, as Fluidd sends it. Rate is mm/s. */
+/** Whether a G28 homes Z, which on a paused print would bring the nozzle down at the bed's centre, onto the part. */
+export const homesZ = (command: string) => command.trim() === 'G28' || /\bZ\b/i.test(command)
+
 /** Moves the Z offset by `d`, moving the nozzle with it once Z is homed. */
 export const zAdjustGcode = (d: number, zHomed: boolean) => gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`
 

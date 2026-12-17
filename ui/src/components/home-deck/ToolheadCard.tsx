@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, House, Move3d, Lock, LockOpen, Pipette, Power, SlidersHorizontal, Snowflake } from 'lucide-react'
 import { Card, MenuButton, Stepper, confirm } from '../ui'
 import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
-import { useBedDryHome, usePrinting } from '../../state/job'
+import { useBedDryHome, useJobActive, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
 import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZOffsetControls, useZUp, type ZEnd } from '../control/Move'
 import { BoxTools } from '../box/BoxTools'
@@ -29,7 +29,8 @@ export function ToolheadCard({ grouped = false }: { grouped?: boolean }) {
   const printing = usePrinting()
   const ctx = printing ? 'printing' : 'idle'
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
-  const [free, setFree] = useMoveUnhomed(printing, missing.length === 0)
+  // A move without homing ends with M84, which on a paused print would lose the position RESUME goes back to.
+  const [free, setFree] = useMoveUnhomed(useJobActive(), missing.length === 0)
   const fold = usePhoneFold('toolhead')
   // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
   const { move } = useBedDryHome()
@@ -110,6 +111,8 @@ function MoveSummary() {
 
 function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFree: (on: boolean) => void }) {
   const printing = usePrinting()
+  // While a print is paused, homing Z or turning the motors off would lose the position RESUME goes back to.
+  const active = useJobActive()
   const clientMacro = useClientMacro()
   const [mode, setMode] = useMode()
   const { small, big } = MODES[mode]
@@ -161,7 +164,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             <span>{t('home.toolhead.unhomed')}</span>
             <span>{t('control.toolhead.motors_off')}</span>
           </span>
-          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={printing} onClick={() => sendHome('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
+          <button type="button" className={`homeall ${homed === 'xyz' ? '' : 'need'}`} disabled={active} onClick={() => sendHome('G28')} title={homed === 'xyz' ? t('home.toolhead.home_again') : t('control.toolhead.axes_not_homed', { axes: 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase())).join(', ') })}>
             <House size={15} />
             <span>{t('tune.shared.home_all')}</span>
           </button>
@@ -170,7 +173,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
               type="button"
               className={`nohome ${free ? 'on' : ''}`}
               aria-pressed={free}
-              disabled={printing}
+              disabled={active}
               onClick={() => onFree(!free)}
               title={free ? t('home.toolhead.unhomed_on_title') : t('home.toolhead.unhomed_off_title')}
             >
@@ -179,7 +182,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
             </button>
           )}
           {steppersOn && !free && (
-            <button type="button" className="motoroff" disabled={printing} onClick={() => send('M84')} title={t('home.toolhead.motors_off_title')}>
+            <button type="button" className="motoroff" disabled={active} onClick={() => send('M84')} title={t('home.toolhead.motors_off_title')}>
               <Power size={15} />
               <span>{t('control.toolhead.motors_off')}</span>
             </button>
@@ -191,7 +194,7 @@ function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFre
           {zEnd(zUp > 0 ? ends.down : ends.up, <ArrowUpToLine size={14} />)}
           {jogZ(zUp * big, <ChevronsUp size={15} />, zTitle(zUp * big))}
           {jogZ(zUp * small, <ArrowUp size={14} />, zTitle(zUp * small))}
-          <button className="home" disabled={printing} onClick={() => sendHome('G28 Z')} title={t('control.toolhead.home_z')}>
+          <button className="home" disabled={active} onClick={() => sendHome('G28 Z')} title={t('control.toolhead.home_z')}>
             <House size={14} /> Z
           </button>
           {jogZ(-zUp * small, <ArrowDown size={14} />, zTitle(-zUp * small))}
@@ -239,7 +242,7 @@ function unhomedMove(axis: 'X' | 'Y' | 'Z', d: number) {
 }
 
 /** On after a one-time confirm (none when that's turned off in Settings), and off again when a print starts or every axis is homed. */
-function useMoveUnhomed(printing: boolean, allHomed: boolean) {
+function useMoveUnhomed(active: boolean, allHomed: boolean) {
   const [on, setOn] = useState(false)
   const [warn] = useUiSetting('general.forceMoveToggleWarning')
   const set = async (next: boolean) => {
@@ -250,7 +253,7 @@ function useMoveUnhomed(printing: boolean, allHomed: boolean) {
     }
     setOn(next)
   }
-  return [on && !printing && !allHomed, set] as const
+  return [on && !active && !allHomed, set] as const
 }
 
 // ---- Extrude ----
