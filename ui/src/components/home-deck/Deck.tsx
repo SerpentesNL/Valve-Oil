@@ -1,5 +1,5 @@
 // The Home control deck: the jog wheel, step sizes, and macros for the Home mockup.
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { House, Settings2, Zap } from 'lucide-react'
 import { Segmented } from '../ui'
 import { MacroButton, MacrosActions, useMacros, useMacrosDb } from '../control/Macros'
@@ -45,6 +45,13 @@ const DIRS: { axis: 'X' | 'Y'; dir: 1 | -1; label: string; mid: number }[] = [
   { axis: 'X', dir: -1, label: 'X−', mid: 180 },
 ]
 
+/** Enter and Space press an SVG part acting as a button, as they do a button, without Space scrolling the page. */
+const pressKeys = (act: () => void) => (e: Pick<KeyboardEvent, 'key' | 'preventDefault'>) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  act()
+}
+
 /** Four directions, each split into a small step (inner ring) and a big step (outer ring), with Home X and Y in the middle. */
 export function JogWheel({ small, big, canX, canY, canHome, onJog, onHome, hotX, hotY }: { small: number; big: number; canX: boolean; canY: boolean; canHome: boolean; onJog: (axis: 'X' | 'Y', d: number) => void; onHome: () => void; hotX?: boolean; hotY?: boolean }) {
   const seg = (d: (typeof DIRS)[number], ring: 'inner' | 'outer') => {
@@ -63,7 +70,7 @@ export function JogWheel({ small, big, canX, canY, canHome, onJog, onHome, hotX,
         aria-label={`${d.label} ${step} mm`}
         aria-disabled={!ok}
         onClick={act}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), act())}
+        onKeyDown={pressKeys(act)}
       >
         <title>{`${d.label} ${step} mm`}</title>
         <path d={wedge(r0, r1, d.mid - 45, d.mid + 45)} />
@@ -84,12 +91,13 @@ export function JogWheel({ small, big, canX, canY, canHome, onJog, onHome, hotX,
       </g>
     )
   }
+  const home = () => canHome && onHome()
   return (
     <svg className="jw" viewBox={`0 0 ${S} ${S}`} role="group" aria-label={t('control.toolhead.move_xy')}>
       {DIRS.map((d) => seg(d, 'outer'))}
       {DIRS.map((d) => seg(d, 'inner'))}
       {/* i18n-ignore: axis names */}
-      <g className={`jw-home ${canHome ? '' : 'off'}`} role="button" tabIndex={canHome ? 0 : -1} aria-label={`${t('control.toolhead.home_xy')} · XY`} onClick={() => canHome && onHome()} onKeyDown={(e) => e.key === 'Enter' && canHome && onHome()}>
+      <g className={`jw-home ${canHome ? '' : 'off'}`} role="button" tabIndex={canHome ? 0 : -1} aria-label={`${t('control.toolhead.home_xy')} · XY`} aria-disabled={!canHome} onClick={home} onKeyDown={pressKeys(home)}>
         <title>{t('control.toolhead.home_xy')}</title>
         <circle cx={C} cy={C} r={R0 - 5} />
         <House x={C - 11} y={C - 14} width={22} height={22} />
