@@ -112,7 +112,7 @@ Plug in a drive with the [USB installer](install.md#install-from-a-usb-drive) on
 
 The VO screen starts a drive with the installed release or a newer one. An older release says so instead. A drive that says it mixes Valve Oil releases has an older `QD_Update` zip beside a newer download. Empty its `QD_Update` folder and extract the download again. The button doesn't show while a print is running or another update is under way, and the screen says why.
 
-QIDI's own firmware packages still install only from QIDI's **Firmware → Offline Update**. Switch to QIDI's app in **Settings → Screen** first.
+The drive, like every Valve Oil update, also brings the printer to the QIDI firmware this release supports, so QIDI's own firmware packages aren't needed. See [QIDI firmware updates](install.md#qidi-firmware-updates).
 
 ## Uninstalling
 

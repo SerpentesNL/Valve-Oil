@@ -72,8 +72,8 @@ Switching restarts Klipper, as `FIRMWARE_RESTART` does. It isn't possible during
 
 Every time Klipper starts, QIDI's Klipper runs instead of Valve Oil's when:
 
-- QIDI's firmware, or QIDI's modules in its Klipper, changed since Valve Oil's Klipper was installed, as after a QIDI firmware update from the touchscreen;
-- a QIDI firmware update is in progress;
+- QIDI's firmware, or QIDI's modules in its Klipper, changed since Valve Oil's Klipper was installed, as after installing QIDI's own package from a USB drive;
+- Valve Oil is [updating the QIDI firmware](install.md#qidi-firmware-updates), until the install that follows it ends;
 - Valve Oil is installing or updating while Valve Oil's Klipper isn't ready, so that the install can run; Valve Oil's starts again when it ends;
 - Valve Oil's Klipper is missing, incomplete, or its files changed since they were installed;
 - Valve Oil's Klipper didn't stay ready in three starts in a row.
