@@ -136,7 +136,7 @@ The VO screen SHALL list print files with their time and filaments, start a chos
 - **THEN** the screen does not report an automatic cancellation
 
 ### Requirement: Print options on the touchscreen
-Before starting a file, the VO screen SHALL offer the same one-print choices as VO UI's print dialog, through the same Klipper command. While printing, Tune SHALL set the heater targets, speed, flow, Z offset, and the fans the printer has, stepping the heater targets by 5°, with the keypad for any other target, and the Z offset by VO UI's steps. Where the print dialog offers the polar cooler, Tune and Control → Fans SHALL each offer a switch that turns it on or off at once with VO UI's command.
+Before starting a file, the VO screen SHALL offer the same one-print choices as VO UI's print dialog, through the same Klipper command. While printing, Tune SHALL set the speed, flow, pressure advance, Z offset, and fans as VO UI's Tune does, and the heaters' chart SHALL set the heater targets. Where the print dialog offers the polar cooler, Tune and Control → Fans SHALL each offer a switch that turns it on or off at once with VO UI's command.
 
 #### Scenario: Box slots or the external spool
 - **WHEN** an operator starts a file from the VO screen with each filament matched to a Box slot or the external spool
@@ -145,6 +145,14 @@ Before starting a file, the VO screen SHALL offer the same one-print choices as 
 #### Scenario: Mesh chosen for one print
 - **WHEN** an operator picks a saved mesh on the VO screen and starts the print
 - **THEN** the print uses that mesh and probes no other, and the next print started from VO UI or a slicer uses the printer's mesh setting
+
+#### Scenario: Pressure advance tuned during a print
+- **WHEN** an operator taps + on Tune's pressure advance during a print
+- **THEN** the printer's pressure advance goes up by 0.001 at once, and VO UI's Tune and toolhead card show the new value
+
+#### Scenario: Heater target set during a print
+- **WHEN** an operator opens the heaters' chart from the print screen and steps a heater's target or types one on its keypad
+- **THEN** − and + step the target by 5°, the keypad takes any other target in the heater's range, and closing the keypad goes back to the chart
 
 #### Scenario: Polar cooler switched during a print
 - **WHEN** a polar cooler is marked attached and an operator touches Polar cooler on Tune or Control → Fans during a print

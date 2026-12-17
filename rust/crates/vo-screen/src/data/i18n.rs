@@ -1109,6 +1109,9 @@ fn hungarian(source: &str) -> &str {
         "Speed" => "Sebesség",
         "Flow" => "Anyagáram",
         "Z offset" => "Z-eltolás",
+        // Kept in English on purpose, to save space. "Nyomáskompenzáció (PA)" doesn't fit beside Tune's − and +
+        // (GLOSSARY.md).
+        "Pressure advance" => "Pressure advance",
         "Case light" => "Kamrafény",
         "Turn off when screen sleeps" => "Kijelzővel együtt kikapcsol",
         "Turn off case light on sleep" => "Alváskor kamrafény ki",

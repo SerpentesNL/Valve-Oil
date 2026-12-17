@@ -4,6 +4,8 @@ Terms Valve Oil UI uses everywhere, so every screen says them the same way. They
 
 Stay in English in every language: Valve Oil, Valve Oil UI, VO screen, Fluidd, Klipper, Moonraker, QIDI, QIDI Box (and Box on its own, as the product's name), QIDI Studio, OrcaSlicer, Spoolman, G-code, `klippy.log` and other file names, macro, command, and object names (`VO_CUT_FILAMENT`, `heater_bed`), and error codes (`QDE_004_008`).
 
+"Pressure advance" stays in English in Hungarian on purpose, to save space. "Nyomáskompenzáció (PA)" doesn't fit beside the VO screen's Tune buttons.
+
 Units of measure stay as symbols in every language: `mm`, `mm/s`, `mm³/s`, `m`, `g`, `KB`, `MB`, `GB`, `Hz`, `°C`, `%`. Units of time are translated, as words would be: Russian `ч`, `мин`, `с`, `д`; Spanish `h`, `min`, `s`; Hungarian `ó`, `p`, `perc`, `mp`, `nap`.
 
 | English | Spanish | Russian | Hungarian |
@@ -35,7 +37,7 @@ Units of measure stay as symbols in every language: `mm`, `mm/s`, `mm³/s`, `m`,
 | Z offset | offset Z | смещение Z | Z-eltolás |
 | probe | sonda | датчик стола | szonda |
 | input shaper | input shaper | input shaper | rezgéskompenzáció |
-| pressure advance | pressure advance | pressure advance | nyomáskompenzáció (PA) |
+| pressure advance | pressure advance | pressure advance | pressure advance |
 | flow | flujo | поток | anyagáram |
 | speed | velocidad | скорость | sebesség |
 | acceleration | aceleración | ускорение | gyorsulás |

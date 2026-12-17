@@ -481,3 +481,30 @@ fn objects_by_the_print_title_opens_objects() {
     (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/printing.json")).unwrap();
     assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::Objects)));
 }
+
+#[test]
+fn heater_keypad_opens_from_the_chart_and_goes_back_to_it() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/temps-chart.json")).unwrap();
+    tap(&mut a, PrintAction::Keypad("extruder".into()));
+    assert!(matches!(&a.view.print.overlay, Some(Overlay::Keypad { heater, .. }) if heater == "extruder"));
+    a.act(Action::Print(PrintAction::Key(Key::Cancel)));
+    assert_eq!(a.view.print.overlay, Some(Overlay::Temps));
+}
+
+#[test]
+fn pressure_advance_steps_by_a_thousandth() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/tune.json")).unwrap();
+    tap(&mut a, PrintAction::Step(Knob::PressureAdvance, true));
+    assert_eq!(pf::shown(&a.state, &a.view.print, &Knob::PressureAdvance), 0.033);
+    let p = &a.state.printer;
+    assert_eq!(
+        pf::command(p, &Knob::PressureAdvance, 0.033, 0.032).as_deref(),
+        Some("SET_PRESSURE_ADVANCE ADVANCE=0.033")
+    );
+    assert_eq!(pf::command(p, &Knob::PressureAdvance, 0.032, 0.032), None);
+    a.state.printer.merge(&json!({"extruder": {"pressure_advance": 0.0}}));
+    a.view.print.pending.clear();
+    assert_eq!(pf::next(&a.state, &a.view.print, &Knob::PressureAdvance, false), None, "not below 0");
+}
