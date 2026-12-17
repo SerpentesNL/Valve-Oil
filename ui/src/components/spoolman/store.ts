@@ -3,6 +3,7 @@ import { client, printer, runGcode } from '../../state/printer'
 import { RpcError } from '../../moonraker/client'
 import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
+import { onPageShown } from '../visibility'
 import { isSpool, slotSpools, isSpoolId, spoolChange, spoolmanUrl, unwrapProxy, type RawSpool } from './spoolman'
 
 type SpoolmanState = {
@@ -230,10 +231,8 @@ let cards = 0
 let unsubscribe: () => void
 export function startSpoolman() {
   if (++cards === 1) {
-    const visibility = () => {
-      if (!document.hidden) session?.visible()
-    }
     const off = [
+      onPageShown(() => session?.visible()),
       client.onState((state) => connect(state === 'open')),
       client.on('notify_active_spool_set', ([data]) => {
         if (data && typeof data === 'object' && 'spool_id' in data) session?.setActive(data.spool_id)
@@ -245,9 +244,7 @@ export function startSpoolman() {
         }
       }),
     ]
-    document.addEventListener('visibilitychange', visibility)
     unsubscribe = () => {
-      document.removeEventListener('visibilitychange', visibility)
       for (const stop of off) stop()
       connect(false)
     }

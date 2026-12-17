@@ -19,19 +19,10 @@ const sentence = (parts: (string | null)[]) => {
 const slotTarget = (slot: number) => (slot === QIDI_BOX_EXTERNAL_SLOT ? t('spoolman.target_external') : t('spoolman.target_slot', { slot: qidiBoxSlotLabel(slot) }))
 
 /**
- * Shown only while Moonraker has its Spoolman component loaded. `slots` lists each Box slot's spool when Valve Oil's
- * vo_spoolman module reports them (on by default).
+ * Shown only while Moonraker has its Spoolman component loaded (LazySpoolmanCard), with each Box slot's spool when
+ * Valve Oil's vo_spoolman module reports them.
  */
-export function SpoolmanCard({ className = '', slots = true, grouped = false }: { className?: string; slots?: boolean; grouped?: boolean }) {
-  const enabled = usePrinter((s) => !!s.server?.components.includes('spoolman'))
-  useEffect(() => {
-    if (enabled) return startSpoolman()
-  }, [enabled])
-  if (!enabled) return null
-  return <SpoolmanCardBody className={className} showSlots={slots} grouped={grouped} />
-}
-
-function SpoolmanCardBody({ className, showSlots, grouped }: { className: string; showSlots: boolean; grouped: boolean }) {
+export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const connected = useSpoolman((s) => s.connected)
   const error = useSpoolman((s) => s.error)
   const raw = useSpoolman((s) => s.spools)
@@ -53,39 +44,30 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
 
   const assignments = assignmentKey(perSlot)
   useEffect(refreshAssignments, [assignments])
+  useEffect(startSpoolman, [])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null
   // With no slot spools set the active spool doesn't follow the loaded slot, so there's nothing per slot to show. A slot
   // whose spool tag belongs to no spool yet is listed to be given one.
   const slotRows =
-    showSlots && perSlot && (perSlot.spools.size || perSlot.needsSpool.size)
+    perSlot && (perSlot.spools.size || perSlot.needsSpool.size)
       ? [...new Set([...perSlot.spools.keys(), ...perSlot.needsSpool, ...(perSlot.loadedSlot != null ? [perSlot.loadedSlot] : [])])].sort((a, b) => a - b)
       : []
-  const pick = (slot: number) => {
-    setChoice({ slot, spool: perSlot?.spools.get(slot) ?? null, loaded: perSlot?.loadedSlot === slot })
-    setOpen(true)
-  }
+  const choose = (slot: SlotChoice | null) => (setChoice(slot), setOpen(true))
 
   return (
     <Card
-      className={className}
       fold={grouped ? undefined : fold}
       title={grouped ? undefined : 'Spoolman'}
       icon={<Disc3 size={14} />}
       aside={
-        <button
-          className="btn btn-sm"
-          onClick={() => {
-            setChoice(null)
-            setOpen(true)
-          }}
-        >
+        <button className="btn btn-sm" onClick={() => choose(null)}>
           {t('spoolman.change_spool')}
         </button>
       }
     >
-      {grouped && <button className="btn btn-sm mb-2" disabled={!connected} onClick={() => { setChoice(null); setOpen(true) }}>{t('spoolman.change_spool')}</button>}
+      {grouped && <button className="btn btn-sm mb-2" disabled={!connected} onClick={() => choose(null)}>{t('spoolman.change_spool')}</button>}
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
@@ -108,7 +90,7 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
                 spool={spools.get(perSlot!.spools.get(slot) ?? -1)}
                 loaded={perSlot!.loadedSlot === slot}
                 newTag={perSlot!.needsSpool.has(slot)}
-                onPick={klippyReady ? () => pick(slot) : undefined}
+                onPick={klippyReady ? () => choose({ slot, spool: perSlot?.spools.get(slot) ?? null, loaded: perSlot?.loadedSlot === slot }) : undefined}
               />
             ))}
           </div>

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { EthernetPort, Lock, RefreshCw, Wifi, WifiHigh, WifiLow, WifiOff, WifiZero } from 'lucide-react'
 import { Card, Empty, Loading, Notice, Spinner } from '../ui'
+import { usePageVisible } from '../visibility'
 import { statusRequest } from '../../state/valve-oil'
 import { errorText } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
@@ -112,12 +113,7 @@ export function NetworkSettings() {
   // the printer off the network this page reaches it on, so failures then mean it's away, not that something broke;
   // after two minutes away it's asked every 10 seconds.
   const scanning = wifi?.scan.state === 'scanning'
-  const [shown, setShown] = useState(() => !document.hidden)
-  useEffect(() => {
-    const on = () => setShown(!document.hidden)
-    document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
-  }, [])
+  const shown = usePageVisible()
   useEffect(() => {
     if (!scanning && !joining) return
     if (joining && failures > 0) setLost(true)
