@@ -46,12 +46,8 @@ export function FilterMenu({ onManage }: { onManage: () => void }) {
   )
 }
 
-const TYPE_LABEL: Record<ConsoleFilterType, MessageKey> = {
-  contains: 'console.filters.contains',
-  'starts-with': 'console.filters.starts_with',
-  expression: 'console.filters.expression',
-}
-const TYPES = Object.keys(TYPE_LABEL) as ConsoleFilterType[]
+const TYPES: ConsoleFilterType[] = ['contains', 'starts-with', 'expression']
+const typeLabel = (type: ConsoleFilterType) => t(`console.filters.${type.replace('-', '_')}` as MessageKey)
 
 /** Add, edit, and remove console filters, as in Fluidd's console settings. */
 export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -99,7 +95,7 @@ export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () =>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{f.name}</div>
                 <div className="truncate text-[12px] text-ink-3">
-                  {t(TYPE_LABEL[f.type])}: <span className="font-mono">{f.value}</span>
+                  {typeLabel(f.type)}: <span className="font-mono">{f.value}</span>
                 </div>
               </div>
               <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('console.filters.edit_named', { name: f.name })} title={t('common.edit')}>
@@ -146,9 +142,9 @@ function FilterEditor({ filter, others, onCancel, onSave }: { filter: ConsoleFil
         </Field>
         <div className="grid gap-1.5">
           <span className="lbl">{t('console.filters.type')}</span>
-          <Choices value={f.type} options={TYPES.map((type) => ({ value: type, label: t(TYPE_LABEL[type]) }))} onChange={(type) => setF({ ...f, type })} />
+          <Choices value={f.type} options={TYPES.map((type) => ({ value: type, label: typeLabel(type) }))} onChange={(type) => setF({ ...f, type })} />
         </div>
-        <Field label={t(TYPE_LABEL[f.type])}>
+        <Field label={typeLabel(f.type)}>
           {/* i18n-ignore: example console lines, which Klipper writes in English */}
           <input className="field font-mono" spellCheck={false} autoCapitalize="off" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} placeholder={f.type === 'expression' ? '^// pressure_advance' : 'pressure_advance'} />
           {badExpr ? (

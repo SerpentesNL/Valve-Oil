@@ -7,6 +7,7 @@ import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { postTimelapseSettings, renderTimelapse, saveTimelapseFrames, useTimelapse, useTimelapseFiles } from '../../state/history'
 import { fmtDateTime, fmtSize, frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
+import { usePageVisible } from '../visibility'
 import { t } from '../../i18n'
 
 /** Fluidd's Timelapse page: the rendered videos, the current print's frames and render, and the settings. */
@@ -22,17 +23,6 @@ export function TimelapseTab() {
       {render && <RenderSettingsDialog renderable={render.renderable} onClose={() => setRender(null)} />}
     </div>
   )
-}
-
-/** Whether the page is hidden (another tab, or the browser minimised). */
-function usePageHidden() {
-  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
-  useEffect(() => {
-    const on = () => setHidden(document.hidden)
-    document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
-  }, [])
-  return hidden
 }
 
 const settingsOrDefaults = (s: TimelapseSettings | null) => s ?? (TIMELAPSE_DEFAULTS as TimelapseSettings)
@@ -52,7 +42,7 @@ function StatusCard({ onRender }: { onRender: () => void }) {
   const progress = render?.status === 'running' ? render.progress : 0
   const latest = frame?.file && selected ? client.fileUrl('timelapse_frames', frameFile(frame.file, selected)) : null
   // A hidden page keeps the frame it showed rather than downloading each new one; it catches up when shown.
-  const hidden = usePageHidden()
+  const hidden = !usePageVisible()
   const shown = useRef(latest)
   if (!hidden || !latest || !shown.current) shown.current = latest
   const url = shown.current
