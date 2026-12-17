@@ -8,7 +8,7 @@ import { boxHeaterNumber, heaterGcode, heaterLabel, targetError, targetRange, ty
 import { heaterObjects } from '../TempChart'
 import { bucketPoints, linePath } from '../temp-chart-points'
 import { toast } from '../toast'
-import { usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
 import { boxHeaterMax } from '../../state/box'
 import { useBoxSelect } from '../box/use-box-select'
 import { prettyName } from '../../lib/format'
@@ -157,6 +157,7 @@ function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string;
   const st = usePrinter((s) => s.status[obj] ?? {})
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
   const history = usePrinter((s) => s.temps[obj])
+  const ready = useKlippyReady()
   const n = boxHeaterNumber(obj)
   const limit = useBoxSelect(n != null ? (box) => boxHeaterMax(box, n, Infinity) : null) ?? Infinity
   const target = Math.round((st.target as number | undefined) ?? 0)
@@ -180,7 +181,7 @@ function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string;
       <td className="nm">{label}</td>
       <td className="now num">{temp != null ? `${temp.toFixed(1)}°` : '—'}</td>
       <td className="tg">
-        <TargetField label={label} value={target} disabled={range.locked} onSet={set} />
+        <TargetField label={label} value={target} disabled={range.locked || !ready} onSet={set} />
       </td>
       <td className="tc-pw num">
         {on && power != null ? (

@@ -281,7 +281,7 @@ export function Note({ children, tone }: { children: ReactNode; tone?: 'warn' | 
 
 // A color input that sends only the final color: React's onChange fires on every move inside the picker, the native
 // change event once it's picked.
-export function ColorInput({ value, onPick, label }: { value: string; onPick: (hex: string) => void; label: string }) {
+export function ColorInput({ value, onPick, label, disabled }: { value: string; onPick: (hex: string) => void; label: string; disabled?: boolean }) {
   const ref = useRef<HTMLInputElement>(null)
   const pick = useRef(onPick)
   pick.current = onPick
@@ -295,5 +295,5 @@ export function ColorInput({ value, onPick, label }: { value: string; onPick: (h
   useEffect(() => {
     if (ref.current) ref.current.value = value
   }, [value])
-  return <input ref={ref} type="color" className="absolute inset-0 cursor-pointer opacity-0" defaultValue={value} aria-label={label} />
+  return <input ref={ref} type="color" className="absolute inset-0 cursor-pointer opacity-0" defaultValue={value} aria-label={label} disabled={disabled} />
 }

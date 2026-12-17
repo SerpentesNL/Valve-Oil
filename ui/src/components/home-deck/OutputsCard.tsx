@@ -8,7 +8,7 @@ import { Note, Slider, send } from '../control/common'
 import { prettyName } from '../../lib/format'
 import { FAN_TYPES, FanRow, LED_TYPES, LedRow, LedSwatches, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, percentOrOff, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
 import { TemperatureFanRow } from '../control/Thermals'
-import { useHasCommand, usePrinter } from '../../state/printer'
+import { useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { useOnScreen } from '../visibility'
 import { useStored } from '../../lib/browser'
@@ -30,6 +30,7 @@ export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
   const effectLight = useEffectLight(leds)
   const [stored, setTab] = useStored<Tab>('vo-home-outputs-tab', 'fans')
   const fold = usePhoneFold('outputs')
+  const ready = useKlippyReady()
 
   const rank = (o: string) => (QIDI_FAN_ORDER.includes(nameOf(o)) ? QIDI_FAN_ORDER.indexOf(nameOf(o)) : 99)
   const settable = fans.filter((o) => ['fan', 'fan_generic'].includes(typeOf(o))).sort((a, b) => rank(a) - rank(b))
@@ -55,7 +56,7 @@ export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
       // Kept on the Light control tab too, hidden, so the title row keeps its height when the tab changes.
       aside={
         settable.length > 0 && (
-          <button type="button" className={`btn btn-sm px-2! py-0.5! text-[11.5px] ${tab === 'fans' ? '' : 'invisible'}`} disabled={running.length === 0} onClick={fansOff}>
+          <button type="button" className={`btn btn-sm px-2! py-0.5! text-[11.5px] ${tab === 'fans' ? '' : 'invisible'}`} disabled={!ready || running.length === 0} onClick={fansOff}>
             {t('home.outputs.fans_off')}
           </button>
         )
@@ -169,8 +170,9 @@ const PIN_NAMES: Record<string, MessageKey> = { caselight: 'home.outputs.case_li
 const pinLabel = (obj: string) => (PIN_NAMES[nameOf(obj)] ? t(PIN_NAMES[nameOf(obj)]) : prettyName(obj))
 
 function Pill({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; label: string; onClick: () => void }) {
+  const ready = useKlippyReady()
   return (
-    <button type="button" className={`choice ${on ? 'on' : ''}`} aria-pressed={on} onClick={onClick}>
+    <button type="button" className={`choice ${on ? 'on' : ''}`} aria-pressed={on} disabled={!ready} onClick={onClick}>
       {icon}
       {label}
     </button>
@@ -220,6 +222,7 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
   const on = light.effect !== 'off'
   const def = effectDef(light.effect)
   const label = prettyName(obj)
+  const ready = useKlippyReady()
   const rgb = [light.red, light.green, light.blue]
   const set = (change: Parameters<typeof lightEffectGcode>[0]) => send(lightEffectGcode(change))
   // A color is for effects that take one; picked while off, with the status light, or with rainbow, it shows solid.
@@ -238,7 +241,7 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
       <LedStrip count={count} light={light} effect={light.effect} progress={progress} visible={visible} animate={animate} />
       <div className="oc-fxs" role="group" aria-label={t('home.outputs.effect_named', { name: label })}>
         {EFFECTS.map((e) => (
-          <button key={e.id} type="button" className={`oc-fx ${light.effect === e.id ? 'on' : ''}`} aria-pressed={light.effect === e.id} onClick={() => set({ effect: e.id })}>
+          <button key={e.id} type="button" className={`oc-fx ${light.effect === e.id ? 'on' : ''}`} aria-pressed={light.effect === e.id} disabled={!ready} onClick={() => set({ effect: e.id })}>
             <LedStrip count={7} light={light} effect={e.id} progress={null} visible={visible} animate={animate} mini />
             <span>{effectName(e.id)}</span>
           </button>
@@ -250,13 +253,14 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
         <>
           <div className="oc-row">
             <span className="section-label">{t('common.color')}</span>
-            <LedSwatches name={label} value={rgbHex(rgb)} picked={(s) => !!(on && def?.color && rgbHex(rgb) === rgbHex(hueOf(s)))} onPick={pickColor} />
+            <LedSwatches name={label} value={rgbHex(rgb)} picked={(s) => !!(on && def?.color && rgbHex(rgb) === rgbHex(hueOf(s)))} onPick={pickColor} disabled={!ready} />
           </div>
           <div className="oc-row">
             <span className="section-label">{t('control.outputs.brightness')}</span>
             <Slider
               label={t('control.outputs.brightness_named', { name: label })}
               value={on ? light.brightness : 0}
+              disabled={!ready}
               onCommit={(v) => set(v === 0 ? { effect: 'off' } : { effect: on ? light.effect : 'on', brightness: v })}
               format={percentOrOff}
             />
@@ -269,10 +273,10 @@ function EffectLight({ obj, shown }: { obj: string; shown: boolean }) {
                   label={t('common.speed')}
                   value={light.speed}
                   onChange={(v) => set({ speed: v })}
-                  options={SPEEDS.map((v) => ({ value: v, label: t(`home.outputs.speed_${v}` as MessageKey) }))}
+                  options={SPEEDS.map((v) => ({ value: v, label: t(`home.outputs.speed_${v}` as MessageKey), disabled: !ready }))}
                 />
                 {def.direction && (
-                  <button type="button" className={`choice ${light.direction === 0 ? 'on' : ''}`} aria-pressed={light.direction === 0} onClick={() => set({ direction: light.direction ? 0 : 1 })}>
+                  <button type="button" className={`choice ${light.direction === 0 ? 'on' : ''}`} aria-pressed={light.direction === 0} disabled={!ready} onClick={() => set({ direction: light.direction ? 0 : 1 })}>
                     {t('home.outputs.reverse')}
                   </button>
                 )}

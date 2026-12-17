@@ -16,6 +16,7 @@ export function TargetStepper({
   onSet,
   start = 40,
   label,
+  disabled = false,
 }: {
   target: number
   range: TargetRange
@@ -23,6 +24,7 @@ export function TargetStepper({
   /** Where + from off starts. */
   start?: number
   label: string
+  disabled?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   // Quick clicks each count, and go to the printer as one target once they stop.
@@ -45,7 +47,7 @@ export function TargetStepper({
   }
   return (
     <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
-      <button type="button" className="pm" disabled={down == null} onClick={() => click(down)} aria-label={t('common.lower_named', { name: label })}>
+      <button type="button" className="pm" disabled={disabled || down == null} onClick={() => click(down)} aria-label={t('common.lower_named', { name: label })}>
         −
       </button>
       <div className="relative min-w-0 flex-1">
@@ -53,7 +55,7 @@ export function TargetStepper({
           className={`field num text-center font-bold h-[34px] text-[16px] ${cur > 0 ? 'text-accent-ink' : ''}`}
           inputMode="numeric"
           aria-label={t('control.target_stepper.target', { name: label })}
-          disabled={range.locked && cur === 0}
+          disabled={disabled || (range.locked && cur === 0)}
           value={draft ?? (cur > 0 ? String(cur) : t('common.off'))}
           onFocus={(e) => (setDraft(String(cur)), e.target.select())}
           onChange={(e) => setDraft(e.target.value)}
@@ -61,7 +63,7 @@ export function TargetStepper({
         />
         {cur > 0 && draft == null && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">°C</span>}
       </div>
-      <button type="button" className="pm" disabled={up == null} onClick={() => click(up)} aria-label={t('common.raise_named', { name: label })}>
+      <button type="button" className="pm" disabled={disabled || up == null} onClick={() => click(up)} aria-label={t('common.raise_named', { name: label })}>
         +
       </button>
     </div>
