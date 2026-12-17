@@ -5,6 +5,7 @@ import { href } from '../lib/router'
 import { displayName, fmtSize } from '../lib/format'
 import { useFileMeta, useGcodesFile } from '../state/files'
 import { usePrinter } from '../state/printer'
+import { text } from '../lib/json'
 import { isActive } from '../state/job'
 import { parentOf } from '../components/files/fs'
 import { askAboveBytes, loadGcode, useAutoLoad, usePreviewFile } from '../components/gcode-preview/loader'
@@ -16,7 +17,7 @@ import '../components/gcode-preview/preview.css'
 
 /** The G-code viewer for one file, at #/files/preview/<path>. */
 export function GcodePreview({ path }: { path: string }) {
-  const printingFile = usePrinter((s) => (isActive(s.status.print_stats?.state) ? s.status.print_stats?.filename : null))
+  const printingFile = usePrinter((s) => (isActive(s.status.print_stats?.state) ? text(s.status.print_stats?.filename) : null))
   const printing = useGcodesFile(printingFile) === path
   // undefined while loading, null when Moonraker doesn't know the file.
   const meta = useFileMeta(path)

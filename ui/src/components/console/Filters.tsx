@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Check, Filter, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CancelButton, Choices, Dialog, Field, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
@@ -16,12 +16,6 @@ export function FilterMenu({ onManage }: { onManage: () => void }) {
   const { open, setOpen, ref } = usePopup()
   const active = (s.hideTempWaits ? 1 : 0) + s.filters.filter((f) => f.enabled).length
   const toggle = (f: ConsoleFilter) => attempt(() => s.setFilters(s.filters.map((x) => (x.id === f.id ? { ...x, enabled: !x.enabled } : x))))
-  const Row = ({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) => (
-    <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick}>
-      <span className={`grid h-4 w-4 flex-none place-items-center rounded ${on ? 'bg-accent text-on-accent' : 'shadow-[inset_0_0_0_1.5px_var(--line-strong)]'}`}>{on && <Check size={12} strokeWidth={3} />}</span>
-      <span className="truncate">{label}</span>
-    </button>
-  )
   return (
     <div className="relative inline-flex" ref={ref}>
       <button type="button" className={`btn btn-sm ${active ? 'text-accent-ink' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={t('console.filters.filter')}>
@@ -46,6 +40,15 @@ export function FilterMenu({ onManage }: { onManage: () => void }) {
   )
 }
 
+function Row({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick}>
+      <span className={`grid h-4 w-4 flex-none place-items-center rounded ${on ? 'bg-accent text-on-accent' : 'shadow-[inset_0_0_0_1.5px_var(--line-strong)]'}`}>{on && <Check size={12} strokeWidth={3} />}</span>
+      <span className="truncate">{label}</span>
+    </button>
+  )
+}
+
 const TYPES: ConsoleFilterType[] = ['contains', 'starts-with', 'expression']
 const typeLabel = (type: ConsoleFilterType) => t(`console.filters.${type.replace('-', '_')}` as MessageKey)
 
@@ -53,9 +56,8 @@ const typeLabel = (type: ConsoleFilterType) => t(`console.filters.${type.replace
 export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useConsoleSettings()
   const [edit, setEdit] = useState<ConsoleFilter | null>(null)
-  useEffect(() => {
-    if (!open) setEdit(null)
-  }, [open])
+  // Closing the dialog drops an edit in progress.
+  if (!open && edit) setEdit(null)
 
   const remove = async (f: ConsoleFilter) => {
     if (await confirm({ title: t('console.filters.remove_title'), body: t('console.filters.remove_body', { name: f.name }), confirm: t('common.remove'), danger: true }))

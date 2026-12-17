@@ -221,7 +221,7 @@ export function useFilamentsRegions() {
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <SearchField className="w-full sm:w-[240px]" placeholder={t('common.search')} spellCheck={false} value={search} onChange={setSearch} aria-label={t('box.filaments.search_label')} />
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          <button className={`choice ${vendor == null && !mine ? 'on' : ''}`} onClick={() => (setVendor(null), setMine(false))}>
+          <button className={`choice ${vendor == null && !mine ? 'on' : ''}`} aria-pressed={vendor == null && !mine} onClick={() => (setVendor(null), setMine(false))}>
             {t('common.all')}
           </button>
           {anyMine && (
@@ -230,7 +230,7 @@ export function useFilamentsRegions() {
             </button>
           )}
           {vendors.map((v) => (
-            <button key={v} className={`choice ${vendor === v ? 'on' : ''}`} onClick={() => setVendor(vendor === v ? null : v)}>
+            <button key={v} className={`choice ${vendor === v ? 'on' : ''}`} aria-pressed={vendor === v} onClick={() => setVendor(vendor === v ? null : v)}>
               {v}
             </button>
           ))}

@@ -104,9 +104,11 @@ export function OctoEverywherePanel({ addon }: { addon: VoAddon }) {
   const [codeError, setCodeError] = useState('')
 
   // A code clears when it runs out, and once the printer is linked.
-  useEffect(() => {
+  const [wasLinked, setWasLinked] = useState(false)
+  if (linked !== wasLinked) {
+    setWasLinked(linked)
     if (linked) setCode(null)
-  }, [linked])
+  }
   useEffect(() => {
     if (!code?.expiresAt) return
     const t = setTimeout(() => setCode(null), code.expiresAt - Date.now())

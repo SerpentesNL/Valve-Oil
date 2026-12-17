@@ -8,6 +8,7 @@ import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGri
 import { Row, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
 import { send } from '../control/common'
+import { record } from '../../lib/json'
 
 // Valve Oil's saved settings, the ones docs/settings.md lists, grouped as cards. Each is saved on the printer with
 // SAVE_VARIABLE and takes effect at once unless it says otherwise. A printer without the hardware a setting is for
@@ -30,7 +31,7 @@ export function PrinterSettings() {
   const objects = usePrinter((s) => s.objects)
   const closedLoop = usePrinter((s) => !!s.settings['closed_loop x'])
   const box = useBoxPresent()
-  const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
+  const variables = usePrinter((s) => record(s.status.save_variables?.variables))
   const inUseValues = usePrinter((s) => IN_USE.map(([object, field]) => s.status[object]?.[field]))
   const status = useMemo(() => {
     const out: Record<string, Record<string, unknown>> = {}

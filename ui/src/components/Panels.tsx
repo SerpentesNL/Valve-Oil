@@ -1,6 +1,7 @@
 import { Activity, ChevronRight } from 'lucide-react'
 import { href } from '../lib/router'
 import { usePrinter } from '../state/printer'
+import { num, record } from '../lib/json'
 import { useGcodesDisk } from '../state/files'
 import { fmtDuration, mcuLabel, prettyName } from '../lib/format'
 import { pickObjects } from './control/common'
@@ -33,7 +34,7 @@ function useHealthLevel(): Level {
     if (s.host?.cpu != null) levels.push(level(s.host.cpu / 100, LIMITS.cpu))
     if (s.host?.memory) levels.push(level(1 - s.host.memory.available / s.host.memory.total, LIMITS.mem))
     for (const o of mcuObjects(s.objects)) {
-      const awake = s.status[o]?.last_stats?.mcu_awake as number | undefined
+      const awake = num(record(s.status[o]?.last_stats).mcu_awake)
       if (awake != null) levels.push(level(awake, LIMITS.mcu))
     }
     return levels.includes('bad') ? 'bad' : levels.includes('warn') ? 'warn' : 'ok'
@@ -71,7 +72,7 @@ function Health() {
   const host = usePrinter((s) => s.host)
   // Flat lists of names and readings, which compare equal while nothing changes, so the popup doesn't re-render then.
   const mcuLoads = usePrinter((s) => mcuObjects(s.objects).flatMap((o) => {
-    const awake = s.status[o]?.last_stats?.mcu_awake as number | undefined
+    const awake = num(record(s.status[o]?.last_stats).mcu_awake)
     return awake != null ? [o, awake] : []
   }))
   const sensorTemps = usePrinter((s) => sensorObjects(s.objects).flatMap((o) => [o, (s.status[o]?.temperature as number | undefined) ?? null]))

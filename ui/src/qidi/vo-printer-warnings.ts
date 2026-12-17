@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-printer-warnings.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the board issue-link check of the fork's Valve Oil updates
 // section. Valve Oil UI is now its source.

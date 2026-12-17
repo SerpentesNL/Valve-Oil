@@ -349,6 +349,7 @@
     },
     "find": {
       "placeholder": "Buscar",
+      "label": "Buscar en la consola",
       "next": "Siguiente",
       "previous": "Anterior"
     },
@@ -432,6 +433,7 @@
     "paste_input": {
       "title": "Pegar",
       "placeholder": "Pega aquí",
+      "label": "Texto para pegar",
       "paste": "Pegar",
       "paste_run": "Pegar y ejecutar"
     },

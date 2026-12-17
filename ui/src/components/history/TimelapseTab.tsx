@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Archive, Download, Ellipsis, Film, Image as ImageIcon, Pencil, Play, Settings2, Trash2, Video } from 'lucide-react'
 import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirmDelete } from '../ui'
 import { href } from '../../lib/router'
@@ -262,7 +262,12 @@ function RenderSettingsDialog({ renderable, onClose }: { renderable: boolean; on
 
 function CrfSlider({ value, disabled }: { value: number; disabled: boolean }) {
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value])
+  // The printer's value replaces the slider's when it changes.
+  const [saved, setSaved] = useState(value)
+  if (value !== saved) {
+    setSaved(value)
+    setV(value)
+  }
   return (
     <>
       <input type="range" min={0} max={51} value={v} disabled={disabled} className="w-[120px] accent-[var(--accent)] sm:w-[160px]" aria-label={t('history.timelapse.crf')} onChange={(e) => setV(Number(e.target.value))} onPointerUp={() => v !== value && post({ constant_rate_factor: v })} onKeyUp={() => v !== value && post({ constant_rate_factor: v })} />

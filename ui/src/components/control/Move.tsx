@@ -4,7 +4,8 @@ import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
 import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { useJobActive, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zAdjustGcode, zEnds } from './gcode'
-import { registerObjects, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
+import { registerObjects, useHasCommand, useKlippyReady, usePrinter, type PrinterState } from '../../state/printer'
+import { num } from '../../lib/json'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -243,11 +244,11 @@ export function useTools(): Tool[] {
   return useMemo(() => tools(settings, objects, probing), [settings, objects, probing])
 }
 
-export function tools(settings: Record<string, any>, objects: string[], probing: boolean): Tool[] {
+export function tools(settings: PrinterState['settings'], objects: string[], probing: boolean): Tool[] {
   const macro = (...names: string[]) => names.map((n) => objects.find((o) => o.toLowerCase() === `gcode_macro ${n.toLowerCase()}`)).find(Boolean)?.slice(12)
   const description = (name: string) => {
     const d = settings[`gcode_macro ${name.toLowerCase()}`]?.description
-    return d && d !== 'G-Code macro' ? d : null
+    return typeof d === 'string' && d && d !== 'G-Code macro' ? d : null
   }
   const tools: Tool[] = []
   const park = macro('PARK_TOOLHEAD', 'TOOLHEAD_PARK', 'G27')
@@ -307,7 +308,13 @@ export function ExtruderCard() {
     const e = s.status.extruder ?? {}
     const min = (s.settings.extruder?.min_extrude_temp as number | undefined) ?? 170
     const temp = typeof e.temperature === 'number' ? e.temperature : undefined
-    return { can_extrude: e.can_extrude, pressure_advance: e.pressure_advance, smooth_time: e.smooth_time, hot: temp != null ? temp >= min : undefined, temperature: e.can_extrude === true || temp == null ? undefined : Math.round(temp) } as Record<string, any>
+    return {
+      can_extrude: typeof e.can_extrude === 'boolean' ? e.can_extrude : undefined,
+      pressure_advance: typeof e.pressure_advance === 'number' ? e.pressure_advance : undefined,
+      smooth_time: typeof e.smooth_time === 'number' ? e.smooth_time : undefined,
+      hot: temp != null ? temp >= min : undefined,
+      temperature: e.can_extrude === true || temp == null ? undefined : Math.round(temp),
+    }
   })
   const cfg = usePrinter((s) => s.settings.extruder ?? {})
   const factor = usePrinter((s) => (s.status.gcode_move?.extrude_factor as number | undefined) || 1)
@@ -363,7 +370,7 @@ export function ExtruderCard() {
           {!ready && (
             <div className="mt-2">
               <Note tone="info">
-                {t('control.extruder.too_cold', { min: cfg.min_extrude_temp ?? '—', temp: ext.temperature ?? '—' })}
+                {t('control.extruder.too_cold', { min: num(cfg.min_extrude_temp) ?? '—', temp: ext.temperature ?? '—' })}
               </Note>
             </div>
           )}
@@ -386,10 +393,10 @@ export function ExtruderCard() {
       {hasPa && (
         <div className={`grid gap-3 sm:grid-cols-2 ${printing ? '' : 'mt-4 border-t border-line pt-3'}`}>
           <Labeled label={t('control.extruder.pressure_advance')}>
-            <Stepper label={t('control.extruder.pressure_advance')} value={ext.pressure_advance as number} step={0.001} min={0} max={2} digits={3} disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
+            <Stepper label={t('control.extruder.pressure_advance')} value={ext.pressure_advance ?? 0} step={0.001} min={0} max={2} digits={3} disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
           </Labeled>
           <Labeled label={t('control.extruder.smooth_time')}>
-            <Stepper label={t('control.extruder.smooth_time_label')} value={(ext.smooth_time as number | undefined) ?? 0} step={0.005} min={0} max={0.2} digits={3} unit="s" disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE SMOOTH_TIME=${v}`)} />
+            <Stepper label={t('control.extruder.smooth_time_label')} value={ext.smooth_time ?? 0} step={0.005} min={0} max={0.2} digits={3} unit="s" disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE SMOOTH_TIME=${v}`)} />
           </Labeled>
         </div>
       )}

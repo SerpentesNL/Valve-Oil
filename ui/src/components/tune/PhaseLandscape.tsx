@@ -28,8 +28,13 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
   const height = width < 560 ? 300 : tall
   const canvas = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState(DEFAULT_VIEW)
+  // Crossing to or from a phone's width starts from that width's view.
   const narrow = width < 560
-  useEffect(() => setView(viewFor(width)), [narrow]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [viewNarrow, setViewNarrow] = useState<boolean | null>(null)
+  if (narrow !== viewNarrow) {
+    setViewNarrow(narrow)
+    setView(viewFor(width))
+  }
   const [arm, setArm] = useState<'off' | 'on'>(() => (prefersReducedMotion() ? 'on' : 'off'))
   const [blend, setBlend] = useState(arm === 'on' ? 1 : 0)
   const [hover, setHover] = useState<Hover | null>(null)

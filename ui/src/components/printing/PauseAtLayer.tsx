@@ -4,6 +4,7 @@ import { CancelButton, Dialog, Field, Toggle } from '../ui'
 import { send } from '../control/common'
 import { encodeGcodeParamValue, gcode } from '../control/gcode'
 import { registerObjects, useKlippyReady, usePrinter } from '../../state/printer'
+import { num, record } from '../../lib/json'
 import { t } from '../../i18n'
 
 // Pause at layer, as Fluidd's PauseAtLayerDialog: it needs the SET_PAUSE_NEXT_LAYER or SET_PAUSE_AT_LAYER macros, and
@@ -27,7 +28,7 @@ function usePauseAtLayer() {
     const names = lowerNames(s.objects)
     const has = (n: string) => names.has(`gcode_macro ${n.toLowerCase()}`)
     const vars = s.status['gcode_macro SET_PRINT_STATS_INFO'] ?? {}
-    const info = s.status.print_stats?.info ?? {}
+    const info = record(s.status.print_stats?.info)
     return {
       next: has('SET_PAUSE_NEXT_LAYER'),
       at: has('SET_PAUSE_AT_LAYER'),
@@ -35,8 +36,8 @@ function usePauseAtLayer() {
       available: (has('SET_PAUSE_NEXT_LAYER') || has('SET_PAUSE_AT_LAYER')) && 'pause_next_layer' in vars && 'pause_at_layer' in vars && typeof info.total_layer === 'number' && typeof info.current_layer === 'number',
       pauseNext: vars.pause_next_layer as PauseNextLayer | undefined,
       pauseAt: vars.pause_at_layer as PauseAtLayerState | undefined,
-      current: (info.current_layer as number | undefined) ?? 0,
-      total: (info.total_layer as number | undefined) ?? 0,
+      current: num(info.current_layer) ?? 0,
+      total: num(info.total_layer) ?? 0,
     }
   })
 }

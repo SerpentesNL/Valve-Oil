@@ -154,7 +154,12 @@ function PasteAskDialog() {
 function PasteInputDialog() {
   const request = useStore(pasteInputRequests, (r) => r)
   const [text, setText] = useState('')
-  useEffect(() => setText(''), [request])
+  // Each request starts empty.
+  const [shown, setShown] = useState(request)
+  if (request !== shown) {
+    setShown(request)
+    setText('')
+  }
   if (!request) return null
   const close = () => pasteInputRequests.set(null)
   const submit = () => {
@@ -177,7 +182,7 @@ function PasteInputDialog() {
         </>
       }
     >
-      <textarea className="field code min-h-[140px]" autoFocus placeholder={t('system.ssh.paste_input.placeholder')} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+      <textarea className="field code min-h-[140px]" autoFocus placeholder={t('system.ssh.paste_input.placeholder')} aria-label={t('system.ssh.paste_input.label')} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
     </Dialog>
   )
 }

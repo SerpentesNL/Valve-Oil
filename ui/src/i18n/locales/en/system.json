@@ -349,6 +349,7 @@
     },
     "find": {
       "placeholder": "Find",
+      "label": "Find in the console",
       "next": "Next",
       "previous": "Previous"
     },
@@ -432,6 +433,7 @@
     "paste_input": {
       "title": "Paste",
       "placeholder": "Paste here",
+      "label": "Text to paste",
       "paste": "Paste",
       "paste_run": "Paste and run"
     },

@@ -18,6 +18,7 @@ import {
   type VoFilamentEntry,
   type VoLibrary,
 } from './filament-library-model'
+import { record } from '../lib/json'
 
 const apiBase = () => voFilamentsApiBase(serviceOrigin(), location)
 
@@ -68,7 +69,7 @@ export function ensureFilamentLists() {
 // Read again at every Klipper start, which is when an install that changed them restarts it.
 onKlippyReady(() => {
   const st = printer.get().status
-  if (Number(st.save_variables?.variables?.box_count ?? 0) > 0 || st.multi_color_controller != null) {
+  if (Number(record(st.save_variables?.variables).box_count ?? 0) > 0 || st.multi_color_controller != null) {
     loaded = false
     loading = loadFilamentLists().finally(() => (loading = null))
   }

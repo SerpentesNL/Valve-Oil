@@ -6,6 +6,7 @@
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
 import { isRecord, text } from '../../lib/json'
+import { webAddress } from '../../lib/links'
 
 export type FaultCheckSince = 'all' | 'day' | 'start'
 export type FaultCheckState = 'idle' | 'running' | 'done' | 'failed'
@@ -69,17 +70,6 @@ const STATES: readonly string[] = ['idle', 'running', 'done', 'failed']
 const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [])
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0)
-
-const webAddress = (value: unknown): string | null => {
-  const url = optionalText(value)
-  if (!url) return null
-  try {
-    const protocol = new URL(url).protocol
-    return protocol === 'https:' || protocol === 'http:' ? url : null
-  } catch {
-    return null
-  }
-}
 
 const parseFinding = (value: unknown): FaultFinding | null => {
   if (!isRecord(value)) return null

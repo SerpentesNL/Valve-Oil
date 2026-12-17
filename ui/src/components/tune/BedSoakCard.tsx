@@ -123,13 +123,11 @@ export function BedSoakCard() {
 
   const refreshList = useCallback(() => folders.refresh(BED_SOAK_ROOT, BED_SOAK_FOLDER), [])
 
-  const loadRun = useMemo(
-    () =>
-      createRunLoader(readRun, (path, kept) => {
-        soakRuns.set(path, kept)
-        setRuns((r) => ({ ...r, [path]: kept }))
-      }),
-    [],
+  const [loadRun] = useState(() =>
+    createRunLoader(readRun, (path, kept) => {
+      soakRuns.set(path, kept)
+      setRuns((r) => ({ ...r, [path]: kept }))
+    }),
   )
 
   // The folder is listed again as runs are written and deleted, and when a run starts or ends.
@@ -162,9 +160,8 @@ export function BedSoakCard() {
         .sort((a, b) => b.filename.localeCompare(a.filename)),
     [files, runs],
   )
-  useEffect(() => {
-    if (opened && !entries.some((e) => e.path === opened)) setOpened(null)
-  }, [entries, opened])
+  // A run that's gone from the list closes.
+  if (opened && !entries.some((e) => e.path === opened)) setOpened(null)
 
   // The live status carries no grids, so read the run file each time it reports a new mesh. Klipper may report the
   // mesh before the file has it, so try again a few times.
@@ -180,13 +177,21 @@ export function BedSoakCard() {
         return run == null || run.meshes.length < status.meshes
       },
     )
+    // liveKey stands for the status the read uses (the file and its mesh count) and what calls for another read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveKey, loadRun])
 
-  useEffect(() => setLiveTemps([]), [status.file])
-  useEffect(() => {
+  // Another run starts its temperatures afresh, and a run starting shows the Run tab.
+  const [tempsFile, setTempsFile] = useState(status.file)
+  if (status.file !== tempsFile) {
+    setTempsFile(status.file)
+    setLiveTemps([])
+  }
+  const [wasRunning, setWasRunning] = useState(false)
+  if (running !== wasRunning) {
+    setWasRunning(running)
     if (running) (setTab('run'), setDismissed(null))
-  }, [running])
+  }
 
   const liveRun = status.file ? (runs[status.file]?.run ?? null) : null
 
@@ -201,6 +206,8 @@ export function BedSoakCard() {
     const bedNow = st.status.heater_bed?.temperature as number | undefined
     const chamberNow = chamberTemp(st)
     setLiveTemps((t) => [...t.filter((s) => s[0] > last && s[0] < elapsed), [elapsed, bedNow ?? null, chamberNow ?? null]])
+    // One sample each time the test reports its time. The run file's temperatures only trim what's kept, and a new
+    // one isn't a new sample.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status.elapsed])
 

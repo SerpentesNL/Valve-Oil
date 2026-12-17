@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEve
 import { attempt, toast } from '../toast'
 import { draftField, MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
+import { at, num } from '../../lib/json'
 import { createStore, useStore } from '../../lib/store'
 import { clampJog, jogFrom, moveGcode, type SentJog } from './gcode'
 import { printerValueReplacesDraft } from './step-burst'
@@ -53,7 +54,7 @@ export const useHomedAxes = () => usePrinter((s) => (s.status.toolhead?.homed_ax
 export const usePercent = (factor: 'speed_factor' | 'extrude_factor') => usePrinter((s) => Math.round(((s.status.gcode_move?.[factor] as number | undefined) ?? 1) * 100))
 
 /** The G-code Z offset, in mm. */
-export const useZOffset = () => usePrinter((s) => (s.status.gcode_move?.homing_origin?.[2] as number | undefined) ?? 0)
+export const useZOffset = () => usePrinter((s) => num(at(s.status.gcode_move?.homing_origin, 2)) ?? 0)
 
 /**
  * Jogs an axis by a relative distance, shortened to stay within the axis limits. Says so instead of moving when the
@@ -62,9 +63,9 @@ export const useZOffset = () => usePrinter((s) => (s.status.gcode_move?.homing_o
 export async function jog(axis: 'X' | 'Y' | 'Z', distance: number, rate: number, clientMacro: string | null) {
   const th = printer.get().status.toolhead ?? {}
   const i = 'XYZ'.indexOf(axis)
-  const reported = th.position?.[i] as number | undefined
+  const reported = num(at(th.position, i)) ?? undefined
   const from = jogFrom(i, reported, lastJog, Date.now())
-  const d = clampJog(from, distance, th.axis_minimum?.[i], th.axis_maximum?.[i])
+  const d = clampJog(from, distance, num(at(th.axis_minimum, i)) ?? undefined, num(at(th.axis_maximum, i)) ?? undefined)
   if (d === 0) return toast(t('control.end_of_travel', { axis }), 'error')
   const sent: SentJog | null = from == null ? null : { axis: i, from: reported, to: from + d, at: Date.now() }
   lastJog = sent
@@ -152,6 +153,8 @@ export function Slider({
     () => () => {
       if (keyTimer.current) commit()
     },
+    // Only on unmount. commit reads the value, the handler, and the draft through refs, and its setters stay the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   const snap = (v: number) => Math.min(max, Math.max(min, min + Math.round((v - min) / step) * step))

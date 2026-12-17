@@ -519,7 +519,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
     const dots = map.cells.flatMap((row, r) => row.map((c, i) => (c && !c.ok ? <circle key={`d${r}-${i}`} cx={HL + i * cw + cw / 2} cy={top + r * ch + ch / 2} r={2} fill="var(--ink-2)" /> : null)))
     return { before: cells('before'), after: cells('after'), dots }
   }, [map, theme, cw, ch])
-  const id = useMemo(() => `wipe${Math.random().toString(36).slice(2, 8)}`, [])
+  const [id] = useState(() => `wipe${Math.random().toString(36).slice(2, 8)}`)
   const hc = hover ? map.cells[hover.r]?.[hover.c] : null
   return (
     <div ref={wrap} className="relative" style={{ height }}>

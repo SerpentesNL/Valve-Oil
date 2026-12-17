@@ -165,17 +165,21 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   }, [q, all, listed, filters, sortBy, sortDesc, jobOf])
   const names = useMemo(() => new Set(listed.map((e) => e.name)), [listed])
   const [shownCount, setShownCount] = useState(PAGE_ROWS)
-  useEffect(() => setShownCount(PAGE_ROWS), [root, path, q])
   const shown = entries.length > shownCount ? entries.slice(0, shownCount) : entries
   const wide = useWide()
 
   // ---- selection ----
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const anchor = useRef<number | null>(null)
-  useEffect(() => {
+  // Another folder or search starts at its first page with nothing selected.
+  const place = JSON.stringify([root, path, q])
+  const [shownPlace, setShownPlace] = useState(place)
+  if (place !== shownPlace) {
+    setShownPlace(place)
+    setShownCount(PAGE_ROWS)
     setSelected(new Set())
     anchor.current = null
-  }, [root, path, q])
+  }
   const picked = entries.filter((e) => selected.has(e.path))
   const select = (e: FsEntry, on: boolean, shift: boolean) => {
     const i = entries.indexOf(e)

@@ -127,13 +127,17 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setSearch('')
-    setMaterial(null)
-    setBusy(false)
-    setEditing(null)
-  }, [open])
+  // Each opening starts afresh.
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setSearch('')
+      setMaterial(null)
+      setBusy(false)
+      setEditing(null)
+    }
+  }
 
   // The slot's spool now, or the active spool. A slot chosen without vo_spoolman's status keeps what the card saw.
   const current = slot ? (perSlot ? (perSlot.spools.get(slot.slot) ?? null) : slot.spool) : active

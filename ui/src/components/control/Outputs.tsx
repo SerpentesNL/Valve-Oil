@@ -6,6 +6,7 @@ import { encodeGcodeParamValue, gcode } from './gcode'
 import { useKlippyReady, usePrinter } from '../../state/printer'
 import { polarCoolerOffered } from '../../state/print-choice'
 import { t, type MessageKey } from '../../i18n'
+import { at, num, record } from '../../lib/json'
 
 // Fans, output pins, and LEDs, as Fluidd's Outputs card lists them (getOutputs): names starting with `_` are hidden.
 
@@ -51,7 +52,7 @@ export function useOutputs(types: string[]) {
 /** The output pins shown, with the polar cooler only where it is offered, as for the print dialog. */
 export function usePins() {
   const pins = useOutputs(PIN_TYPES)
-  const polar = usePrinter((s) => polarCoolerOffered(s.objects, s.status.save_variables?.variables ?? {}))
+  const polar = usePrinter((s) => polarCoolerOffered(s.objects, record(s.status.save_variables?.variables)))
   return polar ? pins : pins.filter((o) => o !== 'output_pin polar_cooler')
 }
 
@@ -198,6 +199,12 @@ const SWATCHES = ['#ffffff', '#ffd9a0', '#f2b05a', '#ff3b30', '#34c759', '#2a78d
 const CHANNEL: Record<string, string> = { r: 'RED', g: 'GREEN', b: 'BLUE', w: 'WHITE' }
 type Rgbw = { r: number; g: number; b: number; w: number }
 
+/** An LED's first color from its color_data, as 0..1 per channel, or off when it reports none. */
+export function ledColor(colorData: unknown): number[] {
+  const first = at(colorData, 0)
+  return Array.isArray(first) ? first.map((v) => num(v) ?? 0) : [0, 0, 0, 0]
+}
+
 /** The channels an LED takes, from its color_order (or pins), as Fluidd works them out. */
 export function ledChannels(type: string, config: Record<string, unknown> | undefined): string {
   if (config) {
@@ -246,7 +253,7 @@ export function LedSwatches({ name, value, picked, onPick, disabled }: { name: s
 }
 
 export function LedRow({ obj }: { obj: string }) {
-  const data = usePrinter((s) => (s.status[obj]?.color_data?.[0] as number[] | undefined) ?? [0, 0, 0, 0])
+  const data = usePrinter((s) => ledColor(s.status[obj]?.color_data))
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()])
   const channels = ledChannels(typeOf(obj), cfg).toLowerCase()
   const [r, g, b, w] = [data[0] ?? 0, data[1] ?? 0, data[2] ?? 0, data[3] ?? 0]
