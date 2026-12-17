@@ -35,6 +35,18 @@ export function commandLine(rows: BufferRows, mark: { y: number; x: number }, cu
   return text
 }
 
+/**
+ * The whole command line at a prompt that starts at `mark`, wherever the cursor is in it, which is what Enter runs. Null
+ * where the screen doesn't show one line there.
+ */
+export function enteredLine(rows: BufferRows, mark: { y: number; x: number }): string | null {
+  let y = mark.y
+  while (rows.line(y + 1)?.wrapped) y++
+  const end = rows.line(y)
+  if (!end) return null
+  return commandLine(rows, mark, { y, x: Math.max(y === mark.y ? mark.x : 0, end.text.trimEnd().length) })
+}
+
 // ---- Suggestions ----
 
 export type Suggestion = {

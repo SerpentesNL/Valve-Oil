@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import { Crosshair, Hand, RefreshCw, Ruler } from 'lucide-react'
 import { Card, Field, Spinner, Stepper, confirm, Notice } from '../ui'
 import { attempt } from '../toast'
-import { client, useHasCommand, useObject, usePrinter } from '../../state/printer'
+import { client, printer, useHasCommand, useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { useStore } from '../../lib/store'
 import { calibrationLog } from './calibration-log'
-import { lastProbeAccuracy } from './calibrate'
+import { endstopStates, lastProbeAccuracy, type EndstopQuery } from './calibrate'
 import { Stat, usePrinterFlags } from './common'
 import { ProbeSamplesChart } from './ProbeSamplesChart'
 
@@ -64,15 +64,16 @@ export function ProbeAccuracyCard() {
 }
 
 export function EndstopsCard() {
-  const last = useObject('query_endstops').last_query as Record<string, string | number> | undefined
-  const [queried, setQueried] = useState<Record<string, string> | null>(null)
+  const last = useObject('query_endstops').last_query as EndstopQuery | undefined
+  const [queried, setQueried] = useState<{ states: Record<string, string>; over: string } | null>(null)
   const [loading, setLoading] = useState(false)
-  const states = queried ?? (last && Object.keys(last).length ? Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v === 1 || v === 'TRIGGERED' ? 'TRIGGERED' : 'open'])) : null)
+  const states = endstopStates(last, queried)
   const refresh = async () => {
     setLoading(true)
     const r = await attempt(() => client.call<Record<string, string>>('printer.query_endstops.status'))
     setLoading(false)
-    if (r) setQueried(r)
+    // Kept over the printer's last query as it is now; a newer one from the console replaces it.
+    if (r) setQueried({ states: r, over: JSON.stringify(printer.get().status.query_endstops?.last_query ?? null) })
   }
   return (
     <Card

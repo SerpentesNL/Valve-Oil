@@ -49,6 +49,8 @@
 - Valve Oil UI's buttons that move the toolhead, set temperatures, or run fans and lights now wait for Klipper to be ready after a reconnect, as the page draws from the printer's last state.
 - Writing a QIDI Box spool tag whose color reads like a number, such as `00E676`, is no longer refused in Valve Oil UI.
 - In Valve Oil UI, a folder that couldn't be read while Moonraker restarted now reads again once it's back, uploads from separate drops go one at a time, a filament list that briefly couldn't be read stays as it was, the Updates screen keeps checking when the printer stops answering mid-request, the live preview asks about each large print, and the SSH console offers **Retry** if it couldn't load. Box heat and bed dry time left now count on the printer's clock.
+- In Valve Oil UI's SSH console, a command you type that restarts Klipper or the printer, such as `sudo reboot`, now asks first during a print, printing or paused, as the suggestions and quick commands did. Cancel leaves it at the prompt.
+- In Valve Oil UI's **Tune**, a probe accuracy run no longer shows twice after the page reconnects, and the endstops card shows a `QUERY_ENDSTOPS` sent from the console after you pressed its refresh button.
 - Turning automatic updates or experimental updates on or off, or changing the update window, in Valve Oil UI no longer flips back for a moment when a status check sent just before answers after it.
 - Valve Oil UI's History screen no longer loses a print that starts while the list loads, and **Load all** no longer shrinks back to the newest 100 jobs.
 
