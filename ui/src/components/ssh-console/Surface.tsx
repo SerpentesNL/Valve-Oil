@@ -275,6 +275,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
         ref={input}
         className="field py-1"
         placeholder={t('system.ssh.find.placeholder')}
+        aria-label={t('system.ssh.find.label')}
         value={text}
         onChange={(e) => {
           setText(e.target.value)
