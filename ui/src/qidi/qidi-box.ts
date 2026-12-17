@@ -1,9 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/qidi-box.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source.
 // QIDI Box slots: Box 1 holds slots 0-3 (1A-1D), Box 2 slots 4-7 (2A-2D), and so on; slot 16 is the external spool.
 
 import { t } from '../i18n'
+import { at, isRecord, record } from '../lib/json'
+import type { Status } from '../state/printer'
 
 export const QIDI_BOX_EXTERNAL_SLOT = 16
 
@@ -168,15 +169,15 @@ const FILAMENT_INFO_FIELDS = [
 ]
 
 // Each status of multi_color_controller.box with the slots' filaments read from it, so they're read once per update.
-const flatFilaments = new WeakMap<object, Map<number, Record<string, any> | undefined>>()
+const flatFilaments = new WeakMap<object, Map<number, Record<string, unknown> | undefined>>()
 
-const flatFilament = (flat: Record<string, any>, number: number, slot: number) => {
+const flatFilament = (flat: Record<string, unknown>, number: number, slot: number) => {
   const key = (position: number, field: string) => `box${number}_filament_info_${position}_${field}`
   const position = [0, 1, 2, 3].find(p => flat[key(p, 'index')] === slot) ?? (key(slot, 'index') in flat ? slot : undefined)
 
   if (position === undefined) return undefined
 
-  const info: Record<string, any> = {}
+  const info: Record<string, unknown> = {}
 
   for (const field of FILAMENT_INFO_FIELDS) {
     if (key(position, field) in flat) info[field] = flat[key(position, field)]
@@ -189,15 +190,17 @@ const flatFilament = (flat: Record<string, any>, number: number, slot: number) =
 // resent whole whenever a Box's humidity or temperature moves. multi_color_controller.box carries the same values
 // flattened (boxes[1].filament_info[2].filament_id as box1_filament_info_2_filament_id) and sends only the keys
 // that change, so Valve Oil UI subscribes box_extras without boxes when the controller is there.
-export const qidiBoxSlotFilament = (printer: Record<string, any>, index: number): Record<string, any> | undefined => {
+export const qidiBoxSlotFilament = (printer: Status, index: number): Record<string, unknown> | undefined => {
   if (index === QIDI_BOX_EXTERNAL_SLOT) {
-    return printer.multi_color_controller?.extra?.filament_info
+    const info = record(printer.multi_color_controller?.extra).filament_info
+
+    return isRecord(info) ? info : undefined
   }
 
   const number = Math.floor(index / 4)
   const flat = printer.multi_color_controller?.box
 
-  if (flat && typeof flat === 'object') {
+  if (isRecord(flat)) {
     let slots = flatFilaments.get(flat)
 
     if (!slots) flatFilaments.set(flat, (slots = new Map()))
@@ -208,15 +211,17 @@ export const qidiBoxSlotFilament = (printer: Record<string, any>, index: number)
     if (info) return info
   }
 
-  const infos = printer.box_extras?.boxes?.[number]?.filament_info
+  const infos = record(at(printer.box_extras?.boxes, number)).filament_info
 
   if (Array.isArray(infos)) {
-    return infos.find(info => info?.index === index % 4) ?? infos[index % 4]
+    const info: unknown = infos.find(info => record(info).index === index % 4) ?? infos[index % 4]
+
+    return isRecord(info) ? info : undefined
   }
 }
 
 // Earlier firmware saves numeric IDs that resolve through officiall_filas_list.cfg.
-const legacyFilament = (variables: Record<string, any>, list: QidiFilamentList | null, index: number) => {
+const legacyFilament = (variables: Record<string, unknown>, list: QidiFilamentList | null, index: number) => {
   const filamentId = variables[`filament_slot${index}`]
   const filament = list?.[`fila${filamentId}`]
   const colorId = variables[`color_slot${index}`]
@@ -225,9 +230,9 @@ const legacyFilament = (variables: Record<string, any>, list: QidiFilamentList |
     filament_id: filamentId != null ? String(filamentId) : null,
     filament_str: filament?.filament,
     filament_type: filament?.type,
-    vendor_str: list?.vendor_list?.[variables[`vendor_slot${index}`]],
+    vendor_str: list?.vendor_list?.[String(variables[`vendor_slot${index}`])],
     color_rgb_str: typeof colorId === 'number' || /^\d+$/.test(String(colorId))
-      ? list?.colordict?.[colorId]
+      ? list?.colordict?.[String(colorId)]
       : colorId,
     min_temp: filament?.min_temp,
     max_temp: filament?.max_temp,
@@ -235,8 +240,8 @@ const legacyFilament = (variables: Record<string, any>, list: QidiFilamentList |
   }
 }
 
-export const qidiBoxSlots = (printer: Record<string, any>, list: QidiFilamentList | null): QidiBoxSlot[] => {
-  const variables: Record<string, any> = printer.save_variables?.variables ?? {}
+export const qidiBoxSlots = (printer: Status, list: QidiFilamentList | null): QidiBoxSlot[] => {
+  const variables = record(printer.save_variables?.variables)
   const boxCount = Math.max(0, Math.min(4, toNumber(variables.box_count) ?? 0))
   const indexes = [...Array.from({ length: boxCount * 4 }, (_, index) => index), QIDI_BOX_EXTERNAL_SLOT]
 

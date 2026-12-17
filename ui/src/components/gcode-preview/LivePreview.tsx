@@ -4,6 +4,7 @@ import { href } from '../../lib/router'
 import { fmtSize } from '../../lib/format'
 import { useFileMeta, useGcodesFile } from '../../state/files'
 import { usePrinter } from '../../state/printer'
+import { text } from '../../lib/json'
 import { isActive } from '../../state/job'
 import { askedToLoad, useAutoLoad, usePreviewFile } from './loader'
 import { usePreviewSettings } from './settings'
@@ -22,7 +23,7 @@ const AUTO_LOAD_BYTES = 25 * 1024 * 1024
  * position, and opening the full preview when tapped. Renders nothing when no print is running.
  */
 export function LivePreview({ className }: { className: string }) {
-  const filename = usePrinter((s) => s.status.print_stats?.filename ?? '')
+  const filename = usePrinter((s) => text(s.status.print_stats?.filename))
   const state = usePrinter((s) => s.status.print_stats?.state ?? 'standby')
   const active = !!filename && isActive(state)
   // A print QIDI's power-loss resume restarted names its copy of the file outside the gcodes root.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { afterKlipperAnswers, client, printer, useConnected, useFilesRev } from './printer'
-import { isActive, type JobState } from './job'
+import { isActive } from './job'
 import { RpcError } from '../moonraker/client'
 import { createStore, useStore } from '../lib/store'
 import { applyToRootList, changedGcodes, changesFolder, connectionEpoch, isUnder, Read, useRead, type FileChange } from './file-cache'
@@ -8,6 +8,7 @@ import { recentJobs } from './history'
 import { toast } from '../components/toast'
 import { baseName, extOf, isLocked, joinPath, parentOf, rootProps, type FsEntry } from '../components/files/fs'
 import { errorText, saveBlob, saveUrl } from '../lib/browser'
+import { record } from '../lib/json'
 import { t } from '../i18n'
 
 export type Thumbnail = { width: number; height: number; size: number; relative_path: string }
@@ -591,7 +592,7 @@ export async function downloadZip(root: string, dir: string, items: FsEntry[]) {
  * CPU to Klipper; the archive is larger. */
 export async function createZip(root: string, dest: string, items: Pick<FsEntry, 'path'>[]) {
   guard(root, dest)
-  const printing = isActive(printer.get().status.print_stats?.state as JobState)
+  const printing = isActive(printer.get().status.print_stats?.state)
   await client.call('server.files.zip', { dest: joinPath(root, dest), items: items.map((e) => joinPath(root, e.path)), store_only: printing }, 10 * 60 * 1000)
 }
 
@@ -656,7 +657,8 @@ function uploadOne(file: File, root: string, dir: string, print: boolean, id?: n
       if (xhr.status < 300) return resolve()
       let msg = t('files.ops.upload_failed_status', { status: xhr.status })
       try {
-        msg = JSON.parse(xhr.responseText)?.error?.message ?? msg
+        const message = record(record(JSON.parse(xhr.responseText)).error).message
+        if (typeof message === 'string') msg = message
       } catch {}
       reject(new Error(msg))
     }

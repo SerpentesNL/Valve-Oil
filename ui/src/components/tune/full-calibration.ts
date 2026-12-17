@@ -1,6 +1,7 @@
 import type { PrinterState } from '../../state/printer'
 import type { PhaseStatus } from './phase-correction'
 import { hasCommand } from '../../state/klipper-commands'
+import { record } from '../../lib/json'
 import { usesShaper, type ShakeTuneResult, type ShaperInUse } from './shaketune'
 
 /** Tune → Full calibration shows where the printer has Shake&Tune's input shaper calibration and a bed mesh. */
@@ -24,7 +25,7 @@ export function shaperWarningActive(state: PrinterState) {
 
 /** A saved input shaper calibration, as vo_macro_status reads it, that no warning says to run again. */
 export function savedShaper(state: PrinterState) {
-  return state.status.vo_macro_status?.input_shaper?.saved === true && !shaperWarningActive(state)
+  return record(state.status.vo_macro_status?.input_shaper).saved === true && !shaperWarningActive(state)
 }
 
 /** A full bed mesh saved as the profile Full calibration saves, "default". */
@@ -41,7 +42,8 @@ export function phaseNeeded(status: PhaseStatus) {
 /** A pending save is not ours to silently write along with a new calibration. */
 export function calibrationBlock(state: PrinterState, heaterTargetsMustBeZero: boolean): 'offline' | 'printing' | 'busy' | 'heating' | 'pending' | null {
   if (state.conn !== 'open' || state.klippy !== 'ready') return 'offline'
-  if (['printing', 'paused'].includes(state.status.print_stats?.state)) return 'printing'
+  const printState = state.status.print_stats?.state
+  if (printState === 'printing' || printState === 'paused') return 'printing'
   if (state.status.idle_timeout?.state === 'Printing') return 'busy'
   if (state.status.configfile?.save_config_pending) return 'pending'
   if (

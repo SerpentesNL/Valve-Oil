@@ -12,6 +12,7 @@ import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidi
 import { displayName, fmtSize, fmtDuration, fmtAgo } from '../lib/format'
 import { useBedDryHome, useJobActive } from '../state/job'
 import { t } from '../i18n'
+import { isRecord } from '../lib/json'
 
 // Upstream Moonraker reports filament_type as one ';'-separated string; the Box matcher wants one entry per filament.
 function boxMetadata(meta: FileMeta): QidiBoxFileMetadata {
@@ -40,7 +41,10 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
   const hasBox = box.boxCount > 0
   const [mapping, setMapping] = useState<PrintSources>({})
   const [starting, setStarting] = useState(false)
-  const variables = usePrinter((s) => s.status.save_variables?.variables ?? NO_VARIABLES)
+  const variables = usePrinter((s) => {
+    const v = s.status.save_variables?.variables
+    return isRecord(v) ? v : NO_VARIABLES
+  })
   const objects = usePrinter((s) => s.objects)
   const profiles = usePrinter((s) => Object.keys(s.status.bed_mesh?.profiles ?? {}))
   const offered = polarCoolerOffered(objects, variables)

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { usePrinter, useKlippyReady } from '../../state/printer'
+import { at, num, record, strings, text } from '../../lib/json'
 import { useTheme } from '../../lib/theme'
 import { isActive, type JobState } from '../../state/job'
 import { useGcodesFile, type FileMeta } from '../../state/files'
@@ -14,7 +15,8 @@ export function useBed(bounds: BBox): BBox {
     const x = s.settings.stepper_x
     const y = s.settings.stepper_y
     const th = s.status.toolhead
-    return [x?.position_min ?? th?.axis_minimum?.[0], x?.position_max ?? th?.axis_maximum?.[0], y?.position_min ?? th?.axis_minimum?.[1], y?.position_max ?? th?.axis_maximum?.[1]] as (number | undefined)[]
+    const either = (setting: unknown, reported: unknown) => num(setting) ?? num(reported) ?? undefined
+    return [either(x?.position_min, at(th?.axis_minimum, 0)), either(x?.position_max, at(th?.axis_maximum, 0)), either(y?.position_min, at(th?.axis_minimum, 1)), either(y?.position_max, at(th?.axis_maximum, 1))]
   })
   const [x0, x1, y0, y1] = lim
   return useMemo(
@@ -50,12 +52,12 @@ export function usePrintFollow(path: string | null) {
   const job = usePrinter((s) => {
     const ps = s.status.print_stats ?? {}
     return {
-      filename: (ps.filename ?? '') as string,
+      filename: text(ps.filename),
       state: (ps.state ?? 'standby') as JobState,
-      currentLayer: (ps.info?.current_layer ?? null) as number | null,
-      filePosition: (s.status.virtual_sdcard?.file_position ?? 0) as number,
-      x: s.status.toolhead?.position?.[0] as number | undefined,
-      y: s.status.toolhead?.position?.[1] as number | undefined,
+      currentLayer: num(record(ps.info).current_layer),
+      filePosition: num(s.status.virtual_sdcard?.file_position) ?? 0,
+      x: num(at(s.status.toolhead?.position, 0)) ?? undefined,
+      y: num(at(s.status.toolhead?.position, 1)) ?? undefined,
     }
   })
   const exclude = usePrinter((s) => s.status.exclude_object)
@@ -65,8 +67,8 @@ export function usePrintFollow(path: string | null) {
   const isPrinterFile = !!path && active && printing === path
   const objects = useMemo<ExcludeObject[] | null>(() => {
     // As in Fluidd: Klipper's objects replace the file's parts only while this file is the one printing.
-    if (!isPrinterFile || !klippyReady || !exclude?.objects?.length) return null
-    const excluded: string[] = exclude.excluded_objects ?? []
+    if (!isPrinterFile || !klippyReady || !Array.isArray(exclude?.objects) || !exclude.objects.length) return null
+    const excluded = strings(exclude.excluded_objects)
     return (exclude.objects as { name: string; center?: number[]; polygon?: number[][] }[]).map((o) => ({
       ...o,
       excluded: excluded.includes(o.name),

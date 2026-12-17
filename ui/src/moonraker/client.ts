@@ -1,6 +1,7 @@
 // Minimal Moonraker JSON-RPC websocket client with reconnect.
 import { t } from '../i18n'
 import { readLocal, saveLocal } from '../lib/browser'
+import { isRecord, num, record, text } from '../lib/json'
 
 export type ConnectionState = 'connecting' | 'open' | 'closed'
 
@@ -182,22 +183,26 @@ export class MoonrakerClient {
   }
 
   private onMessage(raw: string) {
-    let msg: { id?: number; method?: string; params?: unknown[]; result?: unknown; error?: { code: number; message: string } }
+    let msg: unknown
     try {
       msg = JSON.parse(raw)
     } catch {
       return
     }
+    if (!isRecord(msg)) return
     if (msg.id !== undefined) {
+      if (typeof msg.id !== 'number') return
       const p = this.pending.get(msg.id)
       if (!p) return
       this.pending.delete(msg.id)
       clearTimeout(p.timer)
-      if (msg.error) p.reject(new RpcError(msg.error.code, msg.error.message))
-      else p.resolve(msg.result)
+      if (msg.error) {
+        const error = record(msg.error)
+        p.reject(new RpcError(num(error.code) ?? 0, text(error.message)))
+      } else p.resolve(msg.result)
       return
     }
-    if (msg.method) for (const fn of this.handlers.get(msg.method) ?? []) fn(msg.params ?? [])
+    if (typeof msg.method === 'string' && msg.method) for (const fn of this.handlers.get(msg.method) ?? []) fn(Array.isArray(msg.params) ? msg.params : [])
   }
 }
 

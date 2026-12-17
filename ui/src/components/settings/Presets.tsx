@@ -4,6 +4,7 @@ import { CancelButton, confirm, Dialog, Empty, Field } from '../ui'
 import { attempt } from '../toast'
 import { uuid } from '../../lib/browser'
 import { prettyName } from '../../lib/format'
+import { strings } from '../../lib/json'
 import { usePrinter } from '../../state/printer'
 import { AUX_FAN, usePresets, type PresetValue, type TemperaturePreset } from '../../state/presets'
 import { SettingsCard } from './common'
@@ -34,7 +35,8 @@ function useTargets(): Target[] {
   // A joined string, so status updates that don't change the list don't re-render.
   const keys = usePrinter((s) => {
     // Klipper's heaters object lists them in config order; without it, the heater objects the printer reports.
-    const heaters: string[] = s.status.heaters?.available_heaters ?? Object.keys(s.status).filter((k) => k === 'extruder' || k === 'heater_bed' || k.startsWith('heater_generic '))
+    const available = s.status.heaters?.available_heaters
+    const heaters = Array.isArray(available) ? strings(available) : Object.keys(s.status).filter((k) => k === 'extruder' || k === 'heater_bed' || k.startsWith('heater_generic '))
     const aux = `fan_generic ${AUX_FAN}` in s.status ? [`fan_generic ${AUX_FAN}`] : []
     return [...heaters, ...Object.keys(s.status).filter((k) => k.startsWith('temperature_fan ')), ...aux].join('|')
   })

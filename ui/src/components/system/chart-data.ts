@@ -1,5 +1,6 @@
 import { klipperHealthChartValues } from '../../qidi/klipper-health-chart-values'
 import type { Status } from '../../state/printer'
+import { record } from '../../lib/json'
 
 // Pure chart-data helpers for the System and Diagnostics charts.
 
@@ -26,8 +27,8 @@ export function pushSample(buf: SeriesBuffer, time: number, values: Record<strin
 export const round2 = (v: number) => Math.round(v * 100) / 100
 
 /** An MCU's load and awake time in percent, as Fluidd charts them from last_stats. */
-export function mcuChartValues(lastStats: Record<string, number> | undefined): Record<string, number> {
-  if (!lastStats) return {}
+export function mcuChartValues(last: unknown): Record<string, number> {
+  const lastStats = record(last)
   const out: Record<string, number> = {}
   // Klipper reports stats over 5 s; 2.5 ms is the task time Fluidd treats as full load.
   if (typeof lastStats.mcu_task_avg === 'number' && typeof lastStats.mcu_task_stddev === 'number') out.load = round2((100 * (lastStats.mcu_task_avg + 3 * lastStats.mcu_task_stddev)) / 0.0025)
