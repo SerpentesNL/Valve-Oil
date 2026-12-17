@@ -331,6 +331,7 @@ install:
       - "lights.cfg"
       - "load_alert.cfg"
       - "renamed_commands.cfg"
+      - "user_macros.cfg"
       - "klipper.cfg"
 
   ensure_lines:
@@ -497,6 +498,9 @@ install:
     - id: renamed_commands
       source: "klipper/extras/renamed_commands.py"
       destination: "klippy/extras/vo_renamed_commands.py"
+    - id: user_macros
+      source: "klipper/extras/user_macros.py"
+      destination: "klippy/extras/vo_user_macros.py"
     - id: prime_handoff
       source: "klipper/extras/prime_handoff.py"
       destination: "klippy/extras/vo_prime_handoff.py"

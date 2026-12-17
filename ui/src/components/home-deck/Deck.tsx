@@ -138,7 +138,7 @@ export function MacrosDeck({ hideTitle = false }: { hideTitle?: boolean }) {
           )}
           <div className="grow-body flex flex-wrap gap-1.5">
             {shown?.macros.map((m) => (
-              <MacroButton key={m.name} macro={m} />
+              <MacroButton key={m.name} macro={m} editable />
             ))}
             {!shown && (
               <span className="text-ink-3">
