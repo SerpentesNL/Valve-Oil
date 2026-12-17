@@ -308,8 +308,9 @@ class ConfigFile:
 class Process:
     """vo-services shaketune analyze: writes the result JSON when it ends."""
 
-    def __init__(self, printer, argv, stderr, **kw):
+    def __init__(self, printer, argv, stderr, stdout, **kw):
         self.argv = argv
+        self.stdout = Path(stdout.name)
         self.returncode = None
         self.polls = 0
         self.behaviour = printer.analyzer
@@ -329,9 +330,17 @@ class Process:
             if self.behaviour == "fail":
                 self.returncode = 1
             else:
-                Path(self.argv[4]).write_text(json.dumps({
-                    "format": "vo-shaketune-result", "version": 1, "summary": ["Recommended shaper: mzv @ 52.4 Hz"],
-                    "warnings": [], "data": self.data(Path(self.argv[4]).name)}), encoding="utf-8")
+                result = {"format": "vo-shaketune-result", "version": 1,
+                          "summary": ["Recommended shaper: mzv @ 52.4 Hz"], "warnings": [],
+                          "data": self.data(Path(self.argv[4]).name)}
+                Path(self.argv[4]).write_text(json.dumps(result), encoding="utf-8")
+                if self.behaviour != "no head":
+                    # The head vo-services prints: the summary, the warnings, and data's axis, recommended and zeta.
+                    data = result["data"]
+                    if isinstance(data, dict):
+                        data = {key: data[key] for key in ("axis", "recommended", "zeta") if key in data}
+                    self.stdout.write_text(json.dumps({"summary": result["summary"], "warnings": [],
+                                                       "data": data}) + "\n", encoding="utf-8")
                 self.returncode = 0
         return self.returncode
 
@@ -653,6 +662,11 @@ class ShakeTuneToolsTest(unittest.TestCase):
             printer.module.settings["timeout"] = 30.
             printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
         self.assertTrue(printer.processes[-1].killed)
+        self.assertEqual(printer.files("belts"), [])
+        # A result without the head the analyzer prints is refused, and nothing is left behind.
+        printer.analyzer = "no head"
+        with self.assertRaisesRegex(CommandError, "unreadable result"):
+            printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
         self.assertEqual(printer.files("belts"), [])
 
     def test_raw_data_kept_only_when_asked(self) -> None:

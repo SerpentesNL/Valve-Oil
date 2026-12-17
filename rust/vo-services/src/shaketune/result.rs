@@ -33,6 +33,24 @@ pub fn document(capture: &Capture, name: &str, found: Output) -> Value {
     document
 }
 
+/// What Klipper's module reads of a result: its summary, its warnings, and the few `data` fields it keeps, so Klipper
+/// never parses the charts' data.
+pub const HEAD_DATA: [&str; 3] = ["axis", "recommended", "zeta"];
+
+pub fn head(document: &Value) -> Value {
+    let data = document["data"].as_object().map(|data| {
+        HEAD_DATA
+            .iter()
+            .filter_map(|key| data.get(*key).map(|value| (key.to_string(), value.clone())))
+            .collect::<serde_json::Map<_, _>>()
+    });
+    json!({
+        "summary": document["summary"],
+        "warnings": document["warnings"],
+        "data": data.map_or(Value::Null, Value::Object),
+    })
+}
+
 pub fn write(path: &Path, document: &Value) -> Result<(), String> {
     let text = serde_json::to_string(document).map_err(|e| e.to_string())?;
     let file_name = path
@@ -185,6 +203,25 @@ fn round(value: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_head_holds_what_klipper_reads_and_no_charts() {
+        let document = json!({
+            "format": FORMAT, "summary": ["Recommended shaper: mzv @ 52.4 Hz"], "warnings": ["w"],
+            "data": {"axis": "x", "recommended": {"performance": {"type": "mzv"}}, "zeta": 0.065,
+                     "pdata": [[1.0, 2.0]], "bins": [1.0]},
+        });
+        assert_eq!(
+            head(&document),
+            json!({
+                "summary": ["Recommended shaper: mzv @ 52.4 Hz"], "warnings": ["w"],
+                "data": {"axis": "x", "recommended": {"performance": {"type": "mzv"}}, "zeta": 0.065},
+            })
+        );
+        // A tool whose data has none of them, such as the belts', gives an empty data.
+        let belts = json!({"summary": [], "warnings": [], "data": {"similarity": 0.9}});
+        assert_eq!(head(&belts)["data"], json!({}));
+    }
 
     #[test]
     fn rounds_to_five_significant_digits() {
