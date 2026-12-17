@@ -36,7 +36,7 @@ const QIDI_FAN_NAMES: Record<string, MessageKey> = {
 }
 export const QIDI_FAN_ORDER = Object.keys(QIDI_FAN_NAMES)
 
-const percentOrOff = (v: number) => (v > 0 ? `${v}%` : t('common.off'))
+export const percentOrOff = (v: number) => (v > 0 ? `${v}%` : t('common.off'))
 
 export function useOutputs(types: string[]) {
   return usePrinter((s) =>
@@ -231,6 +231,21 @@ export function setLedGcode(name: string, channels: string, c: Rgbw) {
   return `SET_LED LED=${encodeGcodeParamValue(name)}${parts}`
 }
 
+/** A light's color swatches and a custom color. `picked` says which swatch the light shows now. */
+export function LedSwatches({ name, value, picked, onPick }: { name: string; value: string; picked: (swatch: string) => boolean; onPick: (hex: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {SWATCHES.map((s) => (
+        <button key={s} type="button" className={`led-swatch ${picked(s) ? 'on' : ''}`} style={{ background: s }} onClick={() => onPick(s)} aria-label={t('control.outputs.set_color', { name, color: s })} title={s} />
+      ))}
+      <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
+        {t('control.outputs.custom')}
+        <ColorInput value={value} onPick={onPick} label={t('control.outputs.pick_color')} />
+      </label>
+    </div>
+  )
+}
+
 export function LedRow({ obj }: { obj: string }) {
   const data = usePrinter((s) => (s.status[obj]?.color_data?.[0] as number[] | undefined) ?? [0, 0, 0, 0])
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()])
@@ -265,15 +280,7 @@ export function LedRow({ obj }: { obj: string }) {
       </div>
       {hasRgb && (
         <>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {SWATCHES.map((s) => (
-              <button key={s} type="button" className={`led-swatch ${on && hex === hueHex(s) ? 'on' : ''}`} style={{ background: s }} onClick={() => pick(s)} aria-label={t('control.outputs.set_color', { name: prettyName(obj), color: s })} title={s} />
-            ))}
-            <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
-              {t('control.outputs.custom')}
-              <ColorInput value={hex} onPick={pick} label={t('control.outputs.pick_color')} />
-            </label>
-          </div>
+          <LedSwatches name={prettyName(obj)} value={hex} picked={(s) => on && hex === hueHex(s)} onPick={pick} />
           <div className="grid gap-0.5">
             <span className="section-label">{t('control.outputs.brightness')}</span>
             <Slider label={t('control.outputs.brightness_named', { name: prettyName(obj) })} value={Math.round(brightness * 100)} onCommit={setBrightness} format={percentOrOff} />

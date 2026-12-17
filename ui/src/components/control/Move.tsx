@@ -397,15 +397,23 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
 // ---- Z offset ----
 export const Z_STEPS = [0.005, 0.01, 0.025, 0.05]
 
+/** Z offset changes, which move the nozzle too once Z is homed, and the save commands the printer has. */
+export function useZOffsetControls() {
+  const zHomed = useHomedAxes().includes('z')
+  return {
+    probe: useHasCommand('Z_OFFSET_APPLY_PROBE'),
+    endstop: useHasCommand('Z_OFFSET_APPLY_ENDSTOP'),
+    adjust: (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`),
+    clear: `SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`,
+  }
+}
+
 export function ZOffsetCard() {
   const z = useZOffset()
-  const zHomed = useHomedAxes().includes('z')
   const pending = usePrinter((s) => s.status.configfile?.save_config_pending === true)
   const printing = usePrinting()
-  const probe = useHasCommand('Z_OFFSET_APPLY_PROBE')
-  const endstop = useHasCommand('Z_OFFSET_APPLY_ENDSTOP')
+  const { probe, endstop, adjust, clear } = useZOffsetControls()
   const [step, setStep] = useState(Z_STEPS[1])
-  const adjust = (d: number) => send(gcode`SET_GCODE_OFFSET Z_ADJUST=${d > 0 ? '+' : ''}${d} MOVE=${+zHomed}`)
   const saveDisabled = printing || z === 0
   return (
     <Card title={t('control.z_offset.title')} icon={<ArrowDown size={14} />} aside={<span className="num text-[15px] font-bold text-ink">{`${z >= 0 ? '+' : ''}${z.toFixed(3)} mm`}</span>}>
@@ -423,7 +431,7 @@ export function ZOffsetCard() {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button className="btn btn-sm" disabled={z === 0} onClick={() => send(`SET_GCODE_OFFSET Z=0 MOVE=${+zHomed}`)}>
+          <button className="btn btn-sm" disabled={z === 0} onClick={() => send(clear)}>
             {t('control.z_offset.clear')}
           </button>
           {probe && endstop ? (
