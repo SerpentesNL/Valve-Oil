@@ -9,7 +9,7 @@ import { useHomedAxes } from '../../control/common'
 import { useFolder } from '../tune-dirs'
 import { PathCache } from './results'
 import { send } from '../../control/common'
-import { usePrinterFlags } from '../common'
+import { confirmedMove, usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
 import { ResultRow } from './ResultScreen'
 import { MovesBody } from './Inspector'
@@ -256,8 +256,8 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
     : t('tune.phase.moves_no_area')
   const center = area.center ? t('tune.phase.moves_center', { x: area.center[0], y: area.center[1] }) : t('tune.phase.moves_center_bed')
   const run = async (title: string, moves: string, after: string, label: string, command: string) => {
-    if (
-      await confirm({
+    const script = await confirmedMove(
+      confirm({
         title,
         body: (
           <MovesBody>
@@ -266,9 +266,10 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
           </MovesBody>
         ),
         confirm: label,
-      })
+      }),
+      command,
     )
-      send(`${homed ? '' : 'G28\n'}${command}`)
+    if (script) send(script)
   }
   const calibrate = () => run(t('tune.phase.calibrate_title'), t('tune.phase.calibrate_moves', { center, where }), t('tune.phase.calibrate_after'), t('tune.phase.calibrate'), calibrateCommand())
   const verify = () => run(t('tune.phase.verify_title'), t('tune.phase.verify_moves', { center, where }), t('tune.phase.verify_after'), t('tune.phase.verify'), verifyCommand())
