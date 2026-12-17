@@ -355,14 +355,8 @@ function AxesMapView({ data }: { data: AxesMapData }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className="tile hot">
-          <span className="section-label">{t('tune.shaketune.detected_axes_map')}</span>
-          <span className="v num">{detected ?? (data.mapState === 'no_motion' ? t('motion.result.no_motion') : t('tune.shaketune.undetermined'))}</span>
-        </div>
-        <div className="tile">
-          <span className="section-label">{t('tune.shaketune.current_axes_map')}</span>
-          <span className="v num">{current ?? '—'}</span>
-        </div>
+        <Stat label={t('tune.shaketune.detected_axes_map')} value={detected ?? (data.mapState === 'no_motion' ? t('motion.result.no_motion') : t('tune.shaketune.undetermined'))} hot />
+        <Stat label={t('tune.shaketune.current_axes_map')} value={current ?? '—'} />
         {data.gravity != null && <Stat label={t('tune.shaketune.gravity')} value={(data.gravity / 1000).toFixed(2)} unit="m/s²" />}
         {data.noise != null && <Stat label={t('tune.shaketune.noise')} value={fmtValue(data.noise)} unit="mm/s²" />}
       </div>

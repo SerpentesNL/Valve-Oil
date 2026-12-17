@@ -15,6 +15,7 @@ import { useResults } from './results'
 import { ResultRow, runAxes } from './ResultScreen'
 import { toolName } from './ToolRail'
 import { HelpTip, type HelpTopic } from '../HelpTip'
+import { Stat } from '../common'
 import type { LivePeak } from './live-protocol'
 import { t, type MessageKey } from '../../../i18n'
 
@@ -394,11 +395,8 @@ function Saved({ tool }: { tool: ToolId }) {
       <>
         <Sep />
         <Label>{t('motion.saved.title')}</Label>
-        <div className="tile">
-          {/* i18n-ignore: Klipper's option name */}
-          <span className="section-label">axes_map</span>
-          <span className="v num">{map}</span>
-        </div>
+        {/* i18n-ignore: Klipper's option name */}
+        <Stat label="axes_map" value={map} />
       </>
     )
   }

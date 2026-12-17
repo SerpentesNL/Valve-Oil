@@ -44,12 +44,18 @@ export function Banner({ tone = 'warn', small, className = 'mt-3', children }: {
 }
 
 /** A measured value in a tile, such as a mesh's range. */
-export function Stat({ label, value, unit, hot }: { label: string; value: string; unit: string; hot?: boolean }) {
+export function Stat({ label, value, unit, hot }: { label: string; value: string; unit?: string; hot?: boolean }) {
   return (
     <div className={`tile ${hot ? 'hot' : ''}`}>
       <span className="section-label">{label}</span>
       <span className="v num">
-        {value} <small>{unit}</small>
+        {unit == null ? (
+          value
+        ) : (
+          <>
+            {value} <small>{unit}</small>
+          </>
+        )}
       </span>
     </div>
   )
