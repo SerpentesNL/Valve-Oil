@@ -79,7 +79,7 @@ On the Max 4, the toolhead top speed SHALL keep every CoreXY motor at or below 8
 - **AND** a request at or below it, and requests that set only acceleration or corner velocity, are applied unchanged
 
 ### Requirement: X/Y step-loss monitor
-The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, and SHALL stay inert on printers without QIDI's closed-loop X/Y drivers. While on, it SHALL report an X or Y motor slip from the drivers' position error, measured against a baseline taken after each home, and SHALL send the drivers nothing but the position-error query. Correcting Klipper's position for a slip SHALL stay off until its own saved variable enables it.
+The X/Y step-loss monitor SHALL be on unless its saved variable turns it off while recovery is off, and SHALL stay inert on printers without QIDI's closed-loop X/Y drivers. While on, it SHALL report an X or Y motor slip from the drivers' position error, measured against a baseline taken after each home, and SHALL send the drivers nothing but the position-error query. Correcting Klipper's position for a slip SHALL stay off until its own saved variable enables it.
 
 #### Scenario: Only position-error queries, one at a time
 - **WHEN** the monitor is on and X and Y are homed with their motors on, outside homing and driver firmware upgrades
@@ -115,6 +115,10 @@ The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, an
 - **THEN** the nozzle retracts and lifts, and once the toolhead has stopped and each motor has answered twice more, Klipper's X/Y position moves by the net slip, taking each motor's slip as whole electrical cycles behind in the direction a +X move turns it, with `stepper_x` driving X+Y and `stepper_y` X−Y
 - **AND** the toolhead returns to where the print's next move starts, lowers, and the print continues, and the warning clears
 - **AND** a later slip in the same print, a slip while correcting, or motors that don't answer within 5 seconds pause the print instead, with the position left uncorrected when it couldn't be corrected
+
+#### Scenario: Recovery keeps the monitor on
+- **WHEN** `vo_step_loss_recovery` is on and `vo_step_loss_monitor` is saved off
+- **THEN** the monitor still reads the motors, and Valve Oil UI shows the monitor on and doesn't let it be turned off until recovery is
 
 #### Scenario: Slip outside a print
 - **WHEN** the same slip occurs with no print running
@@ -378,7 +382,7 @@ The saved variable `vo_motors_off_minutes` SHALL be `0`, `5` (the default), `10`
 - **THEN** the motors turn off after 5 minutes, and Valve Oil UI and the VO screen show 5 minutes
 
 ### Requirement: Max 4 hotend fan pin
-On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_fan_pin` choose the hotend fan's toolhead board pin, `THR:PA15` (QIDI's) or `THR:PB10`, in any letter case, taking effect when Klipper next starts. Without the variable `printer.cfg`'s pin SHALL be used as written, and any other value SHALL be ignored with a `klippy.log` warning. The fan's tachometer and QIDI's speed check SHALL be unchanged. Valve Oil UI SHALL show the setting on the Max 4 only.
+On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_fan_pin` choose the hotend fan's toolhead board pin, `THR:PA15` (QIDI's) or `THR:PB10`, in any letter case, taking effect when Klipper next starts. Without the variable `printer.cfg`'s pin SHALL be used as written, and `THR:PB10` there SHALL be saved as the variable once Klipper is ready. Any other value SHALL be ignored with a `klippy.log` warning. The fan's tachometer and QIDI's speed check SHALL be unchanged. Valve Oil UI SHALL show the setting on the Max 4 only.
 
 #### Scenario: Fan wired to PB10
 - **WHEN** `vo_hotend_fan_pin` is `thr:pb10` and Klipper starts
@@ -392,9 +396,9 @@ On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_
 - **WHEN** `vo_hotend_fan_pin` is any other value
 - **THEN** the hotend fan uses `printer.cfg`'s pin and `klippy.log` says the value was ignored
 
-#### Scenario: Hand-edited pin in Valve Oil UI
-- **WHEN** `vo_hotend_fan_pin` is unset and `printer.cfg` has `THR:PB10`
-- **THEN** Valve Oil UI shows **THR:PB10** with **Keep THR:PB10**, which saves `thr:pb10`
+#### Scenario: Hand-edited pin
+- **WHEN** `vo_hotend_fan_pin` is unset and `printer.cfg` has `THR:PB10` when Klipper starts
+- **THEN** the hotend fan runs on `THR:PB10`, `vo_hotend_fan_pin` is saved as `thr:pb10` once Klipper is ready, and Valve Oil UI shows **THR:PB10**
 
 #### Scenario: Survives updates
 - **WHEN** Valve Oil updates, or a QIDI firmware update resets `printer.cfg` and `saved_variables.cfg`

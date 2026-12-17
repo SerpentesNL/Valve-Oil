@@ -12,7 +12,9 @@
 # section is, long before [heater_fan hotend_fan]. Every other option of the
 # fan, its tachometer included, stays as configured. Unset leaves the
 # configured pin; any other value is logged and ignored. It applies at
-# Klipper's next start.
+# Klipper's next start. Unset with THR:PB10 in the config, as an owner who
+# edited printer.cfg by hand has it, the pin is saved once Klipper is ready,
+# so the next QIDI package's printer.cfg doesn't put the fan back on PA15.
 #
 # The saved variable vo_board_fan_speed sets [controller_fan board_fan]'s
 # speed in %, from 60 (QIDI's) to 100, within a second and without a restart.
@@ -39,6 +41,7 @@ class Max4Fans:
         self.idle_follows = False
         self.applied = None
         self.ignored = None
+        self.adopt = None  # the configured pin to save, while unsaved
         self.status = {"hotend_fan_pin": None, "board_fan_speed": None}
         variables = {}
         if config.has_section("save_variables"):
@@ -58,6 +61,9 @@ class Max4Fans:
         configured = fileconfig.get(HOTEND_FAN, "pin", fallback=None)
         self.status = dict(self.status, hotend_fan_pin=configured)
         if PIN_VARIABLE not in variables:
+            pin = configured.strip().upper() if configured else None
+            if pin in PINS[1:]:
+                self.adopt = pin.lower()
             return
         value = variables[PIN_VARIABLE]
         pin = value.strip().upper() if isinstance(value, str) else None
@@ -77,6 +83,10 @@ class Max4Fans:
                      configured)
 
     def _ready(self):
+        if self.adopt is not None:
+            # vo-actor: Klipper start with a hand-edited pin and none saved;
+            # only saves the pin.
+            self.printer.get_reactor().register_callback(self._adopt_pin)
         fan = self.printer.lookup_object(BOARD_FAN, None)
         if fan is None or not all(isinstance(getattr(fan, attr, None), float)
                                   for attr in ("fan_speed", "idle_speed")):
@@ -92,6 +102,14 @@ class Max4Fans:
         # vo-actor: nothing; every check, print or not, sets the mainboard
         # fan's speed from the saved setting.
         reactor.register_timer(self._update, reactor.NOW)
+
+    def _adopt_pin(self, eventtime):
+        script = "SAVE_VARIABLE VARIABLE=%s VALUE='\"%s\"'" % (PIN_VARIABLE,
+                                                              self.adopt)
+        try:
+            self.printer.lookup_object("gcode").run_script(script)
+        except Exception:
+            logging.exception("vo_max4_fans: saving %s failed", PIN_VARIABLE)
 
     def _saved_speed(self):
         """The saved speed as a fraction, or None for the configured one."""

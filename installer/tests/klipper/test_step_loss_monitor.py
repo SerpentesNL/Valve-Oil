@@ -539,6 +539,11 @@ class StepLossMonitorTest(unittest.TestCase):
         open_loop = Printer(closed_loop=False)
         self.assertEqual(open_loop.reactor.timers, [])
 
+    def test_recovery_keeps_the_monitor_on(self) -> None:
+        printer = Printer(enabled=False, recovery=True)
+        printer.reads({"x": 0, "y": 0}, 4)
+        self.assertNotEqual(printer.cl.sent, [])
+
 
 def closed_loop_module():
     """QIDI's compiled closed_loop module as Klipper imports it: its handler

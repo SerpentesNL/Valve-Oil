@@ -71,7 +71,7 @@ The console shows when the toolhead sensor trips and whether it will pause.
 
 On the Max 4, X and Y are driven by QIDI's closed-loop motors. When one slips, for example when the toolhead hits a curled part or a belt binds, the rest of the print is shifted and QIDI's software doesn't notice. The step-loss monitor checks both motors about twice a second while X and Y are homed and pauses the print when one slips. Printers without closed-loop X/Y motors, such as the Plus 5 and Smart 5, aren't affected.
 
-It's **on by default**. To turn it off, run this in Fluidd's console, or set it back to `1` to turn it on again. Neither needs a restart.
+It's **on by default**. To turn it off, run this in Fluidd's console with [recovery](#correcting-the-position-after-a-slip) off, or set it back to `1` to turn it on again. Neither needs a restart.
 
 ```gcode
 SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0
@@ -93,7 +93,7 @@ The monitor catches a slip of one step cycle (0.78 mm of belt) or more, within a
 
 A slipped motor reports exactly how far it fell behind, so Klipper's position can be moved to where the toolhead really is without homing. That's more exact than homing again, which can land up to about 1 mm off on the Max 4.
 
-Recovery is **off by default** and needs the step-loss monitor on as well:
+Recovery is **off by default**. Turning it on keeps the step-loss monitor on as well:
 
 ```gcode
 SAVE_VARIABLE VARIABLE=vo_step_loss_recovery VALUE=1
@@ -222,7 +222,7 @@ Homing and probing moves are never corrected, and nothing changes below about 2 
 
 On the Max 4, the **Fans** card in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) has two settings that QIDI firmware updates and Valve Oil updates keep.
 
-**Hotend fan pin.** Some Max 4s have the hotend fan wired to the toolhead board's `PB10` instead of `PA15`, the pin in QIDI's `printer.cfg`. With the fan on the other pin it never spins, and once the nozzle passes 50 °C Klipper shuts down with `Code:QDE_002_002` for the hotend fan's speed check. Each QIDI firmware update puts `printer.cfg` back to `PA15`. Choose **THR:PB10** if your fan is wired there, then restart Klipper. The fan's speed is still checked as before. With the setting left alone, the pin in `printer.cfg` is used, including one you edited by hand. The card shows that pin, and for `PB10` offers **Keep THR:PB10**, which saves it so the next QIDI update doesn't undo it.
+**Hotend fan pin.** Some Max 4s have the hotend fan wired to the toolhead board's `PB10` instead of `PA15`, the pin in QIDI's `printer.cfg`. With the fan on the other pin it never spins, and once the nozzle passes 50 °C Klipper shuts down with `Code:QDE_002_002` for the hotend fan's speed check. Each QIDI firmware update puts `printer.cfg` back to `PA15`. Choose **THR:PB10** if your fan is wired there, then restart Klipper. The fan's speed is still checked as before. With the setting left alone, the pin in `printer.cfg` is used. A `PB10` you edited into `printer.cfg` by hand is saved as the setting when Klipper next starts, so the next QIDI update doesn't undo it.
 
 **Mainboard fan speed.** The mainboard fan runs while the Z motors are on or the nozzle is heating, and for 30 seconds after, at 60% in QIDI's configuration. Set it from 60 to 100%. A change applies within a second, with no restart.
 
