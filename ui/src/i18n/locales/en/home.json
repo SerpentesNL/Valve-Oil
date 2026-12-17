@@ -166,7 +166,8 @@
     "z_offset": "Z offset",
     "part_fan": "Part fan",
     "aux_fan": "Aux fan",
-    "exhaust_fan": "Exhaust fan"
+    "exhaust_fan": "Exhaust fan",
+    "quiet_hours": "Quiet hours slow this print to {{speed}}%."
   },
   "deck": {
     "fine": "Fine",

@@ -166,7 +166,8 @@
     "z_offset": "Offset Z",
     "part_fan": "Ventilador de pieza",
     "aux_fan": "Ventilador aux.",
-    "exhaust_fan": "Ventilador de extracción"
+    "exhaust_fan": "Ventilador de extracción",
+    "quiet_hours": "Las horas de silencio ralentizan esta impresión al {{speed}}%."
   },
   "deck": {
     "fine": "Fino",

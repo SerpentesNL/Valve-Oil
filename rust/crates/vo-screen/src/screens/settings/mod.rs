@@ -88,6 +88,8 @@ pub enum Choose {
     Camera,
     /// The timelapse's park position.
     ParkPosition,
+    /// Quiet hours' start (0) or end (1) hour.
+    QuietHour(usize),
 }
 
 /// The keypad open over Printer for one of the bed mesh's values: which, the axis (0 for X, 1 for Y), what's typed,
@@ -127,6 +129,8 @@ pub struct Local {
     pub choose: Option<Choose>,
     /// The keypad for a bed mesh value is open over Printer.
     pub mesh_keypad: Option<MeshKeypad>,
+    /// Quiet hours' start and end picked equal, kept unsaved until one changes, as VO UI keeps them.
+    pub quiet_hours: Option<[u32; 2]>,
 }
 
 impl Local {
@@ -175,7 +179,8 @@ impl Local {
             top: t["top"].as_u64().unwrap_or(0) as usize,
             drag_from: None,
         });
-        // `timelapse`: `{"group": "parking", "top": 2}`; `choose`: `tune`, `camera`, or `park_position`.
+        // `timelapse`: `{"group": "parking", "top": 2}`; `choose`: `tune`, `camera`, `park_position`, `quiet_start`, or
+        // `quiet_end`.
         let tl = &v["timelapse"];
         let timelapse = tl.is_object().then(|| TimelapsePage {
             group: match tl["group"].as_str() {
@@ -190,6 +195,8 @@ impl Local {
             Some("tune") => Some(Choose::Tune),
             Some("camera") => Some(Choose::Camera),
             Some("park_position") => Some(Choose::ParkPosition),
+            Some("quiet_start") => Some(Choose::QuietHour(0)),
+            Some("quiet_end") => Some(Choose::QuietHour(1)),
             _ => None,
         };
         // `mesh_keypad`: `{"field": "max", "axis": 0, "entry": "290"}`, opened with that value.
@@ -220,6 +227,11 @@ impl Local {
             timelapse,
             choose,
             mesh_keypad,
+            // `quiet_hours`: `[8, 8]`, the start and end picked equal and not saved.
+            quiet_hours: v["quiet_hours"].as_array().and_then(|a| match a.as_slice() {
+                [start, end] => Some([start.as_u64()? as u32, end.as_u64()? as u32]),
+                _ => None,
+            }),
         }
     }
 }
@@ -250,6 +262,12 @@ pub enum Act {
     PolarCoolerAttached(bool),
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
+    /// Turn one of Quiet hours' switches on or off: `vo_quiet_hours`, its lights, or its beeper.
+    QuietSwitch(&'static str, bool),
+    /// − or + on Quiet hours' print speed or exhaust fan limit.
+    QuietStep(printer::QuietNumber, bool),
+    /// Pick Quiet hours' start (0) or end (1) hour.
+    QuietHour(usize, u32),
     /// Open the keypad for the X (0) or Y (1) of a bed mesh value.
     MeshOpen(crate::data::mesh_grid::Field, usize),
     /// A key on the bed mesh keypad.
@@ -376,7 +394,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
         Pane::Updates => updates::draw(ui, s),
         Pane::Network => network::draw(ui, s, local),
         Pane::Printer => {
-            printer::choices(ui, s, local.choose);
+            printer::choices(ui, s, local.choose, local.quiet_hours);
             printer::mesh_keypad(ui, s, local.mesh_keypad.as_ref());
         }
         Pane::Calibration => super::calibration::draw(ui, s, &local.calibration, &local.motion),

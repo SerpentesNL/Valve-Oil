@@ -166,7 +166,8 @@
     "z_offset": "Z-eltolás",
     "part_fan": "Tárgyhűtő",
     "aux_fan": "Segédhűtő",
-    "exhaust_fan": "Elszívó"
+    "exhaust_fan": "Elszívó",
+    "quiet_hours": "A csendes órák {{speed}}%-ra lassítják ezt a nyomtatást."
   },
   "deck": {
     "fine": "Finom",
