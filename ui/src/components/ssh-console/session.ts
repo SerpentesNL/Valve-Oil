@@ -4,7 +4,7 @@
 // opens. The protocol is in openspec/changes/archive/2026-12-08-add-ssh-console/design.md.
 import type { IBuffer, IMarker } from '@xterm/xterm'
 import { createStore, useStore } from '../../lib/store'
-import { client, printer } from '../../state/printer'
+import { printer } from '../../state/printer'
 import { isActive } from '../../state/job'
 import { readLocal } from '../../lib/browser'
 import { stopsPrint } from './commands'
@@ -32,6 +32,7 @@ import {
 import type { Xterm } from './xterm'
 import { launcher } from './launcher'
 import { onPageShown, pageHidden } from '../visibility'
+import { serviceSocketUrl } from '../system/service-socket'
 
 const KEY = 'vo-ssh-console-session'
 const FONT_KEY = 'vo-ssh-console-font'
@@ -595,13 +596,6 @@ export function start() {
   void connect()
 }
 
-function socketUrl(token: string) {
-  const url = new URL('/vo-ssh-console/ws', client.httpBase)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  if (token) url.search = `?token=${encodeURIComponent(token)}`
-  return url.toString()
-}
-
 /** A resize the shell doesn't hear about, while the terminal moves into the window. */
 let quietResize = false
 let sentSize = ''
@@ -628,10 +622,9 @@ async function connect() {
   parked = false
   if (socket) return
   const { term } = await loadTerminal()
-  // A one-shot token proves this session when Moonraker requires logins.
-  const token = await client.call<string>('access.oneshot_token').then((v) => v ?? '', () => '')
+  const url = await serviceSocketUrl('/vo-ssh-console/ws')
   if (socket) return
-  const ws = new WebSocket(socketUrl(token))
+  const ws = new WebSocket(url)
   ws.binaryType = 'arraybuffer'
   socket = ws
   let answered = false
