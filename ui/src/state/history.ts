@@ -185,7 +185,7 @@ export async function loadTimelapseSettings() {
 
 export async function postTimelapseSettings(settings: Partial<TimelapseSettings>) {
   const r = await client.call<TimelapseSettings>('machine.timelapse.post_settings', settings)
-  timelapse.set((s) => ({ ...s, settings: r }))
+  if (r && typeof r === 'object') timelapse.set((s) => ({ ...s, settings: r }))
 }
 
 export const renderTimelapse = () => client.call('machine.timelapse.render')
