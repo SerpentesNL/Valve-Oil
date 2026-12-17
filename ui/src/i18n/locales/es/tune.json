@@ -571,6 +571,7 @@
       "off": "La corrección está desactivada."
     },
     "setup_changed_hint": "La corriente, los micropasos o el chopper de un motor no coinciden con la calibración. Calibra de nuevo para corregirlo.",
+    "homes_first_note": "Los motores deben hacer homing antes de que esto se active.",
     "calibrate": "Calibrar",
     "verify": "Verificar",
     "restore": "Restaurar el anterior",

@@ -571,6 +571,7 @@
       "off": "A korrekció ki van kapcsolva."
     },
     "setup_changed_hint": "A motoráram, mikrolépés vagy áramszaggatás beállítása eltér a kalibráláskor használt értéktől. Kalibrálj újra.",
+    "homes_first_note": "A léptetőmotorokat nullázni kell, mielőtt ez bekapcsol.",
     "calibrate": "Kalibrálás",
     "verify": "Ellenőrzés",
     "restore": "Előző visszaállítása",

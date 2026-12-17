@@ -5,6 +5,7 @@ import { ArrowLeft, Download, Lightbulb, Play, RotateCcw, ScanLine, Square, Tras
 import { Loading, Spinner, Toggle, confirm } from '../../ui'
 import { attempt } from '../../toast'
 import { client, useObject, usePrinter } from '../../../state/printer'
+import { useHomedAxes } from '../../control/common'
 import { useFolder } from '../tune-dirs'
 import { PathCache } from './results'
 import { send } from '../../control/common'
@@ -38,6 +39,7 @@ import {
   type ProgressGrid,
   type ReportEntry,
   verifyCommand,
+  waitsForHome,
 } from '../phase-correction'
 import { t, type MessageKey } from '../../../i18n'
 
@@ -244,6 +246,7 @@ function Unavailable({ status }: { status: PhaseStatus }) {
 
 function Controls({ status, busy, profile, hasPrevious, onHow }: { status: PhaseStatus; busy: boolean; profile: Profile | null; hasPrevious: boolean; onHow: () => void }) {
   const { homed } = usePrinterFlags()
+  const homedAxes = useHomedAxes()
   const area = useArea()
   const calibrated = status.motors.some((m) => m.why !== 'not calibrated') && !!profile?.motors.some((m) => hasTables(m.tables))
   const homesFirst = (text: string) => (homed ? text : t('tune.phase.homes_first', { moves: text }))
@@ -289,16 +292,24 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
   return (
     <div className="grid gap-3">
       <div className="grid gap-2">
-        {status.motors.map((m) => (
-          <div key={m.name} className="tile flex! flex-row! items-center gap-3">
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold">{m.name}</span>
-              <span className="block text-[12px] text-ink-3">{m.corrected ? t('tune.phase.motor_corrected') : whyMotor(m.why)}</span>
-            </span>
-            <span className={`pill ${m.corrected ? 'tone-good' : m.why === 'setup changed' || m.why === 'steps lost' || m.why === 'no angle' ? 'tone-warn' : 'tone-muted'}`}>{m.corrected ? t('tune.phase.corrected') : t('tune.phase.not_corrected')}</span>
-          </div>
-        ))}
+        {status.motors.map((m) =>
+          waitsForHome(m, homedAxes) ? (
+            <div key={m.name} className="tile flex! flex-row! items-center gap-3">
+              <span className="min-w-0 flex-1 font-semibold">{m.name}</span>
+              <span className="pill tone-muted">{t('tune.phase.on')}</span>
+            </div>
+          ) : (
+            <div key={m.name} className="tile flex! flex-row! items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{m.name}</span>
+                <span className="block text-[12px] text-ink-3">{m.corrected ? t('tune.phase.motor_corrected') : whyMotor(m.why)}</span>
+              </span>
+              <span className={`pill ${m.corrected ? 'tone-good' : m.why === 'setup changed' || m.why === 'steps lost' || m.why === 'no angle' ? 'tone-warn' : 'tone-muted'}`}>{m.corrected ? t('tune.phase.corrected') : t('tune.phase.not_corrected')}</span>
+            </div>
+          ),
+        )}
       </div>
+      {status.motors.some((m) => waitsForHome(m, homedAxes)) && <div className="text-[12.5px] text-ink-3">{t('tune.phase.homes_first_note')}</div>}
       {status.motors.some((m) => m.why === 'setup changed') && (
         <Banner small className="mt-0">
           {t('tune.phase.setup_changed_hint')}
