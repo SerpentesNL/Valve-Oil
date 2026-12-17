@@ -33,7 +33,9 @@ use std::time::{Duration, Instant};
 
 /// Tune's Z offset steps, in millimetres.
 pub const Z_STEPS: [f64; 3] = [0.005, 0.01, 0.05];
-/// Tune's heater target step, in degrees, VO UI's Tune's default. The keypad sets any other target.
+/// Tune's pressure advance step, VO UI's.
+pub const PA_STEP: f64 = 0.001;
+/// The heaters' chart's target step, in degrees. The keypad sets any other target.
 pub const TEMP_STEP: f64 = 5.0;
 /// How long after the last tap of a run its command goes.
 pub const SETTLE_TAPS: Duration = Duration::from_millis(300);
@@ -60,7 +62,8 @@ pub enum Overlay {
     Temps,
     /// Asking whether to leave an object out.
     LeaveOut(String),
-    /// The keypad for a heater's target, with what's typed, and whether Set refused it (the range shows in red).
+    /// The keypad for a heater's target over the chart, with what's typed, and whether Set refused it (the range shows
+    /// in red).
     Keypad { heater: String, entry: String, refused: bool },
     /// Pause at layer, as it's being set.
     PauseAtLayer(PauseDraft),
@@ -83,6 +86,7 @@ pub enum Knob {
     Speed,
     Flow,
     ZOffset,
+    PressureAdvance,
     Fan(String),
 }
 
@@ -328,7 +332,7 @@ pub fn overlay(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     match &view.overlay {
         Some(Overlay::Temps) => chart::draw(ui, s, view, screen),
         Some(Overlay::LeaveOut(name)) => objects::ask_dialog(ui, screen, name),
-        Some(Overlay::Keypad { heater, entry, refused }) => tune::keypad(ui, s, screen, heater, entry, *refused),
+        Some(Overlay::Keypad { heater, entry, refused }) => chart::keypad(ui, s, screen, heater, entry, *refused),
         Some(Overlay::PauseAtLayer(draft)) => pause_layer::draw(ui, s, screen, draft),
         None => {}
     }
@@ -413,7 +417,7 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
 }
 
 /// The value Klipper reports for a knob: a heater's target, speed and flow in percent, the Z offset in millimetres,
-/// a fan in percent.
+/// pressure advance, a fan in percent.
 pub fn reported(p: &Printer, knob: &Knob) -> f64 {
     let percent = |v: Option<f64>| (v.unwrap_or(1.0) * 100.0).round();
     match knob {
@@ -421,6 +425,7 @@ pub fn reported(p: &Printer, knob: &Knob) -> f64 {
         Knob::Speed => percent(p.num("gcode_move", "speed_factor")),
         Knob::Flow => percent(p.num("gcode_move", "extrude_factor")),
         Knob::ZOffset => p.get("gcode_move", "homing_origin").get(2).and_then(|v| v.as_f64()).unwrap_or(0.0),
+        Knob::PressureAdvance => p.num("extruder", "pressure_advance").unwrap_or(0.0),
         Knob::Fan(o) => (p.num(o, "speed").unwrap_or(0.0) * 100.0).round(),
     }
 }
@@ -458,6 +463,7 @@ pub fn next(s: &State, view: &PrintView, knob: &Knob, up: bool) -> Option<f64> {
         Knob::Speed => stepped(5.0, 10.0, 500.0),
         Knob::Flow => stepped(1.0, 50.0, 200.0),
         Knob::ZOffset => stepped(Z_STEPS[view.z_step.min(Z_STEPS.len() - 1)], -5.0, 5.0),
+        Knob::PressureAdvance => stepped(PA_STEP, 0.0, 2.0),
         Knob::Fan(_) => stepped(10.0, 0.0, 100.0),
     }
 }
@@ -466,7 +472,7 @@ pub fn next(s: &State, view: &PrintView, knob: &Knob, up: bool) -> Option<f64> {
 /// None when there's nothing to change.
 pub fn command(p: &Printer, knob: &Knob, value: f64, base: f64) -> Option<String> {
     let same = match knob {
-        Knob::ZOffset => ((value - base) * 1000.0).round() == 0.0,
+        Knob::ZOffset | Knob::PressureAdvance => ((value - base) * 1000.0).round() == 0.0,
         _ => value.round() == base.round(),
     };
     if same {
@@ -477,6 +483,7 @@ pub fn command(p: &Printer, knob: &Knob, value: f64, base: f64) -> Option<String
         Knob::Speed => cmd::speed(value),
         Knob::Flow => cmd::flow(value),
         Knob::ZOffset => cmd::z_adjust(value - base),
+        Knob::PressureAdvance => cmd::pressure_advance(value),
         Knob::Fan(o) => cmd::fan(tune_fans(p).into_iter().find(|f| f.object == *o)?.p, value),
     })
 }
@@ -485,12 +492,12 @@ pub fn command(p: &Printer, knob: &Knob, value: f64, base: f64) -> Option<String
 pub fn arrived(p: &Printer, knob: &Knob, value: f64) -> bool {
     let now = reported(p, knob);
     match knob {
-        Knob::ZOffset => (now - value).abs() < 0.0005,
+        Knob::ZOffset | Knob::PressureAdvance => (now - value).abs() < 0.0005,
         _ => now.round() == value.round(),
     }
 }
 
-/// A value as Tune shows it: "250°" or "Off", "100%", "−0.020", "80%" or "Off".
+/// A value as Tune and the heaters' chart show it: "250°" or "Off", "100%", "−0.020", "0.032", "80%" or "Off".
 pub fn value_text(knob: &Knob, v: f64) -> String {
     match knob {
         Knob::Heater(_) if v.round() <= 0.0 => "Off".into(),
@@ -498,6 +505,7 @@ pub fn value_text(knob: &Knob, v: f64) -> String {
         Knob::Speed | Knob::Flow => format!("{:.0}%", v),
         Knob::ZOffset if v < -0.0005 => format!("−{:.3}", -v),
         Knob::ZOffset => format!("{:.3}", v.abs()),
+        Knob::PressureAdvance => format!("{:.3}", v),
         Knob::Fan(_) if v.round() <= 0.0 => "Off".into(),
         Knob::Fan(_) => format!("{:.0}%", v),
     }
@@ -517,7 +525,7 @@ pub fn warm(ui: &mut Ui<Action>, s: &State) {
     finished::draw(ui, s, &job);
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     chart::draw(ui, s, &view, screen);
-    tune::keypad(ui, s, screen, "extruder", "250", false);
+    chart::keypad(ui, s, screen, "extruder", "250", false);
 }
 
 #[cfg(test)]

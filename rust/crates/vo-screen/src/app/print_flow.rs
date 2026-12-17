@@ -11,7 +11,7 @@ use crate::data::commands::{self, Call};
 use crate::data::job::Job;
 use crate::data::printer::Klippy;
 use crate::screens::print_flow::{
-    self as pf, objects, pause_layer, runout, tune, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST,
+    self as pf, chart, objects, pause_layer, runout, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST,
     CANCEL_HOLD, SHOW_SENT,
 };
 use crate::screens::Action;
@@ -279,7 +279,8 @@ impl App {
         }
     }
 
-    /// A key on a heater's keypad: Off and Set send at once, as VO UI's target field does on Enter.
+    /// A key on a heater's keypad: Off and Set send at once, as VO UI's target field does on Enter. Cancel, Off, and Set
+    /// go back to the chart the keypad opened from.
     fn keypad_key(&mut self, key: Key, now: Instant) {
         let Some(Overlay::Keypad { heater, entry, .. }) = self.view.print.overlay.clone() else { return };
         let set = |app: &mut App, target: f64| {
@@ -288,13 +289,13 @@ impl App {
             if let Some(e) = app.view.print.pending.iter_mut().find(|e| e.knob == knob) {
                 e.due = Some(now);
             }
-            app.view.print.overlay = None;
+            app.view.print.overlay = Some(Overlay::Temps);
         };
         match key {
-            Key::Cancel => self.view.print.overlay = None,
+            Key::Cancel => self.view.print.overlay = Some(Overlay::Temps),
             Key::Off => set(self, 0.0),
             Key::Set => {
-                let (_, _, _, can_set) = tune::keypad_state(&self.state, &heater, &entry);
+                let (_, _, _, can_set) = chart::keypad_state(&self.state, &heater, &entry);
                 match entry.parse::<f64>() {
                     Ok(v) if can_set => set(self, v.round()),
                     _ if entry.is_empty() => {}

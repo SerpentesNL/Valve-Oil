@@ -166,8 +166,6 @@
   "tune": {
     "title": "Finomhangolás",
     "z_step": "Z-eltolás lépése",
-    "temp_step": "Hőfoklépés",
-    "now": "most {{value}}",
     "speed": "Sebesség",
     "flow": "Anyagáram",
     "z_offset": "Z-eltolás",

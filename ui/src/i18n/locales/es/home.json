@@ -166,8 +166,6 @@
   "tune": {
     "title": "Afinar",
     "z_step": "Paso de offset Z",
-    "temp_step": "Paso de temperatura",
-    "now": "ahora {{value}}",
     "speed": "Velocidad",
     "flow": "Flujo",
     "z_offset": "Offset Z",
