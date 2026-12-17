@@ -11,8 +11,8 @@
 // reads the same run record as the service and says while a run is going, so once Klipper has been ready for a while
 // without saying so, the page stops waiting: the update stopped (its own warning says so) or ended unseen.
 import { createStore, patcher, useStore } from '../lib/store'
-import { getRenamedItem, readIdList } from '../lib/storage'
-import { errorText, saveBlob, saveLocal } from '../lib/browser'
+import { getRenamedItem, readIdList, withId } from '../lib/storage'
+import { errorText, saveBlob } from '../lib/browser'
 import { printer, serviceOrigin, type PrinterState } from './printer'
 import {
   parseVoCheckNowAnswer,
@@ -441,11 +441,8 @@ export const checkNowDisabled = (s: ValveOilState) => {
 }
 
 export function dismissUpdate(id: string) {
-  const s = valveOil.get()
-  if (s.dismissed.includes(id)) return
-  const dismissed = [...s.dismissed, id].slice(-DISMISSED_UPDATES_KEPT)
-  patch({ dismissed })
-  saveLocal(DISMISSED_UPDATES_KEY, JSON.stringify(dismissed))
+  const dismissed = withId(valveOil.get().dismissed, id, DISMISSED_UPDATES_KEPT, DISMISSED_UPDATES_KEY)
+  if (dismissed) patch({ dismissed })
 }
 
 async function saveSupportBundle(base: string) {

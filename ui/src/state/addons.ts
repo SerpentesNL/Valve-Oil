@@ -4,8 +4,8 @@
 // sign-in, link, or approval, every 2 s while a change runs, and when a print starts or ends, which allows or blocks
 // changes.
 import { createStore, patcher, useStore } from '../lib/store'
-import { readIdList } from '../lib/storage'
-import { errorText, saveLocal } from '../lib/browser'
+import { readIdList, withId } from '../lib/storage'
+import { errorText } from '../lib/browser'
 import { printer, serviceOrigin } from './printer'
 import { t } from '../i18n'
 import {
@@ -164,11 +164,8 @@ export function jobFor(s: AddonsState, addon: VoAddon): VoAddonJob | null {
 }
 
 export function dismissJob(id: string) {
-  const s = addons.get()
-  if (s.dismissedJobs.includes(id)) return
-  const dismissedJobs = [...s.dismissedJobs, id].slice(-DISMISSED_JOBS_KEPT)
-  patch({ dismissedJobs })
-  saveLocal(DISMISSED_JOBS_KEY, JSON.stringify(dismissedJobs))
+  const dismissedJobs = withId(addons.get().dismissedJobs, id, DISMISSED_JOBS_KEPT, DISMISSED_JOBS_KEY)
+  if (dismissedJobs) patch({ dismissedJobs })
 }
 
 /** Starts an install, update, remove, or relink. The caller confirms a remove first. */

@@ -1,3 +1,5 @@
+import { saveLocal } from './browser'
+
 // Browser storage under keys Valve Oil UI has renamed. A value saved under the old key moves to the new one the first
 // time it's read, so operators keep what they saved (closed update results, an update in progress) across the rename.
 
@@ -27,4 +29,12 @@ export function readIdList(key: string, oldKey: string): string[] {
   } catch {
     return []
   }
+}
+
+/** `ids` with `id` added, keeping the newest `kept`, and saved under `key`; null when `id` is there already. */
+export function withId(ids: string[], id: string, kept: number, key: string): string[] | null {
+  if (ids.includes(id)) return null
+  const next = [...ids, id].slice(-kept)
+  saveLocal(key, JSON.stringify(next))
+  return next
 }
