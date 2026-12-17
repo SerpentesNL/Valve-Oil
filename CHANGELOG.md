@@ -56,6 +56,7 @@
 - In Valve Oil UI's **Tune**, a probe accuracy run no longer shows twice after the page reconnects, and the endstops card shows a `QUERY_ENDSTOPS` sent from the console after you pressed its refresh button.
 - Turning automatic updates or experimental updates on or off, or changing the update window, in Valve Oil UI no longer flips back for a moment when a status check sent just before answers after it.
 - Valve Oil UI's History screen no longer loses a print that starts while the list loads, and **Load all** no longer shrinks back to the newest 100 jobs.
+- Valve Oil UI's Home layout editor now marks **Spoolman** as not available under **Add** when Moonraker has no Spoolman, and a read-only position field in Control shows a focus ring when selected.
 
 ## 26.12.14.1
 - The QIDI Box now reads [OpenSpool](https://openspool.io) spool tags, including the Snapmaker U1 extension's subtype and extra colors, and sets the slot to the tag's brand and filament as it does for TigerTag and OpenTag3D. Valve Oil UI and the VO screen can also write a spool tag as OpenSpool, on an NTAG215 or NTAG216, so the same sticker works on other printers that read OpenSpool. Pick **QIDI** or **OpenSpool** when you write a tag. The next write starts on the format you used last. OpenSpool tags you wrote yourself can be written over in either format. Needs the [Valve Oil Box firmware](docs/firmware.md#qidi-box-firmware). See [Writing spool tags](docs/qidi-box.md#writing-spool-tags) and [issue #717](https://github.com/thelegendtubaguy/valve-oil/issues/717).

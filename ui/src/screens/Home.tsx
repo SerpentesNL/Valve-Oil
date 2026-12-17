@@ -19,7 +19,7 @@ import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, 
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
-import { HomeLayout } from '../dashboard/home/layout'
+import { HomeLayout, hasSpoolman } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
 import { useHomeEditor } from '../dashboard/home/editor/useHomeEditor'
 import { setHomeInteraction } from '../lib/home-interaction'
@@ -42,11 +42,13 @@ export function HomeScreen() {
   const jobs = useHistory(500)
   const offer = usePowerLossOffer(showJob ? null : jobs?.[0])
   const busy = useBoxBusy()
+  const spoolman = usePrinter(hasSpoolman)
   const onWidthChange = useCallback((next: number) => setWidth((old) => old === next ? old : next), [])
   const hook = useHomeEditor({
     session: homeSession, size, width,
     safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
       attention: printState === 'paused' ? t('common.paused') : offer ? t('home.power_loss.title') : undefined },
+    capabilities: { spoolman },
     onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
   })
   useLayoutEffect(() => {
