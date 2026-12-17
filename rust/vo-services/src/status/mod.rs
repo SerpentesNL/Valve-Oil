@@ -4,18 +4,18 @@
 //! It reports the installed Valve Oil release, the printer's QIDI firmware, each board's firmware, and the work waiting
 //! for the printer, from the pending-work status file the update check and update runs write ([`body`]); switches
 //! automatic updates and saves the update window ([`settings`]); starts Update now, Uninstall, and Check now from the
-//! installed bundle and runs the Diagnostics check ([`jobs`]); says which Klipper runs and switches it ([`klipper`]);
-//! says which app owns the touchscreen and switches it ([`screen`]); finds a Valve Oil USB drive and starts its installer
-//! for the VO screen ([`usb_drive`]); scans for and joins Wi-Fi networks, turns Wi-Fi off and on, and changes
-//! the qidi password ([`wifi`]); shows and sets the printer's time zone ([`time_zone`]) and its 12- or 24-hour clock
-//! ([`clock`]); makes the support bundle
-//! ([`support`]); streams the toolhead accelerometer to Valve Oil UI's Motion tab ([`accel`]); and names the processes
-//! holding the memory when the printer runs short of it ([`memory`]).
+//! installed bundle and runs the Diagnostics check ([`jobs`]); reports Valve Oil's Klipper version and any problem its
+//! launcher found ([`klipper`]); says which app owns the touchscreen and switches it ([`screen`]); finds a Valve Oil
+//! USB drive and starts its installer for the VO screen ([`usb_drive`]); scans for and joins Wi-Fi networks, turns
+//! Wi-Fi off and on, and changes the qidi password ([`wifi`]); shows and sets the printer's time zone ([`time_zone`])
+//! and its 12- or 24-hour clock ([`clock`]); makes the support bundle ([`support`]); streams the toolhead accelerometer
+//! to Valve Oil UI's Motion tab ([`accel`]); and names the processes holding the memory when the printer runs short of
+//! it ([`memory`]).
 //!
 //! API, under nginx's /vo-status/ prefix:
 //! - `GET api/status`, `GET api/wifi`, `GET api/diagnostics`, `GET api/support-bundle`, `GET api/time-zone`,
 //!   `GET api/clock`
-//! - `POST api/auto-update`, `api/update-now`, `api/uninstall`, `api/klipper`, `api/screen`, `api/check-now`,
+//! - `POST api/auto-update`, `api/update-now`, `api/uninstall`, `api/screen`, `api/check-now`,
 //!   `api/diagnostics`, `api/wifi-scan`, `api/wifi-join`, `api/wifi-power`, `api/password`, `api/time-zone`,
 //!   `api/clock`, `api/usb-install`
 //! - `GET live`, a WebSocket from the same origin
@@ -64,14 +64,13 @@ const ACTION_CHECK: ActionCheck = ActionCheck {
     refuse_transfer_encoding: true,
     bad_length_status: 400,
 };
-const ROUTES: [&str; 17] = [
+const ROUTES: [&str; 16] = [
     "status",
     "auto-update",
     "update-now",
     "uninstall",
     "support-bundle",
     "diagnostics",
-    "klipper",
     "screen",
     "check-now",
     "wifi",
@@ -317,26 +316,6 @@ impl Service {
                     .start(&status, Kind::Uninstall, &jobs::job_command(Kind::Uninstall, keep))?;
                 Ok(Reply::json(202, &json!({ "job": job })))
             }
-            Some("klipper") => {
-                let choice = body
-                    .get("use")
-                    .and_then(Value::as_str)
-                    .filter(|choice| klipper::CHOICES.contains(choice));
-                let source = match body.get("source") {
-                    None => Some("ui"),
-                    Some(source) => source.as_str().filter(|source| klipper::SOURCES.contains(source)),
-                };
-                let (Some(choice), Some(source)) = (choice, source) else {
-                    return Err(bad_klipper());
-                };
-                if !body.keys().all(|key| key == "use" || key == "source") {
-                    return Err(bad_klipper());
-                }
-                Ok(Reply::json(
-                    202,
-                    &json!({ "klipper": klipper::switch(choice, source, &self.jobs)? }),
-                ))
-            }
             Some("screen") => {
                 let choice = body
                     .get("use")
@@ -468,13 +447,6 @@ impl AsRef<[u8]> for Bytes {
     fn as_ref(&self) -> &[u8] {
         &self.0
     }
-}
-
-fn bad_klipper() -> Refusal {
-    Refusal::request(
-        400,
-        "Expected {\"use\": \"valve_oil\"} or {\"use\": \"qidi\"}, with an optional \"source\" of \"ui\" or \"console\".",
-    )
 }
 
 fn bad_screen() -> Refusal {

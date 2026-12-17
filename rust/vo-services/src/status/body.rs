@@ -242,7 +242,7 @@ pub fn status_and_live(jobs: &Jobs, checks: &CheckNow) -> (Value, Live) {
     );
     body.insert("update_now".into(), update_now(run_busy, &live, checking, locked));
     body.insert("uninstall".into(), uninstall(run_busy, &live, checking, locked));
-    body.insert("klipper".into(), klipper::body(&live, run_busy, None, locked));
+    body.insert("klipper".into(), klipper::body());
     body.insert("screen".into(), screen::body(&live, run_busy, checking, locked));
     let printer_id = text(printer.get("id")).or_else(|| text(admission.get("printer")));
     body.insert(

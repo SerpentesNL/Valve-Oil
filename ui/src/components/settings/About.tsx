@@ -46,7 +46,7 @@ export function AboutSettings() {
     ['valve_oil', 'Valve Oil', view?.release ?? undefined, view && view.devBuild != null ? (view.devBuild ? t('settings.about.dev_build_n', { n: view.devBuild }) : t('settings.about.dev_build')) : undefined],
     ['firmware', t('settings.about.qidi_firmware'), view?.firmware ?? undefined],
     ['fluidd', 'Fluidd', v.fluidd],
-    ['klipper', 'Klipper', v.klipper === 'qidi' ? t('settings.klipper.name.qidi') : v.klipper],
+    ['klipper', 'Klipper', v.klipper === 'qidi' ? t('settings.about.qidi_klipper') : v.klipper],
     ['moonraker', 'Moonraker', v.moonraker],
     ['hostname', t('settings.about.host_name'), v.hostname],
   ]

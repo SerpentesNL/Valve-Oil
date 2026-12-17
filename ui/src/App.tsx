@@ -511,8 +511,6 @@ function Warnings() {
           {canCalibrate && shaperWarning(w.id) && (route !== 'tune' || (sub && sub !== 'full')) && more(href('tune', 'full'), t('app.warnings.calibrate'))}
           {/* Valve Oil's update warnings, and a board it can't support yet, whose Boards entry says what to report. */}
           {(w.id.startsWith('valve_oil_') || w.id.includes('_firmware_unsupported')) && route !== 'updates' && more(href('updates'), t('app.details'))}
-          {/* QIDI's Klipper runs although Valve Oil's is chosen: the Klipper settings try again or go back. */}
-          {w.id === 'vo_klipper_fallback' && route !== 'settings' && more(href('settings', 'klipper'), t('app.details'))}
         </Notice>
       ))}
     </Strip>

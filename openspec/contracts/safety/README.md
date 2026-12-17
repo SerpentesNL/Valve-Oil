@@ -43,7 +43,7 @@ Each failure prints a replay id. `python3 scripts/check_safety.py --replay <id>`
 
 - Host stalls and timing, such as a slow main loop, a late MCU reply, or a full Box move queue.
 - QIDI behavior the stand-ins get wrong. The real-module harness that checks them needs QIDI's binaries and stays off CI.
-- QIDI's Klipper. The checks run Valve Oil's Klipper, the default.
+- QIDI's Klipper, which runs only before an install and after uninstall. The checks run Valve Oil's Klipper.
 - The Rust services' own file writes, which are atomic and flushed and are reviewed in each change.
 - The resonance sweep, Shake&Tune, and phase correction. They measure through the accelerometer or the closed-loop drivers' encoders, which the harness has no stand-ins for, so the ordering check doesn't run them.
 - These shipped rank-1 bugs, which no regression puts back:

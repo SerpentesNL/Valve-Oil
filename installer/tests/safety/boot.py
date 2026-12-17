@@ -13,7 +13,8 @@ then runs each step of `STEPS` in the order systemd would reach them:
 - `boot_animation`: the installed player's hold marker check (`screen_owned`), which removes an install's marker from
   an earlier boot, and its animation.
 - `klipper`: klipper.service's command, through the installed launcher (`vo_klipper_launch.py`) when Valve Oil's
-  drop-in runs it, run for real with exec caught, so the boot knows which Klipper starts and from which klippy.py.
+  drop-in runs it, run for real with exec caught, so the boot knows which Klipper starts and from which klippy.py. An
+  earlier release's launcher may still start QIDI's Klipper.
 - `screen`: which touchscreen app starts, through the installed start check (`vo_screen_check.py`) as each app's
   ExecCondition= runs it.
 - `auto_update`: one tick of the hourly check when its timer is enabled and its unit's condition holds, with no newer
@@ -24,6 +25,7 @@ Moonraker, and the touchscreen app's files are properties.py's, on what the boot
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -393,8 +395,12 @@ def step_klipper(boot: Boot) -> None:
             raise _Exec
 
         cwd = os.getcwd()
+        # Earlier releases' launchers also exec QIDI's command, with execv.
+        execs = {"execve": execve}
+        if "execv" in inspect.signature(module.main).parameters:
+            execs["execv"] = execv
         try:
-            module.main(argv, paths=paths, execv=execv, execve=execve)
+            module.main(argv, paths=paths, **execs)
         except _Exec:
             pass
         except Exception as exc:  # noqa: BLE001
@@ -406,7 +412,7 @@ def step_klipper(boot: Boot) -> None:
             boot.report.problem("S1.2", f"{launcher_path} started nothing")
             return
         command = caught[0]
-        # The first exec runs; it fails only when Python can't, so the launcher's fallback to QIDI's never comes.
+        # The first exec runs; it fails only when Python can't, so an earlier launcher's fallback to QIDI's never comes.
     else:
         command = [paths["python"], *argv]
     klippy = Path(command[1])
@@ -419,7 +425,13 @@ def step_klipper(boot: Boot) -> None:
     status = boot.printer.printer_data / ".vo_klipper_status.json"
     boot.report.log.append(f"klipper: {'launcher' if uses_launcher else 'QIDI command'} starts "
                            f"{boot.report.klipper}'s Klipper"
-                           + (f" ({json.loads(status.read_text()).get('code')})" if status.is_file() else ""))
+                           + (f" ({_status_code(status)})" if status.is_file() else ""))
+
+
+def _status_code(status: Path) -> str | None:
+    record = json.loads(status.read_text())
+    # Earlier releases' launchers wrote "code".
+    return record.get("problem_code", record.get("code"))
 
 
 class _Exec(BaseException):

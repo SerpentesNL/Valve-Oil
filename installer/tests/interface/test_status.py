@@ -43,13 +43,11 @@ STATUS_KEYS = ["schema", "updated_at", "release", "printer", "auto_update", "che
                "clock", "support"]
 AUTO_UPDATE_KEYS = ["enabled", "experimental", "installed_build", "available_build", "source_checked", "scheduled",
                     "window", "timezone", "timezone_source", "in_window"]
-KLIPPER_KEYS = ["available", "unavailable_reason", "selected", "running", "fallback_reason", "version", "restart_error",
-                "switch"]
+KLIPPER_KEYS = ["version", "problem"]
 # ui/src/qidi/__tests__/vo-status.test.ts's status fixture, whose keys the page reads.
 UI_FIXTURE_KEYS = {"schema", "updated_at", "release", "printer", "auto_update", "check", "pending", "boards", "run", "job",
                    "busy", "printer_busy", "update_now"}
 ISSUE_PREFIX = "https://github.com/thelegendtubaguy/valve-oil/issues/new?"
-NOT_AVAILABLE = {"code": "valve_oil_unavailable", "message": "Valve Oil's Klipper isn't available: not installed"}
 
 
 class Paths:
@@ -72,7 +70,7 @@ class Status(StatusCase):
         details = self.details("Valve Oil: not installed", "Firmware manifest: unreadable", "Boards running: unknown",
                                "USB Boxes in box.cfg: no box.cfg", f"Kernel: {kernel()}", "Auto-updates: off",
                                "Time zone: Etc/UTC", "Clock: 24-hour, from the time zone (no country)",
-                               "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on")
+                               "Klipper: QIDI's", "zram: on")
         query = urllib.parse.urlencode({"template": "bug-report.yml", "printer_details": details},
                                        quote_via=urllib.parse.quote)
         return {
@@ -86,9 +84,7 @@ class Status(StatusCase):
             "pending": [], "boards": [], "run": None, "progress": None, "job": None, "busy": False,
             "printer_busy": False, "update_now": {"allowed": True, "blocked_by": []},
             "uninstall": {"allowed": True, "blocked_by": []},
-            "klipper": {"available": False, "unavailable_reason": "not installed", "selected": "qidi",
-                        "running": "qidi", "fallback_reason": None, "version": None, "restart_error": None,
-                        "switch": {"to": "valve_oil", "allowed": False, "blocked_by": [NOT_AVAILABLE]}},
+            "klipper": {"version": None, "problem": None},
             # Without the VO screen's unit, nothing asks systemd whether it runs, and the switch can't go to it.
             "screen": {"selected": "valve_oil", "installed": False, "running": None, "fallback": None,
                        "switch": {"to": "valve_oil", "allowed": False, "blocked_by": [
@@ -125,7 +121,7 @@ class Status(StatusCase):
             with self.subTest(path=path):
                 self.assertEqual(self.call("GET", path)[::2], (404, b'{"error": "Not found."}'))
                 self.assertEqual(self.post(path, headers=POST_HEADERS), (404, {"error": "Not found."}))
-        for route in ("auto-update", "update-now", "uninstall", "klipper", "check-now", "wifi-scan", "wifi-join",
+        for route in ("auto-update", "update-now", "uninstall", "check-now", "wifi-scan", "wifi-join",
                       "password"):
             with self.subTest(route=route):
                 status, headers, data = self.call("GET", f"/api/{route}")
@@ -556,7 +552,7 @@ class Status(StatusCase):
             "Boards running: MCU 02.01.01.12-valve-oil.1, THR 02.02.01.08-valve-oil.1, BOX1 02.03.01.21-valve-oil.5",
             "USB Boxes in box.cfg: 2",
             f"Kernel: {kernel()}", "Auto-updates: off", "Time zone: Etc/UTC",
-            "Clock: 24-hour, from the time zone (no country)", "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on"))
+            "Clock: 24-hour, from the time zone (no country)", "Klipper: QIDI's", "zram: on"))
         self.assertNotIn("logs", query)
         # Neither a same-version candidate nor another version can claim to be installed.
         metadata.write_text('package_version: "26.11.11.3"\nchannel: "dev"\ngit_short_sha: "deadbee"\n')
@@ -835,7 +831,8 @@ class StatusShared(StatusCase):
         self.start()
 
         def asked() -> int:
-            return len([path for _, path, _ in self.moonraker.requests if path == "/printer/info"])
+            # Each answer made asks Klipper for the print state.
+            return len([path for _, path, _ in self.moonraker.requests if path.startswith("/printer/objects/query")])
 
         def get() -> dict:
             status, _, data = self.call("GET", "/api/status")
@@ -844,21 +841,24 @@ class StatusShared(StatusCase):
             return json.loads(data)
 
         first = get()
+        made = asked()
+        self.assertGreater(made, 0)
         results: list[dict] = []
         polls = [threading.Thread(target=lambda: results.append(get())) for _ in range(4)]
         for poll in polls:
             poll.start()
         for poll in polls:
             poll.join()
-        self.assertEqual(asked(), 1)
+        self.assertEqual(asked(), made)
         self.assertEqual(results, [first] * 4)
         self.post("/api/check-now", raw=b"x")
         get()
-        self.assertEqual(asked(), 2)
+        self.assertGreater(asked(), made)
+        made = asked()
         # Once the answer is a second old, the next poll makes its own.
         self.past_shared_status()
         get()
-        self.assertEqual(asked(), 3)
+        self.assertGreater(asked(), made)
 
 
 for_each_implementation("status", globals(), StatusTimers)

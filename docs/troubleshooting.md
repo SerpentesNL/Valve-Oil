@@ -21,6 +21,13 @@ Automatic updates and **Update now** don't install anything while Klipper isn't 
 
 **`This release of Valve Oil doesn't support a board on this printer yet, so nothing was installed.`** Open the prefilled support issue link the installer printed above that line, and submit it. See [Boards Valve Oil doesn't support yet](install.md#boards-valve-oil-doesnt-support-yet). If it says a Box `is listed in box.cfg but is not connected`, connect that Box, or remove it in the touchscreen's Box setup, and run the installer again.
 
+**`Valve Oil runs only its own Klipper, so nothing was installed.`** The sentence before it says why. An update leaves the installed release as it is.
+
+- `Valve Oil's Klipper isn't checked with QIDI's Klipper modules of firmware …` on a Max 4 with `01.01.06.03` to `01.01.06.05`: the [QIDI firmware update](install.md#qidi-firmware-updates) didn't start. Fix what kept it from starting, listed in [The firmware update didn't start](#the-firmware-update-didnt-start), and run the installer again.
+- `QIDI's Klipper modules on this printer aren't the ones Valve Oil's Klipper was checked with.`: open the prefilled support issue link the installer printed, and attach `vo_klipper_modules.json` from `~/printer_data/logs`. See [Which printers](klipper.md#which-printers).
+- `/home/qidi/vo-klipper exists and isn't Valve Oil's Klipper. Move it away first.`: move that folder somewhere else, then run the installer again.
+- `QIDI's klipper.service isn't the unit Valve Oil's Klipper launcher was made for.`: [report it](#reporting-a-problem) with the [printer details](#printer-details).
+
 **`sudo authentication through the mks account failed.`** on the Q2: the installer asked for the password of QIDI's `mks` account, through which it reaches root there, and the one entered was wrong. Run it again and enter the `mks` password. See [The `qidi` password](install.md#the-qidi-password).
 
 **The install or uninstall was cut off** by a power cut or the printer restarting. Run the same command again. It finishes from wherever the stopped run got to. If an uninstall says `An earlier install stopped before it finished`, run the installer again first, then uninstall. If the next run says an earlier run left system changes it couldn't roll back, attach `~/printer_data/.vo_system_journal.json.set-aside-<time>` when you [report a problem](#reporting-a-problem).

@@ -12,11 +12,11 @@ them, QIDI's compiled modules copied from the printer's ~/klipper/klippy, the pr
 klippy/.version, and config/ and docs/ for Moonraker, each with only a README.
 Other compiled modules in QIDI's klippy/ are passed over when the tree has its own Python module of that name, such as a
 compiled heater_feng an earlier QIDI image left beside heater_feng.py: Valve Oil's Klipper imports only its own tree, so
-they never reach it. Any other compiled module the tree doesn't have keeps Valve Oil's Klipper from being installed or
-started, since the printer's configuration may need it. A marker written last records what went in, so the launcher (installer/system/vo_klipper_launch.py) can tell at every
-Klipper start that the tree is whole and still matches the printer's firmware and QIDI's modules. QIDI's ~/klipper is
-never changed. Klipper runs Valve Oil's tree only when the operator chose it (the choice file); otherwise, and on any
-doubt, QIDI's.
+they never reach it. Any other compiled module the tree doesn't have keeps Valve Oil's Klipper, and so Valve Oil, from being
+installed, since the printer's configuration may need it. A marker written last records what went in, so the launcher
+(installer/system/vo_klipper_launch.py) can record at every Klipper start whether the tree is whole and still matches
+the printer's firmware and QIDI's modules. QIDI's ~/klipper is never changed. While Valve Oil is installed, Klipper
+always runs Valve Oil's tree, and an install refuses where it can't install it (system_optimizations.klipper_tree_refusal).
 """
 from __future__ import annotations
 
@@ -89,30 +89,26 @@ KLIPPY_PYTHON = "/home/qidi/klippy-env/bin/python"
 # QIDI's unit, as on the Max 4, Plus 5, and Smart 5: the one ExecStart the drop-in replaces.
 QIDI_EXEC_START = f"{KLIPPY_PYTHON} $KLIPPER_ARGS"
 DROPIN_CONTENT = DROPIN_MARKER + f"""\
-# Starts Klipper through Valve Oil's launcher, which runs QIDI's Klipper, or Valve Oil's when the operator chose it and it
-# can run, with QIDI's arguments. Installed by Valve Oil.
+# Starts Klipper through Valve Oil's launcher, which runs Valve Oil's Klipper with QIDI's arguments. Installed by Valve
+# Oil.
 [Service]
 ExecStart=
 ExecStart={KLIPPY_PYTHON} -I -S {LAUNCHER_FILE} $KLIPPER_ARGS
 """
-# What an earlier drop-in becomes when QIDI's unit changed: it changes nothing, and Klipper starts as QIDI's unit says.
-DROPIN_INACTIVE = DROPIN_MARKER + """\
-# QIDI's klipper.service is not the unit Valve Oil's launcher was made for, so Klipper starts as QIDI's unit says.
-# Installed by Valve Oil.
-"""
-UNIT_UNRECOGNIZED = ("QIDI's klipper.service is not the unit Valve Oil's Klipper launcher was made for; "
-                     "Klipper stays QIDI's.")
+UNIT_UNRECOGNIZED = "QIDI's klipper.service isn't the unit Valve Oil's Klipper launcher was made for."
 
-# printer_data files: the operator's choice (written by the status service, or by the installer choosing Valve Oil's
-# Klipper by default where it installs it and no choice was made), what the launcher started last, and
-# the acknowledgement Valve Oil's Klipper writes once it is ready (VO_KLIPPER_LAUNCH_ID).
-CHOICE_FILE = ".vo_klipper.json"
+# printer_data files: what the launcher started last, and the acknowledgement Valve Oil's Klipper writes once it is
+# ready (VO_KLIPPER_LAUNCH_ID).
 STATUS_FILE = ".vo_klipper_status.json"
 READY_FILE = ".vo_klipper_ready.json"
-# While it exists, the launcher starts QIDI's Klipper: an installer run holds it when Valve Oil's Klipper is running
-# but not ready, since the run needs a ready Klipper for saved variables, and the run may be what repairs it.
+# What releases up to 26.12.17.1 left: the operator's choice between QIDI's Klipper and Valve Oil's, and the installer's
+# hold that made the launcher start QIDI's. Nothing reads them now; install drops the choice, uninstall both.
+CHOICE_FILE = ".vo_klipper.json"
 HOLD_FILE = ".vo_klipper_hold.json"
 STATE_FILES = (CHOICE_FILE, STATUS_FILE, READY_FILE, HOLD_FILE)
+# Starts in a row without Klipper's ready acknowledgement after which a Klipper nothing can reach counts as failing to
+# start, so an install may repair it (safety.klipper_halted).
+FAILED_STARTS = 3
 
 ABSENT = "absent"
 CURRENT = "current"
@@ -476,63 +472,46 @@ def discard(directory: Path) -> None:
         directory.unlink()
 
 
-def choice(printer_data_root: Path) -> str:
-    """The operator's choice: "valve_oil", or "qidi" when the file is missing, unreadable, or says anything else."""
+def drop_choice(printer_data_root: Path) -> str | None:
+    """Remove the Klipper choice an earlier release saved. Returns what it chose: "valve_oil", "qidi" for QIDI's or a
+    file that couldn't be read, or None when there was none."""
+    path = printer_data_root / CHOICE_FILE
+    if not os.path.lexists(path):
+        return None
     try:
-        value = json.loads((printer_data_root / CHOICE_FILE).read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return "qidi"
+        value = None
+    path.unlink()
+    fsync_directory(path.parent)
     return "valve_oil" if isinstance(value, dict) and value.get("use") == "valve_oil" else "qidi"
 
 
-def choose_by_default(printer_data_root: Path) -> bool:
-    """Choose Valve Oil's Klipper where it is installed and no choice was made; True when this wrote the choice.
-
-    A choice already made, QIDI's included, and a file that can't be read are left as they are."""
-    path = printer_data_root / CHOICE_FILE
-    if os.path.lexists(path):
-        return False
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        with open(tmp, "x", encoding="utf-8") as handle:
-            handle.write(json.dumps({"use": "valve_oil", "source": "default"}, sort_keys=True) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, path)
-    finally:
-        with suppress(FileNotFoundError):
-            tmp.unlink()
-    return True
-
-
-def running_tree(printer_data_root: Path) -> str | None:
-    """Which tree the launcher last started: "valve_oil", "qidi", or None when it hasn't run."""
-    try:
-        value = json.loads((printer_data_root / STATUS_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    running = value.get("running") if isinstance(value, dict) else None
-    return running if running in {"valve_oil", "qidi"} else None
-
-
-def hold(printer_data_root: Path) -> None:
-    path = printer_data_root / HOLD_FILE
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({"reason": "installer"}) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def release_hold(printer_data_root: Path) -> bool:
-    """Drop the installer's hold; True when there was one."""
-    try:
+def drop_hold(printer_data_root: Path) -> None:
+    """Remove an installer hold an earlier release's run left behind a power cut."""
+    with suppress(FileNotFoundError):
         (printer_data_root / HOLD_FILE).unlink()
-    except FileNotFoundError:
-        return False
-    return True
+
+
+def failing_to_start(printer_data_root: Path) -> bool:
+    """Whether the launcher started Valve Oil's Klipper FAILED_STARTS times or more in a row and the latest start hasn't
+    become ready: a Klipper that never became ready since it last started can't be printing."""
+    def read(name):
+        try:
+            value = json.loads((printer_data_root / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    status = read(STATUS_FILE)
+    attempts = status.get("attempts")
+    launch_id = status.get("launch_id")
+    return (isinstance(attempts, int) and attempts >= FAILED_STARTS and isinstance(launch_id, str) and bool(launch_id)
+            and read(READY_FILE).get("launch_id") != launch_id)
 
 
 def remove_state_files(printer_data_root: Path) -> None:
-    """Uninstall: drop the choice, the launcher's last status, and Klipper's acknowledgement."""
+    """Uninstall: drop the launcher's last status, Klipper's acknowledgement, and an earlier release's choice and hold."""
     for name in STATE_FILES:
         try:
             (printer_data_root / name).unlink()
@@ -562,15 +541,16 @@ def patch_launcher(current: str) -> str:
 
 
 def patch_dropin(current: str, *, unit_recognized: bool = True) -> str:
-    """The drop-in, while QIDI's unit is the one it was made for. An earlier drop-in on a changed unit is made inactive;
-    none is installed on one."""
+    """The drop-in, while QIDI's unit is the one it was made for. On a changed unit, which an install refuses
+    (system_optimizations.klipper_tree_refusal) and a reconcile can still meet, none is installed and an earlier one is
+    left as it is."""
     if current != "" and not current.startswith(DROPIN_MARKER):
         raise InstallerError(f"Existing {DROPIN_FILE} is unrecognized and was preserved.")
     if unit_recognized:
         return DROPIN_CONTENT
     if current == "":
         raise InstallerError(UNIT_UNRECOGNIZED)
-    return DROPIN_INACTIVE
+    return current
 
 
 def unit_recognized(unit: Path, dropins: Path) -> bool:

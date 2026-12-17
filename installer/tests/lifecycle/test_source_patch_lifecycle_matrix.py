@@ -16,13 +16,14 @@ import tarfile
 import time
 import types
 import unittest
+import urllib.error
 import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-from installer.runtime import box_enablement, errors, klipper_cfg, messages, process_restart
+from installer.runtime import box_enablement, errors, klipper_cfg, klipper_tree, messages, process_restart
 from installer.runtime.box_enablement import (
     SavedVariablePersistenceError,
     detect_box_enablement_opportunity,
@@ -73,6 +74,7 @@ from installer.runtime.runner import run_install
 from installer.runtime.state_file import load_installed_state, write_installed_state
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (
+    without_klipper_tree_refusal,
     REPO_ROOT,
     _JsonResponse,
     build_env,
@@ -133,6 +135,7 @@ def _section_hashes(data: bytes) -> dict[str, str]:
     }
 
 
+@without_klipper_tree_refusal
 class SourcePatchLifecycleMatrixTests(unittest.TestCase):
     def setUp(self):
         self.manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
@@ -1867,6 +1870,9 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                 url = getattr(request, "full_url", str(request))
                 if url.endswith(".sha256"):
                     return _BytesResponse(f"{'2' * 64} bundle\n".encode())
+                if klipper_state is None and "/printer/" in url:
+                    # Klipper keeps failing to start, so Moonraker has no Klipper to ask.
+                    raise urllib.error.HTTPError(url, 503, "Klippy Host not connected", None, None)
                 if url.endswith("/printer/info"):
                     return _JsonResponse({"result": {"state": klipper_state, "state_message": "Config error",
                                                      "process_id": 1}})
@@ -1906,11 +1912,19 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             ("after a board flash failed", "error", ("automatic", "boards", valve_oil_status.FAILED),
              "skipped-klipper-not-ready"),
             ("with Klipper shut down", "shutdown", failed, "skipped-klipper-not-ready"),
+            # Valve Oil's launcher started it three times in a row without it becoming ready.
+            ("with Valve Oil's Klipper failing to start", None, failed, "updated"),
+            ("with Klipper not answering", None, failed, "skipped-unknown-printer-state"),
         ):
             with self.subTest(label):
                 installs = []
+                status = paths.printer_data_root / klipper_tree.STATUS_FILE
+                if label == "with Valve Oil's Klipper failing to start":
+                    status.write_text(json.dumps({"running": "valve_oil", "launch_id": "c", "attempts": 3}),
+                                      encoding="utf-8")
                 self.assertEqual(check(klipper_state, last_run=last_run, installs=installs), expected)
                 self.assertEqual(len(installs), expected == "updated")
+                status.unlink(missing_ok=True)
         # The install once more fails too: no further tries.
         installs = []
         self.assertEqual(check("error", last_run=failed, installs=installs, fails=True), "failed")

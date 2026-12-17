@@ -48,7 +48,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_PRINT_CHOICE FILE= [MESH_PROFILE=] [POLAR_COOLER=0\|1]`](print-start.md#mesh-and-polar-cooler-for-one-print) | Chooses the bed mesh (a saved mesh's name, or `""` for an adaptive mesh) and the polar cooler for the next print of `FILE`, as Valve Oil UI's print dialog does. Only that print uses it. `CLEAR=1` drops it. Not during a print. |
 | [`VO_PROBE_OFFSET_ACKNOWLEDGE`](print-start.md#the-probes-z-offset) | Acknowledges that Valve Oil reset the probe's Z offset to QIDI's value, so prints can start again. |
 | [`VO_USER_MACROS_RELOAD`](valve-oil-ui.md#your-own-macros) | Loads your own macros from `vo-user-macros.cfg` again without restarting Klipper, and lists any it couldn't load with the reason. Valve Oil UI sends it when you save a macro. |
-| [`VO_KLIPPER [USE=VALVE_OIL\|QIDI]`](klipper.md#turning-it-on-and-off) | Says which Klipper is chosen and running, or switches between QIDI's Klipper and Valve Oil's, restarting Klipper. Not during a print. |
+| [`VO_KLIPPER`](klipper.md#if-it-doesnt-match-what-was-installed) | Says which release of Valve Oil's Klipper is running, and what changed since it was installed. |
 | [`VO_BOX_MOTION`](qidi-box.md#load-and-unload-speed) | Shows or sets QIDI Box load and unload speeds, for all slots or one. |
 | [`VO_BOX_SLOT_JOG SLOT= DISTANCE=`](qidi-box.md#moving-a-slot-by-hand) | Moves a QIDI Box slot's filament in or out by a set distance. |
 | [`VO_BOX_SLOT_EJECT SLOT=`](qidi-box.md#ejecting-during-a-print) | Ejects a QIDI Box slot the running print doesn't use, while it prints. |

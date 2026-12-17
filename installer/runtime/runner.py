@@ -52,6 +52,7 @@ from .config_transaction import FileChangePlan, apply_file_change_plan
 from .errors import (
     HaltedKlipperDidNotStartError,
     InstallerError,
+    KlipperTreeRefusedError,
     KlipperNotReadyError,
     NewInstallKlipperNotReadyError,
     PreviousPackageValidationError,
@@ -94,6 +95,7 @@ from .source_patches import (
     install_extra_module,
     validate_source_state,
 )
+from .fs_atomic import atomic_delete
 from .process_restart import (
     ProcessRestartError,
     read_printer_info,
@@ -115,7 +117,9 @@ from .state_file import (
     write_installed_state,
 )
 from .system_optimizations import (
+    SystemOptimizationApplyError,
     SystemOptimizationRecoveryError,
+    klipper_tree_refusal,
     discard_legacy_system_ledger_migration,
     EarlierLedgers,
     earlier_system_ledgers,
@@ -250,12 +254,16 @@ def run_install(
     new_install = prior_state is None and not existing_installation(paths, manifest)
     if new_install:
         ensure_klipper_ready_for_new_install(paths, urlopen=urlopen)
+    # Valve Oil's Klipper is the only Klipper an installed printer runs: where it can't be installed, nothing is.
+    refusal = klipper_tree_refusal(paths, manifest, env, reporter, publish=not dry_run)
+    if refusal is not None:
+        raise KlipperTreeRefusedError(refusal[1])
 
     if not dry_run:
         # Before anything reads or saves them: what a power cut took during an earlier run's SAVE_VARIABLE.
         recover_saved_variables(paths, reporter=reporter, urlopen=urlopen)
     if saved_variable_verify_marker_path(paths).exists() and safety.klipper_halted(
-        paths.moonraker_url, urlopen=urlopen
+        paths.moonraker_url, urlopen=urlopen, printer_data_root=paths.printer_data_root
     ):
         # Kept until Klipper runs again; the install may be what lets it start.
         reporter.line(messages.SAVED_VARIABLE_CHECK_DEFERRED_KLIPPER_HALTED)
@@ -407,81 +415,29 @@ def run_install(
         reporter.debug(event="install.complete", dry_run=True, backup_label=plan.backup_label)
         return result
 
-    held = _hold_valve_oil_klipper(paths=paths, reporter=reporter, urlopen=urlopen)
-    try:
-        result = _execute_install(
-            paths=paths,
-            manifest=manifest,
-            reporter=reporter,
-            detected_firmware=detected_firmware,
-            prior_state=prior_state,
-            new_install=new_install,
-            started_at=started_at,
-            plan=plan,
-            backup_zip_path=backup_zip_path,
-            earlier_ledgers=earlier_ledgers,
-            input_stream=input_stream,
-            urlopen=urlopen,
-            environ=env,
-            system_options=system_options,
-            source_results=source_results,
-            config_changes=config_changes,
-            block_qidi_updates=block_qidi_updates,
-            auto_updates=auto_updates,
-            run=run,
-        )
-    finally:
-        if held and klipper_tree.release_hold(paths.printer_data_root):
-            # The next start is Valve Oil's Klipper again, with what this run installed. Never during a print: the
-            # next start, whenever it comes, still picks Valve Oil's Klipper.
-            try:
-                request_klipper_restart(paths, urlopen=urlopen)
-            except InstallerError:
-                pass
-    return result
-
-
-def _hold_valve_oil_klipper(*, paths, reporter, urlopen, sleep=time.sleep, attempts: int = 60) -> bool:
-    """Start QIDI's Klipper for this run when Valve Oil's Klipper is running but not ready.
-
-    The run needs a ready Klipper for saved variables, and may be what repairs Valve Oil's Klipper. The launcher starts
-    QIDI's Klipper while the hold exists; the caller drops it when the run ends."""
-    if klipper_tree.running_tree(paths.printer_data_root) != "valve_oil":
-        return False
-    try:
-        pid, state = read_printer_info(paths.moonraker_url, urlopen=urlopen)
-    except ProcessRestartError:
-        return False
-    if state == "ready":
-        return False
-    klipper_tree.hold(paths.printer_data_root)
-    reporter.line(messages.VALVE_OIL_KLIPPER_HELD)
-
-    def wait(done) -> str | None:
-        for _ in range(attempts):
-            sleep(1)
-            try:
-                info = read_printer_info(paths.moonraker_url, urlopen=urlopen)
-            except ProcessRestartError:
-                continue
-            if done(*info):
-                return info[1]
-        return None
-
-    try:
-        request_klipper_restart(paths, urlopen=urlopen)
-    except ProcessRestartError:
-        return True
-    state = wait(lambda new_pid, new_state: new_pid != pid and new_state in {"ready", "error", "shutdown"})
-    if state in {"error", "shutdown"}:
-        # A board left shut down by the stopped Klipper stays so across a service restart (the Smart 5's mainboard
-        # does), so QIDI's Klipper comes back with an error until a firmware restart.
-        try:
-            _request_firmware_restart(paths, urlopen=urlopen)
-        except ProcessRestartError:
-            return True
-        wait(lambda _pid, new_state: new_state == "ready")
-    return True
+    # What an earlier release's run left behind a power cut; the launcher no longer reads it.
+    klipper_tree.drop_hold(paths.printer_data_root)
+    return _execute_install(
+        paths=paths,
+        manifest=manifest,
+        reporter=reporter,
+        detected_firmware=detected_firmware,
+        prior_state=prior_state,
+        new_install=new_install,
+        started_at=started_at,
+        plan=plan,
+        backup_zip_path=backup_zip_path,
+        earlier_ledgers=earlier_ledgers,
+        input_stream=input_stream,
+        urlopen=urlopen,
+        environ=env,
+        system_options=system_options,
+        source_results=source_results,
+        config_changes=config_changes,
+        block_qidi_updates=block_qidi_updates,
+        auto_updates=auto_updates,
+        run=run,
+    )
 
 
 def _request_firmware_restart(paths, *, urlopen) -> None:
@@ -620,9 +576,11 @@ def _execute_install(
         _prepare_filament_library(paths=paths, manifest=manifest, detected_firmware=detected_firmware, environ=environ,
                                   backup_zip_path=backup_zip_path, journal=journal, reporter=reporter, outcome=filaments)
 
-        # Saved variables go through Klipper. A Klipper halted on an error, on a printer that has Valve Oil, may be
-        # halted by Valve Oil's own files: it gets the Klipper files first and a restart, before anything else.
-        klipper_halted = safety.klipper_halted(paths.moonraker_url, urlopen=urlopen)
+        # Saved variables go through Klipper. A Klipper that isn't running normally, on a printer that has Valve Oil,
+        # may be stopped by Valve Oil's own files or its own Klipper: it gets those first, and a restart before they
+        # are kept.
+        klipper_halted = safety.klipper_halted(paths.moonraker_url, urlopen=urlopen,
+                                               printer_data_root=paths.printer_data_root)
         if klipper_halted and new_install:
             raise NewInstallKlipperNotReadyError(messages.klipper_not_ready("error"))
         if klipper_halted:
@@ -657,8 +615,11 @@ def _execute_install(
             for module in manifest.install.extra_modules
             if (sha256 := changed_extra_module_sha256(paths=paths, module=module)) is not None
         )
-        if restart_targets:
-            process_id, _ = read_printer_info(paths.moonraker_url, urlopen=urlopen)
+        running = _klipper_process(paths, urlopen=urlopen) if klipper_halted else None
+        # A Klipper failing to start has no process to tell its replacement from: the halted restart below starts it
+        # on these files before anything is kept.
+        if restart_targets and (running is not None or not klipper_halted):
+            process_id = running[0] if running is not None else read_printer_info(paths.moonraker_url, urlopen=urlopen)[0]
             journal.track_file(paths.restart_marker_path)
             journal.note_write()
             write_restart_marker(
@@ -707,19 +668,6 @@ def _execute_install(
         install_counters["postflight"][0] = 1
         reporter.emit_install_counters(**_freeze_counters(install_counters))
 
-        if klipper_halted:
-            # Nothing else changes, and nothing reboots, unless Klipper starts with these files; otherwise the files
-            # are put back below.
-            _restart_halted_klipper(paths=paths, manifest=manifest, reporter=reporter, urlopen=urlopen)
-            verify_pending_saved_variable_expectations(paths, urlopen=urlopen)
-            _update_saved_variables(
-                paths=paths,
-                reporter=reporter,
-                new_install=prior_state is None,
-                journal=journal,
-                written=saved_variables_written,
-                urlopen=urlopen,
-            )
 
         state = InstalledState(
             schema_version=1,
@@ -778,24 +726,45 @@ def _execute_install(
         # The configuration commits only with the host changes. Valve Oil's Klipper and QIDI's Klipper files the host
         # changes replace belong to the release whose configuration is installed: a host change that fails puts every
         # file back below, so Klipper never starts one release's configuration on another release's Klipper.
-        state = maybe_apply_system_optimizations(
-            paths=paths,
-            manifest=manifest,
-            reporter=reporter,
-            state=state,
-            state_path=state_path,
-            input_stream=None,  # the install asked its questions before it started (install_flow.py)
-            cli_options=system_options,
-            environ=environ,
-            auto_update_child=environ.get(LOCK_HELD_ENV) == "1",
-            block_qidi_updates=block_qidi_updates,
-            run=run,
-            urlopen=urlopen,
-            applied=journal.commit,
-            # The filament library service rereads the database and rewrites the touchscreen's copy only when it starts,
-            # and every install replaces the shipped filaments.
-            restart_units=(filaments_service.UNIT,),
-        )
+        # A Klipper that isn't running normally restarts on these files and the host changes, Valve Oil's Klipper among
+        # them, before they are kept: if it isn't ready then, the host changes and the files are put back below.
+        restart_halted = (lambda: _restart_halted_klipper(paths=paths, manifest=manifest, reporter=reporter,
+                                                          urlopen=urlopen)) if klipper_halted else None
+        try:
+            state = maybe_apply_system_optimizations(
+                paths=paths,
+                manifest=manifest,
+                reporter=reporter,
+                state=state,
+                state_path=state_path,
+                input_stream=None,  # the install asked its questions before it started (install_flow.py)
+                cli_options=system_options,
+                environ=environ,
+                auto_update_child=environ.get(LOCK_HELD_ENV) == "1",
+                block_qidi_updates=block_qidi_updates,
+                run=run,
+                urlopen=urlopen,
+                applied=journal.commit,
+                # The filament library service rereads the database and rewrites the touchscreen's copy only when it
+                # starts, and every install replaces the shipped filaments.
+                restart_units=(filaments_service.UNIT,),
+                before_commit=restart_halted,
+            )
+        except SystemOptimizationApplyError as exc:
+            # The host changes are back as they were; the halted restart's own failure is the one to report.
+            if isinstance(exc.__cause__, HaltedKlipperDidNotStartError):
+                raise exc.__cause__ from None
+            raise
+        if klipper_halted:
+            verify_pending_saved_variable_expectations(paths, urlopen=urlopen)
+            _update_saved_variables(
+                paths=paths,
+                reporter=reporter,
+                new_install=prior_state is None,
+                journal=journal,
+                written=saved_variables_written,
+                urlopen=urlopen,
+            )
         journal.commit()
         clear_install_started(paths)
         migration_committed = True
@@ -821,7 +790,7 @@ def _execute_install(
                 exc, backup_label=plan.backup_label, backup_zip_path=backup_zip_path
             )
             _note_outcome(exc, errors.OUTCOME_PUT_BACK)
-            if host_started:
+            if host_started and not isinstance(exc, HaltedKlipperDidNotStartError):
                 reporter.line(messages.SYSTEM_CHANGES_FAILED_PUT_BACK)
             if isinstance(exc, SystemOptimizationRecoveryError):
                 # The host rollback couldn't finish, and the next run finishes it from its journal. What that rollback
@@ -952,9 +921,7 @@ def _restart_klipper_on_put_back_files(paths, *, started: tuple[int, str] | None
 
     A Klipper still the ready process it was when the run began keeps what it loaded before the run. Any other was
     started during the run, by the run's own restart or a host change's, on files that are no longer there, or isn't
-    ready, so it starts again. While the run holds QIDI's Klipper, run_install restarts Klipper as it drops the hold."""
-    if (paths.printer_data_root / klipper_tree.HOLD_FILE).exists():
-        return
+    ready, so it starts again."""
     if started is not None and started[1] == "ready" and _klipper_process(paths, urlopen=urlopen) == started:
         return
     try:
@@ -963,8 +930,12 @@ def _restart_klipper_on_put_back_files(paths, *, started: tuple[int, str] | None
         pass
 
 
-def _restart_halted_klipper(*, paths, manifest: Manifest, reporter, urlopen) -> None:
-    """Restart a Klipper that was halted before the install on the files just installed; raise unless it is ready."""
+def _restart_halted_klipper(*, paths, manifest: Manifest, reporter, urlopen, sleep=time.sleep,
+                            attempts: int = 60) -> None:
+    """Restart a Klipper that wasn't running normally before the install on the files and host changes just installed;
+    raise unless it is ready. A Klipper failing to start has no process to tell its replacement from, so any ready one
+    counts. One that comes back on a board left shut down, as the Smart 5's mainboard stays across a service restart,
+    gets a firmware restart."""
     reporter.line(messages.RESTARTING_HALTED_KLIPPER)
     try:
         if paths.restart_marker_path.exists():
@@ -974,11 +945,30 @@ def _restart_halted_klipper(*, paths, manifest: Manifest, reporter, urlopen) -> 
                 urlopen=urlopen,
             )
         else:
-            restart_klipper_service(paths, urlopen=urlopen)
+            restart_klipper_service(paths, urlopen=urlopen, from_stopped=_klipper_process(paths, urlopen=urlopen) is None)
     except ProcessRestartError as exc:
         reporter.debug(event="install.halted_klipper.restart_failed", message=exc.message)
-        raise HaltedKlipperDidNotStartError() from exc
+        if not _firmware_restart_until_ready(paths, urlopen=urlopen, sleep=sleep, attempts=attempts):
+            raise HaltedKlipperDidNotStartError() from exc
+        atomic_delete(paths.restart_marker_path)
     reporter.line(messages.KLIPPER_SERVICE_RESTARTED)
+
+
+def _firmware_restart_until_ready(paths, *, urlopen, sleep, attempts: int) -> bool:
+    """FIRMWARE_RESTART a Klipper that came back from its restart shut down or in error, and wait for it to be ready."""
+    running = _klipper_process(paths, urlopen=urlopen)
+    if running is None or running[1] not in ("error", "shutdown"):
+        return False
+    try:
+        _request_firmware_restart(paths, urlopen=urlopen)
+    except ProcessRestartError:
+        return False
+    for _ in range(attempts):
+        sleep(1)
+        current = _klipper_process(paths, urlopen=urlopen)
+        if current is not None and current[1] == "ready":
+            return True
+    return False
 
 
 def _collect_install_patch_results(

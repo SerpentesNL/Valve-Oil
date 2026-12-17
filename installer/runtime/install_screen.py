@@ -170,7 +170,8 @@ def _take(*, paths, reporter, environ, input_stream, run, urlopen, draw, root, r
     try:
         if require_idle:
             # A halted Klipper is the install's to refuse or repair (runner.run_install).
-            safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=True)
+            safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=True,
+                                       printer_data_root=paths.printer_data_root)
         password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
     except (InstallerError, SudoError):
         return None  # the install's own checks say why

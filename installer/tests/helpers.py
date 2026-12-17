@@ -439,6 +439,23 @@ def with_moonraker_speedups(manifest):
     return dataclasses.replace(manifest, system_optimizations=dataclasses.replace(spec, moonraker_speedups=pinned))
 
 
+def _no_klipper_tree_refusal(*_args, **_kwargs):
+    return None
+
+
+def without_klipper_tree_refusal(target):
+    """A test class or function decorator for tests of something else that install under a system root on firmware
+    Valve Oil's Klipper isn't installed on, such as the fixture's Max 4 01.01.06.03: the install goes ahead without
+    Valve Oil's Klipper instead of refusing (system_optimizations.klipper_tree_refusal)."""
+    from unittest import mock
+
+    from installer.runtime import cli, runner
+
+    for module in (runner, cli):
+        target = mock.patch.object(module, "klipper_tree_refusal", new=_no_klipper_tree_refusal)(target)
+    return target
+
+
 def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool = True):
     """Valve Oil's Klipper as a few small files, with its C helper library and vo_klippy.so, QIDI's compiled modules
     for `firmware` as small stand-ins under the system root's ~/klipper, and QIDI's klipper.service (unless `unit` is

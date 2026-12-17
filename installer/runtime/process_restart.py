@@ -189,13 +189,18 @@ def restart_klipper_service(
     urlopen=urllib.request.urlopen,
     sleep=time.sleep,
     attempts: int = DEFAULT_RESTART_ATTEMPTS,
+    from_stopped: bool = False,
 ) -> None:
-    """Restart the Klipper service and wait until a new process is ready."""
+    """Restart the Klipper service and wait until a new process is ready. from_stopped: no Klipper process can be
+    read now, as for a Klipper failing to start, so any ready process is a new one."""
     if attempts <= 0:
         raise ValueError("attempts must be positive")
-    pre_restart_pid, _ = _read_printer_info_with_retry(
-        paths.moonraker_url, urlopen=urlopen, sleep=sleep, attempts=attempts
-    )
+    if from_stopped:
+        pre_restart_pid = 0
+    else:
+        pre_restart_pid, _ = _read_printer_info_with_retry(
+            paths.moonraker_url, urlopen=urlopen, sleep=sleep, attempts=attempts
+        )
     _restart_service_until_ready(
         paths, pre_restart_pid=pre_restart_pid, urlopen=urlopen, sleep=sleep, attempts=attempts
     )

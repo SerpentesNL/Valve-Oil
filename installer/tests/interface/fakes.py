@@ -30,8 +30,6 @@ through the `Printer`.
   None), and `wrong_password` otherwise; `answer`, when set, is printed instead.
 - `wifi_power`, the bundle's `installer/runtime/wifi_power.py`: records each input line in `.fake/wifi_power.jsonl`, and
   answers `{"enabled": <the request's>}`; `answer`, when set, is printed instead, and exits with `status`.
-- `klippy_python`, Klipper's Python running the launcher's `--check`: prints `check` (a string as it is) and exits
-  with `status`.
 """
 import json
 import os
@@ -296,14 +294,6 @@ def wifi_power(args):
     return data.get("status", 0)
 
 
-def klippy_python(args):
-    data = state("klippy_python")
-    check = data.get("check")
-    if check is not None:
-        print(check if isinstance(check, str) else json.dumps(check))
-    return data.get("status", 0)
-
-
 def main(name):
     args = sys.argv[1:]
     with (FAKE / "calls.jsonl").open("a") as calls:
@@ -312,6 +302,5 @@ def main(name):
                "tailscale": tailscale, "zerotier-one": zerotier_one, "sudo": sudo, "su": su, "chpasswd": chpasswd,
                "nice": priority, "ionice": priority,
                "bootstrap": bootstrap, "wifi_scan": wifi_scan, "wifi_join": wifi_join,
-               "wifi_power": wifi_power,
-               "klippy_python": klippy_python}[name]
+               "wifi_power": wifi_power}[name]
     sys.exit(handler(list(args)))

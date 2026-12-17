@@ -63,14 +63,12 @@ from installer.tests.helpers import (
     fake_host_run,
     fake_klipper_tree,
     fake_system_root,
-    load_source,
     moonraker_urlopen,
     snapshot_tree,
     temp_path,
 )
 
 MANIFEST = load_manifest(REPO_ROOT / "installer/package.yaml")
-LAUNCHER = load_source("vo_klipper_launch_one_release", klipper_tree.LAUNCHER_PAYLOAD)
 FIRMWARE = "01.01.06.03"
 EARLIER, LATER = "26.12.03.2", "26.12.06.9"
 # The earlier release's build of vo-services, the program Valve Oil's services run from.
@@ -117,8 +115,9 @@ SMART5_STALE_FILES = (
 
 
 class _Klipper:
-    """Klipper behind the stand-in Moonraker: a start runs what the launcher picks, and is ready only when the tree it
-    runs has each Valve Oil module the configuration loads, as installed in QIDI's Klipper with that configuration."""
+    """Klipper behind the stand-in Moonraker: a start runs Valve Oil's Klipper while the drop-in runs the launcher, and
+    QIDI's otherwise, and is ready only when the tree it runs has each Valve Oil module the configuration loads, as
+    installed in QIDI's Klipper with that configuration."""
 
     def __init__(self, paths, root: Path, modules: tuple[str, ...]):
         self.paths, self.root, self.modules = paths, root, modules
@@ -132,18 +131,13 @@ class _Klipper:
 
     def starts(self) -> bool:
         tree = self.root / klipper_tree.TREE_ROOT.lstrip("/")
-        decision = LAUNCHER.decide({
-            "qidi_klippy": str(self.root / klipper_tree.QIDI_KLIPPY.lstrip("/")),
-            "tree_root": str(tree),
-            "printer_data": str(self.paths.printer_data_root),
-            "firmware_manifest": str(self.paths.firmware_manifest_path),
-            "dropin": str(self.root / klipper_tree.DROPIN_FILE.lstrip("/")),
-        })
-        running = tree if decision["running"] == "valve_oil" else self.paths.managed_klipper_root
+        dropin = self.root / klipper_tree.DROPIN_FILE.lstrip("/")
+        valve_oil = dropin.is_file() and klipper_tree.LAUNCHER_FILE in dropin.read_text(encoding="utf-8")
+        running = tree if valve_oil else self.paths.managed_klipper_root
         # Klipper stops on a section of the configuration that no module of the Klipper it runs provides.
         if any(not (running / "klippy/extras" / f"{section}.py").is_file() for section in self.sections()):
             return False
-        if decision["running"] != "valve_oil":
+        if not valve_oil:
             return True
         for module in self.modules:
             loaded = self.paths.managed_klipper_root / module

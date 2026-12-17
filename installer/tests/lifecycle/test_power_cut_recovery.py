@@ -37,6 +37,7 @@ from installer.runtime.system_optimizations import (
 )
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (
+    without_klipper_tree_refusal,
     REPO_ROOT,
     build_env,
     copy_base_runtime,
@@ -61,6 +62,7 @@ def _about_to_write(name: str):
     return lambda path, landed: not landed and Path(path).name == name
 
 
+@without_klipper_tree_refusal
 class PowerCutRecoveryTests(unittest.TestCase):
     def _printer(self):
         printer_root = copy_base_runtime()

@@ -78,6 +78,13 @@ class NewInstallKlipperNotReadyError(InstallerError):
         super().__init__(messages.NEW_INSTALL_KLIPPER_NOT_READY.format(detail=detail))
 
 
+class KlipperTreeRefusedError(InstallerError):
+    """Valve Oil's Klipper can't be installed here (system_optimizations.klipper_tree_refusal), so nothing is."""
+
+    def __init__(self, reason: str):
+        super().__init__(messages.KLIPPER_TREE_REFUSED.format(reason=reason.rstrip(". ") + "."))
+
+
 class HaltedKlipperDidNotStartError(InstallerError):
     def __init__(self):
         super().__init__(messages.HALTED_KLIPPER_DID_NOT_START)

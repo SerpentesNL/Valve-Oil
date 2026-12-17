@@ -14,6 +14,7 @@ from installer.runtime.state_file import load_installed_state
 from installer.runtime.system_optimizations import SYSTEM_ROOT_ENV
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (
+    without_klipper_tree_refusal,
     REPO_ROOT,
     build_env,
     copy_base_runtime,
@@ -26,6 +27,7 @@ CHECK = list(sshd_limits.CHECK)
 RELOAD = ["systemctl", "reload", sshd_limits.SERVICE]
 
 
+@without_klipper_tree_refusal
 class SshdLimitsTests(unittest.TestCase):
     """Issue #594: a burst of SSH handshakes filled a Max 4's memory mid-print. A bad sshd config locks the operator
     out of SSH, so the limits go in only where sshd reads them and accepts them, and leave open sessions running."""

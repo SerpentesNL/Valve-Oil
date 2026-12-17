@@ -719,22 +719,6 @@ unreached:
     function: discard
     call: "directory.unlink(...)"
     reason: "removes a leftover that is a link; leftovers are folders"
-  - file: installer/runtime/klipper_tree.py
-    function: choose_by_default
-    call: "tmp.unlink(...)"
-    reason: "cleanup after an error; the crash runs fail host commands, and Python's own file calls don't fail in the fake root"
-  - file: installer/runtime/klipper_tree.py
-    function: hold
-    call: "tmp.write_text(...)"
-    reason: "the hold the Klipper tree service takes, not a lifecycle operation"
-  - file: installer/runtime/klipper_tree.py
-    function: hold
-    call: "os.replace(...)"
-    reason: "the hold the Klipper tree service takes, not a lifecycle operation"
-  - file: installer/runtime/klipper_tree.py
-    function: release_hold
-    call: "(printer_data_root / HOLD_FILE).unlink(...)"
-    reason: "the hold the Klipper tree service takes, not a lifecycle operation"
   - file: installer/runtime/legacy_manual_install.py
     function: _restore_stock_files
     call: "atomic_write_bytes(...)"

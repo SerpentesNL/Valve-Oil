@@ -127,6 +127,7 @@ def ensure_printer_idle(
     urlopen: UrlOpenFn = urllib.request.urlopen,
     wait_seconds: float = 0.0,
     allow_halted: bool = False,
+    printer_data_root: Path | None = None,
 ) -> str:
     """Return the idle printer state; an unknown state is retried for wait_seconds, as while Moonraker restarts or
     while QIDI's touchscreen app restarts Klipper as it starts (it does after a QIDI package was installed).
@@ -137,7 +138,8 @@ def ensure_printer_idle(
 
     A Klipper halted on an error raises KlipperNotReadyError: it isn't printing, but nothing should be installed,
     updated, or rebooted onto it. Only the operations that can repair it pass allow_halted (an install over an existing
-    Valve Oil, uninstall, restore), and then get "error".
+    Valve Oil, uninstall, restore), and then get "error". With allow_halted they also get "shutdown" for a Klipper shut
+    down, and, given printer_data_root, "error" for a Klipper failing to start (klipper_halted).
     """
     deadline = time.monotonic() + wait_seconds
     while True:
@@ -159,6 +161,11 @@ def ensure_printer_idle(
                 if allow_halted:
                     return "error"
                 raise KlipperNotReadyError(state, state_message)
+            if allow_halted and state == "shutdown":
+                return state
+            if allow_halted and printer_data_root is not None and _failing_to_start(
+                    printer_data_root, state, timeout=timeout):
+                return "error"
             if time.monotonic() >= deadline:
                 raise
             time.sleep(2.0)
@@ -343,15 +350,39 @@ def ensure_klipper_ready(
         sleep(2.0)
 
 
-def klipper_halted(url: str, *, urlopen: UrlOpenFn = urllib.request.urlopen) -> bool:
-    """Return True when Moonraker reports Klipper stopped with an error, such as a config error."""
+def klipper_halted(url: str, *, urlopen: UrlOpenFn = urllib.request.urlopen,
+                   printer_data_root: Path | None = None, shut_down: bool = True) -> bool:
+    """Return True when Klipper isn't running normally and can't be printing, so an install over Valve Oil may repair it:
+    Moonraker reports it stopped with an error, such as a config error, or shut down (unless not shut_down), or, given
+    printer_data_root, nothing can reach it and it is failing to start (_failing_to_start)."""
     from .process_restart import ProcessRestartError, read_printer_info
 
     try:
         _, state = read_printer_info(url, urlopen=urlopen)
     except ProcessRestartError:
+        state = None
+    if state == "error" or (shut_down and state == "shutdown"):
+        return True
+    return printer_data_root is not None and _failing_to_start(printer_data_root, state)
+
+
+def _failing_to_start(printer_data_root: Path, state: str | None, *, timeout: float = 5) -> bool:
+    """Whether Klipper, in `state` by Moonraker or Klipper's API socket (None when neither answered), isn't ready and
+    Valve Oil's launcher has started it several times in a row without it becoming ready (klipper_tree.failing_to_start).
+    Such a Klipper never became ready since it last started, so it can't be printing; it may be Valve Oil's own Klipper
+    that keeps it from starting. When nothing answered, Klipper's API socket is asked once more, as a Klipper that is
+    printing answers it."""
+    from . import klipper_tree
+
+    if state == "ready" or not klipper_tree.failing_to_start(printer_data_root):
         return False
-    return state == "error"
+    if state is not None:
+        return True
+    try:
+        _klipper_api("info", {}, timeout=timeout)
+    except (OSError, ValueError):
+        return True
+    return False
 
 
 def current_free_bytes(
