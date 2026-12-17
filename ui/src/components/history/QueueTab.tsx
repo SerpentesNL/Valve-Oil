@@ -6,8 +6,8 @@ import { fetchMeta, useFileMeta, useFiles, useGcodesFile, type FileMeta } from '
 import { loadQueue, queueActions, useQueue } from '../../state/history'
 import { useJob, isActive, remainingSeconds } from '../../state/job'
 import { useFilesRev } from '../../state/printer'
-import { displayName } from '../../lib/format'
-import { fmtDateTime, fmtLength, fmtSpan, fmtWeight, moveJob, multiplyFilenames, queueTotals, type QueuedJob } from './logic'
+import { displayName, fmtDateTime } from '../../lib/format'
+import { fmtLength, fmtSpan, fmtWeight, moveJob, multiplyFilenames, queueTotals, type QueuedJob } from './logic'
 import { Thumb } from './bits'
 import { useSeen } from '../files/seen'
 import { locale, t, type MessageKey } from '../../i18n'
@@ -164,7 +164,7 @@ export function QueueTab() {
                         {m?.filament_weight_total != null && <span className="num">{fmtWeight(m.filament_weight_total)}</span>}
                       </>
                     )}
-                    <span className="hidden sm:inline">{t('history.queue.added', { time: fmtDateTime(j.time_added) })}</span>
+                    <span className="hidden sm:inline">{t('history.queue.added', { time: fmtDateTime(j.time_added * 1000) })}</span>
                     <span className="hidden num sm:inline">· {t('history.queue.in_queue', { time: fmtSpan(j.time_in_queue) })}</span>
                   </span>
                 </span>
@@ -281,7 +281,7 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
                 </span>
                 <FileThumb path={f.path} />
                 <span className="min-w-0 flex-1 truncate font-semibold">{displayName(f.path)}</span>
-                <span className="hidden text-[12px] text-ink-3 sm:inline">{fmtDateTime(f.modified)}</span>
+                <span className="hidden text-[12px] text-ink-3 sm:inline">{fmtDateTime(f.modified * 1000)}</span>
               </button>
             )
           })}

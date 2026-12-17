@@ -4,9 +4,9 @@ import { Card, Choices, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, con
 import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { deleteAllJobs, history, loadHistory, useHistoryState } from '../../state/history'
-import { displayName } from '../../lib/format'
+import { displayName, fmtDateTime } from '../../lib/format'
 import { saveBlob, useMedia } from '../../lib/browser'
-import { csvHeader, exportValue, filterJobs, fmtDateTime, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
+import { csvHeader, exportValue, filterJobs, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
 import { Cell, Thumb, confirmDelete } from './bits'
 import { SortHeader, StatusPill } from '../files/cells'
@@ -132,7 +132,7 @@ export function JobsCard() {
                     <span className="truncate font-semibold">{displayName(j.filename)}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
                       <StatusPill status={j.status} />
-                      <span>{fmtDateTime(j.start_time)}</span>
+                      <span>{fmtDateTime(j.start_time * 1000)}</span>
                       <span className="num">{fmtSpan(j.print_duration)}</span>
                       {j.filament_used > 0 && <span className="num">{fmtLength(j.filament_used)}</span>}
                     </span>

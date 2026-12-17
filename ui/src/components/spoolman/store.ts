@@ -1,4 +1,4 @@
-import { createStore, useStore } from '../../lib/store'
+import { createStore, patcher, useStore } from '../../lib/store'
 import { client, printer, runGcode } from '../../state/printer'
 import { RpcError } from '../../moonraker/client'
 import { t } from '../../i18n'
@@ -24,7 +24,7 @@ export const getSpoolman = store.get
 export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
   return useStore(store, selector)
 }
-const patch = (p: Partial<SpoolmanState>) => store.set((s) => ({ ...s, ...p }))
+const patch = patcher(store)
 
 // Only for a Moonraker that doesn't forward Spoolman's spool changes.
 const REFRESH_MS = 30_000

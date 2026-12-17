@@ -3,7 +3,7 @@
 // and the pop-out window closes. xterm.js can open only once, so its element moves into the window each time it
 // opens. The protocol is in openspec/changes/archive/2026-12-08-add-ssh-console/design.md.
 import type { IBuffer, IMarker } from '@xterm/xterm'
-import { createStore, useStore } from '../../lib/store'
+import { createStore, patcher, useStore } from '../../lib/store'
 import { printer } from '../../state/printer'
 import { isActive } from '../../state/job'
 import { readLocal } from '../../lib/browser'
@@ -118,7 +118,7 @@ export const session = createStore<SessionStore>({
 
 export const useSession = <S>(selector: (s: SessionStore) => S) => useStore(session, selector)
 
-const patch = (p: Partial<SessionStore>) => session.set((s) => ({ ...s, ...p }))
+const patch = patcher(session)
 const setConsole = (c: ConsoleState) => {
   if (c.key !== session.get().console.key) write(KEY, c.key)
   patch({ console: c })

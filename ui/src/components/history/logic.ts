@@ -2,7 +2,7 @@
 // settings follow Fluidd (src/components/widgets/history/JobHistory.vue, src/store/config/getters.ts), so both UIs
 // share `uiSettings.tableHeaders.*` in the `fluidd` database namespace.
 import type { FileMeta, HistoryJob } from '../../state/files'
-import { fmtDuration } from '../../lib/format'
+import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { inEnglish, locale, t, type MessageKey, type Messages } from '../../i18n'
 
 export type AuxData = { provider: string; name: string; value: unknown; description: string; units: string | null }
@@ -102,7 +102,6 @@ export function columnColors(job: Job, col: Column): unknown[] | null {
   return Array.isArray(v) && v.length ? v : null
 }
 
-export const fmtDateTime = (epochSeconds: number) => new Date(epochSeconds * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
 
 /** A duration; with days, totals over a day read as "11 d 10 h 55 m" rather than "274 h 55 m". */
 export function fmtSpan(seconds: number | null | undefined, days = false): string {
@@ -268,7 +267,7 @@ export function cellText(job: Job, col: Column): string | string[] | null {
   if (typeof v === 'number') {
     switch (col.kind) {
       case 'time':
-        return fmtDateTime(v)
+        return fmtDateTime(v * 1000)
       case 'duration':
         return fmtSpan(v)
       case 'length':
