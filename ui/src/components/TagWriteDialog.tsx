@@ -2,7 +2,7 @@
 // whenever the spool is loaded.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Hand, LoaderCircle, Plus, RotateCcw, X } from 'lucide-react'
-import { Choices, Dialog } from './ui'
+import { Choices, Dialog, Notice } from './ui'
 import { Spool } from './Spool'
 import { toast } from './toast'
 import { useStore } from '../lib/store'
@@ -50,16 +50,6 @@ function refusal(layout: string, reason?: string, code?: string) {
 }
 
 const BOLD = { b: (x: ReactNode) => <b>{x}</b> }
-
-/** How the write ended, in its tone. */
-function Outcome({ tone, icon, children }: { tone: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <div className={`${tone} mt-4 flex items-start gap-2.5 rounded-lg px-3 py-2.5`}>
-      {icon}
-      <span className="text-ink">{children}</span>
-    </div>
-  )
-}
 
 export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
   const lists = useStore(filamentLists, (l) => l)
@@ -182,16 +172,16 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
         {phase === 'running' && <Progress job={mine} turns={turns} />}
         {phase === 'done' && (
           <>
-            <Outcome tone="tone-good" icon={<CircleCheck size={17} className="mt-px flex-none" />}>
+            <Notice tone="good" icon={<CircleCheck size={17} />} className="mt-4">
               {sets === null ? tr('box.tag.done_no_match', {}, BOLD) : tr('box.tag.done', { filament: sets }, BOLD)}
-            </Outcome>
+            </Notice>
             <p className="mt-2.5 text-[12.5px] text-ink-3">{t('box.tag.flip_hint')}</p>
           </>
         )}
         {phase === 'failed' && (
-          <Outcome tone="tone-bad" icon={<CircleAlert size={17} className="mt-px flex-none" />}>
+          <Notice tone="bad" icon={<CircleAlert size={17} />} className="mt-4">
             {notFound ? tr('box.tag.not_found', {}, BOLD) : failure ? tr('box.tag.not_written', { reason: failure }, BOLD) : message}
-          </Outcome>
+          </Notice>
         )}
       </Dialog>
     )

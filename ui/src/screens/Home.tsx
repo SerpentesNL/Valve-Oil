@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
-import { HoldButton, confirm } from '../components/ui'
+import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
 import { fmtLength } from '../components/Panels'
@@ -21,14 +21,12 @@ import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
-import { useHomeEditor } from '../dashboard/home/editor'
+import { useHomeEditor } from '../dashboard/home/editor/useHomeEditor'
 import { setHomeInteraction } from '../lib/home-interaction'
 import { useBox, useBoxBusy } from '../state/box'
 import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
-
-export { RecentFiles } from '../components/home-deck/RecentFiles'
 
 const homeSession = new HomeSession()
 export function HomeScreen() {
@@ -149,7 +147,7 @@ export function JobCard() {
           </div>
         </div>
       </div>
-      {job.message && job.state !== 'printing' && !resuming && <div className={`rounded-lg px-3 py-2 text-ink ${job.state === 'error' ? 'tone-bad' : 'tone-warn'}`}>{job.message}</div>}
+      {job.message && job.state !== 'printing' && !resuming && <Notice tone={job.state === 'error' ? 'bad' : 'warn'} icon={false}>{job.message}</Notice>}
       {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
         {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
         {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}

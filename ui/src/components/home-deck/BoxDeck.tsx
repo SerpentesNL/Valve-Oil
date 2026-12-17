@@ -10,13 +10,13 @@ import { SlotPanel } from '../box/SlotPanel'
 import { ToolMapDialog } from '../box/ToolMapDialog'
 import { FilamentRail } from '../box/FilamentRail'
 import { Operation } from '../box/Operation'
-import { Toggle } from '../ui'
+import { Card, Notice, Toggle } from '../ui'
 import { attempt } from '../toast'
 import { boxCommands, slotByIndex, useBox, boxSwitch, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
 import { runGcode, usePrinter } from '../../state/printer'
 import { href } from '../../lib/router'
 import { t } from '../../i18n'
-import { PhoneFoldTitle, usePhoneFold } from './fold'
+import { usePhoneFold } from './fold'
 
 export function BoxDeck() {
   const box = useBox()
@@ -33,14 +33,14 @@ export function BoxDeck() {
   const onTool = (_tool: number, s: number) => (box.mappingLocked ? setSelected(s) : setMapOpen(true))
   const fold = usePhoneFold('box')
   return (
-    <section className={`card ${fold.open ? '' : 'folded'}`}>
-      <h3 className="card-title">
-        <PhoneFoldTitle fold={fold}>
-          <BoxIcon size={14} />
-          QIDI Box
-        </PhoneFoldTitle>
-        {fold.open && (
-          <span className="aside flex items-center gap-0.5">
+    <>
+      <Card
+        fold={fold}
+        icon={<BoxIcon size={14} />}
+        title="QIDI Box"
+        asideClassName="flex items-center gap-0.5"
+        aside={
+          <>
             <UseBoxSwitch box={box} />
             <button className="iconbtn h-7 w-7" disabled={box.mappingLocked} onClick={() => setMapOpen(true)} title={box.mappingLocked ? t('home.box.tools_locked') : t('box.screen.tool_mapping')} aria-label={t('box.screen.tool_mapping')}>
               <Pencil size={14} />
@@ -48,40 +48,43 @@ export function BoxDeck() {
             <button className="iconbtn h-7 w-7" onClick={() => setSettingsOpen(true)} title={t('box.screen.settings')} aria-label={t('box.screen.settings')}>
               <Settings2 size={15} />
             </button>
-            <a href={href('filaments')} className="iconbtn h-7 w-7" title={t('home.box.filament_library')} aria-label={t('home.box.filament_library')}>
-              <Disc3 size={15} />
-            </a>
-          </span>
-        )}
-      </h3>
-      {/* Where the filament is first, then the chosen slot's spool, then every slot to choose from. */}
-      {fold.open && (
-        <>
-          <div className="grid gap-3">
-            {box.task && <Operation box={box} />}
-            <FilamentRail box={box} onSelect={setSelected} />
-            {!box.flowPaused &&
-              box.warnings.map((w) => (
-                <div key={w} className="tone-warn flex items-center gap-2 rounded-lg px-3 py-2">
-                  <CircleAlert size={15} /> <span className="text-ink">{w}</span>
-                </div>
-              ))}
-          </div>
-          {slot && (
-            <div className="deck-sec">
-              <SlotPanel box={box} slot={slot} />
-            </div>
-          )}
+            <FilamentLibraryLink />
+          </>
+        }
+      >
+        {/* Where the filament is first, then the chosen slot's spool, then every slot to choose from. */}
+        <div className="grid gap-3">
+          {box.task && <Operation box={box} />}
+          <FilamentRail box={box} onSelect={setSelected} />
+          {!box.flowPaused &&
+            box.warnings.map((w) => (
+              <Notice key={w} tone="warn" icon={<CircleAlert size={15} />}>
+                {w}
+              </Notice>
+            ))}
+        </div>
+        {slot && (
           <div className="deck-sec">
-            <BoxUnits box={box} selected={current} onSelect={setSelected} onTool={onTool} onHeater={setHeater} />
+            <SlotPanel box={box} slot={slot} />
           </div>
-        </>
-      )}
+        )}
+        <div className="deck-sec">
+          <BoxUnits box={box} selected={current} onSelect={setSelected} onTool={onTool} onHeater={setHeater} />
+        </div>
+      </Card>
       {/* Built only while open. Closed, their rows would still be built on every render of the card. */}
       {mapOpen && <ToolMapDialog box={box} open onClose={() => setMapOpen(false)} />}
       {settingsOpen && <BoxSettingsDialog box={box} open onClose={() => setSettingsOpen(false)} />}
       {heater != null && <HeaterDialog box={box} boxNumber={heater} onClose={() => setHeater(null)} />}
-    </section>
+    </>
+  )
+}
+
+export function FilamentLibraryLink() {
+  return (
+    <a href={href('filaments')} className="iconbtn h-7 w-7" title={t('home.box.filament_library')} aria-label={t('home.box.filament_library')}>
+      <Disc3 size={15} />
+    </a>
   )
 }
 

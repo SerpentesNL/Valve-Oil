@@ -27,6 +27,7 @@ export function HistoryScreen() {
   const tab: Tab = sub === 'queue' && hasQueue === true ? 'queue' : sub === 'timelapse' && hasTimelapse === true ? 'timelapse' : 'jobs'
   const ids = tab === 'jobs' ? (hasHistory === false ? ['unavailable'] : ['stats', 'jobs']) : [tab]
   const placements: Placement[] = ids.map((id, y) => ({ id, x: 0, y, width: 1, sizing: 'intrinsic' }))
+  const grid = { mode: 'flow' as const, columns: 1, gap: 14, placements }
   const definition: PageDefinition<'history'> = {
     route: 'history', title: t('history.title'),
     actions: tabs.length > 1 && <Segmented value={tab} options={tabs} label={t('history.sections')} />,
@@ -39,11 +40,7 @@ export function HistoryScreen() {
       timelapse: { kind: 'region', available: hasTimelapse === true, render: () => <TimelapseTab /> },
       unavailable: { kind: 'region', render: () => <Empty>{t('history.no_component')}</Empty> },
     },
-    template: { id: 'history', sizes: {
-      desktop: { mode: 'flow', columns: 1, gap: 14, placements },
-      tablet: { mode: 'flow', columns: 1, gap: 14, placements },
-      phone: { mode: 'flow', columns: 1, gap: 14, placements },
-    } },
+    template: { id: 'history', sizes: { desktop: grid, tablet: grid, phone: grid } },
   }
   return <DashboardPage definition={definition} />
 }

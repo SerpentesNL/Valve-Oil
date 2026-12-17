@@ -20,19 +20,11 @@ const QIDI_FANS: { obj: string; labelKey: MessageKey | null; p: number }[] = [
   { obj: 'fan_generic chamber_circulation_fan', labelKey: 'home.tune.exhaust_fan', p: 3 },
 ]
 
-export function TuneDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog open onClose={onClose} title={t('home.tune.title')} size="wide">
-      <TunePanel />
-    </Dialog>
-  )
-}
-
 // Kept, so the fan list compares equal from one update to the next on printers without QIDI's fans.
 const PART_FAN_ONLY = [{ obj: 'fan', labelKey: null, p: -1 }]
 const NO_FANS: typeof PART_FAN_ONLY = []
 
-export function TunePanel() {
+export function TuneDialog({ onClose }: { onClose: () => void }) {
   const [zStep, setZStep] = useState(Z_STEPS[0])
   const hasPa = usePrinter((s) => typeof s.status.extruder?.pressure_advance === 'number')
   const fans = usePrinter((s) => {
@@ -40,27 +32,29 @@ export function TunePanel() {
     return qidi.length ? qidi : s.objects.includes('fan') ? PART_FAN_ONLY : NO_FANS
   })
   return (
-    <div className="grid gap-3">
-      <div className={`grid gap-2.5 ${hasPa ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
-        <PercentTile factor="speed_factor" icon={<Gauge size={14} />} label={t('home.tune.speed')} command="M220" step={5} min={10} max={500} />
-        <PercentTile factor="extrude_factor" icon={<Droplet size={14} />} label={t('home.tune.flow')} command="M221" step={1} min={50} max={200} />
-        {hasPa && <PressureAdvanceTile />}
-        <ZOffsetTile step={zStep} />
-      </div>
-      {fans.length > 0 && (
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          {fans.map((f) => (
-            <FanTile key={f.obj} obj={f.obj} label={f.labelKey ? t(f.labelKey) : fanLabel('fan')} p={f.p} />
-          ))}
+    <Dialog open onClose={onClose} title={t('home.tune.title')} size="wide">
+      <div className="grid gap-3">
+        <div className={`grid gap-2.5 ${hasPa ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+          <PercentTile factor="speed_factor" icon={<Gauge size={14} />} label={t('home.tune.speed')} command="M220" step={5} min={10} max={500} />
+          <PercentTile factor="extrude_factor" icon={<Droplet size={14} />} label={t('home.tune.flow')} command="M221" step={1} min={50} max={200} />
+          {hasPa && <PressureAdvanceTile />}
+          <ZOffsetTile step={zStep} />
         </div>
-      )}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3">
-        <span className="flex items-center gap-2">
-          <span className="text-ink-2">{t('home.tune.z_step')}</span>
-          <Choices value={zStep} options={Z_STEPS.map((v) => ({ value: v, label: String(v) }))} onChange={setZStep} />
-        </span>
+        {fans.length > 0 && (
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {fans.map((f) => (
+              <FanTile key={f.obj} obj={f.obj} label={f.labelKey ? t(f.labelKey) : fanLabel('fan')} p={f.p} />
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3">
+          <span className="flex items-center gap-2">
+            <span className="text-ink-2">{t('home.tune.z_step')}</span>
+            <Choices value={zStep} options={Z_STEPS.map((v) => ({ value: v, label: String(v) }))} onChange={setZStep} />
+          </span>
+        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
 

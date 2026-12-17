@@ -2,7 +2,7 @@
 // Which sections start open depends on whether a print is running; a section the user opens or closes stays that way.
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, House, Move3d, Lock, LockOpen, Pipette, Power, SlidersHorizontal, Snowflake } from 'lucide-react'
-import { MenuButton, Stepper, confirm } from '../ui'
+import { Card, MenuButton, Stepper, confirm } from '../ui'
 import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { useBedDryHome, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
@@ -16,7 +16,7 @@ import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { JogWheel, MODES, useMode, type Mode } from './Deck'
-import { PhoneFoldTitle, usePhoneFold } from './fold'
+import { usePhoneFold } from './fold'
 import './deck.css'
 
 const UNHOMED_XY_SPEED = 50
@@ -24,41 +24,28 @@ const E_LENGTHS = [5, 10, 25, 50]
 
 const sign = (v: number, d: number) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 
-export function ToolheadCard({ className = '', grouped = false }: { className?: string; grouped?: boolean }) {
+export function ToolheadCard({ grouped = false }: { grouped?: boolean }) {
   const homed = useHomedAxes()
   const printing = usePrinting()
   const ctx = printing ? 'printing' : 'idle'
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   const [free, setFree] = useMoveUnhomed(printing, missing.length === 0)
   const fold = usePhoneFold('toolhead')
-  const open = grouped || fold.open
   // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
   const { move } = useBedDryHome()
   return (
-    <section className={`card th ${open ? '' : 'folded'} ${className}`}>
-      <h3 className="card-title">
-        {!grouped && <PhoneFoldTitle fold={fold}>{t('control.toolhead.title')}</PhoneFoldTitle>}
-        {open && (
-          <span className="aside flex items-center gap-1">
-            {move && <MoreMenu />}
-          </span>
-        )}
-      </h3>
-      {open && (
-        <>
-          <Readout homed={homed} readOnly={printing || !move} />
-          {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
-            <MoveBody homed={homed} free={free} onFree={setFree} />
-          </Fold>}
-          <Fold id="extrude" ctx={ctx} title={t('control.extruder.extrude')} icon={<Pipette size={13} />} def={false} locked={printing && t('home.toolhead.locked')} summary={<ExtrudeSummary />}>
-            <ExtrudeBody />
-          </Fold>
-          <Fold id="tune" ctx={ctx} title={t('home.tune.title')} icon={<SlidersHorizontal size={13} />} def={false} summary={<TuneSummary />}>
-            <TuneBody />
-          </Fold>
-        </>
-      )}
-    </section>
+    <Card className="th" fold={fold} grouped={grouped} title={t('control.toolhead.title')} asideClassName="flex items-center gap-1" aside={<>{move && <MoreMenu />}</>}>
+      <Readout homed={homed} readOnly={printing || !move} />
+      {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
+        <MoveBody homed={homed} free={free} onFree={setFree} />
+      </Fold>}
+      <Fold id="extrude" ctx={ctx} title={t('control.extruder.extrude')} icon={<Pipette size={13} />} def={false} locked={printing && t('home.toolhead.locked')} summary={<ExtrudeSummary />}>
+        <ExtrudeBody />
+      </Fold>
+      <Fold id="tune" ctx={ctx} title={t('home.tune.title')} icon={<SlidersHorizontal size={13} />} def={false} summary={<TuneSummary />}>
+        <TuneBody />
+      </Fold>
+    </Card>
   )
 }
 
@@ -118,11 +105,7 @@ function Fold({ id, ctx, title, icon, def, locked, summary, children }: { id: st
 // ---- Move ----
 function MoveSummary() {
   const [mode] = useMode()
-  return (
-    <>
-      {t('home.toolhead.move_summary', { mode: t(MODES[mode].labelKey), small: MODES[mode].small, big: MODES[mode].big })}
-    </>
-  )
+  return <>{t('home.toolhead.move_summary', { mode: t(MODES[mode].labelKey), small: MODES[mode].small, big: MODES[mode].big })}</>
 }
 
 function MoveBody({ homed, free, onFree }: { homed: string; free: boolean; onFree: (on: boolean) => void }) {

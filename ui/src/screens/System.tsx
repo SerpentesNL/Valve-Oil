@@ -28,6 +28,7 @@ export function SystemScreen() {
     { id: 'tabs', x: 0, y: 0, width: 1, sizing: 'intrinsic' },
     { id: tab, x: 0, y: 1, width: 1, sizing: 'intrinsic' },
   ]
+  const grid = { mode: 'flow' as const, columns: 1, gap: 14, placements }
   const definition: PageDefinition<'system'> = {
     route: 'system', title: t('system.title'),
     allowedKinds: ['tabs', ...TABS],
@@ -39,11 +40,7 @@ export function SystemScreen() {
       logs: { kind: 'region', render: () => <Logs /> },
       diagnostics: { kind: 'region', render: () => <Diagnostics /> },
     },
-    template: { id: 'system', sizes: {
-      desktop: { mode: 'flow', columns: 1, gap: 14, placements },
-      tablet: { mode: 'flow', columns: 1, gap: 14, placements },
-      phone: { mode: 'flow', columns: 1, gap: 14, placements },
-    } },
+    template: { id: 'system', sizes: { desktop: grid, tablet: grid, phone: grid } },
   }
   return <DashboardPage definition={definition} />
 }
