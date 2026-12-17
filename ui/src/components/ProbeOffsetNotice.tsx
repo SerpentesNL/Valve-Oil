@@ -7,11 +7,11 @@ import { TriangleAlert } from 'lucide-react'
 import { Modal, Spinner } from './ui'
 import { attempt } from './toast'
 import { runGcode, usePrinter } from '../state/printer'
+import { num } from '../lib/json'
 import { t } from '../i18n'
 
 export type ProbeOffsetNotice = { pending: boolean; from: number | null; to: number | null; adjust: number | null }
 
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /** vo_probe_offset_notice's status, or null when there's nothing to acknowledge. */
 export function probeOffsetNotice(status: unknown): ProbeOffsetNotice | null {

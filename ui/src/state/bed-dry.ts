@@ -3,7 +3,7 @@
 // reports the drying temperature and when it ends, in epoch seconds like vo_box_heat's end_times, and a dry runs while
 // it reports an end. Nothing here touches Moonraker or the browser, so tests import it directly.
 import type { PrinterState } from './printer'
-import { finite as num } from '../lib/json'
+import { num } from '../lib/json'
 import { QIDI_BOX_EXTERNAL_SLOT, type QidiBoxSlot } from '../qidi/qidi-box'
 import { BED_DRY_HOURS, BED_DRY_TEMP, type LibraryFilament } from './filament-library-model'
 

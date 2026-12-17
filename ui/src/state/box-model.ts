@@ -9,7 +9,7 @@ import { BOX_RUNOUT_MODES, type BoxRunoutMode } from './vo-settings'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotFilament, qidiBoxSlotLabel, qidiBoxSlotNumber, qidiBoxSlots, qidiBoxToolButtons, type QidiBoxToolButton, type QidiBoxSlot } from '../qidi/qidi-box'
 import type { LibraryFilament } from './filament-library-model'
 import { tangledSlots } from './runout'
-import { finite as num } from '../lib/json'
+import { num } from '../lib/json'
 import { qidiBoxExternalAtToolhead, qidiBoxHubSensor, qidiBoxHubSlot, qidiBoxLastError, qidiBoxLoadedSlot, qidiBoxStrandedRecovery, qidiBoxTask, qidiBoxTaskText, qidiBoxWarnings, QIDI_BOX_STEP_UNKNOWN, type QidiBoxStepText, type QidiBoxTask } from '../qidi/qidi-box-task'
 
 /** Valve Oil's filament library as the pickers read it (filament-library.ts's filamentLists store). */

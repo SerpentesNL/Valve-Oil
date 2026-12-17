@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { errorText } from '../lib/browser'
+import { isRecord } from '../lib/json'
 import { t } from '../i18n'
 import { isActive } from '../state/job'
 import { client, printer, runGcode } from '../state/printer'
@@ -26,7 +27,6 @@ class SaveConfigStateError extends Error {
   }
 }
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 async function readLivePrintState(): Promise<LivePrintState> {
   let answer: unknown
@@ -36,7 +36,7 @@ async function readLivePrintState(): Promise<LivePrintState> {
     throw new SaveConfigStateError(SaveConfigStateFailure.RequestFailed, error)
   }
 
-  if (!record(answer) || !record(answer.status) || !record(answer.status.print_stats)) throw new SaveConfigStateError(SaveConfigStateFailure.MalformedResponse)
+  if (!isRecord(answer) || !isRecord(answer.status) || !isRecord(answer.status.print_stats)) throw new SaveConfigStateError(SaveConfigStateFailure.MalformedResponse)
   switch (answer.status.print_stats.state) {
     case 'printing':
     case 'paused':

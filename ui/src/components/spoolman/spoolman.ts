@@ -3,6 +3,7 @@
 // follow Fluidd's uiSettings.spoolman, so both UIs share them in the `fluidd` database namespace.
 import type { MessageKey } from '../../i18n'
 import { collator } from '../files/fs'
+import { isRecord } from '../../lib/json'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../../qidi/qidi-box'
 
 // ---- Spoolman's API shapes, as Moonraker's proxy passes them through ----
@@ -100,30 +101,29 @@ export function toSpool(spool: RawSpool): Spool {
 
 // ---- Moonraker's proxy ----
 
-const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 export const isSpoolId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
 
 /** Older proxies return the body directly. A missing spool is different from a failed read. */
 export function unwrapProxy(value: unknown): unknown {
-  if (!record(value) || !('response' in value && 'error' in value)) return value
+  if (!isRecord(value) || !('response' in value && 'error' in value)) return value
   const { response, error } = value
   if (error == null) return response
-  if (record(error) && error.status_code === 404) return null
-  throw new Error(record(error) && typeof error.message === 'string' ? error.message : String(error))
+  if (isRecord(error) && error.status_code === 404) return null
+  throw new Error(isRecord(error) && typeof error.message === 'string' ? error.message : String(error))
 }
 
 export function isSpool(value: unknown): value is RawSpool {
-  if (!record(value) || !isSpoolId(value.id) || typeof value.archived !== 'boolean') return false
+  if (!isRecord(value) || !isSpoolId(value.id) || typeof value.archived !== 'boolean') return false
   const f = value.filament
-  if (!record(f) || !isSpoolId(f.id) || typeof f.density !== 'number' || typeof f.diameter !== 'number') return false
-  if (f.vendor != null && !record(f.vendor)) return false
+  if (!isRecord(f) || !isSpoolId(f.id) || typeof f.density !== 'number' || typeof f.diameter !== 'number') return false
+  if (f.vendor != null && !isRecord(f.vendor)) return false
   return [value.location, value.comment, f.name, f.material, f.color_hex, f.multi_color_hexes, f.vendor?.name].every(
     (field) => field == null || typeof field === 'string',
   )
 }
 
 export function spoolChange(value: unknown) {
-  if (!record(value) || value.resource !== 'spool' || !record(value.payload)) return
+  if (!isRecord(value) || value.resource !== 'spool' || !isRecord(value.payload)) return
   const { type, payload } = value
   if (type === 'deleted' && isSpoolId(payload.id)) return { id: payload.id, spool: null }
   if ((type === 'added' || type === 'updated') && isSpool(payload)) return { id: payload.id, spool: payload }

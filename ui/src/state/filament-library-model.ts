@@ -6,7 +6,7 @@
 // import it directly; src/state/filament-library.ts adds the stores.
 
 import { parseQidiFilamentDatabase, qidiBoxSlotNumber, type QidiFilament } from '../qidi/qidi-box'
-import { isRecord, text } from '../lib/json'
+import { isRecord, strings, text } from '../lib/json'
 
 export type VoFilamentOrigin = 'valve_oil' | 'edited' | 'own' | 'retired'
 
@@ -56,8 +56,6 @@ export interface LibraryFilament extends QidiFilament {
 
 const ORIGINS: readonly string[] = ['valve_oil', 'edited', 'own', 'retired']
 
-const texts = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
-
 const count = (value: unknown): number => Array.isArray(value)
   ? value.length
   : typeof value === 'number' && Number.isFinite(value) ? value : 0
@@ -70,8 +68,8 @@ const parseReport = (value: unknown): VoFilamentReport | null => {
     edited: count(value.edited),
     clashes: (Array.isArray(value.clashes) ? value.clashes : []).filter(isRecord).map(c => ({ id: text(c.id), name: text(c.name), reason: text(c.reason) })),
     skipped: (Array.isArray(value.skipped) ? value.skipped : []).filter(isRecord).map(s => ({ name: text(s.name), reason: text(s.reason) })),
-    returned: texts(value.returned),
-    unresolvedSlots: texts(value.unresolved_slots),
+    returned: strings(value.returned),
+    unresolvedSlots: strings(value.unresolved_slots),
     backup: text(value.backup)
   }
 }
@@ -95,7 +93,7 @@ const parseFilament = (value: unknown): VoFilament | null => {
     entry: value.entry,
     shipped,
     shippedChanged: value.shipped_changed === true,
-    inUse: texts(value.in_use).map(qidiBoxSlotNumber).filter((n): n is number => n != null)
+    inUse: strings(value.in_use).map(qidiBoxSlotNumber).filter((n): n is number => n != null)
   }
 }
 
@@ -432,7 +430,7 @@ export const voFilamentsRequest = async (base: string, path: string, options: { 
   if (!response.ok) {
     const error = isRecord(body) ? text(body.error) : ''
     const detail = isRecord(body) ? text(body.detail) : ''
-    const slots = isRecord(body) ? texts(body.slots).map(qidiBoxSlotNumber).filter((n): n is number => n != null) : []
+    const slots = isRecord(body) ? strings(body.slots).map(qidiBoxSlotNumber).filter((n): n is number => n != null) : []
 
     throw new VoFilamentsError(response.status, error, detail || error || `${response.status} ${response.statusText}`.trim(), slots)
   }

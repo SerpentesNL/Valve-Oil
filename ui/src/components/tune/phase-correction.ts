@@ -6,7 +6,8 @@
 // calibration-<session>.json and verify-<session>.json. Everything here reads missing or misshapen fields as absent, so
 // a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
-import { isObj, num, nums, pair, sessionTime, strings, type Json, type Obj } from './json'
+import { isObj, sessionTime, type Json, type Obj } from './json'
+import { num, nums, pair, strings } from '../../lib/json'
 
 export const PHASE_ROOT = 'config'
 export const PHASE_FOLDER = 'vo_phase_correction'

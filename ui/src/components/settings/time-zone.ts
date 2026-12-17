@@ -4,6 +4,7 @@
 // Times elsewhere in Valve Oil UI stay in the browser's zone.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
+import { isRecord } from '../../lib/json'
 
 export interface TimeZoneStatus {
   /** The printer's IANA zone, Etc/UTC when it has none. */
@@ -15,7 +16,6 @@ export interface TimeZoneStatus {
 export const UTC_ZONE = 'Etc/UTC'
 const UTC_NAMES = ['Etc/UTC', 'UTC']
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** The service's body, or null when it isn't one. */
 export function parseTimeZone(value: unknown): TimeZoneStatus | null {
