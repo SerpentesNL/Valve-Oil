@@ -81,7 +81,9 @@ Browsers don't offer to install it as an app, because the printer serves it over
 - **Join** beside a network moves the printer to it, after asking for its password when it has one, and turns on the touchscreen's Wi-Fi switch. The printer stays on the network it's on until the new one connects and gets an address. A wrong password, a network that's out of range, or one that doesn't connect within about a minute leaves it on the network it was on, and the section says why.
 - When the page reaches the printer over Wi-Fi, it loses the printer during a join. If the join works, the printer has a new address on the new network, which the section shows when the page can still reach the printer, as over Ethernet. Otherwise, look for the printer on the new network, such as in your router's list of devices or on the touchscreen's Wi-Fi page. If the join fails, the printer is back within two minutes and the section says why.
 - Valve Oil UI doesn't join hidden, enterprise, or WEP networks.
-- It doesn't scan or join while a print is running or paused.
+- It doesn't scan, join, or turn Wi-Fi off or on while a print is running or paused.
+- The switch on the **Wi-Fi** row turns the printer's Wi-Fi off and on, the same as the touchscreen's Wi-Fi switch and the one on the VO screen's **Settings → Network**. It's there to turn Wi-Fi off only while the printer is connected over Ethernet, so it can't take the printer off your network, and to turn Wi-Fi on whenever it's off. Wi-Fi stays off after a restart. With the VO screen on the touchscreen, a printer that starts without an Ethernet connection keeps Wi-Fi on. QIDI's touchscreen app turns Wi-Fi off at every start while its switch is off, Ethernet or not, so plug in Ethernet or turn Wi-Fi on before unplugging the cable.
+- If the page reached the printer at its Wi-Fi address, turning Wi-Fi off loses it there, and the section links to its Ethernet address.
 
 ## Password
 
