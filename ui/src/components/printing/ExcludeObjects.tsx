@@ -3,7 +3,8 @@ import { Ban, Shapes } from 'lucide-react'
 import { Dialog, confirm } from '../ui'
 import { send } from '../control/common'
 import { excludeObjectGcode } from '../control/gcode'
-import { useKlippyReady, usePrinter } from '../../state/printer'
+import { printer, useKlippyReady, usePrinter } from '../../state/printer'
+import { printIdentity, samePrint } from '../../state/job'
 import { t } from '../../i18n'
 
 type Part = { name: string; center?: [number, number]; polygon?: [number, number][] }
@@ -25,10 +26,19 @@ export const partLabel = (name: string) => name.replace(/_/g, ' ')
 
 const partColor = (out: boolean, now: boolean) => (out ? 'var(--red)' : now ? 'var(--accent)' : 'var(--green)')
 
-async function exclude(name: string) {
-  if (!(await confirm({ title: t('home.exclude.confirm_title', { name: partLabel(name) }), body: t('home.exclude.confirm_body'), confirm: t('home.exclude.confirm'), danger: true }))) return
+/**
+ * Excludes an object once `ask` confirms it, from the print running when it was asked. A confirm left open while that
+ * print ended and another of the same file started sends nothing, since the object would come out of the new print.
+ */
+export async function confirmExclude(name: string, ask: () => Promise<boolean>) {
+  const print = printIdentity(printer.get())
+  if (!(await ask())) return
+  if (!samePrint(print, printIdentity(printer.get()))) return
   send(excludeObjectGcode(name))
 }
+
+const exclude = (name: string) =>
+  confirmExclude(name, () => confirm({ title: t('home.exclude.confirm_title', { name: partLabel(name) }), body: t('home.exclude.confirm_body'), confirm: t('home.exclude.confirm'), danger: true }))
 
 /** A button for the print card that opens the object list, when the file defines objects. */
 export function ExcludeObjectsButton({ className = 'btn btn-sm' }: { className?: string }) {
