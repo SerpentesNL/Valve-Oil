@@ -3,7 +3,7 @@
 // QIDI's printers, its effect). Both tabs keep the taller one's height, so switching never moves the page.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Fan, Info, LampCeiling, Lightbulb, Snowflake, ToggleRight, Volume2 } from 'lucide-react'
-import { Segmented } from '../ui'
+import { Card, Segmented } from '../ui'
 import { ColorInput, Note, Slider, objectLabel, send } from '../control/common'
 import { FAN_TYPES, FanRow, LED_TYPES, LedRow, PinRow, isPwmPin, QIDI_FAN_ORDER, fanLabel, fanSpeedGcode, ledChannels, nameOf, setLedGcode, typeOf, useOutputs, usePins } from '../control/Outputs'
 import { TemperatureFanRow } from '../control/Thermals'
@@ -11,7 +11,7 @@ import { useHasCommand, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { useOnScreen } from '../visibility'
 import { useStored } from '../../lib/browser'
-import { PhoneFoldTitle, usePhoneFold } from './fold'
+import { usePhoneFold } from './fold'
 import { t, type MessageKey } from '../../i18n'
 import { EFFECTS, LIGHT_MACRO, SPEEDS, effectDef, effectPeriod, hueOf, lightEffectGcode, lightState, rgbHex, type LightState } from './light-effects'
 import { drawLedPreview } from './led-preview'
@@ -31,7 +31,6 @@ export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
   const effectLight = useEffectLight(leds)
   const [stored, setTab] = useStored<Tab>('vo-home-outputs-tab', 'fans')
   const fold = usePhoneFold('outputs')
-  const open = grouped || fold.open
 
   const rank = (o: string) => (QIDI_FAN_ORDER.includes(nameOf(o)) ? QIDI_FAN_ORDER.indexOf(nameOf(o)) : 99)
   const settable = fans.filter((o) => ['fan', 'fan_generic'].includes(typeOf(o))).sort((a, b) => rank(a) - rank(b))
@@ -48,94 +47,88 @@ export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
   }
 
   return (
-    <section className={`card oc-card ${open ? '' : 'folded'}`}>
-      <h3 className="card-title">
-        {!grouped && <PhoneFoldTitle fold={fold}>
-          <Fan size={14} /> {t('control.screen.tab_outputs')}
-        </PhoneFoldTitle>}
-        {/* Kept on the Light control tab too, hidden, so the title row keeps its height when the tab changes. */}
-        {open && settable.length > 0 && (
-          <button
-            type="button"
-            className={`btn btn-sm aside px-2! py-0.5! text-[11.5px] ${tab === 'fans' ? '' : 'invisible'}`}
-            disabled={running.length === 0}
-            onClick={fansOff}
-          >
+    <Card
+      className="oc-card"
+      fold={fold}
+      grouped={grouped}
+      icon={<Fan size={14} />}
+      title={t('control.screen.tab_outputs')}
+      // Kept on the Light control tab too, hidden, so the title row keeps its height when the tab changes.
+      aside={
+        settable.length > 0 && (
+          <button type="button" className={`btn btn-sm px-2! py-0.5! text-[11.5px] ${tab === 'fans' ? '' : 'invisible'}`} disabled={running.length === 0} onClick={fansOff}>
             {t('home.outputs.fans_off')}
           </button>
-        )}
-      </h3>
-      {open && (
-        <>
-          {(switches.length > 0 || leds.length > 0) && (
-            <div className="oc-quick">
-              {switches.map((o) => (
-                <SwitchPill key={o} obj={o} />
-              ))}
-              {leds.map((o) => (o === effectLight ? <EffectPowerPill key={o} obj={o} /> : <LedPowerPill key={o} obj={o} />))}
-            </div>
-          )}
-          {hasLights && (
-            <div className="oc-tabs mb-3 flex justify-end">
-              <Segmented
-                label={t('control.screen.tab_outputs')}
-                value={tab}
-                onChange={setTab}
-                options={[
-                  { value: 'fans', label: t('home.outputs.tab_fans') },
-                  { value: 'lights', label: t('home.outputs.tab_lights') },
-                ]}
-              />
-            </div>
-          )}
-          <div className="oc-panes">
-            <Pane active={tab === 'fans'}>
-              <div className="grid gap-2.5">
-                {settable.map((o) => (
-                  <FanRow key={o} obj={o} inline />
+        )
+      }
+    >
+      {(switches.length > 0 || leds.length > 0) && (
+        <div className="oc-quick">
+          {switches.map((o) => (
+            <SwitchPill key={o} obj={o} />
+          ))}
+          {leds.map((o) => (o === effectLight ? <EffectPowerPill key={o} obj={o} /> : <LedPowerPill key={o} obj={o} />))}
+        </div>
+      )}
+      {hasLights && (
+        <div className="oc-tabs mb-3 flex justify-end">
+          <Segmented
+            label={t('control.screen.tab_outputs')}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'fans', label: t('home.outputs.tab_fans') },
+              { value: 'lights', label: t('home.outputs.tab_lights') },
+            ]}
+          />
+        </div>
+      )}
+      <div className="oc-panes">
+        <Pane active={tab === 'fans'}>
+          <div className="grid gap-2.5">
+            {settable.map((o) => (
+              <FanRow key={o} obj={o} inline />
+            ))}
+            {tempFans.length > 0 && (
+              <div className="-my-1.5 grid">
+                {tempFans.map((o) => (
+                  <TemperatureFanRow key={o} obj={o} />
                 ))}
-                {tempFans.length > 0 && (
-                  <div className="-my-1.5 grid">
-                    {tempFans.map((o) => (
-                      <TemperatureFanRow key={o} obj={o} />
-                    ))}
-                  </div>
-                )}
               </div>
-              {auto.length > 0 && (
-                <div className="deck-sec mt-3! pt-2!">
-                  <div className="section-label mb-1 flex items-center gap-1.5">
-                    {t('home.outputs.klipper_runs')}
-                    <span className="text-ink-3" title={t('control.outputs.fans_note')}>
-                      <Info size={12} />
-                    </span>
-                  </div>
-                  <div className="oc-auto">
-                    {auto.map((o) => (
-                      <AutoFan key={o} obj={o} />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </Pane>
-            {hasLights && (
-              <Pane active={tab === 'lights'}>
-                <div className="grid gap-3">
-                  {pwmPins.map((o) => (
-                    <PinRow key={o} obj={o} />
-                  ))}
-                  {leds.map((o) => (
-                    <div key={o} className="oc-light">
-                      {o === effectLight ? <EffectLight obj={o} shown={tab === 'lights'} /> : <LedRow obj={o} />}
-                    </div>
-                  ))}
-                </div>
-              </Pane>
             )}
           </div>
-        </>
-      )}
-    </section>
+          {auto.length > 0 && (
+            <div className="deck-sec mt-3! pt-2!">
+              <div className="section-label mb-1 flex items-center gap-1.5">
+                {t('home.outputs.klipper_runs')}
+                <span className="text-ink-3" title={t('control.outputs.fans_note')}>
+                  <Info size={12} />
+                </span>
+              </div>
+              <div className="oc-auto">
+                {auto.map((o) => (
+                  <AutoFan key={o} obj={o} />
+                ))}
+              </div>
+            </div>
+          )}
+        </Pane>
+        {hasLights && (
+          <Pane active={tab === 'lights'}>
+            <div className="grid gap-3">
+              {pwmPins.map((o) => (
+                <PinRow key={o} obj={o} />
+              ))}
+              {leds.map((o) => (
+                <div key={o} className="oc-light">
+                  {o === effectLight ? <EffectLight obj={o} shown={tab === 'lights'} /> : <LedRow obj={o} />}
+                </div>
+              ))}
+            </div>
+          </Pane>
+        )}
+      </div>
+    </Card>
   )
 }
 

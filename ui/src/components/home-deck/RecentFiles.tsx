@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, Folder } from 'lucide-react'
 import { FileRow } from '../FileCard'
 import { PrintDialog } from '../PrintDialog'
-import { PhoneFoldTitle, usePhoneFold } from './fold'
+import { Card } from '../ui'
+import { usePhoneFold } from './fold'
 import { readLocal, saveLocal } from '../../lib/browser'
 import { href } from '../../lib/router'
 import { fileHistory, useFiles, type HistoryJob } from '../../state/files'
@@ -15,26 +16,25 @@ const RECENT_ROW_PX = 52
 export function RecentFiles({ jobs, limit = 20, hideTitle = false }: { jobs: HistoryJob[] | null; limit?: 5 | 10 | 20; hideTitle?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const fold = usePhoneFold('recent')
-  const expanded = hideTitle || fold.open
-  const Heading = hideTitle ? 'div' : 'h3'
   return (
-    <section className={expanded ? 'card grow' : 'card folded'}>
-      <Heading className="card-title">
-        {!hideTitle && (
-          <PhoneFoldTitle fold={fold}>
-            <Folder size={14} /> {t('home.recent.title')}
-          </PhoneFoldTitle>
-        )}
-        {expanded && (
-          <a href={href('files')} className="aside inline-flex items-center gap-1">
+    <>
+      <Card
+        className={hideTitle || fold.open ? 'grow' : ''}
+        fold={fold}
+        grouped={hideTitle}
+        icon={<Folder size={14} />}
+        title={t('home.recent.title')}
+        aside={
+          <a href={href('files')} className="inline-flex items-center gap-1">
             {t('home.recent.all')} <ChevronRight size={13} />
           </a>
-        )}
-      </Heading>
-      {/* The file list is read only while the card is open, so folded on a phone nothing reads the gcodes folder. */}
-      {expanded && <RecentRows jobs={jobs} onOpen={setOpen} limit={limit} />}
+        }
+      >
+        {/* The file list is read only while the card is open, so folded on a phone nothing reads the gcodes folder. */}
+        <RecentRows jobs={jobs} onOpen={setOpen} limit={limit} />
+      </Card>
       {open && <PrintDialog filename={open} onClose={() => setOpen(null)} />}
-    </section>
+    </>
   )
 }
 

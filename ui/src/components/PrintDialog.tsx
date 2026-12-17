@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clock, Layers, Play, Trash2, TriangleAlert } from 'lucide-react'
-import { Dialog, HoldButton, Toggle } from './ui'
+import { Clock, Layers, Play, Trash2 } from 'lucide-react'
+import { Dialog, HoldButton, Notice, Toggle } from './ui'
 import { attempt, toast } from './toast'
 import { Spool } from './Spool'
 import { client, runGcode, usePrinter } from '../state/printer'
@@ -201,16 +201,8 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
               </div>
             )
           })}
-          {useBoxForPrint && !mappingOk && (
-            <div className="tone-warn flex items-center gap-2 rounded-lg px-3 py-2 text-ink">
-              <TriangleAlert size={15} className="flex-none" /> {t('app.print.map_all')}
-            </div>
-          )}
-          {external && box.toolheadFilament === false && (
-            <div className="tone-warn flex items-center gap-2 rounded-lg px-3 py-2 text-ink">
-              <TriangleAlert size={15} className="flex-none" /> {t('app.print.no_toolhead_filament')}
-            </div>
-          )}
+          {useBoxForPrint && !mappingOk && <Notice tone="warn">{t('app.print.map_all')}</Notice>}
+          {external && box.toolheadFilament === false && <Notice tone="warn">{t('app.print.no_toolhead_filament')}</Notice>}
           {useBoxForPrint && !external && box.slots.every((s) => s.index === QIDI_BOX_EXTERNAL_SLOT || !s.present) && <div className="text-ink-3">{t('app.print.no_slots')}</div>}
         </div>
       )}

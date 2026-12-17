@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
 import { useStepBurst } from './control/step-burst'
@@ -9,23 +9,27 @@ const dialogStack: HTMLElement[] = []
 // Everything Tab can land on inside a dialog, for keeping Tab within it.
 const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]'
 
-/** A card with a title. With `fold` (a Home card's usePhoneFold), the title folds it on a phone. */
-export function Card({ title, icon, aside, help, children, className = '', fold }: { title?: ReactNode; icon?: ReactNode; aside?: ReactNode; help?: ReactNode; children: ReactNode; className?: string; fold?: PhoneFold }) {
-  const open = fold?.open ?? true
+/**
+ * A card with a title. With `fold` (a Home card's usePhoneFold), the title folds it on a phone. `grouped`, for a Home
+ * card shown as a tab of a group, leaves out the title, which the tab shows, and keeps the card open.
+ */
+export function Card({ title, icon, aside, asideClassName = '', help, children, className = '', fold, grouped }: { title?: ReactNode; icon?: ReactNode; aside?: ReactNode; asideClassName?: string; help?: ReactNode; children: ReactNode; className?: string; fold?: PhoneFold; grouped?: boolean }) {
+  const open = grouped || (fold?.open ?? true)
   const heading = (
     <>
       {icon}
       {title}
     </>
   )
+  const Heading = grouped ? 'div' : 'h3'
   return (
     <section className={`card ${open ? '' : 'folded'} ${className}`}>
-      {title && (
-        <h3 className="card-title">
-          {fold ? <PhoneFoldTitle fold={fold}>{heading}</PhoneFoldTitle> : heading}
+      {(title || grouped) && (
+        <Heading className="card-title">
+          {!grouped && (fold ? <PhoneFoldTitle fold={fold}>{heading}</PhoneFoldTitle> : heading)}
           {help}
-          {aside && open && <span className="aside">{aside}</span>}
-        </h3>
+          {aside && open && <span className={`aside ${asideClassName}`}>{aside}</span>}
+        </Heading>
       )}
       {open && children}
     </section>
@@ -158,20 +162,21 @@ export function useModalFocus(open: boolean, surfaceRef: RefObject<HTMLElement |
   }, [open])
 }
 
-export function Dialog({ open, onClose, title, children, footer, size }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'full' }) {
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const titleId = useId()
-  useModalFocus(open, dialogRef, onClose)
-
-  if (!open) return null
+/**
+ * A modal surface over a dimmed page, kept modal for the keyboard by useModalFocus. Mount it only while it's open.
+ * `onClose` runs on Escape, and with `backdropClose` on a press outside it. Dialog is one.
+ */
+export function Modal({ onClose, backdropClose, className, backdropClassName = '', role = 'dialog', labelledBy, children }: { onClose: () => void; backdropClose?: boolean; className: string; backdropClassName?: string; role?: 'dialog' | 'alertdialog'; labelledBy?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useModalFocus(true, ref, onClose)
   return (
-    <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
+    <div className={`dialog-backdrop ${backdropClassName}`} onMouseDown={backdropClose ? (e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } } : undefined}>
       <div
-        ref={dialogRef}
-        className={`dialog ${size ?? ''}`}
-        role="dialog"
+        ref={ref}
+        className={className}
+        role={role}
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={labelledBy}
         tabIndex={-1}
         // A field that acts on Enter can close the dialog, and focus goes back to its opener before the browser
         // delivers the same Enter to it as a click, so a still-open menu's "Add directory" opened a fresh prompt.
@@ -180,16 +185,26 @@ export function Dialog({ open, onClose, title, children, footer, size }: { open:
           if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.target.form) e.preventDefault()
         }}
       >
-        <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-          <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
-          <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>
-            <X size={17} />
-          </button>
-        </div>
-        <div className={size === 'full' ? 'min-h-0 flex-1 overflow-auto px-5 py-4' : 'px-5 py-4'}>{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        {children}
       </div>
     </div>
+  )
+}
+
+export function Dialog({ open, onClose, title, children, footer, size }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'full' }) {
+  const titleId = useId()
+  if (!open) return null
+  return (
+    <Modal onClose={onClose} backdropClose className={`dialog ${size ?? ''}`} labelledBy={titleId}>
+      <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+        <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
+        <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>
+          <X size={17} />
+        </button>
+      </div>
+      <div className={size === 'full' ? 'min-h-0 flex-1 overflow-auto px-5 py-4' : 'px-5 py-4'}>{children}</div>
+      {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+    </Modal>
   )
 }
 
@@ -210,14 +225,18 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
   )
 }
 
-/** A tinted message with its tone's icon, and a dismiss button when it can be closed. */
-export function Notice({ tone, icon, onClose, children, className = '' }: { tone: 'info' | 'warn' | 'bad' | 'good'; icon?: ReactNode; onClose?: () => void; children: ReactNode; className?: string }) {
+/**
+ * A tinted message with its tone's icon (none with `icon={false}`), an `action` such as a link after the text, and a
+ * dismiss button when it can be closed.
+ */
+export function Notice({ tone, icon, action, onClose, children, className = '' }: { tone: 'info' | 'warn' | 'bad' | 'good'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; children: ReactNode; className?: string }) {
   const cls = { info: 'tone-accent', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
   const Icon = { info: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
   return (
     <div className={`${cls} flex items-start gap-2.5 rounded-lg px-3 py-2 ${className}`}>
-      <span className="mt-0.5 flex-none">{icon ?? <Icon size={15} />}</span>
+      {icon !== false && <span className="mt-0.5 flex-none">{icon ?? <Icon size={15} />}</span>}
       <div className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">{children}</div>
+      {action}
       {onClose && (
         <button className="iconbtn -my-1.5 -mr-2 h-7 w-7 flex-none" onClick={onClose} aria-label={t('common.dismiss')}>
           <X size={15} />
@@ -227,13 +246,26 @@ export function Notice({ tone, icon, onClose, children, className = '' }: { tone
   )
 }
 
-/** A key and its value on one line, as Fluidd's status labels. */
-export function KV({ k, children, vClassName = '' }: { k: ReactNode; children: ReactNode; vClassName?: string }) {
+/** A key and its value on one line, as Fluidd's status labels, with any notes under them in `after`. */
+export function KV({ k, children, kClassName = '', vClassName = '', title, after }: { k: ReactNode; children: ReactNode; kClassName?: string; vClassName?: string; title?: string; after?: ReactNode }) {
   return (
-    <div className="row-k">
-      <span className="k">{k}</span>
+    <div className="row-k" title={title}>
+      <span className={`k ${kClassName}`}>{k}</span>
       <span className={`v ${vClassName}`}>{children}</span>
+      {after}
     </div>
+  )
+}
+
+/** A table column's heading that sorts the table by it, with an arrow on the column it's sorted by. */
+export function SortHeader({ label, on, desc, onSort }: { label: ReactNode; on: boolean; desc: boolean; onSort: () => void }) {
+  return (
+    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
+      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={onSort}>
+        {label}
+        {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+      </button>
+    </th>
   )
 }
 
@@ -391,6 +423,15 @@ export function Stepper({
       <button type="button" className="pm" disabled={disabled || shown >= max} onClick={() => stepBy(step)} aria-label={label ? t('common.raise_named', { name: label }) : t('common.raise')}>
         +
       </button>
+    </div>
+  )
+}
+
+/** A chart's reading under the pointer, over the chart, placed by `className` and `style`. */
+export function ChartTip({ className = '', style, children }: { className?: string; style?: CSSProperties; children: ReactNode }) {
+  return (
+    <div className={`pointer-events-none absolute z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug ${className}`} style={{ boxShadow: 'var(--shadow-overlay)', ...style }}>
+      {children}
     </div>
   )
 }
