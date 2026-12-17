@@ -11,26 +11,31 @@
 // `VO_RUNOUT_REFILL` puts a new spool in 1C, which the printer then offers. Resume with 1C still empty heats, then
 // stays paused on QDE_004_005, as QIDI's resume does.
 //
+// `--scenario tangled` pauses the same print because the Box couldn't feed 1C (QDE_004_013, as from a tangled spool):
+// 1C's filament is still at its inlet, the hub, and the toolhead, 1C is marked Tangled, and the printer offers only 2D.
+// VO_RUNOUT_CONTINUE continues from 2D as after a runout. Resume carries on from 1C, as when its filament was freed,
+// and clears its mark. `VO_BOX_TANGLE_CLEAR SLOT=<n>` clears a slot's mark, and Load of a Tangled slot is refused.
+//
 // `VO_PAUSE_REASON REASON=<reason> [STEP=<QIDI Box step>]` pauses the print as one that paused on its own, with
 // vo_load_alert's reason (external_runout, reload_failed, box_step, step_loss, paused_by_print), for Home's pause
 // card. Resume and cancel clear it.
-const RUNOUT = { runout: false, source: '', tool: -1, runout_slot: -1, family: '', choices: [], suggested: -1, continuing: -1, error: '' }
+const RUNOUT = { runout: false, source: '', cause: '', tool: -1, runout_slot: -1, family: '', choices: [], suggested: -1, continuing: -1, error: '' }
 const TOOL = 2
 const SLOT = 2
 const EXTERNAL = 16
 const label = (i) => (i === EXTERNAL ? 'the external spool' : `${Math.floor(i / 4) + 1}${'ABCD'[i % 4]}`)
 
 export function install(fake) {
-  const { state, set, pushConsole, rpcError } = fake
+  const { state, set, pushConsole, rpcError, sleep } = fake
   let failNext = false
 
-  fake.commands({ VO_RUNOUT_CONTINUE: 'Continue a print paused by a QIDI Box slot runout from SLOT=<n>' })
+  fake.commands({ VO_RUNOUT_CONTINUE: 'Continue a print paused by a QIDI Box slot runout from SLOT=<n>', VO_BOX_TANGLE_CLEAR: "Clear a Box slot's Tangled mark" })
 
   fake.status((st, scenario) => {
-    st.vo_box_runout_continue = { ...RUNOUT, mode: 'type_color' }
+    st.vo_box_runout_continue = { ...RUNOUT, mode: 'type_color', tangled: [] }
     st.vo_load_alert = { waiting: false, pause: null }
     st.print_stats_manager = { main_status: 'ready', sub_status: '' }
-    if (scenario !== 'runout') return
+    if (scenario !== 'runout' && scenario !== 'tangled') return
     Object.assign(st.print_stats, { filename: 'planter_ribbed.gcode.3mf', state: 'paused', print_duration: 4440, total_duration: 4850, filament_used: 7400, info: { current_layer: 149, total_layer: 240 } })
     Object.assign(st.virtual_sdcard, { progress: 0.62, is_active: false })
     Object.assign(st.display_status, { progress: 0.62 })
@@ -46,9 +51,16 @@ export function install(fake) {
     st.multi_color_controller.box = { ...st.multi_color_controller.box, b_endstop_state: 1, last_load_slot: `slot${SLOT}` }
     st.vo_box_runout_continue = { ...RUNOUT, mode: 'type_color', runout: true, source: 'box', tool: TOOL, runout_slot: SLOT, family: 'PETG', choices: [7, EXTERNAL], suggested: 7 }
     state.console.push({ message: 'Filament run out', time: fake.now(), type: 'response' })
+    if (scenario !== 'tangled') return
+    st.print_stats_manager = { main_status: 'pausing', sub_status: '' }
+    st[`box_stepper slot${SLOT}`].runout_button = 0
+    st['filament_switch_sensor filament_switch_sensor'].filament_detected = true
+    st.save_variables.variables.slot_sync = `slot${SLOT}`
+    st.multi_color_controller.box.b_endstop_state = 0
+    Object.assign(st.vo_box_runout_continue, { cause: 'tangled', choices: [7], tangled: [SLOT] })
+    state.console.pop()
+    state.console.push({ message: '!! Code:QDE_004_013', time: fake.now(), type: 'response' })
   })
-
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   for (const method of ['printer.print.resume', 'printer.print.cancel']) {
     fake.wrap(method, (p, ws, next) => {
@@ -64,7 +76,7 @@ export function install(fake) {
     const r = st.vo_box_runout_continue
     if (!r.runout || st.print_stats.state !== 'paused') return next(p, ws)
     if (st[`box_stepper slot${r.runout_slot}`]?.runout_button === 0) {
-      set('vo_box_runout_continue', { ...RUNOUT })
+      set('vo_box_runout_continue', { ...RUNOUT, tangled: r.tangled.filter((n) => n !== r.runout_slot) })
       return next(p, ws)
     }
     set('vo_pause_timeout', { resuming: true })
@@ -86,6 +98,16 @@ export function install(fake) {
       set(`box_stepper slot${SLOT}`, { runout_button: 0 })
       const r = state.status.vo_box_runout_continue
       if (r.runout && !r.choices.includes(SLOT)) set('vo_box_runout_continue', { choices: [...r.choices.filter((c) => c !== EXTERNAL), SLOT, EXTERNAL] })
+      return true
+    }
+    if (C === 'VO_BOX_TANGLE_CLEAR') {
+      const slot = Number(p.SLOT)
+      const tangled = state.status.vo_box_runout_continue.tangled
+      if (!tangled.includes(slot)) pushConsole(`${label(slot)} isn't marked Tangled.`)
+      else {
+        set('vo_box_runout_continue', { tangled: tangled.filter((n) => n !== slot) })
+        pushConsole(`${label(slot)} is no longer marked Tangled.`)
+      }
       return true
     }
     if (C === 'VO_PAUSE_REASON') {
@@ -124,7 +146,7 @@ export function install(fake) {
     set('save_variables', { variables: { ...vars(), last_load_slot: `slot${slot}`, slot_sync: `slot${slot}` } })
     set('filament_switch_sensor filament_switch_sensor', { filament_detected: true })
     set('multi_color_controller', { box: { ...st.multi_color_controller.box, b_endstop_state: slot === EXTERNAL ? 1 : 0, last_load_slot: `slot${slot}` } })
-    set('vo_box_runout_continue', { ...RUNOUT })
+    set('vo_box_runout_continue', { ...RUNOUT, tangled: r.tangled })
     set('print_stats_manager', { main_status: 'printing', sub_status: '' })
     set('print_stats', { state: 'printing' })
     set('pause_resume', { is_paused: false })

@@ -184,6 +184,46 @@ Valve Oil's print start SHALL report, while it runs, every stage of that start i
 - **WHEN** a print starts on a Smart 5
 - **THEN** the stages have no leveling or Z home
 
+### Requirement: A failed Box load stops print start
+When the Box load at print start fails, print start SHALL stop, pause the print, and turn the nozzle off before it purges, waits for the bed or chamber, levels, or probes.
+
+#### Scenario: The filament sticks before the toolhead
+- **WHEN** the first load ends with `QDE_004_006`
+- **THEN** the print pauses without a purge, a leveling probe, or a mesh
+- **AND** resuming with the filament free loads it, levels, meshes, primes, and prints
+
+#### Scenario: The load cell doesn't respond
+- **WHEN** the first load ends with `QDE_004_024` and filament is at the toolhead sensor
+- **THEN** the print pauses and the console says to fix what the Box's error says
+- **AND** resuming purges, levels, meshes, primes, and prints without another load, since QIDI takes the slot as loaded
+
+#### Scenario: Another Box error with filament at the toolhead
+- **WHEN** print start's Box step pauses for another reason with filament at the toolhead, such as `QDE_004_021` or a failed unload
+- **THEN** the print pauses with the same message, which names no one cause
+
+### Requirement: Resume retries a failed Box load
+Resume, from any client, SHALL run print start's filament prep again, with the tool's slot as mapped then, and carry the print on only once filament is at the toolhead and the prep has finished. A retry that fails or ends with an error SHALL leave the print paused and able to be retried. Cancel, a print error, and a Klipper restart SHALL clear the retry, and no other file SHALL start over it.
+
+#### Scenario: The retry fails too
+- **WHEN** the operator resumes and the load fails again
+- **THEN** the print stays paused with the nozzle off, and the next resume tries the load again
+
+#### Scenario: The retry ends with an error
+- **WHEN** the operator resumes and a step after the load raises an error
+- **THEN** the print stays paused with the nozzle off, and the next resume runs the whole prep again
+
+#### Scenario: QIDI's resume command
+- **WHEN** `RESUME_PRINT` or `TRY_RESUME_PRINT` is sent during the pause
+- **THEN** the prep runs again as for Resume, and the print doesn't carry on without it
+
+#### Scenario: Another print started instead
+- **WHEN** the operator starts another file during the pause
+- **THEN** it's refused and the retry stays, and once the print is cancelled, a pause in the next print resumes without the first print's prep
+
+#### Scenario: The tool no longer loads from the Box
+- **WHEN** the operator turns Use QIDI Box off, or maps the tool to the external spool, during the pause and resumes with no filament at the toolhead
+- **THEN** the print stays paused without moving and the console says to load filament
+
 ### Requirement: Print start stages end with the start
 The reported stages SHALL clear when the start ends, is cancelled, or fails, and SHALL stay through a pause during the start, all without new start G-code.
 
@@ -242,8 +282,26 @@ Valve Oil's configuration SHALL fade the bed mesh from 1 mm to the height in the
 - **WHEN** `vo_bed_mesh_fade_end` is `2` and a print start loads a mesh with a point 1.5 mm below Z0
 - **THEN** the mesh fades out by 5 mm and loads, where Klipper would refuse a mesh with a point further from Z0 than the fade distance
 
+### Requirement: Bed mesh area and probe points
+Valve Oil's configuration SHALL set `[bed_mesh]`'s `mesh_min`, `mesh_max`, and `probe_count` from the saved variables `vo_bed_mesh_min`, `vo_bed_mesh_max`, and `vo_bed_mesh_probe_count`, each an X and a Y, before Klipper builds the bed mesh. An unset or `None` value SHALL leave `printer.cfg`'s. A change SHALL take effect when Klipper next restarts. Valve Oil UI and the VO screen SHALL offer them in Settings → Printer, with a way back to `printer.cfg`'s.
+
+#### Scenario: More probe points for a warped bed
+- **WHEN** `vo_bed_mesh_probe_count` is `[11,11]` on a printer whose `printer.cfg` probes 7 by 7 with `bicubic`, and Klipper has restarted
+- **THEN** a full bed mesh probes 11 by 11, and print start's adaptive mesh scales its points from 11
+
+#### Scenario: Values kept through a QIDI firmware update
+- **WHEN** the bed mesh values are saved and a QIDI firmware update puts `printer.cfg` back to stock
+- **THEN** Klipper's next start uses the saved values, as before the update
+
+### Requirement: Bed mesh values Klipper can build
+The bed mesh settings SHALL take only whole probe counts of 3 to 6 for `lagrange` and 4 to 11 for `bicubic`, and an area inside `printer.cfg`'s `mesh_min` and `mesh_max` at least 20 mm a side, and SHALL otherwise use `printer.cfg`'s value and log why. A round mesh, or a `zero_reference_position`, `relative_reference_index`, or `faulty_region` in `[bed_mesh]`, SHALL leave the mesh as configured, and the settings SHALL NOT be shown.
+
+#### Scenario: An area or count the mesh can't take
+- **WHEN** a saved area reaches outside `printer.cfg`'s, is under 20 mm a side, or a saved count is outside the algorithm's limits
+- **THEN** Klipper starts with `printer.cfg`'s value for it, and the log says why
+
 ### Requirement: Bed mesh and polar cooler chosen for one print
-VO UI's print dialog SHALL let the operator choose, for the print it starts, an adaptive bed mesh or any mesh saved in Klipper by name, and, on printers known to have a polar cooler attached, whether to run it. The dialog SHALL start from the printer's settings. The choice SHALL apply to that print only and SHALL NOT change the printer's settings. The dialog SHALL NOT offer a full-bed mesh.
+VO UI's print dialog SHALL let the operator choose, for the print it starts, an adaptive bed mesh or any mesh saved in Klipper by name, and, where the polar cooler is offered, whether to run it. The dialog SHALL start from the printer's settings. The choice SHALL apply to that print only and SHALL NOT change the printer's settings. The dialog SHALL NOT offer a full-bed mesh.
 
 #### Scenario: Saved mesh chosen for one print
 - **WHEN** an operator picks a saved mesh in the print dialog and starts the file
@@ -261,9 +319,16 @@ VO UI's print dialog SHALL let the operator choose, for the print it starts, an 
 - **WHEN** a choice is made but that file's print doesn't start, or another file starts first
 - **THEN** no print uses the choice, and the print that starts uses the printer's settings
 
-#### Scenario: No polar cooler known to be attached
-- **WHEN** the print dialog opens on a printer with no polar cooler known to be attached, including a Max 4 or Plus 5 whose configuration defines the cooler's pin
-- **THEN** the dialog offers no polar cooler choice
+### Requirement: Polar cooler offered where one may be attached
+Valve Oil SHALL offer the polar cooler, as a print choice and as a switch with the fans, on printers whose configuration defines its pin while the saved setting `vo_polar_cooler_attached` is on, as it is until the operator turns it off, since the printer can't tell whether one is plugged in. VO UI's Fans and lights and Output pins SHALL show its switch only where it is offered.
+
+#### Scenario: Polar cooler offered by default
+- **WHEN** the print dialog opens on a Max 4 or Plus 5 where Polar cooler attached was never saved
+- **THEN** the dialog offers the polar cooler choice, and Fans and lights shows its switch
+
+#### Scenario: No polar cooler attached
+- **WHEN** the print dialog opens on a printer whose configuration has no polar cooler pin, or with Polar cooler attached turned off
+- **THEN** the dialog offers no polar cooler choice, and neither Fans and lights nor Output pins shows its switch
 
 ### Requirement: Filament source chosen for one print
 VO UI's print dialog SHALL offer each Box slot that suits a filament and the external spool as that filament's source, for the print it starts. With Use QIDI Box on, choosing the external spool for any filament SHALL choose it for every filament, and the print SHALL run from the external spool with the Box back on at its end. With Use QIDI Box off, the dialog SHALL show every filament on the external spool and say the Box is off.

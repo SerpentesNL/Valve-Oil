@@ -2,14 +2,12 @@
 // whenever the spool is loaded.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Hand, LoaderCircle, Plus, RotateCcw, X } from 'lucide-react'
-import { Choices, Dialog } from './ui'
+import { Choices, Dialog, Notice } from './ui'
 import { Spool } from './Spool'
 import { toast } from './toast'
-import { useStore } from '../lib/store'
-import { boxCommands, filamentLists, tagSets, useTagFormat, type BoxState, type QidiBoxSlot, type TagFormat } from '../state/box'
+import { boxCommands, tagSets, useTagFormat, type BoxState, type QidiBoxSlot, type TagFormat } from '../state/box'
 import { printer, runGcode, usePrinter } from '../state/printer'
-import { useNozzleLimit } from '../state/filament-library'
-import { withinNozzle } from '../state/filament-library-model'
+import { useNozzleFilaments } from '../state/filament-library'
 import { ColorSwatches, FilamentPicker } from './box/FilamentPicker'
 import { colorLabel, inUseColors, libraryFilament } from './box/filament-choices'
 import { BoxScene } from './box/BoxScene'
@@ -51,21 +49,9 @@ function refusal(layout: string, reason?: string, code?: string) {
 
 const BOLD = { b: (x: ReactNode) => <b>{x}</b> }
 
-/** How the write ended, in its tone. */
-function Outcome({ tone, icon, children }: { tone: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <div className={`${tone} mt-4 flex items-start gap-2.5 rounded-lg px-3 py-2.5`}>
-      {icon}
-      <span className="text-ink">{children}</span>
-    </div>
-  )
-}
-
 export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: QidiBoxSlot; onClose: () => void }) {
-  const lists = useStore(filamentLists, (l) => l)
   // Tags offer only what this printer's nozzle can print.
-  const maxTemp = useNozzleLimit()
-  const database = useMemo(() => withinNozzle(lists.database ?? [], maxTemp), [lists.database, maxTemp])
+  const database = useNozzleFilaments()
   const variables = usePrinter((s) => s.status.save_variables?.variables ?? {})
   const job = usePrinter((s) => s.status.vo_box_rfid?.job as TagJob | undefined)
 
@@ -166,7 +152,7 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
                 {t('common.close')}
               </button>
               <button className="btn btn-primary" onClick={() => setPhase('form')}>
-                {t('box.tag.try_again')}
+                {t('common.try_again')}
               </button>
             </>
           )
@@ -182,16 +168,16 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
         {phase === 'running' && <Progress job={mine} turns={turns} />}
         {phase === 'done' && (
           <>
-            <Outcome tone="tone-good" icon={<CircleCheck size={17} className="mt-px flex-none" />}>
+            <Notice tone="good" icon={<CircleCheck size={17} />} className="mt-4">
               {sets === null ? tr('box.tag.done_no_match', {}, BOLD) : tr('box.tag.done', { filament: sets }, BOLD)}
-            </Outcome>
+            </Notice>
             <p className="mt-2.5 text-[12.5px] text-ink-3">{t('box.tag.flip_hint')}</p>
           </>
         )}
         {phase === 'failed' && (
-          <Outcome tone="tone-bad" icon={<CircleAlert size={17} className="mt-px flex-none" />}>
+          <Notice tone="bad" icon={<CircleAlert size={17} />} className="mt-4">
             {notFound ? tr('box.tag.not_found', {}, BOLD) : failure ? tr('box.tag.not_written', { reason: failure }, BOLD) : message}
-          </Outcome>
+          </Notice>
         )}
       </Dialog>
     )

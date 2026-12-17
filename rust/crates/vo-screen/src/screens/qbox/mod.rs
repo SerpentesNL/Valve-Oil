@@ -87,6 +87,8 @@ pub enum BoxAction {
     Unload(usize),
     /// Out of the Box altogether, from the toolhead or the slot.
     Eject(usize),
+    /// Clear a slot's Tangled mark.
+    ClearTangled(usize),
     Cut,
     ReadTag(usize),
     Retry,
@@ -245,6 +247,9 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             crate::data::i18n::text(language, step.name())
         )),
         Page::Edit(e) if e.tag_only => Some(match language {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Címkeírás · Box {} · {}", e.slot / 4 + 1, crate::data::qbox::slot_label(e.slot))
+            }
             crate::data::i18n::Language::English => {
                 format!("Write tag · Box {} · {}", e.slot / 4 + 1, crate::data::qbox::slot_label(e.slot))
             }
@@ -256,6 +261,9 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             Some(crate::data::i18n::text(language, "External spool filament").into())
         }
         Page::Edit(e) => Some(match language {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Box {} · {} szál", e.slot / 4 + 1, crate::data::qbox::slot_label(e.slot))
+            }
             crate::data::i18n::Language::English => {
                 format!("Box {} · {} filament", e.slot / 4 + 1, crate::data::qbox::slot_label(e.slot))
             }
@@ -264,6 +272,7 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             }
         }),
         Page::Heater(h) => Some(match language {
+            crate::data::i18n::Language::Hungarian => format!("Box {} fűtése", h.number),
             crate::data::i18n::Language::English => format!("Box {} heater", h.number),
             crate::data::i18n::Language::Russian => format!("Нагрев Box {}", h.number),
         }),
@@ -292,7 +301,7 @@ pub fn use_box_switch(s: &State) -> Option<(bool, bool)> {
     if qbox::derive(p).box_count == 0 {
         return None;
     }
-    let ready = s.connected && p.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.connected && p.ready();
     let printing = matches!(p.text("print_stats", "state"), "printing" | "paused");
     Some((qbox::box_enabled(p), ready && !printing))
 }
@@ -377,6 +386,11 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         BoxAction::Eject(i) => {
             if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).eject) {
                 return vec![gcode(cmd::eject(&b, i))];
+            }
+        }
+        BoxAction::ClearTangled(i) => {
+            if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).clear_tangled) {
+                return vec![gcode(cmd::clear_tangled(i))];
             }
         }
         BoxAction::Cut => {

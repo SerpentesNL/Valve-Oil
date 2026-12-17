@@ -67,6 +67,10 @@ class ShakeTune:
                             for v in data["bins"]))
         self.assertEqual(sorted(p.name for p in self.printer.path(FOLDER).iterdir()),
                          ["20261206-213000.json", "20261206-213000.vost"])
+        # The module reads the head it prints, one line, in place of the result and its charts.
+        head = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(head, {"summary": document["summary"], "warnings": document["warnings"],
+                                "data": {key: data[key] for key in ("axis", "recommended", "zeta") if key in data}})
 
     def test_an_incomplete_capture_is_refused(self) -> None:
         self.printer.path(CAPTURE).write_bytes(capture(end=False))

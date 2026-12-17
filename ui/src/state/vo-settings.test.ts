@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, voSettingCommand, voSettingInUse, voSettingValue, type VoSettingContext } from './vo-settings'
+import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingSave, voSettingValue, type MeshGridStatus, type VoSettingContext, type VoValueSetting } from './vo-settings'
 
 const setting = (name: string) => {
   const s = VO_SETTINGS.find((x) => x.name === name)
-  if (!s) throw new Error(name)
-  return s
+  if (!s || s.kind === 'grid') throw new Error(name)
+  return s as VoValueSetting
 }
+
+// vo_bed_mesh_grid's status on a Plus 5 with QIDI's printer.cfg.
+const PLUS5_GRID: MeshGridStatus = { mesh_min: [15, 15], mesh_max: [305, 305], probe_count: [7, 7], probe_count_limits: [4, 11], min_span: 20 }
 
 describe('Valve Oil settings', () => {
   it('saves switches as 1 or 0, numbers in plain decimals, and a mesh profile quoted', () => {
@@ -56,30 +59,75 @@ describe('Valve Oil settings', () => {
     expect(speed.kind === 'number' && [speed.min, speed.max]).toEqual([60, 100])
   })
 
-  it("shows the hotend fan pin printer.cfg sets while none is saved, and offers to keep it", () => {
+  it('shows the hotend fan pin printer.cfg sets while none is saved, which the module then saves', () => {
     const pin = setting('vo_hotend_fan_pin')
     const pb10 = { vo_max4_fans: { hotend_fan_pin: 'THR:PB10' } }
     expect(voSettingValue(pin, {}, pb10)).toBe('thr:pb10')
-    expect(voSettingInUse(pin, {}, pb10)).toBe('thr:pb10')
     // Saved wins; the module reports the saved pin once Klipper restarts.
     expect(voSettingValue(pin, { vo_hotend_fan_pin: 'thr:pa15' }, pb10)).toBe('thr:pa15')
-    expect(voSettingInUse(pin, { vo_hotend_fan_pin: 'thr:pa15' }, pb10)).toBeUndefined()
-    // QIDI's pin needs no keeping, and a pin it can't set reads as QIDI's.
-    expect(voSettingInUse(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA15' } })).toBeUndefined()
+    // A pin it can't set reads as QIDI's.
     expect(voSettingValue(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA0' } })).toBe('thr:pa15')
-    expect(voSettingInUse(pin, {}, { vo_max4_fans: { hotend_fan_pin: 'THR:PA0' } })).toBeUndefined()
-    expect(voSettingInUse(pin, {}, {})).toBeUndefined()
+    expect(voSettingValue(pin, {}, {})).toBe('thr:pa15')
   })
 
-  it('shows the runout mode Klipper follows while none is saved, without offering to keep it', () => {
+  it('turns the step-loss monitor on with recovery', () => {
+    expect(voSettingSave(setting('vo_step_loss_recovery'), true)).toBe('SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=1\nSAVE_VARIABLE VARIABLE=vo_step_loss_recovery VALUE=1')
+    expect(voSettingSave(setting('vo_step_loss_recovery'), false)).toBe('SAVE_VARIABLE VARIABLE=vo_step_loss_recovery VALUE=0')
+    expect(voSettingSave(setting('vo_step_loss_monitor'), false)).toBe('SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0')
+  })
+
+  it('shows the runout mode Klipper follows while none is saved', () => {
     const runout = setting('vo_box_runout')
-    expect(runout.inUseMigrated).toBe(true)
     expect(voSettingValue(runout, {})).toBe('pause')
     expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type_color' } })).toBe('type_color')
     expect(voSettingValue(runout, {}, { vo_box_runout_continue: { mode: 'type' } })).toBe('type')
     expect(voSettingValue(runout, { vo_box_runout: 'type' }, { vo_box_runout_continue: { mode: 'pause' } })).toBe('type')
     expect(voSettingValue(runout, { vo_box_runout: 'Type_Color' })).toBe('type_color')
     expect(voSettingValue(runout, { vo_box_runout: 'reload' })).toBe('pause')
+  })
+
+  it('saves the bed mesh as vo_bed_mesh_grid reads it, and None for printer.cfg', () => {
+    expect(meshGridCommand('mesh_min', [30, 20.5])).toBe('SAVE_VARIABLE VARIABLE=vo_bed_mesh_min VALUE=[30,20.5]')
+    expect(meshGridCommand('mesh_max', [290, 305])).toBe('SAVE_VARIABLE VARIABLE=vo_bed_mesh_max VALUE=[290,305]')
+    expect(meshGridCommand('probe_count', [11, 9])).toBe('SAVE_VARIABLE VARIABLE=vo_bed_mesh_probe_count VALUE=[11,9]')
+    expect(meshGridCommand('probe_count', null)).toBe('SAVE_VARIABLE VARIABLE=vo_bed_mesh_probe_count VALUE=None')
+  })
+
+  it('reads the bed mesh as vo_bed_mesh_grid does', () => {
+    const qidi = { mesh_min: [15, 15], mesh_max: [305, 305], probe_count: [7, 7] }
+    expect(meshGridStatus({})).toBeNull()
+    expect(meshGridStatus(undefined)).toBeNull()
+    expect(meshGridStatus({ ...PLUS5_GRID })).toEqual(PLUS5_GRID)
+    expect(meshGridValues({}, PLUS5_GRID)).toEqual(qidi)
+    expect(meshGridValues({ vo_bed_mesh_min: null, vo_bed_mesh_probe_count: null }, PLUS5_GRID)).toEqual(qidi)
+    expect(meshGridValues({ vo_bed_mesh_min: [30, 20.5], vo_bed_mesh_max: [290, 305], vo_bed_mesh_probe_count: [11, 9] }, PLUS5_GRID)).toEqual({ mesh_min: [30, 20.5], mesh_max: [290, 305], probe_count: [11, 9] })
+    // Counts Klipper can't take for the algorithm, or that aren't a whole X and Y.
+    for (const count of [[3, 3], [12, 12], [9.5, 9], [9], 'lots', [true, 9]]) expect(meshGridValues({ vo_bed_mesh_probe_count: count }, PLUS5_GRID).probe_count).toEqual([7, 7])
+    // An area off printer.cfg's, or under 20 mm a side, leaves both corners; an unreadable corner only itself.
+    for (const [min, max] of [[[10, 15], [305, 305]], [[15, 15], [306, 305]], [[200, 15], [219, 305]]]) {
+      const values = meshGridValues({ vo_bed_mesh_min: min, vo_bed_mesh_max: max }, PLUS5_GRID)
+      expect([values.mesh_min, values.mesh_max]).toEqual([[15, 15], [305, 305]])
+    }
+    expect(meshGridValues({ vo_bed_mesh_min: [15, 'x'], vo_bed_mesh_max: [290, 290] }, PLUS5_GRID).mesh_max).toEqual([290, 290])
+  })
+
+  it('offers each bed mesh value within what the others leave', () => {
+    const values = meshGridValues({ vo_bed_mesh_min: [30, 40], vo_bed_mesh_max: [290, 300] }, PLUS5_GRID)
+    expect(meshGridRange('mesh_min', 0, values, PLUS5_GRID)).toEqual([15, 270])
+    expect(meshGridRange('mesh_min', 1, values, PLUS5_GRID)).toEqual([15, 280])
+    expect(meshGridRange('mesh_max', 0, values, PLUS5_GRID)).toEqual([50, 305])
+    expect(meshGridRange('mesh_max', 1, values, PLUS5_GRID)).toEqual([60, 305])
+    expect(meshGridRange('probe_count', 0, values, { ...PLUS5_GRID, probe_count_limits: [3, 6] })).toEqual([3, 6])
+    expect(meshGridRange('mesh_min', 0, meshGridValues({}, { ...PLUS5_GRID, mesh_min: [15.5, 15] }), { ...PLUS5_GRID, mesh_min: [15.5, 15] })).toEqual([16, 285])
+  })
+
+  it("takes vo_bed_mesh_grid's variable names and smallest side", async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('../../../installer/klipper/extras/bed_mesh_grid.py', import.meta.url), 'utf8')
+    const names = [...(source.match(/^VARIABLES = \{([^}]*)\}/m)?.[1] ?? '').matchAll(/"(vo_[a-z_]+)"/g)].map((m) => m[1])
+    expect(names).toEqual(['vo_bed_mesh_min', 'vo_bed_mesh_max', 'vo_bed_mesh_probe_count'])
+    expect(VO_SETTINGS.filter((s) => s.kind === 'grid').map((s) => s.name)).toEqual(names)
+    for (const option of ['mesh_min', 'mesh_max', 'probe_count'] as const) expect(meshGridCommand(option, null)).toContain(names[['mesh_min', 'mesh_max', 'probe_count'].indexOf(option)])
   })
 
   it("offers vo_max4_fans' pins", async () => {
@@ -91,10 +139,12 @@ describe('Valve Oil settings', () => {
 
   it('leaves out settings the printer has no use for', () => {
     const shown = (c: VoSettingContext) => VO_SETTINGS.filter((s) => !s.when || s.when(c)).map((s) => s.name)
-    const max4 = shown({ closedLoop: true, box: true, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'output_pin polar_cooler', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_box_humidity', 'vo_box_circulation', 'vo_resonance_sweep', 'vo_box_link_monitor', 'vo_load_alert', 'vo_finish_light', 'neopixel RGB', 'vo_motors_off', 'vo_max4_fans', 'vo_box_runout_continue'] })
+    const max4 = shown({ closedLoop: true, box: true, meshGrid: true, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'output_pin polar_cooler', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_box_humidity', 'vo_box_circulation', 'vo_resonance_sweep', 'vo_box_link_monitor', 'vo_load_alert', 'vo_finish_light', 'neopixel RGB', 'vo_motors_off', 'vo_max4_fans', 'vo_box_runout_continue'] })
     expect(max4).toHaveLength(VO_SETTINGS.length)
     const plus5NoBox = shown({ closedLoop: false, box: false, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_resonance_sweep', 'vo_motors_off'] })
     expect(plus5NoBox).toEqual(['vo_start_bed_mesh_profile', 'vo_staggered_start_heating', 'vo_staggered_start_heating_dwell_seconds', 'vo_chamber_heat_aux_fan', 'vo_pause_timeout_hours', 'vo_bed_mesh_fade_end', 'vo_motors_off_minutes', 'vo_resonance_sweep'])
+    // The bed mesh rows need vo_bed_mesh_grid able to set the mesh.
+    expect(shown({ closedLoop: false, box: false, meshGrid: true, objects: [] })).toEqual(expect.arrayContaining(['vo_bed_mesh_min', 'vo_bed_mesh_max', 'vo_bed_mesh_probe_count']))
     // The auxiliary fan's speed while the chamber heats needs a chamber heater, which the Smart 5 doesn't have.
     expect(shown({ closedLoop: false, box: false, objects: ['fan_generic auxiliary_cooling_fan'] })).not.toContain('vo_chamber_heat_aux_fan')
     // The fan settings follow vo_max4_fans, which only the Max 4's config loads, not the closed-loop drivers.
@@ -123,7 +173,8 @@ describe('Valve Oil settings', () => {
     const { readFileSync } = await import('node:fs')
     const doc = readFileSync(new URL('../../../docs/settings.md', import.meta.url), 'utf8')
     for (const [, name, value] of doc.matchAll(/^\| \[`(vo_[a-z0-9_]+)`\]\([^)]*\) \| `([^`]*)` \|/gm)) {
-      const s = setting(name)
+      const s = VO_SETTINGS.find((x) => x.name === name)
+      if (!s || s.kind === 'grid') continue
       const documented = s.kind === 'switch' ? value === '1' : s.kind === 'number' ? Number(value) : value.replace(/"/g, '')
       expect([name, s.default]).toEqual([name, documented])
     }

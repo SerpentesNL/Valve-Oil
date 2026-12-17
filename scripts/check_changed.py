@@ -59,11 +59,21 @@ CHECKS = (
     Check("core-tests", (PY, "scripts/run_installer_core_tests.py"),
           paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
                  "openspec/contracts/", "scripts/box_trace/", "scripts/xy_lag_trace/", "scripts/check_gcode_paths.py",
-                 "scripts/check_print_disruption.py", "scripts/run_installer_core_tests.py",
+                 "scripts/run_installer_core_tests.py",
+                 # The safety check itself (scripts/check_safety.py) is the maintainer's to run by hand, never here; its
+                 # unit tests (installer/tests/safety/) run with the core tests.
+                 "scripts/check_safety.py",
                  "scripts/klipper_macro_source.py", "scripts/bump_installer_version.py", "scripts/build_*_firmware.py",
                  "scripts/flash_*_firmware.py", "scripts/check_klippy_log.py", "scripts/generate_filament_catalog.py",
                  "scripts/klipper_debug_read.py", "scripts/capture_board_firmware.py",
                  "scripts/printer_survey/")),
+    # Each command that can end a print checks for one first, in the installer and in Valve Oil's services (installer-core,
+    # "Nothing Valve Oil runs ends a print"). The Rust services change without the core tests running.
+    Check("print-disruption", (PY, "scripts/check_print_disruption.py"),
+          paths=("installer/runtime/", "installer/system/", "rust/vo-services/src/", "rust/crates/",
+                 "scripts/check_print_disruption.py")),
+    # Each Klipper background actor that acts says what it checks first (openspec/contracts/safety/README.md).
+    Check("actors", (PY, "scripts/check_actors.py"), paths=("installer/klipper/", "scripts/check_actors.py")),
     Check("known-versions", (PY, "scripts/check_installer_known_versions.py"),
           paths=(*BUNDLE_SOURCES, "CHANGELOG.md", "README.md", "scripts/check_installer_known_versions.py",
                  "scripts/bump_installer_version.py", "scripts/build_installer_bundle.py")),
@@ -89,12 +99,17 @@ CHECKS = (
           needs=("node", "bundle")),
     Check("openspec", ("openspec", "validate", "--all", "--strict"), paths=("openspec/",), needs=("openspec",)),
     Check("spec-size", (PY, "scripts/check_spec_size.py"), paths=("openspec/specs/", "scripts/check_spec_size.py")),
-    # vo-services: its source, unit and interface tests, license notices, and the committed build of it. CI runs it on
-    # an arm64 runner of its own, where the build's container runs natively.
+    # vo-services and vo_klippy.so: their source, unit and interface tests, license notices, and the committed builds.
+    # CI runs it on an arm64 runner of its own, where the build's container runs natively.
     Check("rust", (PY, "scripts/check_vo_services.py"),
-          paths=("rust/", "installer/system/vo_services/", "installer/tests/interface/", "scripts/build_vo_services.py",
+          paths=("rust/", "installer/system/vo_services/", "installer/system/klipper_tree/vo_klippy.so",
+                 "installer/tests/interface/", "scripts/build_vo_services.py",
                  "scripts/check_vo_services.py", "scripts/rust_licenses.py", "scripts/shaketune_reference.py",
                  "scripts/phase_correction_*.py",
+                 # The Klipper code the library tests cross-check vo_klippy.so against (LIBRARY_TESTS there).
+                 "klipper/klippy/vo_klippy.py", "klipper/klippy/toolhead.py", "klipper/klippy/extras/bulk_sensor.py",
+                 "klipper/klippy/extras/lis2dw.py", "klipper/klippy/extras/resonance_tester.py",
+                 "installer/tests/klipper/test_*_native.py",
                  "LICENSES/vo-services-crates.txt",
                  # Built into the VO screen.
                  "scripts/fonts/Montserrat-VF.ttf", "ui/public/favicon.svg"),

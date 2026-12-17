@@ -1,26 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Cpu, Download, ExternalLink, Info, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
-import { Card, Dialog, Notice } from '../components/ui'
-import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { Card, Dialog, KV, Notice } from '../components/ui'
+import { DashboardPage, regionPage, type Placement } from '../dashboard'
 import { JobView, RunningBox } from '../components/settings/job-view'
-import { fmtDateTime, fmtTime, PendingToggleRow } from '../components/settings/common'
+import { PendingToggleRow } from '../components/settings/common'
+import { fmtDateTime, fmtTime } from '../lib/format'
 import { InstallStepsCard, InstallerLogsCard, dismissedInstall, visibleInstall } from '../components/updates/Install'
 import { ReportRow } from '../components/updates/Report'
-import { UninstallRow } from '../components/updates/Uninstall'
+import { UninstallRow, blockedText } from '../components/updates/Uninstall'
+import { CardRow } from '../components/updates/CardRow'
 import { client } from '../state/printer'
 import { href } from '../lib/router'
 import { useMedia } from '../lib/browser'
 import { UTC_ZONE, zoneLabel } from '../components/settings/time-zone'
 import {
-  VO_UPDATE_NOW_BLOCKERS,
   voBrowserTimezone,
   voHourLabel,
-  voSentence,
   voUpdateWindowLabel,
   voUpdateWindowValid,
   type VoBoardBadge,
   type VoBoardView,
-  type VoStatusBlocker,
   type VoStatusBoard,
   type VoStatusPending,
   type VoStatusUpdateWindow,
@@ -58,13 +57,7 @@ import { t, type MessageKey } from '../i18n'
 /** A time later today as just the time, and one on another day with its date. */
 const fmtSoon = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? fmtTime(ms) : fmtDateTime(ms))
 
-function DontPowerOff() {
-  return <>{t('updates.dont_power_off')}</>
-}
-/** "Don't turn the printer off until it finishes.", looked up as it's shown. */
-export const DONT_POWER_OFF = <DontPowerOff />
-
-export function reconnectText(s: ValveOilState) {
+function reconnectText(s: ValveOilState) {
   const minutes = reconnectingLongMinutes(s)
   return minutes != null ? t('updates.reconnecting_long', { count: minutes }) : t('updates.reconnecting')
 }
@@ -79,8 +72,9 @@ const BOARD_TONE: Record<VoBoardBadge, string> = {
   touchscreen: 'tone-muted',
   unknown: 'tone-muted',
 }
-// The builds a board's firmware can be, as the printer names them; another isn't shown.
-const BOARD_BUILDS = ['patched', 'qidi', 'stock', 'superseded']
+// The builds a board's firmware can be, as the printer names them, that are said beside it: Valve Oil's own build
+// ('patched') isn't, nor one this page doesn't know.
+const BOARD_BUILDS = ['qidi', 'stock', 'superseded']
 
 function boardFirmwareText(board: VoStatusBoard) {
   const version = board.firmware ? t('updates.boards.firmware', { version: board.firmware }) : t('updates.boards.firmware_unread')
@@ -92,17 +86,6 @@ function boardExplanation(board: VoBoardView) {
   if (board.note === 'after_firmware')
     return board.noteVersion ? t('updates.boards.note.after_firmware_version', { version: board.noteVersion }) : t('updates.boards.note.after_firmware')
   return board.note ? t(`updates.boards.note.${board.note}`) : ''
-}
-
-// A recovery is shown as the printer says it, as its message names what to run first; a code this page doesn't word
-// is shown as the printer says it too.
-function blockedText(blockedBy: VoStatusBlocker[]) {
-  if (blockedBy.length === 0) return t('updates.blocked.none')
-  return blockedBy
-    .map((b) =>
-      VO_UPDATE_NOW_BLOCKERS.includes(b.code) ? t(`updates.blocked.code.${b.code}` as MessageKey) : b.code === 'recovery_required' ? voSentence(b.message) : t('updates.blocked.other', { message: b.message }),
-    )
-    .join(' ')
 }
 
 function waitingText(item: VoStatusPending, boards: VoStatusBoard[]) {
@@ -180,28 +163,25 @@ export function UpdatesScreen() {
     y, width: wide ? id === 'status' || id === 'steps' ? columns : id === 'boards' || id === 'logs' ? columns - left : left : 1,
     sizing: 'intrinsic',
   }))
-  const grid = { mode: 'flow' as const, columns, gap: 14, placements }
-  const definition: PageDefinition<'updates'> = {
+  const definition = regionPage({
     route: 'updates', title: t('updates.title'),
-    allowedKinds: ['status', 'steps', 'release', 'boards', 'logs'],
-    blocks: ['status', 'steps', 'release', 'boards', 'logs'].map((id) => ({ id, kind: 'region', widget: id })),
-    registry: {
-      status: { kind: 'region', render: () => (
+    regions: {
+      status: () => (
         <Card>
           <div className="flex items-start gap-2.5 text-ink-2">
             {reconnecting(s) ? <LoaderCircle size={16} className="spin mt-0.5 flex-none" /> : <Info size={16} className="mt-0.5 flex-none text-ink-3" />}
             <span>{reconnecting(s) ? reconnectText(s) : s.unavailable ? t('updates.unavailable') : t('updates.loading')}</span>
           </div>
-          {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{DONT_POWER_OFF}</div>}
+          {s.expectUpdate && reconnecting(s) && !hasSteps && <div className="mt-2 font-medium text-warn">{t('updates.dont_power_off')}</div>}
         </Card>
-      ) },
-      steps: { kind: 'region', render: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} /> },
-      release: { kind: 'region', render: () => view && <ValveOilCard s={s} view={view} /> },
-      boards: { kind: 'region', render: () => view && <BoardsCard view={view} /> },
-      logs: { kind: 'region', render: () => <InstallerLogsCard progress={progress} /> },
+      ),
+      steps: () => <InstallStepsCard progress={progress} onDismiss={setDismissedInstallId} />,
+      release: () => view && <ValveOilCard s={s} view={view} />,
+      boards: () => view && <BoardsCard view={view} />,
+      logs: () => <InstallerLogsCard progress={progress} />,
     },
-    template: { id: 'updates', sizes: { desktop: grid, tablet: grid, phone: grid } },
-  }
+    grid: { mode: 'flow', columns, gap: 14, placements },
+  })
   return <DashboardPage definition={definition} />
 }
 
@@ -254,7 +234,6 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="font-medium">{t('updates.window.title')}</div>
-          <div className="text-[12.5px] text-ink-3">{hours ? t('updates.window.hours') : t('updates.window.any_hour')}</div>
           {hours && (
             <div className="text-[12.5px] text-ink-3">
               {timezoneText}
@@ -335,52 +314,52 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         </div>
       </div>
 
-      <div className="mt-3 rounded-xl bg-inset px-3.5 py-1 shadow-[inset_0_0_0_1px_var(--line)]">
-        <div className="row-k">
-          <span className="k">{t('updates.card.release')}</span>
-          <span className="v">{view.release || t('updates.card.unknown')}</span>
-          {view.devBuild != null && <span className="col-span-2 -mt-1 text-right text-[12px] text-ink-3">{view.devBuild ? t('updates.card.dev_build_commit', { commit: view.devBuild }) : t('updates.card.dev_build')}</span>}
-          {s.status?.auto_update.installed_build && <span className="col-span-2 -mt-1 text-right text-[12px] text-ink-3">{t('updates.card.installed_build', { build: /^[a-f0-9]{64}$/.test(s.status.auto_update.installed_build) ? s.status.auto_update.installed_build.slice(0, 12) : s.status.auto_update.installed_build })}</span>}
-          {s.status?.auto_update.available_build && <span className="col-span-2 -mt-1 text-right text-[12px] text-ink-3">{t('updates.card.available_build', { build: s.status.auto_update.available_build.slice(0, 12) })}</span>}
-        </div>
-        <div className="row-k">
-          <span className="k">{t('updates.card.qidi_firmware')}</span>
-          <span className="v">{view.firmware || t('updates.card.unknown')}</span>
-          {view.targetFirmware && <span className="col-span-2 -mt-1 text-right text-[12px] text-ink-3">{t('updates.card.target_firmware', { version: view.targetFirmware })}</span>}
-        </div>
+      <div className="mt-3 rounded-xl well px-3.5 py-1">
+        <KV
+          k={t('updates.card.release')}
+          after={
+            <>
+              {view.devBuild != null && <KVNote>{view.devBuild ? t('updates.card.dev_build_commit', { commit: view.devBuild }) : t('updates.card.dev_build')}</KVNote>}
+              {s.status?.auto_update.installed_build && <KVNote>{t('updates.card.installed_build', { build: /^[a-f0-9]{64}$/.test(s.status.auto_update.installed_build) ? s.status.auto_update.installed_build.slice(0, 12) : s.status.auto_update.installed_build })}</KVNote>}
+              {s.status?.auto_update.available_build && <KVNote>{t('updates.card.available_build', { build: s.status.auto_update.available_build.slice(0, 12) })}</KVNote>}
+            </>
+          }
+        >
+          {view.release || t('common.unknown')}
+        </KV>
+        <KV k={t('updates.card.qidi_firmware')} after={view.targetFirmware && <KVNote>{t('updates.card.target_firmware', { version: view.targetFirmware })}</KVNote>}>
+          {view.firmware || t('common.unknown')}
+        </KV>
       </div>
 
       <div className="mt-2" />
-      <PendingToggleRow title={t('updates.card.auto')} sub={t('updates.card.auto_sub')} pending={s.autoUpdateRequest != null} checked={s.autoUpdateRequest ?? s.status?.auto_update.enabled === true} disabled={autoUpdateDisabled(s)} onChange={setAutoUpdate} />
-      <PendingToggleRow title={t('updates.card.experimental')} sub={t('updates.card.experimental_sub')} pending={s.experimentalRequest != null} checked={s.experimentalRequest ?? s.status?.auto_update.experimental === true} disabled={autoUpdateDisabled(s) || s.status?.auto_update.experimental == null} onChange={setExperimentalUpdates} />
+      <PendingToggleRow title={t('updates.card.auto')} pending={s.autoUpdateRequest != null} checked={s.autoUpdateRequest ?? s.status?.auto_update.enabled === true} disabled={autoUpdateDisabled(s)} onChange={setAutoUpdate} />
+      <PendingToggleRow title={t('updates.card.experimental')} pending={s.experimentalRequest != null} checked={s.experimentalRequest ?? s.status?.auto_update.experimental === true} disabled={autoUpdateDisabled(s) || s.status?.auto_update.experimental == null} onChange={setExperimentalUpdates} />
       {view.updateWindow && <UpdateWindow window={view.updateWindow} disabled={autoUpdateDisabled(s)} pending={s.windowPending} error={s.windowError} />}
 
-      <div className="sep my-2" />
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-1">
-        <div className="min-w-[180px] flex-1">
-          <div className="font-medium">{t('updates.card.waiting')}</div>
-          {!s.fresh ? (
-            <div className="text-[12.5px] text-ink-3">{t('updates.card.checking')}</div>
-          ) : view.waiting.length === 0 ? (
-            <div className="text-[12.5px] text-ink-3">{t(view.sourceChanged ? 'updates.card.source_changed' : view.leavingDev ? 'updates.card.leaving_dev' : 'updates.card.nothing_waiting')}</div>
-          ) : (
-            view.waiting.map((item) => (
-              <div key={`${item.kind}-${item.board ?? ''}-${item.version ?? ''}`} className="text-[12.5px] text-ink-2">
-                {waitingText(item, view.boards)}
-              </div>
-            ))
-          )}
-        </div>
-        {view.updateNow.offered && (
-          <div className="ml-auto grid max-w-[320px] justify-items-end gap-1">
+      <CardRow
+        title={t('updates.card.waiting')}
+        sub={
+          !s.fresh
+            ? t('updates.card.checking')
+            : view.waiting.length === 0
+              ? t(view.sourceChanged ? 'updates.card.source_changed' : view.leavingDev ? 'updates.card.leaving_dev' : 'updates.card.nothing_waiting')
+              : view.waiting.map((item) => (
+                  <div key={`${item.kind}-${item.board ?? ''}-${item.version ?? ''}`} className="text-ink-2">
+                    {waitingText(item, view.boards)}
+                  </div>
+                ))
+        }
+        action={
+          view.updateNow.offered && (
             <button className="btn btn-primary" disabled={disabled} onClick={() => setConfirm(true)}>
               {s.updateNowPending && <LoaderCircle size={13} className="spin" />}
               {actionLabel}
             </button>
-            {!view.updateNow.allowed && <div className="text-right text-[12px] text-ink-3">{blockedText(view.updateNow.blockedBy)}</div>}
-          </div>
-        )}
-      </div>
+          )
+        }
+        note={!view.updateNow.allowed && blockedText(view.updateNow.blockedBy)}
+      />
 
       <div className="mt-1 grid gap-2 empty:hidden">
         {notice && <Notice tone={view.notice === 'next_check' || view.notice === 'window' ? 'info' : 'warn'}>{notice}</Notice>}
@@ -408,7 +387,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         {update && <UpdateProgress update={update} recoveryRequired={recoveryRequired} />}
       </div>
 
-      {view.supportIssueUrl && <ReportRow s={s} />}
+      {view.supportIssueUrl && <ReportRow />}
 
       <UninstallRow s={s} />
 
@@ -437,10 +416,9 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         }
       >
         {confirmation.strong ? (
-          <div className="tone-warn flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-            <TriangleAlert size={16} className="mt-0.5 flex-none" />
-            <span className="text-ink">{confirmation.text}</span>
-          </div>
+          <Notice tone="warn" icon={<TriangleAlert size={16} />}>
+            {confirmation.text}
+          </Notice>
         ) : (
           <div>{confirmation.text}</div>
         )}
@@ -490,7 +468,7 @@ function UpdateProgress({ update, recoveryRequired }: { update: VoUpdateView; re
             <span />
           </div>
           {update.resumed && <div className="text-[12px] text-ink-3">{t('updates.progress.resumed')}</div>}
-          <div className="font-medium text-warn">{DONT_POWER_OFF}</div>
+          <div className="font-medium text-warn">{t('updates.dont_power_off')}</div>
         </RunningBox>
       ) : (
         <Notice tone={update.state === 'succeeded' ? 'good' : update.state === 'interrupted' ? 'warn' : 'bad'} onClose={() => dismissUpdate(update.id)}>
@@ -507,6 +485,9 @@ function UpdateProgress({ update, recoveryRequired }: { update: VoUpdateView; re
     </JobView>
   )
 }
+
+/** A line under a version, across the row. */
+const KVNote = ({ children }: { children: string }) => <span className="col-span-2 -mt-1 text-right text-[12px] text-ink-3">{children}</span>
 
 // The report the installer leaves in Klipper's log folder for a board it can't support yet, as the printer warnings
 // name it (installer/runtime/board_firmware.py).
@@ -550,7 +531,7 @@ function BoardsCard({ view }: { view: VoStatusView }) {
                   <div className="font-medium">{board.name}</div>
                   <div className="text-[12.5px] text-ink-3">{boardFirmwareText(board)}</div>
                 </div>
-                <span className={`pill ${BOARD_TONE[board.badge]} max-w-full flex-none py-0.5! whitespace-normal`}>{t(`updates.boards.badge.${board.badge}`)}</span>
+                <span className={`pill ${BOARD_TONE[board.badge]} max-w-full flex-none pill-sm whitespace-normal`}>{t(`updates.boards.badge.${board.badge}`)}</span>
               </div>
               {(explanation || board.shownDetail) && (
                 <div className="mt-1.5 text-ink-2">

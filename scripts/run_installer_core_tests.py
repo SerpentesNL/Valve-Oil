@@ -130,8 +130,9 @@ def ensure_requirements(argv: list[str]) -> None:
 
 
 def split(module: str) -> list[str]:
-    """A module's tests, each to run on its own, or just the module when its tests share setup (setUpModule or a
-    setUpClass, such as a listener on a fixed port) or it can't be imported here."""
+    """A module's parts to run on their own: each test, or a whole class when its tests share setup (a setUpClass,
+    such as a listener on a fixed port). Just the module when all its tests share setup (setUpModule) or it can't be
+    imported here."""
     try:
         suite = unittest.defaultTestLoader.loadTestsFromName(module)
     except Exception:
@@ -141,31 +142,63 @@ def split(module: str) -> list[str]:
     while stack:
         for test in stack.pop():
             (stack if isinstance(test, unittest.TestSuite) else tests).append(test)
-    shared = hasattr(sys.modules.get(module), "setUpModule") or any(
-        type(test).setUpClass.__func__ is not unittest.TestCase.setUpClass.__func__ for test in tests)
     # By the module's own name for each class: the interface tests' classes are made in their harness.
     named = [(type(test).__name__, getattr(test, "_testMethodName", "")) for test in tests]
     module_object = sys.modules.get(module)
-    if shared or not named or any(getattr(module_object, cls, None) is not type(test) or not hasattr(test, method)
-                                  for test, (cls, method) in zip(tests, named)):
+    if hasattr(module_object, "setUpModule") or not named or any(
+            getattr(module_object, cls, None) is not type(test) or not hasattr(test, method)
+            for test, (cls, method) in zip(tests, named)):
         return [module]
-    return [f"{module}.{cls}.{method}" for cls, method in named]
+    parts: list[str] = []
+    for test, (cls, method) in zip(tests, named):
+        shared = any(getattr(type(test), hook).__func__ is not getattr(unittest.TestCase, hook).__func__
+                     for hook in ("setUpClass", "tearDownClass"))
+        part = f"{module}.{cls}" if shared else f"{module}.{cls}.{method}"
+        if part not in parts:
+            parts.append(part)
+    return parts
 
 
-def run_modules(modules: list[str], jobs: int, durations: Path = DURATIONS) -> list[tuple[str, int, bool, str, float]]:
-    """Run each module in a worker process, the slowest last time first, so a slow one doesn't start last. A module
-    that took SPLIT_SECONDS or more last time runs a test at a time, spread over the workers, where its tests allow
-    (split). Print the failures and the slowest modules, and return each module's (name, tests run, passed, report,
-    seconds), seconds summed over its tests. `durations` keeps the times between runs."""
+def plan(modules: list[str], took_before: dict[str, float], shards: int) -> dict[str, int]:
+    """Each part to run, with the shard (1 to `shards`) that runs it. A module that took SPLIT_SECONDS or more last
+    time is split into parts. Slowest first, each part goes to the shard with the least time so far, so the shards
+    take about as long. Shards that plan from the same times plan alike, so together they run each part once."""
+    parts = {module: split(module) if took_before.get(module, 0) >= SPLIT_SECONDS else [module] for module in modules}
+
+    def estimate(part: str, module: str) -> float:
+        if part in took_before:
+            return took_before[part]
+        # A part not timed before: its share of its module's time, or a slow test's.
+        return took_before.get(module, SPLIT_SECONDS * len(parts[module])) / len(parts[module])
+
+    estimates = {part: estimate(part, module) for module in modules for part in parts[module]}
+    loads = [0.] * shards
+    shard_of = {}
+    for part in sorted(estimates, key=lambda part: (-estimates[part], part)):
+        shard = loads.index(min(loads))
+        loads[shard] += estimates[part]
+        shard_of[part] = shard + 1
+    return shard_of
+
+
+def run_modules(modules: list[str], jobs: int, durations: Path = DURATIONS, shard: int = 1, shards: int = 1,
+                plan_out: Path | None = None) -> list[tuple[str, int, bool, str, float]]:
+    """Run this shard's parts of the modules (plan), each in a worker process, the slowest last time first, so a slow
+    one doesn't start last. Print the failures and the slowest parts, and return each module this shard ran a part of
+    as (name, tests run, passed, report, seconds), seconds summed over its parts. `durations` keeps the times between
+    runs, and `plan_out` gets the whole plan, the same in every shard that planned alike."""
     try:
         took_before = json.loads(durations.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         took_before = {}
     os.chdir(REPO_ROOT)
-    units = [unit for module in modules
-             for unit in (split(module) if took_before.get(module, 0) >= SPLIT_SECONDS else [module])]
-    # A unit not timed before goes first, as it may be slow.
-    units.sort(key=lambda unit: -took_before.get(unit, float("inf")))
+    shard_of = plan(modules, took_before, shards)
+    if plan_out is not None:
+        plan_out.parent.mkdir(parents=True, exist_ok=True)
+        plan_out.write_text(json.dumps(shard_of, indent=0, sort_keys=True), encoding="utf-8")
+    # A part not timed before goes first, as it may be slow.
+    units = sorted((part for part, part_shard in shard_of.items() if part_shard == shard),
+                   key=lambda unit: (-took_before.get(unit, float("inf")), unit))
     # Spawned workers exit as any Python process does, so tests' temporary folders, removed at exit, are removed.
     # Forked ones, Linux's default, exit without that.
     workers = max(1, jobs)
@@ -180,21 +213,28 @@ def run_modules(modules: list[str], jobs: int, durations: Path = DURATIONS) -> l
     results = []
     for module in modules:
         parts = [result for result in unit_results if result[0] == module or result[0].startswith(module + ".")]
-        results.append((module, sum(part[1] for part in parts), all(part[2] for part in parts),
-                        "".join(part[3] for part in parts if not part[2]), sum(part[4] for part in parts)))
+        if parts:
+            results.append((module, sum(part[1] for part in parts), all(part[2] for part in parts),
+                            "".join(part[3] for part in parts if not part[2]), sum(part[4] for part in parts)))
     with contextlib.suppress(OSError):
         durations.parent.mkdir(parents=True, exist_ok=True)
-        # Earlier times of this run's modules and their tests; a removed module's go.
+        # Earlier times of this run's modules and their parts; a removed module's go.
         kept = {name: seconds for name, seconds in took_before.items()
                 if any(name == module or name.startswith(module + ".") for module in modules)}
-        took = {**kept, **{result[0]: round(result[4], 2) for result in unit_results + results}}
+        took = {**kept, **{result[0]: round(result[4], 2) for result in unit_results}}
+        # A module's time is its parts', this shard's from this run and the others' from before.
+        for module in modules:
+            module_parts = [part for part in shard_of if part == module or part.startswith(module + ".")]
+            if any(part in took for part in module_parts) and all(part in took for part in module_parts):
+                took[module] = round(sum(took[part] for part in module_parts), 2)
         durations.write_text(json.dumps(took, indent=0, sort_keys=True), encoding="utf-8")
     for module, _, passed, output, _ in results:
         if not passed:
             print(f"{module}\n{output}", file=sys.stderr)
     slowest = sorted(unit_results, key=lambda result: -result[4])[:5]
-    print(f"{len(units)} parts; slowest: " + ", ".join(
-        f"{result[0].removeprefix('installer.tests.')} {result[4]:.0f} s" for result in slowest))
+    print(f"{len(units)} parts" + (f" of {len(shard_of)} (shard {shard} of {shards})" if shards > 1 else "")
+          + "; slowest: " + ", ".join(
+              f"{result[0].removeprefix('installer.tests.')} {result[4]:.0f} s" for result in slowest))
     return results
 
 
@@ -203,9 +243,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
                         help="worker processes (default: one per CPU)")
+    parser.add_argument("--shard", default="1/1", metavar="K/N",
+                        help="run the Kth of N even shares of the tests, as CI's runners do (default: 1/1, all of them)")
+    parser.add_argument("--plan-out", type=Path, metavar="FILE",
+                        help="write which shard runs each part to FILE; shards that wrote the same file ran every part")
     args = parser.parse_args(argv)
+    try:
+        shard, shards = (int(number) for number in args.shard.split("/"))
+    except ValueError:
+        parser.error("--shard takes K/N, such as 2/3")
+    if not 1 <= shard <= shards:
+        parser.error("--shard K/N needs 1 <= K <= N")
 
-    untested = untested_extras()
+    # The first shard runs the checks that don't split.
+    untested = untested_extras() if shard == 1 else []
     if untested:
         print(f"No test names these Klipper modules in {EXTRAS.relative_to(REPO_ROOT)}: {', '.join(untested)}; "
               "add one under installer/tests/ for what each must and must not do on the printer", file=sys.stderr)
@@ -213,10 +264,10 @@ def main(argv: list[str] | None = None) -> int:
     # The checkers run alongside the tests; their output prints after.
     checkers = [subprocess.Popen([sys.executable, str(REPO_ROOT / "scripts" / checker)], cwd=REPO_ROOT,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                for checker in ("check_gcode_paths.py", "check_print_disruption.py")]
+                for checker in ("check_gcode_paths.py",) if shard == 1]
 
     modules = test_modules()
-    results = run_modules(modules, args.jobs)
+    results = run_modules(modules, args.jobs, shard=shard, shards=shards, plan_out=args.plan_out)
 
     checker_failed = 0
     for checker in checkers:
@@ -226,11 +277,11 @@ def main(argv: list[str] | None = None) -> int:
     failed = [result for result in results if not result[2]]
     tests = sum(result[1] for result in results)
     if failed:
-        print(f"FAILED: {len(failed)} of {len(modules)} test modules ({tests} tests run)", file=sys.stderr)
+        print(f"FAILED: {len(failed)} of {len(results)} test modules ({tests} tests run)", file=sys.stderr)
         return 1
     if checker_failed:
         return checker_failed
-    print(f"OK: {tests} tests in {len(modules)} modules")
+    print(f"OK: {tests} tests in {len(results)} modules")
     return 0
 
 

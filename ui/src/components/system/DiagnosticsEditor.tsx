@@ -4,6 +4,7 @@ import { CancelButton, Dialog, Segmented, Spinner, Toggle, confirm } from '../ui
 import { attempt } from '../toast'
 import { collectorPrinter, defaultMetric, deleteCard, evalCollectors, saveCard, type ChartAxis, type DiagnosticsCardConfig, type Metric } from './diagnostics-store'
 import { StateExplorer } from './StateExplorer'
+import { ColorInput } from '../settings/common'
 import { t } from '../../i18n'
 
 type Tab = 'card' | 'left' | 'right'
@@ -113,7 +114,7 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
   return (
     <div className="grid gap-3">
       <div className="grid gap-x-6 sm:grid-cols-2">
-        <SwitchRow label={t('system.diagnostics.editor.enable')} checked={axis.enabled} onChange={(v) => onChange({ ...axis, enabled: v })} />
+        <SwitchRow label={t('common.enable')} checked={axis.enabled} onChange={(v) => onChange({ ...axis, enabled: v })} />
         <SwitchRow label={t('system.diagnostics.editor.show_legend')} checked={axis.showLegend} onChange={(v) => onChange({ ...axis, showLegend: v })} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -130,7 +131,7 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
       <div className="section-label mt-1">{t('system.diagnostics.editor.metrics')}</div>
       <div className="grid gap-2">
         {axis.metrics.map((m, i) => (
-          <div key={i} className="min-w-0 rounded-xl bg-inset" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+          <div key={i} className="min-w-0 rounded-xl well">
             <div className="flex items-center gap-2 px-3 py-2">
               <button className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
                 {open === i ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
@@ -138,7 +139,7 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
                 <span className="min-w-0 flex-none truncate font-semibold">{m.name || t('system.diagnostics.editor.unnamed')}</span>
                 <span className="code min-w-0 flex-1 truncate text-ink-3">{m.collector}</span>
               </button>
-              <button className="iconbtn h-7 w-7" onClick={() => onChange({ ...axis, metrics: axis.metrics.filter((_, j) => j !== i) })} aria-label={t('system.diagnostics.editor.remove_named', { name: m.name })} title={t('common.remove')}>
+              <button className="iconbtn h-7 w-7" onClick={() => onChange({ ...axis, metrics: axis.metrics.filter((_, j) => j !== i) })} aria-label={t('common.remove_named', { name: m.name })} title={t('common.remove')}>
                 <Trash2 size={14} />
               </button>
             </div>
@@ -181,14 +182,14 @@ function MetricEditor({ metric, unit, onChange }: { metric: Metric; unit: string
   return (
     <div className="grid gap-3 border-t border-line px-3 py-3">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <Field label={t('system.diagnostics.editor.name')}>
+        <Field label={t('common.name')}>
           <input className="field" value={metric.name} onChange={(e) => onChange({ ...metric, name: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.line_color')}>
-          <input type="color" className="h-[34px] w-14 cursor-pointer rounded-lg border-0 bg-transparent p-0" value={metric.style.lineColor} onChange={(e) => style({ lineColor: e.target.value })} />
+          <ColorInput value={metric.style.lineColor} onChange={(e) => style({ lineColor: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.fill_color')}>
-          <input type="color" className="h-[34px] w-14 cursor-pointer rounded-lg border-0 bg-transparent p-0" value={metric.style.fillColor ?? metric.style.lineColor} onChange={(e) => style({ fillColor: e.target.value })} />
+          <ColorInput value={metric.style.fillColor ?? metric.style.lineColor} onChange={(e) => style({ fillColor: e.target.value })} />
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

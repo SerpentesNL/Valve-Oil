@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import ast
+import configparser
+import io
 import json
 import re
 import shlex
@@ -14,18 +17,22 @@ from typing import Callable, Mapping
 
 from . import klipper_cfg, messages, safety
 from .board_images import board_manifest_path, told_printer
+from .bundle_swap import fsync_path
 from .errors import ActivePrintError, InstallerError, PrinterStateError
 from .fs_atomic import atomic_delete, atomic_write_text
 from .firmware import detect_firmware, supported_printer
 from .manifest import load_manifest
 from .models import RuntimePaths
-from .process_restart import ProcessRestartError, read_printer_info
+from .process_restart import ProcessRestartError, read_printer_info, restart_klipper_service
 
 VALUE_T_RE = re.compile(r"^value_t(?P<tool>\d+)$")
 SAVED_VARIABLE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 MAX_SAVED_VARIABLE_VALUE_LENGTH = 96
 RUNTIME_STATE_FILE = "config/vo_runtime_state.json"
 SAVED_VARIABLE_VERIFY_MARKER = ".vo_saved_variables_verify_pending"
+# saved_variables.cfg as it was before a run's SAVE_VARIABLE, with the values the run saves, until the file is flushed
+# after it (recover_saved_variables).
+SAVED_VARIABLES_BEFORE_SAVE = ".vo_saved_variables_before_save.json"
 UrlOpenFn = Callable[..., object]
 # QIDI's start-up macro (INIT_GLOBALS) runs its Box check and RFID read 5 s after Klipper is ready and holds Klipper's
 # G-code queue until they finish, over a minute with one Box and spools loaded (issue 331). A SAVE_VARIABLE sent
@@ -545,12 +552,137 @@ def save_live_variables(
         elif _normalize_saved_string(current or "") == _normalize_saved_string(value):
             continue
         pending[name] = value
+    if not pending:
+        return pending
+    # Klipper's SAVE_VARIABLE writes saved_variables.cfg in place without fsync, so a power cut before the flush below
+    # can leave it empty. The file as it was, with what this run saves, is kept on storage until then.
+    _keep_before_save(paths, pending, urlopen=urlopen)
     for name, value in pending.items():
         if not _post_save_variable(paths, name, value, urlopen=urlopen):
             _wait_for_queued_save(paths, name, value, reporter=reporter, urlopen=urlopen)
-    if pending:
-        _verify_saved_values(paths, pending, urlopen=urlopen)
+    _verify_saved_values(paths, pending, urlopen=urlopen)
+    if _flush_saved_variables(paths):
+        atomic_delete(_before_save_path(paths))
     return pending
+
+
+def _flush_saved_variables(paths: RuntimePaths) -> bool:
+    """Klipper writes saved_variables.cfg without fsync. Flush it and its folder so a power cut later in the run
+    keeps what was just saved, and doesn't leave the file empty. Returns whether both were flushed."""
+    path = paths.config_root / "saved_variables.cfg"
+    for target in (path, path.parent):
+        try:
+            fsync_path(target)
+        except OSError:
+            # Klipper has the values; the copy kept before the save stays for the next run.
+            return False
+    return True
+
+
+def _before_save_path(paths: RuntimePaths) -> Path:
+    return paths.printer_data_root / SAVED_VARIABLES_BEFORE_SAVE
+
+
+def _keep_before_save(paths: RuntimePaths, values: Mapping[str, str], *, urlopen: UrlOpenFn) -> None:
+    """Write saved_variables.cfg as it is now, and the values about to be saved, flushed, beside the config folder. A
+    copy an earlier run left is put back first (recover_saved_variables), so the copy never holds a file that already
+    lost variables."""
+    path = _before_save_path(paths)
+    if path.exists():
+        recover_saved_variables(paths, urlopen=urlopen)
+        if path.exists():
+            raise SavedVariablePersistenceError("Saved variables an earlier run lost could not be put back yet.")
+    try:
+        text = (paths.config_root / "saved_variables.cfg").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SavedVariablePersistenceError("Could not read saved_variables.cfg before saving.") from exc
+    atomic_write_text(path, json.dumps({"schema_version": 1, "file": text, "values": dict(values)}, sort_keys=True)
+                      + "\n", mode=0o600, force_mode=True)
+
+
+def recover_saved_variables(paths: RuntimePaths, *, reporter=None,
+                            urlopen: UrlOpenFn = urllib.request.urlopen) -> None:
+    """Put back the saved variables a power cut took from saved_variables.cfg while Klipper's SAVE_VARIABLE wrote it.
+
+    The copy kept before the save (SAVED_VARIABLES_BEFORE_SAVE) holds the file as it was and the values the run saved.
+    When the file lacks any of their variables, it is written again, flushed, with every variable either holds and the
+    file's own values where both have one, and Klipper, which read the file without them when it started, restarts to
+    load it. The copy goes once Klipper has them all, or once the file already has them. While a print runs, or Klipper
+    can't say what it has, Klipper isn't restarted and the copy stays for the next run."""
+    path = _before_save_path(paths)
+    if not path.exists():
+        return
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        original, values = record["file"], record["values"]
+        if record.get("schema_version") != 1 or not isinstance(original, str) or not isinstance(values, dict):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError, UnicodeDecodeError):
+        # Written whole or not at all, so an unreadable copy isn't Valve Oil's to act on.
+        atomic_delete(path)
+        return
+    target = paths.config_root / "saved_variables.cfg"
+    try:
+        current_text = target.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        current_text = ""
+    except (OSError, UnicodeDecodeError):
+        current_text = ""
+    current = _klipper_variables(current_text)
+    wanted = {**_klipper_variables(original), **{str(name): _klipper_value(str(value))
+                                                 for name, value in values.items()}, **current}
+    if wanted.keys() <= current.keys():
+        atomic_delete(path)
+        return
+    atomic_write_text(target, _klipper_variables_text(wanted))
+    if reporter is not None:
+        reporter.line(messages.SAVED_VARIABLES_PUT_BACK)
+    try:
+        _, state = read_printer_info(paths.moonraker_url, urlopen=urlopen)
+    except ProcessRestartError:
+        return
+    if state != "ready":
+        # A Klipper that isn't running reads the file as it starts.
+        return
+    try:
+        safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen)
+        restart_klipper_service(paths, urlopen=urlopen)
+        live = read_live_saved_variable_names(paths, urlopen=urlopen)
+    except (ActivePrintError, PrinterStateError, ProcessRestartError, SavedVariablePersistenceError):
+        return
+    if wanted.keys() <= live:
+        atomic_delete(path)
+
+
+def _klipper_variables(text: str) -> dict[str, str]:
+    """saved_variables.cfg's variables as Klipper reads them, each with its text; none when it doesn't parse."""
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        return {}
+    return dict(parser.items("Variables")) if parser.has_section("Variables") else {}
+
+
+def _klipper_value(value: str) -> str:
+    """A SAVE_VARIABLE value as Klipper writes it to the file."""
+    try:
+        return repr(ast.literal_eval(value))
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return value
+
+
+def _klipper_variables_text(variables: Mapping[str, str]) -> str:
+    """saved_variables.cfg as Klipper's SAVE_VARIABLE writes it."""
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.add_section("Variables")
+    for name, value in sorted(variables.items()):
+        parser.set("Variables", name, value)
+    out = io.StringIO()
+    parser.write(out)
+    return out.getvalue()
 
 
 def _post_save_variable(paths: RuntimePaths, name: str, value: str, *, urlopen: UrlOpenFn) -> bool:

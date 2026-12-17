@@ -15,7 +15,7 @@ The screens are along the left, or along the bottom on a phone with the rest und
 - **Files** has the G-code files and the printer's configuration, with the editor and the G-code preview. Starting a print with a QIDI Box connected first matches each filament in the file to a loaded slot, or prints every filament from the external spool for that print.
 - **Control** has the toolhead, heaters, fans, lights, macros, and the speed and acceleration limits.
 - **Console** sends G-code and shows Klipper's replies. It works while Klipper is stopped, to read why.
-- **Tune** starts with **Full calibration**. It guides you through input shaper, phase correction where the printer has it, a full bed mesh, and the print Z offset, in that order, with the camera beside it. A warning after the toolhead firmware is flashed links straight to it. **Bed**, **Probe**, and **Motion** keep the individual tools below. **Bed** shows and calibrates the bed mesh, runs the [bed soak test](tools.md#bed-soak-test), and levels the bed. **Probe** runs probe accuracy and charts each sample, and has the [load-cell check](tools.md#nozzle-load-cell-check) and the endstops. **Motion** runs [Shake&Tune](tools.md#shaketune) and shows the toolhead's accelerometer live, on printers with a `[resonance_tester]` section. Each tool tab shows the camera beside its calibrations. The mesh's corners are named as you face the printer, and X0 Y0 is the front left on every supported printer.
+- **Tune** starts with **Full calibration**. It guides you through input shaper, phase correction where the printer has it, a full bed mesh, and the print Z offset, in that order, with the camera beside it. A warning after the toolhead firmware is flashed links straight to it. **Bed**, **Probe**, and **Motion** keep the individual tools below. **Bed** shows and calibrates the bed mesh, runs the [bed soak test](tools.md#bed-soak-test), and levels the bed, with the [bed screws](tools.md#bed-screws) check and its dial at each screw. **Probe** runs probe accuracy and charts each sample, and has the [load-cell check](tools.md#nozzle-load-cell-check) and the endstops. **Motion** runs [Shake&Tune](tools.md#shaketune) and shows the toolhead's accelerometer live, on printers with a `[resonance_tester]` section. Each tool tab shows the camera beside its calibrations. The mesh's corners are named as you face the printer, and X0 Y0 is the front left on every supported printer.
 - **History**, **Queue**, and **Timelapse** are past prints, Moonraker's job queue, and timelapse videos.
 - **System** shows the printer's load, each board's firmware, services (including `qidi-client`, QIDI's touchscreen app), logs, and [Diagnostics](#diagnostics).
 - **Settings** has the printer's name, color, and icon, the language, theme, [Printer settings](#printer-settings), cameras, temperature presets, which can also set the auxiliary fan's speed, [Add-ons](addons.md), [Network](#network), and **Klipper**, which chooses [QIDI's Klipper or Valve Oil's](klipper.md).
@@ -32,6 +32,16 @@ If a print needs attention while you edit, Home returns to its operating view so
 When Klipper stops, every screen stays as it was, and a strip across the top gives Klipper's error with **Firmware restart** and **Restart Klipper**.
 
 For a full calibration after installation, open **Tune → Full calibration**. It runs the same steps as the [VO screen's Settings → Calibration](vo-screen.md#full-calibration), one at a time, and shows the same progress while each runs. A step already done shows **Done**, and **Calibrate again** or **Mesh again** runs it again. Finally, start a print and adjust the *print* Z offset on **Home** while it prints. Don't use the probe's factory Z offset for that. If the connection drops before the printer confirms the bed mesh, check it in **Tune → Bed**, then choose **I checked the saved mesh**.
+
+## Your own macros
+
+**Control → Macros → New macro** adds a macro of your own, which runs from Control and Home like any other macro. Build it from **Steps**, such as Home, Move back and forth, Repeat, Heat, and Wait, and the G-code they send shows beside them. **Start from the relube example** builds one that runs each axis end to end to spread fresh grease. Or switch to **G-code** and write it as you would a `[gcode_macro]`, with Jinja, parameters, and variables. Pasting a whole `[gcode_macro NAME]` section, such as one you already use, takes its name, description, variables, and G-code. The pencil beside one of your macros opens it again.
+
+Saving loads the macro straight away, without restarting Klipper. If Klipper can't load one, Control and the editor show why, and your other macros and Klipper itself still load. A name that is already a printer command, such as `G28`, can't be taken.
+
+Your macros don't show and won't run from the screen or the console while a print is running or paused, since they could move the toolhead the print is using. The print's own G-code and other macros can still call them.
+
+They're kept in `vo-user-macros.cfg` in the config folder, in Klipper config syntax, so you can also edit them in **Files**. Send `VO_USER_MACROS_RELOAD` after editing the file by hand. Installs and updates leave the file as it is.
 
 ## Telling printers apart
 
@@ -61,7 +71,7 @@ Browsers don't offer to install it as an app, because the printer serves it over
 **Settings → Printer** has every Valve Oil [saved setting](settings.md#saved-settings), grouped as **Print start and end**, **Motors**, **Fans**, **QIDI Box**, **Alerts**, **Calibration**, and **Diagnostics**. Each is saved on the printer as soon as you change it, as `SAVE_VARIABLE` does, so it applies to every browser and the touchscreen. It takes effect at once unless it says it waits for Klipper to restart.
 
 - Settings the printer has no use for aren't shown. The X/Y homing guard, step-loss, and [fan](tools.md#max-4-fans) settings are only on the Max 4, and the QIDI Box settings need a Box.
-- A setting changed from its default says so, with **Reset to** and the default.
+- Turning on **Correct the position after a slip** turns the step-loss monitor on too, and the monitor stays on until it's turned off.
 - The **?** beside each setting opens its section of these docs.
 
 ## Network
@@ -71,7 +81,9 @@ Browsers don't offer to install it as an app, because the printer serves it over
 - **Join** beside a network moves the printer to it, after asking for its password when it has one, and turns on the touchscreen's Wi-Fi switch. The printer stays on the network it's on until the new one connects and gets an address. A wrong password, a network that's out of range, or one that doesn't connect within about a minute leaves it on the network it was on, and the section says why.
 - When the page reaches the printer over Wi-Fi, it loses the printer during a join. If the join works, the printer has a new address on the new network, which the section shows when the page can still reach the printer, as over Ethernet. Otherwise, look for the printer on the new network, such as in your router's list of devices or on the touchscreen's Wi-Fi page. If the join fails, the printer is back within two minutes and the section says why.
 - Valve Oil UI doesn't join hidden, enterprise, or WEP networks.
-- It doesn't scan or join while a print is running or paused.
+- It doesn't scan, join, or turn Wi-Fi off or on while a print is running or paused.
+- The switch on the **Wi-Fi** row turns the printer's Wi-Fi off and on, the same as the touchscreen's Wi-Fi switch and the one on the VO screen's **Settings → Network**. It's there to turn Wi-Fi off only while the printer is connected over Ethernet, so it can't take the printer off your network, and to turn Wi-Fi on whenever it's off. Wi-Fi stays off after a restart. With the VO screen on the touchscreen, a printer that starts without an Ethernet connection keeps Wi-Fi on. QIDI's touchscreen app turns Wi-Fi off at every start while its switch is off, Ethernet or not, so plug in Ethernet or turn Wi-Fi on before unplugging the cable.
+- If the page reached the printer at its Wi-Fi address, turning Wi-Fi off loses it there, and the section links to its Ethernet address.
 
 ## Password
 
@@ -87,7 +99,7 @@ The console button at the top of every screen, or Ctrl+\`, opens a shell on the 
 
 - Select text and press Ctrl+Shift+C, or Cmd+C on a Mac, to copy it. Ctrl+Shift+V or Cmd+V pastes, and right-clicking has both. Ctrl+C stops the running command. Pasting more than one line shows the lines first, so you can run them, paste them without running, or cancel.
 - As you type at the prompt, the console suggests commands from Valve Oil's list of printer commands and from your shell history. Tab or → takes the suggestion. Bash's own Tab completion works whenever no suggestion is showing.
-- Commands that restart Klipper are marked **Stops a print**. During a print, running one from the suggestions or the quick commands asks first. A command you type yourself runs straight away, as over SSH.
+- Commands that restart Klipper are marked **Stops a print**. During a print, printing or paused, running one asks first, whether you typed it, ran it with **Paste and run**, picked it from the suggestions, or ran it from the quick commands. Inside a program that takes over the screen, such as `nano` or `top`, Enter goes straight through.
 - The quick commands along the bottom of the window run common commands, such as following `klippy.log` or showing disk use. **Add** saves your own, which every browser then shows.
 - The shell keeps running for 10 minutes after you close or reload the page, and the same browser picks it up again with what it showed. **Disconnect** ends it straight away. After 30 minutes without typing, the console asks for the password again, unless it's QIDI's default, and whatever you started keeps running meanwhile. Installing a Valve Oil update ends open shells.
 - Three wrong passwords in a row make the console wait 30 seconds before the next try. Up to four shells can run at once.
@@ -105,7 +117,7 @@ The touchscreen can still show its own prompt after you've answered in Valve Oil
 
 ## Language
 
-Valve Oil UI is in English, Spanish, and Russian. It starts in your browser's language when it has it, and in English otherwise. **Settings → General → Language** picks another, kept in that browser. Fluidd's language is set in Fluidd.
+Valve Oil UI is in English, Spanish, Hungarian, and Russian. It starts in your browser's language when it has it, and in English otherwise. **Settings → General → Language** picks another, kept in that browser. Fluidd's language is set in Fluidd.
 
 Only Valve Oil UI's own text changes language. What the printer writes stays in English, such as Klipper's messages, the console, printer warnings, QIDI Box errors, and update messages. Macro, command, file, and product names stay as they are.
 
@@ -122,7 +134,7 @@ The **Updates** screen has everything the **Valve Oil** section of Fluidd's Sett
 - **Check now** checks for updates straight away and installs nothing, whether or not automatic updates are on. See [Automatic updates](install.md#automatic-updates).
 
 - While an update runs, a banner on every screen says not to turn the printer off. The page reconnects by itself when the printer's services come back.
-- **Report a problem** downloads a support bundle and opens a GitHub bug report. See [Reporting a problem](troubleshooting.md#reporting-a-problem).
+- **Report a problem** has **Download support bundle**, and **Open an issue**, which has you download the bundle before it opens a GitHub bug report. See [Reporting a problem](troubleshooting.md#reporting-a-problem).
 - **Uninstall** runs the same [uninstall](install.md#uninstall) as the installer, without the questions, and puts QIDI's firmware back on the boards. Fluidd's **Valve Oil** settings don't have it.
 - A QIDI firmware update that stopped part way says where, with **Continue the update**.
 - A board Valve Oil doesn't support yet has **Open a support issue** and **Download the report**. See [Boards Valve Oil doesn't support yet](install.md#boards-valve-oil-doesnt-support-yet).
@@ -131,7 +143,7 @@ The **Updates** screen has everything the **Valve Oil** section of Fluidd's Sett
 
 **System → Diagnostics → Fault check** reads the printer's logs for faults Valve Oil knows of, and says for each one what happened and what to do. Pick how far back to look (**Since Klipper started**, **Last 24 hours**, or **Whole log**), then press **Check the logs**. It runs at low priority, so it doesn't slow a print.
 
-**Download report** saves what it found, to attach to an issue. **Download support bundle** downloads the printer's logs with that report. What each finding means is in [Diagnostics](troubleshooting.md#diagnostics).
+**Download report** saves what it found, to attach to an issue. **Download support bundle** downloads the printer's logs with that report, and **Open an issue** opens a bug report for it, as on the Updates screen. What each finding means is in [Diagnostics](troubleshooting.md#diagnostics).
 
 ## What the installer does
 

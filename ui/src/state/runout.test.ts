@@ -1,18 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { backupCommand, backupSource, moveBackup, runoutStatus } from './runout'
+import { backupCommand, backupSource, moveBackup, resumeSlot, retryOffered, runoutStatus, tangledSlots, type ResumeBox } from './runout'
+import { qidiBoxSlotLabel, type QidiBoxSlot } from '../qidi/qidi-box'
 
 // vo_box_runout_continue as Klipper reports it after 1C, T2's PETG slot, ran out with 2D holding the same filament.
 const BOX = { runout: true, source: 'box', tool: 2, runout_slot: 2, family: 'PETG', choices: [7, 16], suggested: 7, continuing: -1, error: '' }
 // After the external spool ran out with a Box connected and no filament set for it.
 const EXTERNAL = { runout: true, source: 'external', tool: 0, runout_slot: 16, family: '', choices: [0, 1, 4], suggested: -1, continuing: -1, error: '' }
+// After the Box couldn't feed 1C, T2's PETG slot, as from a tangled spool: 1C is marked Tangled and isn't offered, and
+// neither is the external spool.
+const TANGLED = { ...BOX, cause: 'tangled', choices: [7], tangled: [2] }
 
 describe('runoutStatus', () => {
   it("carries the printer's choices, in order, with the one the runout setting would pick", () => {
-    expect(runoutStatus(BOX, 'paused')).toEqual({ source: 'box', slot: 2, tool: 2, family: 'PETG', choices: [7, 16], suggested: 7, continuing: null, error: '' })
+    expect(runoutStatus(BOX, 'paused')).toEqual({ source: 'box', cause: 'runout', slot: 2, tool: 2, family: 'PETG', choices: [7, 16], suggested: 7, continuing: null, error: '' })
   })
 
   it('takes an external spool runout, with no family when its filament has no type', () => {
-    expect(runoutStatus(EXTERNAL, 'paused')).toEqual({ source: 'external', slot: 16, tool: 0, family: '', choices: [0, 1, 4], suggested: null, continuing: null, error: '' })
+    expect(runoutStatus(EXTERNAL, 'paused')).toEqual({ source: 'external', cause: 'runout', slot: 16, tool: 0, family: '', choices: [0, 1, 4], suggested: null, continuing: null, error: '' })
+  })
+
+  it("takes a pause QIDI's Box caused when it couldn't feed the slot as a tangle, and anything else as a runout", () => {
+    expect(runoutStatus(TANGLED, 'paused')).toMatchObject({ source: 'box', cause: 'tangled', slot: 2, choices: [7] })
+    expect(runoutStatus({ ...BOX, cause: 'runout' }, 'paused')?.cause).toBe('runout')
+    expect(runoutStatus({ ...BOX, cause: 'something new' }, 'paused')?.cause).toBe('runout')
   })
 
   it('reports the slot loading, the external spool among them, and why the last continue failed', () => {
@@ -31,6 +41,56 @@ describe('runoutStatus', () => {
     expect(runoutStatus({ ...BOX, runout: false }, 'paused')).toBeNull()
     expect(runoutStatus({ ...BOX, runout_slot: -1 }, 'paused')).toBeNull()
     expect(runoutStatus(undefined, 'paused')).toBeNull()
+  })
+})
+
+describe('tangledSlots', () => {
+  it('reads the Box slots marked Tangled, and none from an older Valve Oil', () => {
+    expect(tangledSlots(TANGLED)).toEqual([2])
+    expect(tangledSlots({ tangled: [0, 5, 16, -1, '3', 1.5] })).toEqual([0, 5])
+    expect(tangledSlots(BOX)).toEqual([])
+    expect(tangledSlots(undefined)).toEqual([])
+  })
+})
+
+describe('Resume after a runout', () => {
+  const slot = (index: number, present: boolean): QidiBoxSlot => ({ index, label: qidiBoxSlotLabel(index), present, filamentId: null, name: null, type: null, vendor: null, color: null, minTemp: null, maxTemp: null, boxMaxTemp: null, reading: false })
+  /** The Box with filament at the given inlets, T2 on `t2`, and `loaded` at the toolhead. */
+  const box = (present: number[], t2: number, loaded: number | null = null): ResumeBox => ({
+    slots: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => slot(i, present.includes(i))),
+    toolMap: { 0: 0, 1: 1, 2: t2 },
+    loadedSlot: loaded,
+    toolheadFilament: loaded != null,
+  })
+  const r = (status: Record<string, unknown>) => runoutStatus(status, 'paused')!
+
+  it("carries on from the tool's slot, or the slot that ran out when QIDI hasn't recorded one", () => {
+    expect(resumeSlot(r(BOX), { 2: 2 })).toBe(2)
+    expect(resumeSlot(r(BOX), { 2: 5 })).toBe(5)
+    expect(resumeSlot(r(BOX), {})).toBe(2)
+    expect(resumeSlot(r({ ...BOX, tool: -1 }), { 2: 5 })).toBe(2)
+  })
+
+  it('shows after a Box runout only once the slot that ran out has a spool the printer doesn’t already offer', () => {
+    expect(retryOffered(r(BOX), box([7], 2))).toBe(false)
+    expect(retryOffered(r(BOX), box([2, 7], 2))).toBe(true)
+    expect(retryOffered(r({ ...BOX, choices: [7, 2, 16] }), box([2, 7], 2))).toBe(false)
+  })
+
+  it("shows after a tangle while the tangled slot's filament is still there to free", () => {
+    expect(retryOffered(r(TANGLED), box([2, 7], 2, 2))).toBe(true)
+  })
+
+  it('shows once a Box load during the pause moved the tool to a slot now at the toolhead', () => {
+    // The operator loaded 2B (5) from the Box card, which saved value_t2 = slot5.
+    expect(retryOffered(r(BOX), box([5, 7], 5, 5))).toBe(true)
+    expect(retryOffered(r(TANGLED), box([2, 5, 7], 5, 5))).toBe(true)
+    // Not before that slot reaches the toolhead.
+    expect(retryOffered(r(BOX), box([5, 7], 5))).toBe(false)
+  })
+
+  it('always shows after an external spool runout', () => {
+    expect(retryOffered(r(EXTERNAL), box([], 16))).toBe(true)
   })
 })
 

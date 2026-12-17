@@ -5,14 +5,15 @@ import { t, locale, type MessageKey } from '../../../i18n'
 import { Dialog, Field, MenuButton, Segmented, Toggle } from '../../../components/ui'
 import { builtIn, SETTINGS_OPTIONS, REQUIRED, type Panel, type WidgetId, type WidgetSettings } from '../model'
 import type { HomeEditorController } from './controller'
+import { tabKeyTarget } from '../../grid'
 
 export const widgetLabel = (id: WidgetId) => t(`home.editor.widgets.${id}` as MessageKey)
 export const panelLabel = (tabs: WidgetId[]) => new Intl.ListFormat(locale(), { style: 'short', type: 'conjunction' }).format(tabs.map(widgetLabel))
 const viewLabel = (c: HomeEditorController) => t(`home.editor.${c.session.active}` as MessageKey)
 
-function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, disabled = false, className = '' }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; disabled?: boolean; className?: string }) {
+function Button({ children, onClick, icon, primary = false, danger = false, label, compact = false, disabled = false }: { children?: ReactNode; onClick: () => void; icon?: ReactNode; primary?: boolean; danger?: boolean; label?: string; compact?: boolean; disabled?: boolean }) {
   const name = label ?? (compact && typeof children === 'string' ? children : undefined)
-  return <button type="button" disabled={disabled} className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''} ${className}`}
+  return <button type="button" disabled={disabled} className={`btn ${primary ? 'btn-primary' : danger ? 'btn-danger' : ''} ${compact ? 'home-editor-compact' : ''}`}
     onClick={onClick} title={name} aria-label={name}>
     {icon}{children && <span className="home-editor-button-text">{children}</span>}
   </button>
@@ -39,7 +40,7 @@ export function layoutMenuItems(c: HomeEditorController) {
 export function HomeLayoutMenuButton({ controller: c }: { controller: HomeEditorController }) {
   // A typed value stays uncommitted when focus moves here, so Edit Home can refuse to start over it.
   return <span className="contents" data-home-edit-entry data-home-layout-menu>
-    <MenuButton label={t('home.editor.view')} button={<LayoutDashboard size={17} />} items={layoutMenuItems(c)} />
+    <MenuButton label={t('home.editor.view')} title={t('home.editor.view')} button={<LayoutDashboard size={17} />} items={layoutMenuItems(c)} />
     <Message controller={c} quiet />
   </span>
 }
@@ -153,10 +154,9 @@ function EditorTabs({ controller: c, panel }: { controller: HomeEditorController
   const bodyId = c.frames.get(panel.id)?.querySelector<HTMLElement>('.dashboard-group-body')?.id
   const select = (widget: WidgetId) => c.setActiveTab(panel.id, widget)
   const key = (event: KeyboardEvent, widget: WidgetId) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    const next = tabKeyTarget(event.key, panel.tabs.indexOf(widget), panel.tabs.length)
+    if (next == null) return
     event.preventDefault(); event.stopPropagation()
-    const index = panel.tabs.indexOf(widget)
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? panel.tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : panel.tabs.length - 1)) % panel.tabs.length
     select(panel.tabs[next])
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
   }

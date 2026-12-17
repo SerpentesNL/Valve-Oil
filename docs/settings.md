@@ -11,19 +11,22 @@ Set with `SAVE_VARIABLE VARIABLE=<name> VALUE=<value>`. They survive restarts an
 | Setting | Default | What it does |
 |---|---|---|
 | [`vo_keep_loaded_between_prints`](print-start.md#end-of-print-filament) | `1` | `1` keeps Box filament loaded after a print; `0` cuts and unloads it. |
-| [`vo_polar_cooler_attached`](print-start.md#polar-cooler) | `0` | `1` says a polar cooler is plugged in, so Valve Oil UI's print dialog offers it. Klipper can't tell on its own. |
+| [`vo_polar_cooler_attached`](print-start.md#polar-cooler) | `1` | `0` says no polar cooler is plugged in, so the print dialog and the fan controls don't offer it. Klipper can't tell on its own. Max 4 and Plus 5 only. |
 | [`vo_start_bed_mesh_profile`](print-start.md#reuse-a-saved-bed-mesh) | `""` | A profile name loads that saved bed mesh at print start; empty measures a fresh mesh. Quote it: `VALUE='"default"'`. |
 | [`vo_staggered_start_heating`](print-start.md#staggered-heating) | `0` | `1` heats the bed, chamber, then nozzle in turn. Needs current start G-code. |
 | [`vo_staggered_start_heating_dwell_seconds`](print-start.md#staggered-heating) | `10` | Pause between staggered heating stages, in seconds. |
 | [`vo_chamber_heat_aux_fan`](print-start.md#auxiliary-fan-while-heating-the-chamber) | `50` | The auxiliary fan's speed in % while print start waits for the chamber: `0`, `25`, `50`, `75`, or `100`. `0` leaves the fan as it is. Max 4, Plus 5, and Q2. |
 | [`vo_pause_timeout_hours`](print-start.md#long-pauses) | `72` | Hours a print can sit paused before it's cancelled. |
 | [`vo_bed_mesh_fade_end`](print-start.md#bed-mesh-fade) | `10` | Height in mm by which the bed mesh fades out, from 1 mm. `0` applies the mesh at every height, as QIDI does. Values above `0` and below `5` count as `5`. Takes effect when Klipper next restarts. |
+| [`vo_bed_mesh_min`](print-start.md#bed-mesh-area-and-probe-points) | Unset | The bed mesh's lowest X and Y in mm, as `[30,30]`. Unset, the `mesh_min` in `printer.cfg` is used. Takes effect when Klipper next restarts. |
+| [`vo_bed_mesh_max`](print-start.md#bed-mesh-area-and-probe-points) | Unset | The bed mesh's highest X and Y in mm, as `[290,290]`. Unset, the `mesh_max` in `printer.cfg` is used. Takes effect when Klipper next restarts. |
+| [`vo_bed_mesh_probe_count`](print-start.md#bed-mesh-area-and-probe-points) | Unset | Probe points along X and Y, as `[9,9]`. Unset, the `probe_count` in `printer.cfg` is used. Takes effect when Klipper next restarts. |
 | [`vo_motors_off_minutes`](print-start.md#motors-off-between-prints) | `5` | Minutes with nothing running, unless a print is running or paused, before the motors turn off: `5`, `10`, `30`, or `60`. `0` leaves them on until QIDI's 12-hour idle timeout, and on the Q2, whose idle timeout leaves the motors on, until a print ends or is cancelled. |
 | [`vo_box_link_monitor`](troubleshooting.md#box-link-monitor) | `0` | `1` records Box disconnect details to `vo_box_link.log`. |
 | [`vo_homing_guard`](fixes.md#xy-homing-grinding-into-the-frame) | `1` | `0` stops the guard that checks each X and Y touch is armed before it moves and ends one grinding into the frame. Max 4 only. |
 | [`vo_step_loss_monitor`](tools.md#xy-step-loss-monitor) | `1` | Pauses the print and warns when an X or Y motor slips, and cancels it during print start. `0` turns it off. Max 4 only. |
-| [`vo_step_loss_recovery`](tools.md#correcting-the-position-after-a-slip) | `0` | With the step-loss monitor on, `1` corrects the toolhead position after a print's first slip and keeps printing instead of pausing. Max 4 only. |
-| [`vo_hotend_fan_pin`](tools.md#max-4-fans) | `"thr:pa15"` | The toolhead board pin the hotend fan is on: `thr:pa15`, QIDI's, or `thr:pb10`. Unset, the pin in `printer.cfg` is used. Quote it: `VALUE='"thr:pb10"'`. Takes effect when Klipper next restarts. Max 4 only. |
+| [`vo_step_loss_recovery`](tools.md#correcting-the-position-after-a-slip) | `0` | `1` corrects the toolhead position after a print's first slip and keeps printing instead of pausing. It keeps the step-loss monitor on, whatever `vo_step_loss_monitor` says. Max 4 only. |
+| [`vo_hotend_fan_pin`](tools.md#max-4-fans) | `"thr:pa15"` | The toolhead board pin the hotend fan is on: `thr:pa15`, QIDI's, or `thr:pb10`. Unset, the pin in `printer.cfg` is used, and saved here when it's `THR:PB10`. Quote it: `VALUE='"thr:pb10"'`. Takes effect when Klipper next restarts. Max 4 only. |
 | [`vo_board_fan_speed`](tools.md#max-4-fans) | `60` | The mainboard fan's speed in %, from `60`, QIDI's, to `100`. Unset, the speed in `printer.cfg` is used. Max 4 only. |
 | [`vo_resonance_sweep`](tools.md#input-shaper-calibration) | `1` | `0` runs QIDI's resonance test for input shaper calibration instead of the newer sweeping one. |
 | [`vo_box_humidity_warning`](qidi-box.md#box-humidity) | `1` | `0` stops the console line and printer warning when a print takes a QIDI Box slot whose filament takes up moisture while that Box is humid. |
@@ -44,6 +47,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 |---|---|
 | [`VO_PRINT_CHOICE FILE= [MESH_PROFILE=] [POLAR_COOLER=0\|1]`](print-start.md#mesh-and-polar-cooler-for-one-print) | Chooses the bed mesh (a saved mesh's name, or `""` for an adaptive mesh) and the polar cooler for the next print of `FILE`, as Valve Oil UI's print dialog does. Only that print uses it. `CLEAR=1` drops it. Not during a print. |
 | [`VO_PROBE_OFFSET_ACKNOWLEDGE`](print-start.md#the-probes-z-offset) | Acknowledges that Valve Oil reset the probe's Z offset to QIDI's value, so prints can start again. |
+| [`VO_USER_MACROS_RELOAD`](valve-oil-ui.md#your-own-macros) | Loads your own macros from `vo-user-macros.cfg` again without restarting Klipper, and lists any it couldn't load with the reason. Valve Oil UI sends it when you save a macro. |
 | [`VO_KLIPPER [USE=VALVE_OIL\|QIDI]`](klipper.md#turning-it-on-and-off) | Says which Klipper is chosen and running, or switches between QIDI's Klipper and Valve Oil's, restarting Klipper. Not during a print. |
 | [`VO_BOX_MOTION`](qidi-box.md#load-and-unload-speed) | Shows or sets QIDI Box load and unload speeds, for all slots or one. |
 | [`VO_BOX_SLOT_JOG SLOT= DISTANCE=`](qidi-box.md#moving-a-slot-by-hand) | Moves a QIDI Box slot's filament in or out by a set distance. |
@@ -56,6 +60,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_BOX_RFID_TEST SLOT= ACTION=SCAN\|WRITE`](qidi-box.md#writing-spool-tags) | Diagnostic: lists the tags a QIDI Box reader sees, or writes one with every option. |
 | [`VO_BOX_BACKUPS SLOT= ORDER=`](qidi-box.md#choosing-backups) | Sets the backup order for a QIDI Box slot. `SLOT=0 ORDER=3,1` uses 1D then 1B for 1A. `ORDER=clear` removes the order. |
 | [`VO_RUNOUT_CONTINUE SLOT=`](qidi-box.md#when-a-slot-runs-out-during-a-print) | Continues a print paused because a QIDI Box slot or the external spool ran out, from the given Box slot or the external spool (16), for the rest of the print. |
+| [`VO_BOX_TANGLE_CLEAR SLOT=`](qidi-box.md#when-a-spool-is-tangled) | Clears a QIDI Box slot's **Tangled** mark once its spool turns freely. |
 | [`VO_CUT_FILAMENT`](qidi-box.md#cutting-the-filament) | Cuts the filament at the toolhead, at any nozzle temperature, homing X and Y first if needed. Not during a print. |
 | [`UNLOAD_FILAMENT_CONTROL SLOT= COLD=`, `EJECT_FILAMENT_CONTROL SLOT= COLD=`](qidi-box.md#unloading-and-ejecting-cold) | QIDI's Box unload and eject, and the external spool's unload, run without heating the nozzle between prints, the default; `COLD=0` heats as QIDI does. `COLD=1` is refused during a print. |
 | [`VO_LIGHT_EFFECT EFFECT= [RED= GREEN= BLUE=] [BRIGHTNESS=] [SPEED=] [DIRECTION=]`](valve-oil-ui.md#the-rgb-light) | Sets the RGB light's effect on the Max 4, Plus 5, and Smart 5: `solid`, `breathe`, `flow`, `rainbow`, `comet`, `spread`, or `flash`, or `status` for QIDI's status light, `off`, or `on` for the last effect. Colors are 0 to 255, brightness 0 to 100, speed `slow`, `normal`, or `fast`, and direction 0 or 1. What it leaves out stays as it was. |
@@ -71,7 +76,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_BED_DRY TEMP= HOURS=`](tools.md#drying-filament-on-the-bed) | Dries filament on the bed between prints, 40 to 100 °C for 1 to 24 hours. Homing and print starts are refused while it runs. |
 | [`VO_BED_DRY_STOP`](tools.md#drying-filament-on-the-bed) | Stops drying filament on the bed and turns the bed and chamber off. |
 | [`VO_PROBE_ACCURACY_CENTER`](tools.md) | Probe accuracy at the bed center. |
-| [`VO_CORNER_BED_SCREW_CHECK`](tools.md) | Levels, then shows bed screw adjustments. |
+| [`VO_CORNER_BED_SCREW_CHECK`](tools.md#bed-screws) | Levels, then shows bed screw adjustments. |
 | [`COMPARE_BELTS_RESPONSES`, `AXES_SHAPER_CALIBRATION`, `CREATE_VIBRATIONS_PROFILE`, `AXES_MAP_CALIBRATION`, `EXCITATE_AXIS_AT_FREQ`](tools.md#shaketune) | Shake&Tune's tools. Results are in `config/vo_shaketune/`. |
 | [`VO_SHAKETUNE_APPLY AXIS= SHAPER= FREQ=`](tools.md#shaketune) | Sets an input shaper for one axis, to save with the pending changes. Valve Oil UI's **Apply** uses it. |
 | [`VO_SHAKETUNE_HOLD AXIS= FREQUENCY= [DURATION=120]`](tools.md#shaketune) | Shakes X or Y at one frequency for up to 2 minutes. Valve Oil UI's **Shake** uses it. |

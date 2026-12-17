@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Cog, Play, Power, PowerOff, RotateCw, Square, Zap } from 'lucide-react'
-import { Card, Empty, Spinner, confirm } from '../ui'
+import { Card, Empty, Spinner, confirm, Notice } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, printer, usePrinter } from '../../state/printer'
 import { isActive, useJobActive } from '../../state/job'
@@ -138,11 +138,11 @@ function ServiceRow({ name, active, sub, printing, locked }: { name: string; act
     if (result !== 'blocked') refreshSystemInfo()
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-inset px-3 py-2.5" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl well px-3 py-2.5">
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex flex-wrap items-center gap-2">
           <span className="code font-semibold text-ink">{name}</span>
-          <span className={`pill ${serviceTone(active)} py-0.5 text-[11.5px]`}>
+          <span className={`pill ${serviceTone(active)} pill-sm text-[11.5px]`}>
             {active}
             {sub && sub !== active ? ` (${sub})` : ''}
           </span>
@@ -207,7 +207,7 @@ function KlipperCard({ printing }: { printing: boolean }) {
     </button>
   )
   return (
-    <Card title="Klipper" icon={<Zap size={15} />} aside={<span className={`pill ${klippy === 'ready' ? 'tone-good' : klippy === 'startup' ? 'tone-warn' : 'tone-bad'} py-0.5 text-[11.5px]`}>{klippy}</span>}>
+    <Card title="Klipper" icon={<Zap size={15} />} aside={<span className={`pill ${klippy === 'ready' ? 'tone-good' : klippy === 'startup' ? 'tone-warn' : 'tone-bad'} pill-sm text-[11.5px]`}>{klippy}</span>}>
       {klippy !== 'ready' && message && <pre className="code m-0 mb-3 max-h-48 overflow-auto rounded-lg bg-inset p-2.5 whitespace-pre-wrap">{message}</pre>}
       <div className="grid gap-2 sm:grid-cols-2">
         {connected ? (
@@ -239,7 +239,7 @@ function HostPowerCard({ printing, updating }: { printing: boolean; updating: bo
   return (
     <Card title={t('system.overview.host.title')} icon={<Power size={15} />}>
       <p className="mt-0 mb-3 text-ink-3">{t('system.services.host.about')}</p>
-      {updating && <p className="tone-warn mb-3 rounded-lg px-3 py-2 text-[13px]">{t('system.services.host.update_locked')}</p>}
+      {updating && <Notice tone="warn" icon={false} className="mb-3 text-[13px]">{t('system.services.host.update_locked')}</Notice>}
       <div className="grid gap-2 sm:grid-cols-2">
         <button className="btn btn-danger" disabled={updating} onClick={() => go('reboot')}>
           <RotateCw size={15} /> {t('system.services.host.reboot')}

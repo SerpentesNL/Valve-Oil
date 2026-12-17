@@ -1,16 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Dialog } from '../ui'
-import { useObject, usePrinter } from '../../state/printer'
+import { useObject, usePrinter, useKlippyReady } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { send } from '../control/common'
 import { FLUIDD, useDbItem } from '../../state/database'
-import { prettyName } from '../../lib/format'
 import { createStore, useStore } from '../../lib/store'
 import { useUiSetting } from '../settings/fluidd'
 import { gcode } from '../control/gcode'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
+import { acceptedScrews, configScrews } from './calibrate'
+import { useWidth } from './common'
+import { ScrewMap, type ScrewState } from './ScrewMap'
 
 type Helper = 'manual' | 'screws'
 const helperOpen = createStore<Record<Helper, boolean>>({ manual: false, screws: false })
@@ -36,7 +38,7 @@ export function ManualProbeDialog() {
   const active = !!mp.is_active
   const [open, setOpen] = useAutoOpen('manual', active)
   const printing = useJobActive()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [distances] = useDbItem<number[]>(FLUIDD, 'uiSettings.general.zAdjustDistances', [0.005, 0.01, 0.025, 0.05])
   const offsets = [...new Set([1, 0.1, ...distances])].sort((a, b) => b - a)
   const fmt = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : '—')
@@ -51,16 +53,7 @@ export function ManualProbeDialog() {
       open={open}
       onClose={() => setOpen(false)}
       title={t('tune.shared.manual_probe')}
-      footer={
-        <>
-          <button className="btn btn-danger" onClick={() => (send('ABORT'), setOpen(false))}>
-            {t('tune.shared.abort')}
-          </button>
-          <button className="btn btn-primary" onClick={() => send('ACCEPT')}>
-            {t('tune.shared.accept')}
-          </button>
-        </>
-      }
+      footer={<HelperFooter close={() => setOpen(false)} />}
     >
       <p className="mt-0 text-ink-2">{t('tune.helpers.manual_hint')}</p>
       <div className="grid grid-cols-3 gap-2">
@@ -103,55 +96,70 @@ export function ManualProbeDialog() {
   )
 }
 
-/** Klipper's BED_SCREWS_ADJUST helper: the paper test at each screw. */
+/** Klipper's BED_SCREWS_ADJUST helper: the paper test at each screw, with the bed and where the nozzle waits. */
 export function BedScrewsDialog() {
   const bs = useObject('bed_screws')
   const cfg = usePrinter((s) => s.settings.bed_screws) as Record<string, unknown> | undefined
   const active = !!bs.is_active
   const [open, setOpen] = useAutoOpen('screws', active)
-  const screws: string[] = []
-  for (let i = 1; cfg?.[`screw${i}`]; i++) screws.push((cfg[`screw${i}_name`] as string | undefined) || t('tune.helpers.screw_n', { n: i }))
-  const current = typeof bs.current_screw === 'number' ? bs.current_screw : 0
-  const accepted = typeof bs.accepted_screws === 'number' ? bs.accepted_screws : 0
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const screws = configScrews(cfg)
   const total = screws.length || 1
+  const current = typeof bs.current_screw === 'number' ? bs.current_screw : 0
+  const accepted = Math.max(0, typeof bs.accepted_screws === 'number' ? bs.accepted_screws : 0)
+  const done = acceptedScrews(current, accepted, total)
+  const state = (i: number): ScrewState => (i === current ? { kind: 'here' } : done.has(i) ? { kind: 'accepted' } : { kind: 'idle' })
   return (
     <Dialog
       open={open}
       onClose={() => setOpen(false)}
+      size="wide"
       title={t('tune.shared.bed_screws_adjust')}
       footer={
-        <>
-          <button className="btn btn-danger" onClick={() => (send('ABORT'), setOpen(false))}>
-            {t('tune.shared.abort')}
-          </button>
+        <HelperFooter close={() => setOpen(false)}>
           <button className="btn" onClick={() => send('ADJUSTED')}>
             {t('tune.helpers.adjusted')}
           </button>
-          <button className="btn btn-primary" onClick={() => send('ACCEPT')}>
-            {t('tune.shared.accept')}
-          </button>
-        </>
+        </HelperFooter>
       }
     >
-      <div className="grid grid-cols-2 gap-2">
-        <div className="tile col-span-2">
-          <span className="section-label">{t('tune.helpers.screw')}</span>
-          <span className="v">{screws[current] ? prettyName(screws[current]) : '—'}</span>
-          <span className="text-ink-3">
-            {bs.state === 'fine' ? t('tune.helpers.screw_of_fine', { current: current + 1, total }) : t('tune.helpers.screw_of', { current: current + 1, total })}
-          </span>
+      <div ref={ref} className={width >= 600 ? 'grid grid-cols-[minmax(0,1fr)_260px] items-start gap-4' : 'grid gap-3'}>
+        <div className={width >= 600 ? '' : 'mx-auto w-full max-w-[420px]'}>
+          <ScrewMap screws={screws} state={state} />
         </div>
-        <div className="tile col-span-2">
-          <span className="section-label">{t('tune.helpers.accepted_screws')}</span>
-          <span className="v num">{tr('tune.helpers.accepted_of', { accepted, total }, { small: (c) => <small>{c}</small> })}</span>
-          <div className="bar mt-1">
-            <i style={{ width: `${(accepted / total) * 100}%` }} />
+        <div className="grid content-start gap-3">
+          <div className="tile">
+            <span className="section-label">{t('tune.helpers.screw')}</span>
+            <span className="v">{screws[current]?.name ?? '—'}</span>
+            <span className="text-ink-3">
+              {bs.state === 'fine' ? t('tune.helpers.screw_of_fine', { current: current + 1, total }) : t('tune.helpers.screw_of', { current: current + 1, total })}
+            </span>
           </div>
+          <div className="tile">
+            <span className="section-label">{t('tune.helpers.accepted_screws')}</span>
+            <span className="v num">{tr('tune.helpers.accepted_of', { accepted, total }, { small: (c) => <small>{c}</small> })}</span>
+            <div className="bar mt-1">
+              <i style={{ width: `${(Math.min(accepted, total) / total) * 100}%` }} />
+            </div>
+          </div>
+          <p className="m-0 text-ink-2">{tr('tune.helpers.screws_hint', {}, { b: (c) => <b>{c}</b> })}</p>
         </div>
       </div>
-      <p className="mb-0 text-ink-2">
-        {tr('tune.helpers.screws_hint', {}, { b: (c) => <b>{c}</b> })}
-      </p>
     </Dialog>
+  )
+}
+
+/** A Klipper helper's buttons: Abort, which also closes the dialog, then any of its own, then Accept. */
+function HelperFooter({ close, children }: { close: () => void; children?: ReactNode }) {
+  return (
+    <>
+      <button className="btn btn-danger" onClick={() => (send('ABORT'), close())}>
+        {t('tune.shared.abort')}
+      </button>
+      {children}
+      <button className="btn btn-primary" onClick={() => send('ACCEPT')}>
+        {t('tune.shared.accept')}
+      </button>
+    </>
   )
 }

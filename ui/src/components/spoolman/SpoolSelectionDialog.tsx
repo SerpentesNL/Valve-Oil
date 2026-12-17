@@ -1,20 +1,25 @@
 // Fluidd's SpoolSelectionDialog: search, sort, and filter the unarchived spools, then make one the active spool. With
 // Valve Oil's Moonraker patch the active spool also becomes the loaded Box slot's spool. Opened for a slot, it gives that
-// slot its spool through vo_spoolman instead, loaded or not. The spool it opened on has a pencil for the filament left on
-// it, when Spoolman knows its initial weight.
+// slot its spool through vo_spoolman instead, loaded or not. Either way the slot also takes the spool's filament and
+// color when it could be edited now. The spool it opened on has a pencil for the filament left on it, when Spoolman
+// knows its initial weight.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, Search, X } from 'lucide-react'
-import { CancelButton, Choices, Dialog, Empty, Toggle, confirm } from '../ui'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, X } from 'lucide-react'
+import { CancelButton, Choices, Dialog, Empty, Toggle, confirm, SearchField } from '../ui'
 import { attempt } from '../toast'
-import { fmtAgo } from '../../lib/format'
+import { fmtAgo, fmtWeight } from '../../lib/format'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
-import { qidiBoxSlotLabel } from '../../state/box'
+import { ensureFilamentLists, filamentLists, qidiBoxSlotLabel, sharedBox } from '../../state/box'
+import { nozzleLimit } from '../../state/filament-library'
+import { withinNozzle } from '../../state/filament-library-model'
+import { spoolSlotLines } from '../box/filament-choices'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { getSpoolman, retrySpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
 import { SpoolIcon } from './SpoolIcon'
-import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, fmtWeight, materials, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
+import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, materials, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 function Registration() {
   const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' && s.server?.components.includes('spoolman') ? s.status.vo_spoolman : undefined)
@@ -30,7 +35,7 @@ function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
   const save = async (script: string | null) => {
     if (!script || busy) return
     setBusy(true)
-    await attempt(() => runGcode(script))
+    await send(script)
     setBusy(false)
   }
   const label = t('spoolman.select.auto_create')
@@ -56,6 +61,17 @@ function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
 }
 
 export type SlotChoice = { slot: number; spool: number | null; loaded: boolean }
+
+/**
+ * The lines that give a slot the spool's filament and color, from the printer as it is when the choice is sent: for the
+ * slot chosen, or for Change spool the loaded slot, which Valve Oil's Moonraker patch gives the spool.
+ */
+function filamentLines(slot: number | null, spool: Spool | null) {
+  const state = printer.get()
+  const lists = filamentLists.get()
+  const target = slot ?? slotSpools(state.status.vo_spoolman)?.loadedSlot ?? null
+  return spoolSlotLines(sharedBox(state, lists), withinNozzle(lists.database ?? [], nozzleLimit(state)), target, spool)
+}
 
 /**
  * Shown when there are no rows to choose from. Each case has its own next step, as on the VO screen's spool page.
@@ -92,6 +108,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   const picker = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!open) return
+    ensureFilamentLists()
     const stop = watchCatalog()
     picker.current = stop
     return () => {
@@ -142,7 +159,13 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
     const now = getSpoolman()
     if (opened !== picker.current || !now.catalogReady || (spool && !now.spools.some((s) => s.id === spool.id && !s.archived))) return
     setBusy(true)
-    const ok = await attempt(() => (slot ? setSlotSpool(slot.slot, spool?.id ?? null) : setActiveSpool(spool?.id ?? null)).then(() => true))
+    const filament = filamentLines(slot?.slot ?? null, spool)
+    const give = async () => {
+      if (slot) return setSlotSpool(slot.slot, spool?.id ?? null, filament)
+      await setActiveSpool(spool?.id ?? null)
+      if (filament.length) await runGcode(filament.join('\n'))
+    }
+    const ok = await attempt(() => give().then(() => true))
     if (opened !== picker.current) return
     setBusy(false)
     if (ok) onClose()
@@ -209,10 +232,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
       {target && <p className="mt-0 mb-3 text-ink-2">{target}</p>}
       {available.length > 0 && !failed && ready && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[180px] flex-1">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <input className="field pl-8!" type="search" placeholder={t('spoolman.select.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} onFocus={(e) => e.target.select()} />
-          </label>
+          <SearchField className="min-w-[180px] flex-1" type="search" placeholder={t('common.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={setSearch} onFocus={(e) => e.target.select()} />
           {sorting && (
             <div className="flex items-center gap-1">
               <select className="field w-auto!" aria-label={t('spoolman.select.sort_by')} value={sortKey} onChange={(e) => attempt(() => setOrder({ key: e.target.value, desc: order.desc ?? false }))}>
@@ -292,7 +312,7 @@ function SpoolRow({ spool, unit, current, slot, disabled, onClick }: { spool: Sp
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-semibold">{spool.filament_name}</span>
-          {slot != null && <span className={`pill px-2! py-0.5! text-[11px]! ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
+          {slot != null && <span className={`pill pill-xs ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
         </span>
         <span className="block truncate text-[12px] text-ink-3">
           {details.join(' · ')}

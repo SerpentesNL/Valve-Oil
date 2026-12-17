@@ -79,7 +79,7 @@ On the Max 4, the toolhead top speed SHALL keep every CoreXY motor at or below 8
 - **AND** a request at or below it, and requests that set only acceleration or corner velocity, are applied unchanged
 
 ### Requirement: X/Y step-loss monitor
-The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, and SHALL stay inert on printers without QIDI's closed-loop X/Y drivers. While on, it SHALL report an X or Y motor slip from the drivers' position error, measured against a baseline taken after each home, and SHALL send the drivers nothing but the position-error query. Correcting Klipper's position for a slip SHALL stay off until its own saved variable enables it.
+The X/Y step-loss monitor SHALL be on unless its saved variable turns it off while recovery is off, and SHALL stay inert on printers without QIDI's closed-loop X/Y drivers. While on, it SHALL report an X or Y motor slip from the drivers' position error, measured against a baseline taken after each home, and SHALL send the drivers nothing but the position-error query. Correcting Klipper's position for a slip SHALL stay off until its own saved variable enables it.
 
 #### Scenario: Only position-error queries, one at a time
 - **WHEN** the monitor is on and X and Y are homed with their motors on, outside homing and driver firmware upgrades
@@ -116,6 +116,10 @@ The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, an
 - **AND** the toolhead returns to where the print's next move starts, lowers, and the print continues, and the warning clears
 - **AND** a later slip in the same print, a slip while correcting, or motors that don't answer within 5 seconds pause the print instead, with the position left uncorrected when it couldn't be corrected
 
+#### Scenario: Recovery keeps the monitor on
+- **WHEN** `vo_step_loss_recovery` is on and `vo_step_loss_monitor` is saved off
+- **THEN** the monitor still reads the motors, and Valve Oil UI shows the monitor on and doesn't let it be turned off until recovery is
+
 #### Scenario: Slip outside a print
 - **WHEN** the same slip occurs with no print running
 - **THEN** the console and warning banner report it and nothing pauses
@@ -139,6 +143,14 @@ The X/Y step-loss monitor SHALL be on unless its saved variable turns it off, an
 #### Scenario: Disabled or unsupported monitor sends nothing
 - **WHEN** the saved variable is false, X or Y is not homed, or the printer has no QIDI closed-loop X/Y drivers
 - **THEN** the monitor sends nothing to the drivers
+
+### Requirement: Position-error replies stay out of klippy.log
+On printers with QIDI's closed-loop X/Y drivers, `klippy.log` SHALL get no line for each position-error reply, and QIDI's other closed-loop lines SHALL stay.
+
+#### Scenario: Position-error replies stay out of klippy.log
+- **WHEN** a closed-loop X/Y driver answers a position-error query, the monitor's or another's
+- **THEN** `klippy.log` gets no `$0x39` line for it, and every reader of the reply still gets it
+- **AND** QIDI's lines for other replies, such as `$0x37`, `$0x40`, `$0x55`, and `$0x56`, and its status, version, upgrade, and error lines, are logged as before
 
 ### Requirement: X/Y homes keep the bed mesh
 Valve Oil's homing SHALL clear the active bed mesh only for a home that includes Z, on every printer, so a paused print whose X and Y are homed resumes on the mesh it started with.
@@ -370,7 +382,7 @@ The saved variable `vo_motors_off_minutes` SHALL be `0`, `5` (the default), `10`
 - **THEN** the motors turn off after 5 minutes, and Valve Oil UI and the VO screen show 5 minutes
 
 ### Requirement: Max 4 hotend fan pin
-On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_fan_pin` choose the hotend fan's toolhead board pin, `THR:PA15` (QIDI's) or `THR:PB10`, in any letter case, taking effect when Klipper next starts. Without the variable `printer.cfg`'s pin SHALL be used as written, and any other value SHALL be ignored with a `klippy.log` warning. The fan's tachometer and QIDI's speed check SHALL be unchanged. Valve Oil UI SHALL show the setting on the Max 4 only.
+On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_fan_pin` choose the hotend fan's toolhead board pin, `THR:PA15` (QIDI's) or `THR:PB10`, in any letter case, taking effect when Klipper next starts. Without the variable `printer.cfg`'s pin SHALL be used as written, and `THR:PB10` there SHALL be saved as the variable once Klipper is ready. Any other value SHALL be ignored with a `klippy.log` warning. Valve Oil UI SHALL show the setting on the Max 4 only.
 
 #### Scenario: Fan wired to PB10
 - **WHEN** `vo_hotend_fan_pin` is `thr:pb10` and Klipper starts
@@ -384,9 +396,9 @@ On the Max 4, Valve Oil's configuration SHALL let the saved variable `vo_hotend_
 - **WHEN** `vo_hotend_fan_pin` is any other value
 - **THEN** the hotend fan uses `printer.cfg`'s pin and `klippy.log` says the value was ignored
 
-#### Scenario: Hand-edited pin in Valve Oil UI
-- **WHEN** `vo_hotend_fan_pin` is unset and `printer.cfg` has `THR:PB10`
-- **THEN** Valve Oil UI shows **THR:PB10** with **Keep THR:PB10**, which saves `thr:pb10`
+#### Scenario: Hand-edited pin
+- **WHEN** `vo_hotend_fan_pin` is unset and `printer.cfg` has `THR:PB10` when Klipper starts
+- **THEN** the hotend fan runs on `THR:PB10`, `vo_hotend_fan_pin` is saved as `thr:pb10` once Klipper is ready, and Valve Oil UI shows **THR:PB10**
 
 #### Scenario: Survives updates
 - **WHEN** Valve Oil updates, or a QIDI firmware update resets `printer.cfg` and `saved_variables.cfg`
@@ -516,3 +528,24 @@ Valve Oil configuration SHALL set the beeper's pin up to switch at a note's freq
 #### Scenario: A note out of range
 - **WHEN** a print runs `M300 S99999 P20`
 - **THEN** the beeper plays 5000 Hz for 100 ms and the print carries on
+
+### Requirement: QIDI's chute wipe and stream delay sweep start clear of the rear
+QIDI's `WIPE_NOZZLE_DROP` SHALL start at the waste chute, and QIDI's `TEST_STREAM_DELAY` SHALL start in front of the printer's rear windows, on every printer, from anywhere the toolhead can be with X and Y homed. Sent where QIDI sends them, at the chute and over the bed, they SHALL run as QIDI's do.
+
+#### Scenario: WIPE_NOZZLE_DROP away from the chute
+- **WHEN** `WIPE_NOZZLE_DROP` runs with X and Y homed and the toolhead away from the chute, such as at the cutter
+- **THEN** the toolhead moves to the chute the way Valve Oil's moves to the chute go, then QIDI's wipe runs
+- **AND** at the chute, as QIDI's Box flows send it, nothing moves before QIDI's wipe
+
+#### Scenario: TEST_STREAM_DELAY from behind the bed
+- **WHEN** `TEST_STREAM_DELAY` runs above Z 5 with the toolhead behind the printer's rear windows, such as at the chute
+- **THEN** the toolhead first comes straight forward along Y, keeping X, to where the moves to the chute leave the rear, then QIDI's sweep along X runs there
+- **AND** in front of the rear windows the sweep runs at the toolhead's Y as QIDI's does, and below Z 5 it is refused as QIDI's is
+
+### Requirement: Levelling and the mesh leave the chute first
+`Z_TILT_ADJUST`, `BED_MESH_CALIBRATE`, and `SCREWS_TILT_CALCULATE` SHALL first bring the toolhead straight forward along Y, keeping X, to the bed's rear edge when X and Y are homed and the toolhead is behind it, whoever sends them. In front of the bed's rear edge they SHALL start as Klipper's do.
+
+#### Scenario: Levelling from the chute
+- **WHEN** the operator sends `Z_TILT_ADJUST` or `BED_MESH_CALIBRATE` with X and Y homed and the toolhead parked at the chute, such as right after a print
+- **THEN** the toolhead first comes straight forward to the bed's rear edge, then travels to the first probe point
+- **AND** with X and Y not homed, Klipper refuses the command's moves as before

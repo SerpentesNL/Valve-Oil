@@ -3,15 +3,42 @@ same in every test. Printers, toolheads, and G-code commands differ by what each
 their tests."""
 from __future__ import annotations
 
+import importlib.util
+import sys
+import types
+
 from installer.tests.helpers import REPO_ROOT, load_source
 
 EXTRAS_ROOT = REPO_ROOT / "installer/klipper/extras"
+KLIPPY = REPO_ROOT / "klipper/klippy"
 NEVER = 9999999999999999.
 
 
 def load_extra(name: str, module_name: str | None = None, *, stand_ins: dict | None = None):
     """Import Valve Oil's Klipper module installer/klipper/extras/<name>.py, as vo_<name> unless named."""
     return load_source(module_name or f"vo_{name}", EXTRAS_ROOT / f"{name}.py", stand_ins=stand_ins)
+
+
+def load_vo_klippy(module_name: str):
+    """Valve Oil's Klipper tree's vo_klippy.py, with the tree's chelper package, whose FFI opens vo_klippy.so. That
+    package stays imported as vo_test_chelper, so its prepared declarations (_chelper_cdef.py) load when first asked
+    for. Needs cffi."""
+    chelper = sys.modules.get("vo_test_chelper")
+    if chelper is None:
+        spec = importlib.util.spec_from_file_location("vo_test_chelper", KLIPPY / "chelper/__init__.py",
+                                                      submodule_search_locations=[str(KLIPPY / "chelper")])
+        chelper = importlib.util.module_from_spec(spec)
+        sys.modules["vo_test_chelper"] = chelper
+        spec.loader.exec_module(chelper)
+    return load_source(module_name, KLIPPY / "vo_klippy.py", stand_ins={"chelper": chelper})
+
+
+def vo_klippy_without_library(module_name: str = "vo_test_vo_klippy_absent", loaded=None):
+    """vo_klippy.py on a Klipper without vo_klippy.so, or with `loaded` as its (ffi, lib): get_lib() gives it, and
+    generate_test uses it."""
+    module = load_source(module_name, KLIPPY / "vo_klippy.py", stand_ins={"chelper": types.ModuleType("chelper")})
+    module.get_lib = lambda: loaded
+    return module
 
 
 class CommandError(Exception):
@@ -211,6 +238,10 @@ class _FeedDevice:
             self.state, self.due = 0, None
 
 
+# Feeds in a row ending with the buffer still asking for filament before QIDI's Box code calls the spool tangled.
+WRAP_FEEDS = 8
+
+
 class BoxAutoFeed:
     """QIDI's box_autofeed with one Box auto-feed per Box MCU, as the harness ran box_autofeed.so on the Max 4
     01.01.07.01 and the Plus 5 and Smart 5 01.01.02.01: auto_start sets a slot up and arms it with the buffer signal
@@ -222,6 +253,11 @@ class BoxAutoFeed:
         self.offsets, self.feeds, self.aborts, self.arms = {}, 0, 0, []
         self.box_shut_down = False
         self.bind_stepper, self.active_slot, self.stepper_dev, self.limit_a_state = "slot-1", None, None, 0
+        # Feeds in a row that ended with the buffer still asking for filament, and the printer, which wrap detection
+        # reads and pauses.
+        self.wrapping_num, self.printer = 0, None
+        # Sends a QIDI error code to the console as `!! Code:<code>; Message:<message>`.
+        self.report = None
         self._dev_by_mcu, self._devices = {}, {}
         for box_stepper in self.box_steppers.values():
             mcu = box_stepper.stepper.get_mcu()
@@ -248,6 +284,7 @@ class BoxAutoFeed:
         device.arm()
         self.bind_stepper = self.active_slot = slot
         self.stepper_dev = device
+        self.wrapping_num = 0
 
     def auto_abort(self):
         if self.bind_stepper in self.box_steppers:
@@ -256,6 +293,43 @@ class BoxAutoFeed:
             if disable is not None:
                 disable()
         self.bind_stepper = "slot-1"
+
+    def feed_done(self, wants_feed):
+        """MCB_DONE from the Box at the end of a feed (harness, 2026-12-16, box_autofeed.so of the Max 4 01.01.07.x,
+        the Plus 5 01.01.02.x and the Smart 5): _on_done counts a feed that ends with the buffer switch still asking for
+        filament (limit_state 1) and sets the count back to 0 for one that ends satisfied. From the WRAP_FEEDS-th in a
+        row, whatever the time between them, each schedules wrapping_operate in a reactor callback. auto_start sets the
+        count back to 0; auto_abort doesn't."""
+        if not wants_feed:
+            self.wrapping_num = 0
+            return
+        self.wrapping_num += 1
+        if self.wrapping_num >= WRAP_FEEDS:
+            self.reactor.register_callback(lambda eventtime: self.wrapping_operate())
+
+    def wrapping_operate(self):
+        """QIDI's wrap handling (harness, 2026-12-16, as feed_done): with no slot bound, nothing. Otherwise the count
+        goes back to 0, auto_abort unbinds the slot, and its motor is switched off. Then, while print_stats is printing
+        or pause_resume is paused, with filament at the slot's inlet, `!! Code:QDE_004_013; ...` through respond_raw,
+        the slot untied from the extruder, pause_resume.send_pause_command(), and run_script("PAUSE\\n\\nM400"). Outside a
+        print the message and the untie, with no pause; with the inlet clear, only the untie. Nothing is saved and no
+        sub status is set."""
+        slot = self.bind_stepper
+        if slot not in self.box_steppers:
+            return
+        box_stepper = self.box_steppers[slot]
+        self.wrapping_num = 0
+        self.auto_abort()
+        printer = self.printer
+        state = printer.lookup_object("print_stats").get_status(self.reactor.monotonic())["state"]
+        pause_resume = printer.lookup_object("pause_resume")
+        active = state == "printing" or pause_resume.is_paused
+        if box_stepper.r_endstop_state == 0 or not active:
+            self.report("QDE_004_013")
+        box_stepper.sync_unbind_extruder()
+        if active and box_stepper.r_endstop_state == 0:
+            pause_resume.send_pause_command()
+            printer.lookup_object("gcode").run_script("PAUSE\n\nM400")
 
     def buffer(self, wants_feed):
         """The Box buffer switch changes; QIDI keeps what it read and relays it to the Box last set up."""

@@ -30,7 +30,7 @@ fi
 BUNDLE_NAME=valve-oil
 INSTALL_DIR=${INSTALL_PARENT}/${BUNDLE_NAME}
 
-for tool in curl tar mktemp rm mkdir mv grep find; do
+for tool in curl tar mktemp rm mkdir python3 grep find; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "Missing required tool: $tool" >&2
     exit 1
@@ -39,8 +39,10 @@ done
 
 TMP_ROOT=${TMPDIR:-/tmp}
 TMP_DIR=$(mktemp -d "$TMP_ROOT/valve-oil.XXXXXX")
+STAGE_DIR=
 cleanup() {
   rm -rf "$TMP_DIR"
+  [ -z "$STAGE_DIR" ] || rm -rf "$STAGE_DIR"
 }
 trap cleanup EXIT
 trap 'trap - EXIT; cleanup; exit 130' INT HUP TERM
@@ -79,8 +81,9 @@ if grep -Ev '^[-d]' "$LISTING_FILE" >/dev/null 2>&1; then
   exit 1
 fi
 
-STAGE_DIR="$TMP_DIR/extract"
-mkdir -p "$STAGE_DIR"
+# Unpacked beside the installed bundle, in a folder the next run removes if this one stops.
+mkdir -p "$INSTALL_PARENT"
+STAGE_DIR=$(mktemp -d "$INSTALL_PARENT/.${BUNDLE_NAME}.swap-$$-XXXXXX")
 tar -xzf "$TMP_DIR/$ARCHIVE_NAME" -C "$STAGE_DIR"
 if find "$STAGE_DIR/${BUNDLE_NAME}" -type l | grep . >/dev/null 2>&1; then
   echo "Archive contains symbolic links." >&2
@@ -91,12 +94,11 @@ if [ ! -f "$STAGE_DIR/${BUNDLE_NAME}/install.sh" ]; then
   exit 1
 fi
 
-rm -rf "$INSTALL_DIR"
-mkdir -p "$INSTALL_PARENT"
-mv "$STAGE_DIR/${BUNDLE_NAME}" "$INSTALL_DIR"
 if [ -n "$PRINTER_OWNER" ]; then
-  chown -R "$PRINTER_OWNER" "$INSTALL_DIR"
+  chown -R "$PRINTER_OWNER" "$STAGE_DIR/${BUNDLE_NAME}"
 fi
+# Flushed and swapped in whole, so a power cut leaves the old bundle or the new one.
+python3 -I "$STAGE_DIR/${BUNDLE_NAME}/installer/runtime/bundle_swap.py" "$STAGE_DIR/${BUNDLE_NAME}" "$INSTALL_DIR"
 
 cd "$INSTALL_DIR"
 ./install.sh "$@"

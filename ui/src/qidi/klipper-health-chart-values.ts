@@ -1,4 +1,4 @@
-// Ported from the Fluidd fork's src/util/klipper-health-chart-values.ts (with decimal-round.ts). Keep them in step.
+// Ported from the Fluidd fork's src/util/klipper-health-chart-values.ts (with decimal-round.ts). Valve Oil UI is now its source.
 
 export type VoKlipperHealthState = {
   timers: number

@@ -248,17 +248,18 @@ def _copy_file(source: Path, target: Path) -> None:
 
 
 def _move_macros(paths: RuntimePaths) -> bool:
-    """Move the macros folder and point printer.cfg's include at it. Between the two steps printer.cfg includes a
-    folder that isn't there, which Klipper takes as no files; the next run finishes the second step."""
+    """Move the macros folder and point printer.cfg's include at it. printer.cfg includes both folders while the folder
+    moves, so a power cut at any step leaves it including the folder that is there; the next run finishes the move."""
     root = paths.printer_data_root
     moved = False
+    printer_cfg = root / "config/printer.cfg"
     if (root / EARLIER_MACROS).is_dir() and not (root / EARLIER_MACROS).is_symlink():
         if (root / MACROS).exists():
             raise EarlierNamesError(f"Both {root / EARLIER_MACROS} and {root / MACROS} exist; remove the one you don't use.")
+        _include_both(printer_cfg)
         os.replace(root / EARLIER_MACROS, root / MACROS)
         fsync_directory(root / "config")
         moved = True
-    printer_cfg = root / "config/printer.cfg"
     try:
         text = printer_cfg.read_text(encoding="utf-8")
     except OSError:
@@ -279,6 +280,24 @@ def _move_macros(paths: RuntimePaths) -> bool:
     return True
 
 
+def _include_both(printer_cfg: Path) -> None:
+    """Add the current include before the earlier one, where printer.cfg has only the earlier one."""
+    try:
+        lines = printer_cfg.read_text(encoding="utf-8").splitlines(keepends=True)
+    except OSError:
+        return
+    if any(line.strip() == INCLUDE for line in lines):
+        return
+    result = []
+    for line in lines:
+        if line.strip() == EARLIER_INCLUDE:
+            current = line.replace(EARLIER_INCLUDE, INCLUDE)
+            result.append(current if current.endswith("\n") else current + "\n")
+        result.append(line)
+    if len(result) != len(lines):
+        atomic_write_text(printer_cfg, "".join(result), mode=printer_cfg.stat().st_mode & 0o777)
+
+
 def _content_rewrites(root: Path) -> tuple[tuple[str, str], ...]:
     """Earlier text in recorded state, with its current text, most specific first."""
     pairs = [
@@ -291,19 +310,25 @@ def _content_rewrites(root: Path) -> tuple[tuple[str, str], ...]:
 
 
 def _rewrite(path: Path, rewrites: tuple[tuple[str, str], ...]) -> None:
+    text, result = _rewritten(path, rewrites)
+    if result != text:
+        atomic_write_text(path, result, mode=path.stat().st_mode & 0o777)
+
+
+def _rewritten(path: Path, rewrites: tuple[tuple[str, str], ...]) -> tuple[str, str]:
+    """A content file's text, and that text with its earlier names rewritten; both empty when it can't be read."""
     try:
         if path.is_symlink() or not path.is_file():
-            return
+            return "", ""
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return
+        return "", ""
     result = text
     for earlier, current in rewrites:
         result = result.replace(earlier, current)
     if path.name == "vo_state.yaml":
         result = result.replace(f"id: {PACKAGE_ID[0]}\n", f"id: {PACKAGE_ID[1]}\n")
-    if result != text:
-        atomic_write_text(path, result, mode=path.stat().st_mode & 0o777)
+    return text, result
 
 
 def _remove_earlier_bundle_link(home: Path) -> None:
@@ -414,7 +439,16 @@ def retire_earlier_host_files(
             _sudo(printer_disruption.systemctl(None, "stop", unit), root=root, run=run, password=sudo_password)
         if unit in EARLIER_PARENT_UNITS and _active(unit, root=root, run=run):
             continue
-        _sudo(["systemctl", "disable", unit], root=root, run=run, password=sudo_password)
+        if run_sudo(["systemctl", "disable", unit], run=run, password=sudo_password or "").returncode != 0:
+            # Its links go by hand, so none is left naming a unit that is gone, which nothing would remove later, and
+            # each folder that leaves empty goes too, as systemctl disable removes it.
+            # A link is found by name, even one whose unit is gone, which glob skips before Python 3.13.
+            for wants in sorted(_map(root, SYSTEMD_DIR).glob("*.wants")):
+                if not os.path.lexists(wants / unit):
+                    continue
+                folder = f"{SYSTEMD_DIR}/{wants.name}"
+                _remove(f"{folder}/{unit}", root=root, run=run, password=sudo_password)
+                _sudo(["rmdir", "--ignore-fail-on-non-empty", folder], root=root, run=run, password=sudo_password)
         _remove(f"{SYSTEMD_DIR}/{unit}", root=root, run=run, password=sudo_password)
         removed.append(f"{SYSTEMD_DIR}/{unit}")
     rules = False
@@ -433,6 +467,10 @@ def retire_earlier_host_files(
         _sudo(["systemctl", "daemon-reload"], root=root, run=run, password=sudo_password)
     if rules:
         _sudo(["udevadm", "control", "--reload"], root=root, run=run, password=sudo_password)
+    # The removals to disk before the run goes on: an uninstall removes the state that would bring a later run here,
+    # and an earlier update check a power loss brought back would run again.
+    if removed and run_sudo(["sync"], run=run, password=sudo_password or "").returncode != 0:
+        raise EarlierNamesError("Could not write the removal of the earlier names' files to disk.")
     return removed
 
 
@@ -456,35 +494,23 @@ def _owned_folder(path: Path, marker: str) -> bool:
 
 
 def _active(unit: str, *, root: Path, run: RunFn) -> bool:
-    if _fake(root):
-        return False
     result = run(["systemctl", "is-active", unit], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
     return (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}
 
 
 def _remove(path: str, *, root: Path, run: RunFn, password: str | None, tree: bool = False) -> None:
-    if _fake(root):
-        target = _map(root, path)
-        if tree:
-            shutil.rmtree(target)
-        else:
-            target.unlink()
-        return
     if run_sudo(["rm", "-rf" if tree else "-f", "--", path], run=run, password=password or "").returncode != 0:
         raise EarlierNamesError(f"Could not remove {path}.")
 
 
 def _sudo(command: list[str], *, root: Path, run: RunFn, password: str | None) -> None:
-    if not _fake(root):
-        run_sudo(command, run=run, password=password or "")
-
-
-def _fake(root: Path) -> bool:
-    return root != Path("/")
+    run_sudo(command, run=run, password=password or "")
 
 
 def _map(root: Path, absolute: str) -> Path:
-    return Path(absolute) if not _fake(root) else root / absolute.lstrip("/")
+    """Where an absolute host path is under the system root: itself on the printer, inside a test's stand-in for /
+    otherwise."""
+    return Path(absolute) if root == Path("/") else root / absolute.lstrip("/")
 
 
 # ---- Klipper modules -------------------------------------------------------------------------------------------------
@@ -531,9 +557,13 @@ def earlier_names_present(paths: RuntimePaths) -> bool:
             if any(path.name.startswith(earlier_prefix) for path in (root / folder if folder else root).iterdir()):
                 return True
     try:
-        return EARLIER_INCLUDE in (root / "config/printer.cfg").read_text(encoding="utf-8")
+        if EARLIER_INCLUDE in (root / "config/printer.cfg").read_text(encoding="utf-8"):
+            return True
     except (OSError, UnicodeDecodeError):
-        return False
+        pass
+    # The files' moves finished, and a power cut stopped the rewrite of the paths they record.
+    rewrites = _content_rewrites(root)
+    return any(text != result for text, result in (_rewritten(root / relative, rewrites) for relative in CONTENT_FILES))
 
 
 def migrate_when_free(paths: RuntimePaths) -> bool:

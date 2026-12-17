@@ -1,0 +1,20 @@
+# Window (b), fixed in af0cb9de: the USB launcher removed ~/valve-oil, then moved the unpacked bundle in, with no
+# flush, so a power cut could leave no ~/valve-oil or one with empty files.
+# Property: S1.5
+# Run: usb_install-max4-installed
+# Cuts: launch\.sh:\d+ in unpack_bundle$
+diff --git a/installer/usb/launch.sh b/installer/usb/launch.sh
+--- a/installer/usb/launch.sh
++++ b/installer/usb/launch.sh
+@@ -297,9 +297,8 @@ unpack_bundle() {
+   esac
+   [ -f "$stage/extract/$BUNDLE_NAME/install.sh" ] || { rm -rf "$stage"; fail "the bundle has no install.sh"; }
+   chown -R "$OWNER" "$stage/extract/$BUNDLE_NAME" || { rm -rf "$stage"; fail "could not give the bundle to $USER_NAME"; }
+-  # Flushed and swapped in whole, so a power cut leaves the old bundle or the new one.
+-  python3 -I "$stage/extract/$BUNDLE_NAME/installer/runtime/bundle_swap.py" "$stage/extract/$BUNDLE_NAME" "$INSTALL_DIR" \
+-    || { rm -rf "$stage"; fail "could not move the bundle to $INSTALL_DIR"; }
++  rm -rf "$INSTALL_DIR"
++  mv "$stage/extract/$BUNDLE_NAME" "$INSTALL_DIR" || { rm -rf "$stage"; fail "could not move the bundle to $INSTALL_DIR"; }
+   rm -rf "$stage"
+   rm -f "$archive"
+   log "unpacked the bundle to $INSTALL_DIR"

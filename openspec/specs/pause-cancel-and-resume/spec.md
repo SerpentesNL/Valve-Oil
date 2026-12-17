@@ -294,11 +294,15 @@ A pause from Klipper's `pause_resume/pause` endpoint, or from a console script t
 - **THEN** no tune plays and no reason is reported
 
 ### Requirement: Pause reason
-While a print is paused without the operator asking, `vo_load_alert` SHALL report the reason, read once the pause settles and kept until the print resumes or is cancelled: `spool_choice`, `external_runout`, `box_runout`, `reload_failed`, `box_step` with the Box step, `step_loss`, or `paused_by_print`.
+While a print is paused without the operator asking, `vo_load_alert` SHALL report the reason, read once the pause settles and kept until the print resumes or is cancelled: `spool_choice`, `tangled`, `external_runout`, `box_runout`, `reload_failed`, `box_step` with the Box step, `step_loss`, or `paused_by_print`.
 
 #### Scenario: A Box step fails
 - **WHEN** QIDI's Box code pauses the print with its task paused on `EXT_CUT`
 - **THEN** the reason is `box_step` and the step is `EXT_CUT`
+
+#### Scenario: The Box load at print start fails
+- **WHEN** print start pauses because its Box load failed
+- **THEN** the reason is `box_step` and the step is `BOX_LOAD`
 
 #### Scenario: A slicer pause
 - **WHEN** the print file's `M600` pauses the print
@@ -389,6 +393,17 @@ With a USB Box, Valve Oil SHALL ignore QIDI's distance-based runout (`AUTO_RELOA
 - **WHEN** Klipper starts with `auto_reload_detect` on and `vo_box_runout` unsaved
 - **THEN** `vo_box_runout` is saved as `type_color` and `auto_reload_detect` stays on
 
+### Requirement: Pause for a tail held in the Box
+When QIDI's wrap check finds the printing slot's inlet clear, so something holds its tail, Valve Oil SHALL pause the print as a runout of that slot. Continuing SHALL first unload that slot while the toolhead or hub sensor reads filament, even to continue from it refilled, and SHALL load the chosen slot only once both read clear. Until then the external spool SHALL NOT be offered.
+
+#### Scenario: Same type takes over
+- **WHEN** 1A's spool runs out, its inlet clears, something holds its tail, and eight feeds in a row leave the Box buffer asking for filament, with `type` and 1B holding the same type
+- **THEN** the print pauses at once, 1A's filament unloads, 1B loads, and the print carries on from 1B
+
+#### Scenario: The tail doesn't unload
+- **WHEN** the same happens and 1A's filament stays at the toolhead after its unload
+- **THEN** nothing else loads, the tool keeps 1A, and the runout card says 1A didn't unload
+
 ### Requirement: When a runout doesn't continue by itself
 A continue without the operator SHALL be tried once per runout. The print SHALL stay paused, with the pause alert and the slots offered, and `vo_box_runout_continue`'s error SHALL say why, when the filament that ran out has no type, no slot qualifies, or the picked slot doesn't load. After QIDI's own reload failed, or after an external spool runout, it SHALL NOT be tried.
 
@@ -436,6 +451,17 @@ The order SHALL override the runout setting for the source and each backup, whet
 - **WHEN** 1A's tail passes the USB Box's hub with 1D listed as its backup and both hold PETG under different profiles
 - **THEN** the print uses the rest of 1A's filament and continues from 1D once the toolhead sensor runs out
 
+### Requirement: Status light progress
+On printers with QIDI's RGB light, while a print runs and `VO_LIGHT_EFFECT` shows QIDI's status light, the light SHALL fill with the print's progress at least every 10 seconds, whether or not Valve Oil UI or another client is connected.
+
+#### Scenario: A print started on the VO screen
+- **WHEN** a print started from the VO screen reaches 76% with no browser open
+- **THEN** the status light shows about 76% of the bar lit
+
+#### Scenario: The operator's own effect
+- **WHEN** a print runs while the light shows Rainbow
+- **THEN** the light keeps showing Rainbow
+
 ### Requirement: Finished print light
 On printers with QIDI's RGB light, when a print completes while `VO_LIGHT_EFFECT` shows QIDI's status light, the light SHALL breathe through `VO_LIGHT_EFFECT EFFECT=breathe` in the accent saved in Moonraker's database (`identity.color` in `valve_oil_ui`), or in Valve Oil's amber `#f2b05a` when none is saved or Moonraker doesn't answer. A cancelled or failed print, or a light showing another effect or off, SHALL NOT light. `vo_finish_light` `0` turns it off.
 
@@ -469,3 +495,115 @@ The finished print light SHALL go back to the status light, with the colors `VO_
 #### Scenario: Turned off and on again
 - **WHEN** the operator turns the light off while it breathes for a finished print, then turns it on
 - **THEN** the light shows QIDI's status light
+
+### Requirement: Continue after a tangled Box spool
+When QIDI's USB Box code pauses a print because the Box can't feed the printing slot (`QDE_004_013`), Valve Oil SHALL treat the pause as a runout of the tool's slot, reported as tangled, with the same automatic continue and choices except the external spool. Continuing SHALL first unload the tangled slot and SHALL load the chosen slot only when the toolhead and hub sensors then read clear.
+
+#### Scenario: Same type takes over
+- **WHEN** 1A's PETG spool stops turning with `type`, QIDI's Box code pauses the print, and 1B holds PETG
+- **THEN** 1A unloads, 1B loads, the print carries on from 1B at its temperature, and no pause alert plays
+
+#### Scenario: Pause
+- **WHEN** the same happens with `pause` and no backups
+- **THEN** the print stays paused, the pause alert plays with the reason `tangled`, and 1B is offered but not 1A or the external spool
+
+#### Scenario: The tangled slot doesn't unload
+- **WHEN** 1A's filament stays at the toolhead after its unload
+- **THEN** nothing else loads, the tool keeps 1A, and the runout card says 1A didn't unload
+
+### Requirement: Tangled Box slots
+A Box slot QIDI's Box code paused a print for SHALL be saved as Tangled in `vo_box_tangled`, across restarts, until `VO_BOX_TANGLE_CLEAR SLOT=<n>` clears it or the print resumes from it. A Tangled slot SHALL NOT be offered or picked after a runout, offered as a backup, or loaded with `LOAD_FILAMENT_CONTROL`, and SHALL eject as before.
+
+#### Scenario: Freed by hand
+- **WHEN** the operator frees 1A's filament during the pause and resumes
+- **THEN** the print carries on from 1A, and 1A is no longer Tangled
+
+#### Scenario: Loading a Tangled slot
+- **WHEN** an operator loads a Tangled slot
+- **THEN** the load is refused with how to clear the mark, and the slot loads once it's cleared
+
+#### Scenario: Between prints
+- **WHEN** QIDI's Box code reports a tangle with no print running
+- **THEN** nothing pauses and no slot is marked
+
+### Requirement: A Box load during a pause moves the tool
+A Box slot loaded with `LOAD_FILAMENT_CONTROL` while a print is paused SHALL become the running tool's slot for the rest of the print, as a pick after a runout does, so the print resumes from it. A Box load between prints SHALL leave the tools' slots alone.
+
+#### Scenario: Loaded from the Box card
+- **WHEN** a print on T0 from 1A is paused and the operator loads 1B from the Box card, then resumes
+- **THEN** the print carries on from 1B without unloading it, and T0 uses 1B for the rest of the print
+### Requirement: Power-loss resume restores the printer before other commands run
+While the vendor power-loss resume restores the printer, other G-code commands SHALL wait for the restore to finish, as they wait between a print's lines, on every printer. A command that holds the G-code lock while it waits for the print to stop, such as a pause or cancel, SHALL get the restore as the vendor runs it. A restore that fails SHALL end the print as a print line that fails does, with the heaters off.
+
+#### Scenario: A command sent during the restore
+- **WHEN** the operator sends a command, such as a home or park, while the resume homes, heats, or moves the toolhead back
+- **THEN** the command runs once the restore has finished, and the print carries on
+
+#### Scenario: The restore fails
+- **WHEN** a command in the restore fails
+- **THEN** the print ends with the nozzle and bed heaters off
+
+### Requirement: Power-loss resume doesn't run the start G-code over the part
+When the resume record is past the print file's first layer-change line, the `SET_PRINT_STATS_INFO CURRENT_LAYER` line both slicers write before each layer, the resume SHALL restart the file no earlier than that line, on every printer. A record before it, or a file without one, SHALL restart where the vendor resume does.
+
+#### Scenario: Power lost early in the first layer
+- **WHEN** power is lost while the first layer prints and the vendor's restart would fall inside the start G-code
+- **THEN** the print carries on from the first layer's start without homing, probing, or priming again
+
+#### Scenario: Power lost during the start G-code
+- **WHEN** the record is still inside the start G-code
+- **THEN** the resume runs the start G-code again, as the vendor resume does
+
+### Requirement: Every resume waits for filament at the toolhead
+The operator's `RESUME_PRINT` on a paused print SHALL apply `RESUME`'s filament check. While the toolhead's filament switch reports no filament it SHALL be refused, saying to load filament first, unless Use QIDI Box is off and the operator turned external-spool runout pausing off with `VO_FILAMENT_SENSOR ENABLE=0`. `RESUME_PRINT` run inside `RESUME` or the vendor's `TRY_RESUME_PRINT` SHALL run as before.
+
+#### Scenario: RESUME_PRINT on a runout pause
+- **WHEN** the operator sends `RESUME_PRINT` while a print is paused for a runout and the toolhead has no filament
+- **THEN** it's refused with `Load filament before resuming the print. The toolhead's filament sensor sees none.`, the print stays paused, and nothing moves
+
+### Requirement: A print ends only through the cancel
+`M23`, `SDCARD_PRINT_FILE`, `SDCARD_POWER_OFF_CONTINUES_PINT_FILE`, and `SDCARD_RESET_FILE` SHALL be refused while a print is running, paused, or extracting, from the operator, a macro, or the vendor's code, malformed or not, as Klipper drops the loaded print before each loads or resets a file. That ended a paused print without the cancel and left its heaters on. Once the print has ended they SHALL run as before.
+
+#### Scenario: Reset during a print
+- **WHEN** the operator sends `SDCARD_RESET_FILE` while a print is running or paused
+- **THEN** it's refused with `SDCARD_RESET_FILE can't run while a print is running or paused. Cancel the print first.` and the print goes on or stays paused
+
+#### Scenario: Another file while paused
+- **WHEN** `M23`, `SDCARD_PRINT_FILE`, or `SDCARD_POWER_OFF_CONTINUES_PINT_FILE` is sent while a print is paused, with a file or without
+- **THEN** it's refused, the paused print keeps its file, position, and heaters, and resuming finishes it
+
+#### Scenario: A client starts another print during a print
+- **WHEN** a client asks Moonraker to start a print, or to download and start one, while a print is running, paused, or extracting
+- **THEN** it's refused with Klipper's `SDCARD_PRINT_FILE` refusal before anything in `~/printer_data/.cache` changes, so a power-loss resume still prints the print's own file
+
+#### Scenario: Done after a print
+- **WHEN** Valve Oil UI's or the VO screen's Done, or Fluidd's reset, sends `SDCARD_RESET_FILE` after a print has ended
+- **THEN** it clears the print as before
+
+### Requirement: The operator's homing and moves wait for the print
+While a print runs or is paused, Valve Oil SHALL refuse the homing, probing, leveling, and Z-moving commands the operator sends through Moonraker, and the operator's own macros from Valve Oil UI, and while it runs also the operator's parks, nozzle tools, `G91`, and a `G92` that sets X, Y, or Z, on every printer (`installer/klipper/extras/print_guard.py` lists them). The print file's own commands, and those a macro or the vendor's flows send inside a command, SHALL run as before.
+
+#### Scenario: Homing during a print
+- **WHEN** the operator sends `G28`, `BED_MESH_CALIBRATE`, or `Z_TILT_ADJUST` from the touchscreen, Fluidd, or the console while a print runs or is paused
+- **THEN** it's refused with `<command> can't run while a print is running or paused. Cancel the print first.`, and nothing moves
+
+#### Scenario: A change of coordinates during a print
+- **WHEN** the operator sends `G91`, or a `G92` that sets X, Y, or Z, while a print runs
+- **THEN** it's refused with `<command> can't run while a print is running. Pause the print first.`
+
+#### Scenario: Moving the toolhead aside while paused
+- **WHEN** the operator jogs, parks, or cleans the nozzle while a print is paused, then resumes
+- **THEN** the moves run, and `RESUME` puts back the print's position and coordinates
+
+#### Scenario: The print's own start G-code
+- **WHEN** a print's start G-code homes, levels, and probes
+- **THEN** it runs as it does without the guard, for stock and Valve Oil slicer G-code
+
+#### Scenario: Valve Oil's moves after a changed frame
+- **WHEN** a `G91` or `G92` reached the printer before a cancel, a resume, or the end of a print
+- **THEN** Valve Oil's moves to the chute, its wipes, and its park go where they do without it
+
+#### Scenario: An operator's own macro during a print
+- **WHEN** the operator sends a macro they added in Valve Oil UI while a print runs or is paused
+- **THEN** it's refused with `<NAME> is a macro you added, and it could move the toolhead the print is using. Run it after the print ends.`, and nothing moves
+- **AND** the same macro called from the print file or from another macro runs

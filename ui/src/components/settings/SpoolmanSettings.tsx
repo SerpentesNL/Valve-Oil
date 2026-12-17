@@ -5,6 +5,7 @@ import { VoAddonsRequestError } from '../../qidi/vo-addons'
 import { addonsRequest } from '../../state/addons'
 import { client, printer } from '../../state/printer'
 import { Notice } from '../ui'
+import { onPageShown } from '../visibility'
 
 const PATH = '/addons/spoolman'
 // The service answers a save within about a minute, refusing it or with Moonraker restarted. Waiting longer means the
@@ -65,8 +66,7 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
         }
       }
     }
-    const onVisibility = () => { if (!document.hidden) void read() }
-    document.addEventListener('visibilitychange', onVisibility)
+    const offShown = onPageShown(() => void read())
     const offSpoolman = client.on('notify_spoolman_status_changed', () => void read())
     const offState = client.onState((st) => { if (st === 'open') void read() })
     let printState = printer.get().status.print_stats?.state
@@ -80,7 +80,7 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
     return () => {
       controller.abort()
       clearTimeout(next)
-      document.removeEventListener('visibilitychange', onVisibility)
+      offShown()
       offSpoolman()
       offState()
       offPrinter()
@@ -124,7 +124,7 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
       <h3 id="spoolman-setup-title" className="m-0 text-[15px] font-bold">Spoolman</h3>
       <p className="text-[13px] text-ink-2" role="status">
         {saving ? t('spoolman.setup.connecting') : unavailable ? t('spoolman.setup.unavailable') : !status ? t('settings.addons.loading') :
-          status.connected ? t('spoolman.setup.connected') : status.server ? t('spoolman.setup.disconnected') : t('spoolman.setup.not_configured')}
+          status.connected ? t('common.connected') : status.server ? t('spoolman.setup.disconnected') : t('spoolman.setup.not_configured')}
       </p>
       <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void save() }}>
         <label htmlFor="spoolman-address" className="block text-[13px] font-medium">{t('spoolman.setup.address')}</label>

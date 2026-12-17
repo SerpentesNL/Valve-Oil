@@ -63,6 +63,28 @@ pub struct Decoded {
     run: u32,
 }
 
+/// A change Moonraker announced to the print history.
+#[derive(Clone, Debug)]
+enum HistoryChange {
+    /// A job added or finished: it replaces the job with its ID, else comes first.
+    Put(PastPrint),
+    /// A job deleted, by its ID.
+    Delete(String),
+}
+
+impl HistoryChange {
+    fn apply(&self, jobs: &mut Vec<PastPrint>) {
+        match self {
+            HistoryChange::Put(job) => match jobs.iter_mut().find(|j| j.job_id == job.job_id && !job.job_id.is_empty())
+            {
+                Some(old) => *old = job.clone(),
+                None => jobs.insert(0, job.clone()),
+            },
+            HistoryChange::Delete(id) => jobs.retain(|j| j.job_id != *id),
+        }
+    }
+}
+
 /// Files' requests and workers under way.
 #[derive(Default)]
 pub struct Work {
@@ -74,6 +96,9 @@ pub struct Work {
     /// History is being read.
     history: bool,
     history_read: bool,
+    /// Jobs Moonraker announced added, finished, or deleted while history is being read, applied again to each page
+    /// that comes, which may be from before them (VO UI's `changeJobs`).
+    history_changes: Vec<HistoryChange>,
     metas: HashSet<String>,
     answered: usize,
     /// Pictures wanted: path, size, file.
@@ -267,6 +292,7 @@ impl App {
             // Started: Home shows the print, as VO UI goes home and says what it started.
             let name = crate::data::format::display_name(&self.files.start_file);
             let text = match self.state.language() {
+                crate::data::i18n::Language::Hungarian => format!("Nyomtatás · {name}"),
                 crate::data::i18n::Language::English => format!("Printing {name}"),
                 crate::data::i18n::Language::Russian => format!("Печать: {name}"),
             };
@@ -305,10 +331,20 @@ impl App {
             }
             FilesReq::History(start) => {
                 let jobs = v["jobs"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                let history = &mut self.state.files.history;
                 if start == 0 {
-                    self.state.files.history.clear();
+                    history.clear();
                 }
-                self.state.files.history.extend(jobs.iter().filter_map(PastPrint::parse));
+                // A job added since the last page moved the pages along by one, so one may come again.
+                for job in jobs.iter().filter_map(PastPrint::parse) {
+                    if job.job_id.is_empty() || !history.iter().any(|j| j.job_id == job.job_id) {
+                        history.push(job);
+                    }
+                }
+                for change in &self.files.history_changes {
+                    change.apply(history);
+                }
+                history.truncate(HISTORY_JOBS);
                 let next = start + HISTORY_PAGE;
                 let more = jobs.len() == HISTORY_PAGE && next < HISTORY_JOBS;
                 if more && self.view.tab == Tab::Files {
@@ -319,6 +355,7 @@ impl App {
                     );
                 } else {
                     self.files.history = false;
+                    self.files.history_changes.clear();
                     // Left before the last page: read whole the next visit.
                     if more {
                         self.files.history_read = false;
@@ -375,7 +412,10 @@ impl App {
                     self.state.files.error = Some(message.to_string());
                 }
             }
-            FilesReq::History(_) => self.files.history = false,
+            FilesReq::History(_) => {
+                self.files.history = false;
+                self.files.history_changes.clear();
+            }
             // Not kept as the file's time: asked again the next visit.
             FilesReq::Meta(path, _) => self.meta_answered(path, None),
             FilesReq::SetupMeta(path) => {
@@ -468,26 +508,27 @@ impl App {
         }
     }
 
-    /// Moonraker says print history changed: a job added or finished is taken in place; anything else is read again.
+    /// Moonraker says print history changed: a job added, finished, or deleted is taken in place, and also into the
+    /// pages of a read under way; anything else is read again.
     pub(super) fn files_history(&mut self, params: &Value) {
         if !self.files.history_read {
             return;
         }
         let change = &params[0];
-        let job = PastPrint::parse(&change["job"]);
-        match (change["action"].as_str(), job) {
-            (Some("added"), Some(job)) => self.state.files.history.insert(0, job),
-            (Some("finished"), Some(job)) => {
-                match self.state.files.history.iter_mut().find(|j| j.job_id == job.job_id && !job.job_id.is_empty()) {
-                    Some(old) => *old = job,
-                    None => self.state.files.history.insert(0, job),
-                }
-            }
+        let change = match (change["action"].as_str(), PastPrint::parse(&change["job"])) {
+            (Some("added" | "finished"), Some(job)) => HistoryChange::Put(job),
+            (Some("deleted"), Some(job)) if !job.job_id.is_empty() => HistoryChange::Delete(job.job_id),
             _ => {
                 self.files.history_read = false;
+                return;
             }
-        }
+        };
+        change.apply(&mut self.state.files.history);
         self.state.files.history.truncate(HISTORY_JOBS);
+        // A job without an ID can't be told from the pages' own, so it isn't put in them again.
+        if self.files.history && !matches!(&change, HistoryChange::Put(j) if j.job_id.is_empty()) {
+            self.files.history_changes.push(change);
+        }
     }
 
     fn request_listing(&mut self) {
@@ -565,6 +606,7 @@ impl App {
             if !self.files.history_read && !self.files.history {
                 self.files.history_read = true;
                 self.files.history = true;
+                self.files.history_changes.clear();
                 self.request(
                     "server.history.list",
                     json!({"limit": HISTORY_PAGE, "start": 0, "order": "desc"}),
@@ -858,6 +900,30 @@ mod tests {
         assert!(app.files.history_read && app.state.files.history.len() == 1);
         app.files_history(&json!([{"action": "added", "job": {"job_id": "2", "filename": "b.gcode", "status": "in_progress", "start_time": 2.0}}]));
         assert_eq!(app.state.files.history.len(), 2, "kept current while away");
+    }
+
+    #[test]
+    fn jobs_announced_while_history_is_read_are_kept() {
+        let mut app = time_sorted(0);
+        app.files.history_read = false;
+        app.files_fetch();
+        assert!(app.files.history && app.files.history_read, "the first page is asked");
+        let job = |id: &str, status: &str| json!({"job_id": id, "filename": format!("{id}.gcode"), "status": status, "start_time": 1.0});
+        // Moonraker answers the first page with what it held before these.
+        app.files_history(&json!([{"action": "added", "job": job("new", "in_progress")}]));
+        app.files_history(&json!([{"action": "finished", "job": job("2", "completed")}]));
+        app.files_history(&json!([{"action": "deleted", "job": job("3", "completed")}]));
+        let page = json!({"jobs": [job("2", "in_progress"), job("3", "completed"), job("1", "completed")]});
+        app.files_reply(FilesReq::History(0), page);
+        let ids = |app: &App| -> Vec<(String, String)> {
+            app.state.files.history.iter().map(|j| (j.job_id.clone(), j.status.clone())).collect()
+        };
+        let pair = |id: &str, status: &str| (id.to_string(), status.to_string());
+        assert_eq!(ids(&app), [pair("new", "in_progress"), pair("2", "completed"), pair("1", "completed")]);
+        assert!(!app.files.history && app.files.history_changes.is_empty());
+        // Once read, a change is taken in place.
+        app.files_history(&json!([{"action": "deleted", "job": job("new", "cancelled")}]));
+        assert_eq!(ids(&app), [pair("2", "completed"), pair("1", "completed")]);
     }
 
     /// Files showing a root folder of `n` files sorted by print time, connected.

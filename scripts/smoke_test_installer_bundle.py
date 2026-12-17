@@ -271,14 +271,17 @@ def check_parsed_twins(bundle_root: Path) -> None:
 
 
 def check_klipper_tree(bundle_root: Path, manifest) -> None:
-    """Valve Oil's Klipper is in the bundle with a C helper library built from its sources, and makes a whole tree
-    for every printer on every firmware with a list of QIDI's modules."""
+    """Valve Oil's Klipper is in the bundle with a C helper library built from its sources and the pinned
+    vo_klippy.so, and makes a whole tree for every printer on every firmware with a list of QIDI's modules."""
     source = bundle_root / "klipper"
     if not (source / "klippy/klippy.py").is_file():
         raise SystemExit("bundle smoke test is missing Valve Oil's Klipper")
     library = bundle_root / "installer" / klipper_tree.CHELPER_PAYLOAD_SUBDIR / "c_helper.so"
     if not library.is_file() or klipper_tree.sha256_file(library) != klipper_tree.CHELPER_SHA256:
         raise SystemExit("bundle Klipper C helper library doesn't match installer/runtime/klipper_tree.py")
+    library = bundle_root / "installer" / klipper_tree.CHELPER_PAYLOAD_SUBDIR / klipper_tree.VO_KLIPPY_PAYLOAD.name
+    if not library.is_file() or klipper_tree.sha256_file(library) != klipper_tree.VO_KLIPPY_SHA256:
+        raise SystemExit("bundle vo_klippy.so doesn't match installer/runtime/klipper_tree.py")
     for firmware, modules in manifest.system_optimizations.klipper_tree.qidi_modules:
         printer = manifest.printer_for_firmware(firmware)
         try:

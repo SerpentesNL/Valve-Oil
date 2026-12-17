@@ -30,7 +30,9 @@ from installer.runtime.models import SystemOptimizationCliOptions
 from installer.runtime.runner import run_install
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (REPO_ROOT, FakeKlipperSocket, build_env, copy_base_runtime, fake_host_run,
-                                     fake_system_root, fake_vo_screen, moonraker_urlopen, temp_path)
+                                     fake_system_root, fake_vo_screen, moonraker_urlopen, temp_path,
+                                     touchscreen_may_start)
+from installer.tests.host.commands import unit_enabled
 
 VO, QIDI = touchscreen.VO_SCREEN, touchscreen.QIDI_APP
 
@@ -510,6 +512,48 @@ class LifecycleTests(unittest.TestCase):
         return [self.root / path.lstrip("/") for path in (
             vo_screen_service.UNIT_FILE, vo_screen_service.FALLBACK_UNIT_FILE, vo_screen_service.CHECK_FILE,
             vo_screen_service.QIDI_DROPIN_FILE, vo_screen_service.BACKLIGHT_RULE_FILE)]
+
+    def at_boot(self) -> list[str]:
+        """The apps a boot now would start, with every change so far on storage: the VO screen while enabled and its
+        start check allows it, and QIDI's app as the check in its drop-in allows."""
+        return sorted(unit for unit in touchscreen.UNITS
+                      if (unit != VO or unit_enabled(self.root, VO)) and touchscreen_may_start(self.root, unit))
+
+    def test_a_power_cut_anywhere_in_an_install_its_rollback_or_uninstall_leaves_one_app(self):
+        # A power cut can keep any change that reached storage. The VO screen was enabled before QIDI's app had the
+        # drop-in that runs the start check, so both started, and a rollback removed the drop-in before it disabled
+        # the VO screen.
+        seen: list[tuple[str, list[str]]] = []
+        enabled, failing = [], [True]
+        host = self.host
+
+        def run(command, **kwargs):
+            argv = [str(part) for part in command if part not in ("sudo", "-S", "-p", "")]
+            if argv[:2] == ["systemctl", "enable"] and VO in enabled and VO not in argv and failing:
+                # A later change fails, and the install rolls back what it changed on the host.
+                return subprocess.CompletedProcess(argv, 1, stdout="", stderr="failed\n")
+            result = host(command, **kwargs)
+            if argv[:2] == ["systemctl", "enable"] and VO in argv:
+                enabled.append(VO)
+            seen.append((" ".join(argv), self.at_boot()))
+            return result
+
+        self.host = run
+        try:
+            with self.assertRaises(InstallerError):
+                self.install()
+            self.assertTrue(enabled)
+            failing.clear()
+            self.install()
+            self.assertEqual(self.at_boot(), [VO])
+            run_uninstall(self.paths, self.manifest, load_supported_upgrade_sources(
+                REPO_ROOT / "installer/supported_upgrade_sources.yaml"), PlainReporter(io.StringIO()),
+                input_stream=None, urlopen=moonraker_urlopen(), environ=self.env, run=run,
+                system_options=SystemOptimizationCliOptions())
+        finally:
+            self.host = host
+        self.assertEqual(self.at_boot(), [QIDI])
+        self.assertEqual([(command, apps) for command, apps in seen if len(apps) != 1], [])
 
     def test_an_update_from_before_the_vo_screen_puts_it_on(self):
         # The first install stands in for a release without the VO screen: its choice is taken away, and QIDI's app

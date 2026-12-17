@@ -118,7 +118,7 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
           <Warn>{t('box.heater.zero_limit', { types, where })}</Warn>
         ) : (
           <>
-            <Temps label={t('box.heater.temperature')} value={heatTo} onChange={setHeatTo} max={max} />
+            <Temps label={t('common.temperature')} value={heatTo} onChange={setHeatTo} max={max} />
             {limiters.length > 0 && max < cfgMax && <div className="text-ink-3">{t('box.heater.limit', { max, types, where })}</div>}
             {turnOffField}
           </>
@@ -182,7 +182,7 @@ function TurnOffAfter({ value, timed, shown, onChange }: { value: TurnOff; timed
       <span className="k">{t('box.heater.turn_off_after')}</span>
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" className={`choice ${never ? 'on' : ''}`} onClick={() => onChange('never')}>
-          {t('box.heater.never')}
+          {t('common.never')}
         </button>
         {HOURS.map((h) => (
           <button key={h} type="button" className={`choice ${value === h ? 'on' : ''}`} onClick={() => onChange(h)}>
@@ -190,7 +190,7 @@ function TurnOffAfter({ value, timed, shown, onChange }: { value: TurnOff; timed
           </button>
         ))}
         <div className="w-[156px]">
-          <Stepper value={shown} onChange={(v) => onChange(clampHours(v))} step={1} min={1} max={24} unit={t('box.heater.hours_unit')} label={t('box.heater.turn_off_after')} />
+          <Stepper value={shown} onChange={(v) => onChange(clampHours(v))} step={1} min={1} max={24} unit={t('common.hours_unit')} label={t('box.heater.turn_off_after')} />
         </div>
       </div>
     </div>

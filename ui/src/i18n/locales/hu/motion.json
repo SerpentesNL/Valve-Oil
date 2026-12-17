@@ -1,0 +1,139 @@
+{
+  "title": "Mozgás",
+  "tools": "Mozgásvizsgálat",
+  "tool": {
+    "live": "Élő"
+  },
+  "results": "Eredmények",
+  "mode": {
+    "live": "Élő",
+    "connecting": "Kapcsolódás",
+    "offline": "Nincs kapcsolat",
+    "printing": "Nyomtatás",
+    "idle": "Szünetel",
+    "unavailable": "Nem érhető el",
+    "analyzing": "Elemzés",
+    "calibrating": "Kalibrálás",
+    "measuring": "Mérés",
+    "holding": "Hőntartás",
+    "tap": "Koppintáspróba"
+  },
+  "scope": {
+    "now": "most",
+    "seconds_ago": "−{{seconds}} mp",
+    "sum": "Összeg",
+    "overflows_one": "<b>{{count}}</b> túlcsordulás",
+    "overflows_other": "<b>{{count}}</b> túlcsordulás",
+    "read_errors_one": "<b>{{count}}</b> olvasási hiba",
+    "read_errors_other": "<b>{{count}}</b> olvasási hiba",
+    "dropped_one": "<b>{{count}}</b> kimaradt",
+    "dropped_other": "<b>{{count}}</b> kimaradt",
+    "peak_hold": "Csúcstartás",
+    "freeze": "Kimerevítés",
+    "unfreeze": "Feloldás",
+    "spectrum": "Spektrum",
+    "waterfall": "Vízesés",
+    "traces": "Jel tengelyenként",
+    "strongest": "Legerősebb",
+    "holding": "Tartás · {{axis}}",
+    "holding_at": "Tartás · {{axis}} {{freq}} Hz-en"
+  },
+  "live": {
+    "level": "Szint",
+    "shake": "Rezgetés",
+    "hz": "{{value}} Hz",
+    "stop": "Leállítás",
+    "hold": "Tartás",
+    "tap": "Koppintáspróba",
+    "tap_armed": "Koppints a fejre",
+    "tap_recording": "Rögzítés",
+    "tap_none": "Nem volt koppintás",
+    "no_peaks": "Nincs csúcs",
+    "rms_unit": "mm/s² RMS",
+    "hold_title": "{{axis}} rezgetése",
+    "hold_body": "A fej a mérési pontra áll, majd a(z) {{axis}} tengely mentén {{freq}} Hz-en rezeg leállításig, legfeljebb 2 percig."
+  },
+  "block": {
+    "printing": "Nyomtatás folyik",
+    "paused": "Nyomtatás szünetel",
+    "busy": "A nyomtató foglalt",
+    "running": "Teszt fut",
+    "not_homed": "Előbb nullázd a gépet",
+    "offline": "Az élő nézet nem fut"
+  },
+  "run": {
+    "measuring": "Mérés",
+    "shaking": "{{axis}} rezgetése",
+    "belt": "{{belt}} szíj",
+    "speed": "{{angle}}° · {{speed}} mm/s",
+    "moving": "{{axis}} mozgatása",
+    "analyzing": "Elemzés",
+    "seconds_left": "Még {{seconds}} mp",
+    "step_of": "{{step}} / {{steps}}"
+  },
+  "tool_options": {
+    "axes_both": "X és Y",
+    "both": "Mindkettő",
+    "confirm_title": "{{tool}} indítása",
+    "confirm_empty": "Előbb ürítsd le az asztalt. Távolíts el minden nyomatot és laza tárgyat.",
+    "calibrate": "Kalibrálás",
+    "run": "Futtatás",
+    "advanced": "Haladó"
+  },
+  "saved": {
+    "title": "Mentve"
+  },
+  "rail": {
+    "stronger": "{{belt}} erősebb",
+    "stronger_range": "{{belt}} erősebb {{from}}–{{to}}",
+    "smoothest": "Legsimább · {{from}}–{{to}} mm/s",
+    "no_smooth_range": "Nincs sima tartomány",
+    "axes_matches": "{{map}} · egyezik",
+    "axes_differs": "{{map}} · eltér",
+    "strongest": "{{freq}} Hz · {{axis}}"
+  },
+  "veil": {
+    "connecting": "Kapcsolódás",
+    "reconnecting": "Újracsatlakozás",
+    "paused": "Élő nézet szünetel",
+    "resume": "Folytatás",
+    "printing": "Az élőkép a nyomtatás végére vár",
+    "printing_reason": "Nyomtatás fut vagy szünetel.",
+    "unavailable": "Élő nézet nem elérhető"
+  },
+  "result": {
+    "title": "{{tool}} · {{label}}",
+    "stronger": "A(z) {{belt}} szíj erősebb",
+    "range_hz": "{{from}}–{{to}} Hz",
+    "no_motion": "Nincs érzékelt mozgás",
+    "from_gravity": "gravitációból",
+    "run": "{{time}} · {{axes}}",
+    "axes_both": "X és Y tengely",
+    "axis_label": "{{axis}} tengely"
+  },
+  "shaper": {
+    "value": "{{type}} {{freq}} Hz",
+    "in_use": "Használatban",
+    "not_saved": "nincs mentve",
+    "done": "A nyomtató ezeket a printer.cfg fájlba mentett szűrőket használja. Nincs további teendő.",
+    "unsaved": "A nyomtató ezeket a szűrőket használja, de még nincsenek a printer.cfg fájlba mentve.",
+    "not_used": "A nyomtató más szűrőket használ. E mérés alkalmazásához válassz alább tengelyenként egyet.",
+    "details": "Részletek",
+    "low_hint": "legsimább falak",
+    "perf_hint": "gyorsabb nyomtatás, kissé több utórezgés",
+    "resonance": "rezonancia {{freq}} Hz",
+    "damping": "csillapítás {{zeta}}",
+    "recommended": "Ajánlott",
+    "max_accel": "legfeljebb {{accel}} mm/s²",
+    "in_use_badge": "Használatban",
+    "use": "Használat",
+    "now_using": "Aktív · {{value}}"
+  },
+  "empty": {
+    "input_shaper": "Még nincs kalibrálás. A kalibrálás megméri az X és Y tengelyt, majd alkalmazza és menti mindkettő legjobb szűrőjét.",
+    "belts": "Még nincs összehasonlítás. Indítsd el a két szíj válaszának összevetéséhez.",
+    "vibrations": "Még nincs rezgésprofil. Rezgéskompenzáció után futtasd a legegyenletesebb sebességek kereséséhez.",
+    "axes_map": "Még nincs tengelykiosztás. Fejpanel vagy gyorsulásmérő cseréje után futtasd.",
+    "phase": "A kalibrálás megméri a motorok egyenetlenségét és bekapcsolja a korrekciót. A jelentés itt jelenik meg."
+  }
+}

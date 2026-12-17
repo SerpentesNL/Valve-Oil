@@ -1,28 +1,27 @@
-import type { ReactNode } from 'react'
 import { Gauge, ScanLine, Undo2 } from 'lucide-react'
 import { Card, Empty, Stepper, Toggle } from '../ui'
-import { Note, objectLabel, send } from './common'
+import { ResetButton, Note, send } from './common'
+import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
 
-
 /** A labelled stepper with the configured value to go back to. */
-function Limit({ label, value, reset, unit, step, min, max, digits = 0, onSet }: { label: ReactNode; value: number; reset: number; unit: string; step: number; min: number; max: number; digits?: number; onSet: (v: number) => void }) {
+function Limit({ label, value, reset, unit, step, min, max, digits = 0, onSet }: { label: string; value: number; reset: number; unit: string; step: number; min: number; max: number; digits?: number; onSet: (v: number) => void }) {
   const changed = Math.abs(value - reset) > 10 ** -(digits + 1)
   return (
     <div className="grid gap-1">
       <span className="section-label flex justify-between gap-2">
         {label}
         {changed ? (
-          <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" onClick={() => onSet(reset)} title={t('control.limits.back_to_configured', { value: reset.toFixed(digits), unit })}>
+          <ResetButton onClick={() => onSet(reset)} title={t('control.limits.back_to_configured', { value: reset.toFixed(digits), unit })}>
             {t('control.limits.reset_to', { value: reset.toFixed(digits) })}
-          </button>
+          </ResetButton>
         ) : (
           <span className="font-semibold normal-case">{t('control.limits.as_configured')}</span>
         )}
       </span>
-      <Stepper label={typeof label === 'string' ? label : undefined} value={value} step={step} min={min} max={max} digits={digits} unit={unit} onChange={onSet} />
+      <Stepper label={label} value={value} step={step} min={min} max={max} digits={digits} unit={unit} onChange={onSet} />
     </div>
   )
 }
@@ -82,7 +81,7 @@ export function RunoutCard() {
 function RunoutRow({ obj }: { obj: string }) {
   const st = usePrinter((s) => s.status[obj] ?? {})
   const name = obj.trim().split(/\s+/).pop() ?? obj
-  const label = objectLabel(obj)
+  const label = prettyName(obj)
   const set = (on: boolean) => {
     const lines = [`SET_FILAMENT_SENSOR SENSOR=${encodeGcodeParamValue(name)} ENABLE=${+on}`]
     // Older Klipper doesn't sync the runout state with the width sensor.
@@ -110,20 +109,10 @@ export function RetractCard() {
   return (
     <Card title={t('control.limits.firmware_retraction')} icon={<Undo2 size={14} />}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Limit label={t('control.limits.retract_length')} unit="mm" digits={2} step={0.05} min={0} max={max(cfg.retract_length, 15, 2)} value={st.retract_length ?? 0} reset={cfg.retract_length ?? 0} onSet={(v) => set('RETRACT_LENGTH', v)} />
-        <Limit label={t('control.limits.retract_speed')} unit="mm/s" step={5} min={0} max={max(cfg.retract_speed, 100, 0)} value={st.retract_speed ?? 0} reset={cfg.retract_speed ?? 0} onSet={(v) => set('RETRACT_SPEED', v)} />
-        <Limit
-          label={t('control.limits.unretract_extra_length')}
-          unit="mm"
-          digits={2}
-          step={0.05}
-          min={0}
-          max={max(cfg.unretract_extra_length, 15, 2)}
-          value={st.unretract_extra_length ?? 0}
-          reset={cfg.unretract_extra_length ?? 0}
-          onSet={(v) => set('UNRETRACT_EXTRA_LENGTH', v)}
-        />
-        <Limit label={t('control.limits.unretract_speed')} unit="mm/s" step={5} min={0} max={max(cfg.unretract_speed, 100, 0)} value={st.unretract_speed ?? 0} reset={cfg.unretract_speed ?? 0} onSet={(v) => set('UNRETRACT_SPEED', v)} />
+        {(['retract_length', 'retract_speed', 'unretract_extra_length', 'unretract_speed'] as const).map((k) => {
+          const mm = k.endsWith('length')
+          return <Limit key={k} label={t(`control.limits.${k}`)} unit={mm ? 'mm' : 'mm/s'} digits={mm ? 2 : 0} step={mm ? 0.05 : 5} min={0} max={max(cfg[k], mm ? 15 : 100, mm ? 2 : 0)} value={st[k] ?? 0} reset={cfg[k] ?? 0} onSet={(v) => set(k.toUpperCase(), v)} />
+        })}
       </div>
     </Card>
   )

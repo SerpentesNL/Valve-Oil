@@ -5,6 +5,7 @@
 //! [`frame::CONTENT`] with the widgets in [`crate::ui::widgets`], the [`Action`]s its controls send, and a case in
 //! [`build`]. The commands an action sends live in [`crate::app`], next to the Moonraker calls VO UI makes for them.
 
+pub mod bed_screws;
 pub mod calibration;
 pub mod control;
 pub mod dry;
@@ -55,6 +56,8 @@ pub enum Dialog {
     Cancel,
     /// Ask before moving the printer or resetting its print Z offset.
     Calibration(calibration::Step),
+    /// Ask before Bed screws moves the printer.
+    BedScrews(bed_screws::Ask),
     /// Resume the print a power cut or a Klipper stop interrupted.
     ResumePrint,
     /// Discard that print, so it isn't offered again.
@@ -132,6 +135,8 @@ pub enum Action {
     Control(control::Act),
     /// A touch on the guided full-calibration page.
     Calibration(calibration::Act),
+    /// A touch on Settings → Calibration → Bed screws.
+    BedScrews(bed_screws::Act),
     /// Klipper stopped's restarts.
     Klipper(klipper::Act),
     /// Something in Settings.
@@ -215,6 +220,9 @@ pub fn status_line(s: &State) -> String {
             let stages = crate::data::start_stages::read(p).unwrap_or_default();
             match stages.iter().find(|st| st.state == crate::data::start_stages::StageState::Now) {
                 Some(now) => match s.language() {
+                    crate::data::i18n::Language::Hungarian => {
+                        format!("Indítás · {}", now.label(s.language()).to_lowercase())
+                    }
                     crate::data::i18n::Language::English => {
                         format!("Starting · {}", now.label(s.language()).to_lowercase())
                     }
@@ -232,9 +240,13 @@ pub fn status_line(s: &State) -> String {
             let target = p.num("extruder", "target").unwrap_or(0.0);
             let temp = p.num("extruder", "temperature").unwrap_or(0.0);
             match (s.language(), target > 0.0 && temp < target - 2.0) {
+                (crate::data::i18n::Language::Hungarian, true) => {
+                    format!("Folytatás · fúvóka fűtése {target:.0}°-ra")
+                }
                 (crate::data::i18n::Language::English, true) => {
                     format!("Resuming · heating the nozzle to {target:.0}°")
                 }
+                (crate::data::i18n::Language::Hungarian, false) => "Folytatás · fúvóka öblítése és törlése".into(),
                 (crate::data::i18n::Language::English, false) => "Resuming · purging and wiping the nozzle".into(),
                 (crate::data::i18n::Language::Russian, true) => {
                     format!("Продолжение · нагрев сопла до {target:.0}°")
@@ -243,6 +255,7 @@ pub fn status_line(s: &State) -> String {
             }
         }
         JobState::Paused => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Szünet · {pct}%"),
             crate::data::i18n::Language::English => format!("Paused · {pct}%"),
             crate::data::i18n::Language::Russian => format!("Пауза · {pct}%"),
         },
@@ -261,6 +274,9 @@ fn printing_line(s: &State, job: &Job, pct: f64) -> String {
     match job.state {
         JobState::Printing => match job.remaining(s.meta.get(&job.filename)) {
             Some(left) => match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!("Nyomtatás · {pct}% · vége {}", format::clock(s.now + left, s.twelve_hour, s.language()))
+                }
                 crate::data::i18n::Language::English => {
                     format!("Printing · {pct}% · done at {}", format::clock(s.now + left, s.twelve_hour, s.language()))
                 }
@@ -269,11 +285,13 @@ fn printing_line(s: &State, job: &Job, pct: f64) -> String {
                 }
             },
             None => match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Nyomtatás · {pct}%"),
                 crate::data::i18n::Language::English => format!("Printing · {pct}%"),
                 crate::data::i18n::Language::Russian => format!("Печать · {pct}%"),
             },
         },
         _ => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Nyomtatás · {pct}%"),
             crate::data::i18n::Language::English => format!("Printing · {pct}%"),
             crate::data::i18n::Language::Russian => format!("Печать · {pct}%"),
         },
@@ -385,7 +403,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     match view.dialog {
         Some(Dialog::Estop) => {
-            let (question, keep, stop) = (ui.tr("Stop the printer now?"), ui.tr("Keep going"), ui.tr("Stop"));
+            let (question, keep, stop) =
+                (ui.tr("Stop the printer now?"), ui.tr("Keep going"), crate::data::i18n::estop(ui.locale()));
             widgets::confirm(
                 &mut ui,
                 screen,
@@ -420,6 +439,24 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 (Label::new(start, 16.0), ButtonKind::Primary),
                 Action::Dismiss,
                 Action::Calibration(calibration::Act::ConfirmRun),
+            )
+        }
+        Some(Dialog::BedScrews(ask)) => {
+            let (question, detail) = bed_screws::question(s, ask);
+            let (question, detail, back, start) = (ui.tr(question), ui.tr(detail), ui.tr("Back"), ui.tr("Start"));
+            let confirm = match ask {
+                bed_screws::Ask::Check => bed_screws::Act::ConfirmCheck,
+                bed_screws::Ask::ByHand => bed_screws::Act::ConfirmByHand,
+            };
+            widgets::confirm_body(
+                &mut ui,
+                screen,
+                question,
+                detail,
+                Label::new(back, 16.0),
+                (Label::new(start, 16.0), ButtonKind::Primary),
+                Action::Dismiss,
+                Action::BedScrews(confirm),
             )
         }
         // VO UI's confirmations for the power-loss resume; Resume keeps VO UI's safety check.

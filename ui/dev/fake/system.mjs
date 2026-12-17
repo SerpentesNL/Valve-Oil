@@ -1,6 +1,6 @@
 // System screen: host details, MCUs, services, logs, Moonraker's database and backups, connected devices, and the
 // touchscreen stream at /vo-remote-screen/ws. Shaped like a Max 4; every identifier here is made up.
-import { deflateSync } from 'node:zlib'
+import { crc32, deflateSync } from 'node:zlib'
 
 export function install(fake) {
   const { state, set, broadcast, now } = fake
@@ -77,9 +77,7 @@ export function install(fake) {
   addLog(`moonraker.log.${day(1)}`, moonrakerLines(800, now() - 86400), 86400)
   // installer/runtime/run_log.py: each install, update, uninstall, and backup restore keeps a log here.
   const runLog = (mode, ageSeconds, steps) => {
-    const d = new Date((now() - ageSeconds) * 1000)
-    const pad = (n) => String(n).padStart(2, '0')
-    const name = `valve-oil-${mode}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.log`
+    const name = `valve-oil-${mode}-${fake.stamp(new Date((now() - ageSeconds) * 1000))}.log`
     addLog(name, steps.map((step, i) => `${new Date((now() - ageSeconds + i * 40) * 1000).toISOString()} ${step}`).join('\n') + '\n', ageSeconds)
   }
   runLog('install', 86400 * 2 + 3600, ['install: Valve Oil 26.11.11.3 (from 26.11.11.2), started automatic', 'step 1/6: Check the printer', 'step 2/6: Back up your configuration', 'step 3/6: Macros and Klipper fixes', 'step 4/6: System changes', 'step 5/6: Restart Klipper and verify', 'step 6/6: Finish', 'Installed Valve Oil 26.11.11.3.'])
@@ -126,9 +124,9 @@ export function install(fake) {
     libcamera_devices: [],
   }
 
-  // Chain onto whatever answers get_directory for the other roots (core or a Files plugin loaded earlier).
-  const handlers = fake.handle({})
-  const prevGetDirectory = handlers['server.files.get_directory']
+  // The other roots go on to whatever answered get_directory and list before (the Files and history plugins, loaded earlier).
+  fake.wrap('server.files.get_directory', (p, ws, next) => (String(p.path ?? 'gcodes').replace(/\/+$/, '') === 'logs' ? logListing() : next(p, ws)))
+  fake.wrap('server.files.list', (p, ws, next) => (p.root === 'logs' ? [...logs].map(([path, l]) => ({ path, modified: l.modified, size: l.content.length, permissions: 'r' })) : next(p, ws)))
 
   fake.handle({
     'machine.system_info': () => ({ system_info: systemInfo() }),
@@ -163,11 +161,6 @@ export function install(fake) {
     'machine.peripherals.serial': () => ({ serial_devices: peripherals.serial_devices }),
     'machine.peripherals.usb': () => ({ usb_devices: peripherals.usb_devices }),
     'machine.peripherals.video': () => ({ v4l2_devices: peripherals.v4l2_devices, libcamera_devices: peripherals.libcamera_devices }),
-    'server.files.get_directory': (p, ws) => {
-      const path = String(p.path ?? 'gcodes').replace(/\/+$/, '')
-      if (path === 'logs') return logListing()
-      return prevGetDirectory ? prevGetDirectory(p, ws) : { dirs: [], files: [], disk_usage: { total: 7.2e9, used: 3.1e9, free: 4.1e9 }, root_info: { name: path, permissions: 'rw' } }
-    },
     'server.logs.rollover': (p) => {
       const apps = p.application ? [p.application] : ['klipper', 'moonraker']
       const rolled = []
@@ -381,16 +374,6 @@ function sevenSeg(rect, x, y, text, c, s) {
   }
 }
 
-const CRC = new Int32Array(256).map((_, n) => {
-  let c = n
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-  return c
-})
-function crc32(buf) {
-  let c = -1
-  for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8)
-  return (c ^ -1) >>> 0
-}
 function chunk(type, data) {
   const len = Buffer.alloc(4)
   len.writeUInt32BE(data.length)

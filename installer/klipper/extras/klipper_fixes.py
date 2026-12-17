@@ -326,6 +326,8 @@ def _trsync_start(self, print_time, report_offset,
     ffi_main, ffi_lib = mcu.chelper.get_ffi()
     ffi_lib.trdispatch_mcu_setup(self._trdispatch_mcu, clock, expire_clock,
                                  expire_ticks, min_extend_ticks)
+    # vo-actor: none of its own; Klipper's trsync handler for the homing or
+    # probing move that started it, as stock registers it.
     self._mcu.register_response(self._handle_trsync_state,
                                 "trsync_state", self._oid)
     self._trsync_start_cmd.send([self._oid, report_clock, report_ticks,
@@ -445,6 +447,8 @@ def _handle_stepper_enable(self, print_time, is_enable):
                 self._do_enable(print_time)
             else:
                 self._do_disable(print_time)
+    # vo-actor: none of its own; runs the TMC enable or disable stepper_enable
+    # asked for, one at a time, as upstream does.
     self.printer.get_reactor().register_callback(enable_disable)
 
 
@@ -639,6 +643,8 @@ class GCodeRequestQueue:
         self.next_min_flush_time = 0.
         self.toolhead = printer.lookup_object('toolhead')
         self.reactor = printer.get_reactor()
+        # vo-actor: none of its own; sends the fan and pin values G-code
+        # queued, at their print time, as upstream's output_pin queue does.
         self.timer = self.reactor.register_timer(self._handle_timer)
         mcu.register_flush_callback(self._flush_notification)
 
@@ -1075,13 +1081,43 @@ def _status_diff(self, now, last):
     return diff if diff else None
 
 
+def _pass_reader(printer, eventtime, query, last_query):
+    """An object's status for the pass, read once and kept in query."""
+    lookup_object = printer.lookup_object
+
+    def read(obj_name):
+        res = query.get(obj_name, None)
+        if res is None:
+            po = lookup_object(obj_name, None)
+            if po is None or not hasattr(po, 'get_status'):
+                res = query[obj_name] = {}
+            else:
+                res = po.get_status(eventtime)
+                if obj_name == "box_extras":
+                    res = _hold_box_temps(res, last_query.get(obj_name))
+                query[obj_name] = res
+        return res
+    return read
+
+
 def _do_query(self, eventtime):
+    """While the pass runs, webhooks.status_pass is its eventtime and its
+    status reader, as in Valve Oil's Klipper, so a module whose own status
+    reads another object's reads it once with the pass."""
     last_query = self.last_query
     query = self.last_query = {}
+    read = _pass_reader(self.printer, eventtime, query, last_query)
+    webhooks.status_pass = (eventtime, read)
+    try:
+        return _query_clients(self, eventtime, query, last_query, read)
+    finally:
+        webhooks.status_pass = None
+
+
+def _query_clients(self, eventtime, query, last_query, read):
     msglist = self.pending_queries
     self.pending_queries = []
     msglist.extend(self.clients.values())
-    lookup_object = self.printer.lookup_object
     deep_modules = webhooks.DEEP_COMPARISON_MODULES
     # Generate get_status() info for each client
     for cconn, subscription, send_func, template in msglist:
@@ -1092,16 +1128,7 @@ def _do_query(self, eventtime):
         # Query each requested printer object
         cquery = {}
         for obj_name, req_items in subscription.items():
-            res = query.get(obj_name, None)
-            if res is None:
-                po = lookup_object(obj_name, None)
-                if po is None or not hasattr(po, 'get_status'):
-                    res = query[obj_name] = {}
-                else:
-                    res = po.get_status(eventtime)
-                    if obj_name == "box_extras":
-                        res = _hold_box_temps(res, last_query.get(obj_name))
-                    query[obj_name] = res
+            res = read(obj_name)
             if req_items is None:
                 req_items = list(res.keys())
                 if req_items:

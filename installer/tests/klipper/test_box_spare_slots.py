@@ -633,6 +633,33 @@ class GrabTests(unittest.TestCase):
                 self.assertEqual(printer.moves(3), [])
                 self.assertEqual(printer.status()["queued"], [])
 
+    def test_the_timer_reads_qidis_box_status_only_while_it_holds_a_motor(self):
+        # Reading QIDI's whole Box status every second with nothing moving took about 1% of Klipper's main thread on
+        # the Max 4. Handing back a motor QIDI's Box code took still waits while the Box is busy.
+        printer = self.printer(print_state="standby", variables={"auto_read_rfid": 0})
+        reads = []
+        printer.objects["multi_color_controller"] = types.SimpleNamespace(
+            get_status=lambda e: reads.append("multi_color_controller") or {"task": printer.task})
+        box_status = printer.box_extras.get_status
+        printer.box_extras.get_status = lambda e: reads.append("box_extras") or box_status(e)
+        printer.run(10.)
+        self.assertEqual(reads, [])
+        printer.insert(2)
+        printer.run(0.2)
+        self.assertEqual(printer.status()["moving"], [2])
+        mover = printer.spare.movers[2]
+        printer.task.update(flow_id=13)
+        with mock.patch.object(mover, "release", wraps=mover.release) as release:
+            printer.run(0.2)
+        self.assertTrue(release.call_args_list)
+        self.assertTrue(all(call.args[1] is True for call in release.call_args_list))
+        printer.task.update(flow_id=None)
+        printer.run(10.)
+        self.assertEqual(printer.status()["moving"], [])
+        reads.clear()
+        printer.run(10.)
+        self.assertEqual(reads, [])
+
     def test_insert_while_paused_runs_qidis_reload_as_on_stock(self):
         # QIDI's callback and RELOAD_ALL check only for printing; a resume after a runout relies on them.
         printer = self.printer(print_state="paused", inlets=(True, False, True, True))

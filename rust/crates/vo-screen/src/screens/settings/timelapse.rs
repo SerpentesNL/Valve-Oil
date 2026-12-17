@@ -1,5 +1,5 @@
 //! Settings → Printer's Timelapse page: moonraker-timelapse's settings as VO UI's Settings → Timelapse shows them, its
-//! three cards as tabs in the top bar (Capture, Parking, Render), each setting a row with VO UI's control at touch
+//! cards as tabs in the top bar (Capture, Parking while Park Head is on, and Render), each setting a row with VO UI's control at touch
 //! size: a switch, − and + for a number, the mode's two choices, or a list for the camera and the park position. A
 //! tab with more rows than fit scrolls a row at a time when dragged. Each change is saved at once with
 //! `machine.timelapse.post_settings`, as VO UI saves it, and a setting the printer's `moonraker.conf` sets is shown
@@ -30,18 +30,20 @@ const LOCKED: &str = "Managed by your Moonraker configuration";
 pub(crate) const LIST: scroll::Rows = scroll::Rows { area: CONTENT, height: ROW };
 
 /// The top bar on the page: back, its name, and the tabs.
-pub fn title(ui: &mut Ui<Action>, r: Rect, page: &TimelapsePage) {
+pub fn title(ui: &mut Ui<Action>, s: &State, r: Rect, page: &TimelapsePage) {
     let ink = ui.theme.ink;
     let back = Rect::new(r.x, r.center_y() - 19.0, 44.0, 38.0);
     let label = Label::new("", 15.0).icon(Icon::ArrowLeft, 20.0);
     widgets::button(ui, back, ButtonKind::Plain, label, Action::Settings(Act::Back), true);
     let x = back.right() + 8.0;
     widgets::text(ui, x, r.center_y() - lh(18.0) / 2.0, lh(18.0), ui.tr("Timelapse"), TextStyle::new(18.0, BOLD), ink);
+    let (shown, on) = (s.timelapse.groups(), s.timelapse.group(page.group));
     let tabs: Vec<Segment<Action>> = GROUPS
         .iter()
+        .filter(|(group, _)| shown.contains(group))
         .map(|(group, name)| Segment {
             label: Label::new(ui.tr(name), 15.0),
-            on: page.group == *group,
+            on: on == *group,
             action: Action::Settings(Act::TimelapseGroup(*group)),
             enabled: true,
         })
@@ -73,7 +75,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &TimelapsePage) {
         );
         return;
     }
-    let rows = tl.rows(page.group);
+    let rows = tl.rows(tl.group(page.group));
     let shown = LIST.shown();
     let top = page.top.min(LIST.last_top(rows.len()));
     let count = rows.len().saturating_sub(top).min(shown);

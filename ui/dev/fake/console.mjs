@@ -177,7 +177,6 @@ export function install(fake) {
   const path = (key) => String(key ?? '').split('.').filter(Boolean)
   const getAt = (ns, key) => path(key).reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), db[ns])
   fake.handle({
-    'server.database.list': () => ({ namespaces: Object.keys(db), backups: [] }),
     'server.database.get_item': (p) => {
       const value = p.key ? getAt(p.namespace, p.key) : db[p.namespace]
       if (value === undefined) {

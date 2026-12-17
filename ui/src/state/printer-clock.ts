@@ -7,6 +7,7 @@ import { createStore } from '../lib/store'
 import { parseClock, type ClockPick, type PrinterClock } from '../components/settings/clock'
 import { VoStatusRequestError } from '../qidi/vo-status'
 import { onStatusBody, statusReading, statusRequest } from './valve-oil'
+import { pageHidden } from '../components/visibility'
 
 /** How old the clock may get while the page is shown. */
 export const READ_MS = 60_000
@@ -29,13 +30,11 @@ function take(clock: PrinterClock | null) {
   schedule()
 }
 
-const hidden = () => typeof document !== 'undefined' && document.hidden
-
 /** Sets the next read for when the clock turns a minute old; none while the tab is hidden. */
 function schedule() {
   clearTimeout(timer)
   timer = undefined
-  if (absent || hidden()) return
+  if (absent || pageHidden()) return
   timer = setTimeout(() => void read(), Math.max(0, readAt + READ_MS - Date.now()))
 }
 
@@ -43,7 +42,7 @@ function schedule() {
 const STATUS_WAIT_MS = 3000
 
 async function read() {
-  if (absent || hidden() || reading) return
+  if (absent || pageHidden() || reading) return
   if (Date.now() - readAt < READ_MS) return schedule()
   if (statusReading()) {
     clearTimeout(timer)
@@ -65,7 +64,7 @@ async function read() {
 }
 
 function onVisibility() {
-  if (hidden()) {
+  if (pageHidden()) {
     clearTimeout(timer)
     timer = undefined
   } else void read()

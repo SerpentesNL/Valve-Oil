@@ -148,6 +148,8 @@ fn scrolling_screen_settings_keeps_navigation_unchanged() {
         "settings-screen-failed-ru",
         "settings-printer",
         "settings-printer-ru",
+        "settings-screen-hu",
+        "settings-printer-hu",
     ] {
         let (state, mut view) = fixture::load(&fixture_path(name)).expect("fixture");
         let look = Look::new(&state.identity);
@@ -247,7 +249,7 @@ fn every_scaled_step_stays_in_its_bounds() {
 }
 
 #[test]
-fn russian_settings_copy_is_visible_without_ellipsis() {
+fn translated_settings_copy_is_visible_without_ellipsis() {
     for name in [
         "settings-screen-ru",
         "settings-screen-failed-ru",
@@ -264,6 +266,8 @@ fn russian_settings_copy_is_visible_without_ellipsis() {
         "settings-timelapse-render-ru",
         "settings-timelapse-park-picker-ru",
         "settings-timelapse-camera-picker-ru",
+        "settings-screen-hu",
+        "settings-printer-hu",
     ] {
         let (state, view) = fixture::load(&fixture_path(name)).expect("fixture");
         let look = Look::new(&state.identity);
@@ -341,7 +345,7 @@ fn saver_frames(name: &str, every: f64, frames: usize, scale: Scale) -> (i64, f6
 #[test]
 fn clock_bounces_inside_the_panel_and_localizes_its_preview() {
     use vo_screen::data::{i18n::Language, system::Saver};
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         for twelve_hour in [false, true] {
             let (mut state, view) = fixture::load(&fixture_path("standby")).expect("fixture");
             state.system.prefs.language = language;
@@ -384,7 +388,7 @@ fn clock_bounces_inside_the_panel_and_localizes_its_preview() {
             assert_eq!(directions, [(true, true); 2], "both axes reflect at their edges");
             let at = state.now;
             let (preview, _) = screens::settings::saver::record(&mut state, &look, &renderer.fonts, Saver::Clock, at);
-            let wake = if language == Language::Russian { "Коснитесь экрана" } else { "Tap to wake" };
+            let wake = vo_screen::data::i18n::text(language, "Tap to wake");
             assert!(preview.items.iter().any(|item| matches!(&item.step,
                 Step::Text { text, .. } if text == wake)));
             let before = screens::saver::key(&state, &look);

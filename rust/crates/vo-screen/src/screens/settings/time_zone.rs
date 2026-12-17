@@ -113,6 +113,7 @@ pub fn clock_row(ui: &mut Ui<Action>, s: &State, r: Rect) {
         let top = inner.center_y() - (lh(16.0) + lh(12.5)) / 2.0;
         widgets::text(ui, inner.x, top, lh(16.0), ui.tr("Clock"), TextStyle::new(16.0, SEMIBOLD), ink);
         let error = match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Nincs megadva · {}", tz.clock_error),
             crate::data::i18n::Language::English => format!("Not set: {}", tz.clock_error),
             crate::data::i18n::Language::Russian => format!("Не задано: {}", tz.clock_error),
         };

@@ -7,6 +7,8 @@ and through vo_resonance_sweep on QIDI's, and check what reaches the capture fil
 what is refused before any motion."""
 from __future__ import annotations
 
+import array
+import itertools
 import json
 import math
 import socket
@@ -16,11 +18,14 @@ import tracemalloc
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from installer.tests.helpers import REPO_ROOT, load_source, temp_path
-from installer.tests.klipper_fakes import CommandError, Reactor, load_extra
+from installer.tests.klipper_fakes import CommandError, Reactor, load_extra, vo_klippy_without_library
 
 shaketune = load_extra("shaketune")
+bulk_sensor = load_source("vo_test_shaketune_bulk_sensor", REPO_ROOT / "klipper/klippy/extras/bulk_sensor.py",
+                          stand_ins={"chelper": types.ModuleType("chelper"), "vo_klippy": types.ModuleType("vo_klippy")})
 
 SAMPLE_RATE = 400.
 
@@ -30,7 +35,9 @@ def _klipper_executor():
     package = types.ModuleType("extras")
     package.__path__ = []
     module = load_source("extras.resonance_tester", REPO_ROOT / "klipper/klippy/extras/resonance_tester.py",
-                         stand_ins={"extras": package, "extras.shaper_calibrate": types.ModuleType("shaper_calibrate")})
+                         stand_ins={"extras": package, "extras.shaper_calibrate": types.ModuleType("shaper_calibrate"),
+                                    "chelper": types.ModuleType("chelper"), "toolhead": types.ModuleType("toolhead"),
+                                    "vo_klippy": vo_klippy_without_library()})
     return module.ResonanceTestExecutor
 
 
@@ -170,13 +177,15 @@ class ToolHead:
 class Chip:
     """An accelerometer streaming SAMPLE_RATE samples a second of print time, in batches."""
 
-    def __init__(self, printer, bulk=True):
+    def __init__(self, printer, bulk=True, native=False):
         self.printer = printer
+        self.native = native
         self.name = "lis2dw"
         self.clients = []
         self.helpers = []
         self.next_time = None
         self.batches = []
+        self.stock = []
         if bulk:
             self.batch_bulk = types.SimpleNamespace(add_client=self._add_client)
 
@@ -205,7 +214,13 @@ class Chip:
             self.next_time += 1. / SAMPLE_RATE
         if not data:
             return
-        msg = {"data": data, "errors": 3, "overflows": 1}
+        if self.native:
+            # Valve Oil's Klipper with vo_klippy.so: 'data' is made when a client reads it.
+            msg = bulk_sensor.NativeBatch(samples=array.array("d", itertools.chain.from_iterable(data)), errors=3,
+                                          overflows=1)
+            self.stock.append({"data": data, "errors": 3, "overflows": 1})
+        else:
+            msg = {"data": data, "errors": 3, "overflows": 1}
         self.batches.append(msg)
         for callback in list(self.clients):
             if not callback(msg):
@@ -293,8 +308,9 @@ class ConfigFile:
 class Process:
     """vo-services shaketune analyze: writes the result JSON when it ends."""
 
-    def __init__(self, printer, argv, stderr, **kw):
+    def __init__(self, printer, argv, stderr, stdout, **kw):
         self.argv = argv
+        self.stdout = Path(stdout.name)
         self.returncode = None
         self.polls = 0
         self.behaviour = printer.analyzer
@@ -314,9 +330,17 @@ class Process:
             if self.behaviour == "fail":
                 self.returncode = 1
             else:
-                Path(self.argv[4]).write_text(json.dumps({
-                    "format": "vo-shaketune-result", "version": 1, "summary": ["Recommended shaper: mzv @ 52.4 Hz"],
-                    "warnings": [], "data": self.data(Path(self.argv[4]).name)}), encoding="utf-8")
+                result = {"format": "vo-shaketune-result", "version": 1,
+                          "summary": ["Recommended shaper: mzv @ 52.4 Hz"], "warnings": [],
+                          "data": self.data(Path(self.argv[4]).name)}
+                Path(self.argv[4]).write_text(json.dumps(result), encoding="utf-8")
+                if self.behaviour != "no head":
+                    # The head vo-services prints: the summary, the warnings, and data's axis, recommended and zeta.
+                    data = result["data"]
+                    if isinstance(data, dict):
+                        data = {key: data[key] for key in ("axis", "recommended", "zeta") if key in data}
+                    self.stdout.write_text(json.dumps({"summary": result["summary"], "warnings": [],
+                                                       "data": data}) + "\n", encoding="utf-8")
                 self.returncode = 0
         return self.returncode
 
@@ -363,13 +387,13 @@ class PrintStats:
 
 
 class Printer:
-    def __init__(self, *, klipper="v0.14", kinematics="corexy", bulk=True, max_accel_cap=None, options=None,
-                 objects=None, recognized=True):
+    def __init__(self, *, klipper="v0.14", kinematics="corexy", bulk=True, native=False, max_accel_cap=None,
+                 options=None, objects=None, recognized=True):
         self.config_dir = temp_path("vo-shaketune-")
         self.comms = temp_path("vo-comms-")
         self.reactor = TestReactor(self)
         self.toolhead = ToolHead(self, max_accel_cap)
-        self.chip = Chip(self, bulk)
+        self.chip = Chip(self, bulk, native)
         self.input_shaper = InputShaper()
         self.configfile = ConfigFile(kinematics)
         self.scripts = []
@@ -639,6 +663,11 @@ class ShakeTuneToolsTest(unittest.TestCase):
             printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
         self.assertTrue(printer.processes[-1].killed)
         self.assertEqual(printer.files("belts"), [])
+        # A result without the head the analyzer prints is refused, and nothing is left behind.
+        printer.analyzer = "no head"
+        with self.assertRaisesRegex(CommandError, "unreadable result"):
+            printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
+        self.assertEqual(printer.files("belts"), [])
 
     def test_raw_data_kept_only_when_asked(self) -> None:
         printer = Printer(options={"keep_raw_data": True})
@@ -849,6 +878,37 @@ class LiveStreamTest(unittest.TestCase):
                 self.assertGreaterEqual(len(expected), 9)
                 self.assertEqual(receiver.read(), expected)
 
+    def test_a_native_batch_is_sent_from_its_samples(self) -> None:
+        """On Valve Oil's Klipper an LIS2DW's batch is packed from its array, by vo_klippy.so or, without it, in
+        Python, into the datagram stock's tuples give. Neither the live view nor a test's recording makes the
+        tuples."""
+        def pack_live(samples, buf, offset):
+            packed = b"".join(struct.pack("<dfff", *samples[i:i + 4]) for i in range(0, len(samples), 4))
+            buf[offset:offset + len(packed)] = packed
+            return True
+        library = vo_klippy_without_library("vo_test_shaketune_vo_klippy_packs")
+        library.pack_live = pack_live
+        for name, module in (("library", library), ("python", vo_klippy_without_library()), ("none", None)):
+            with self.subTest(vo_klippy=name), mock.patch.object(shaketune, "vo_klippy", module):
+                printer = self.printer("v0.14", True, native=True)
+                receiver = self.receiver(printer)
+                printer.call("vo_shaketune/live", lease=5)
+                idle(printer, 1.)
+                for when in range(102, 200, 2):
+                    printer.at(when, lambda: printer.call("vo_shaketune/live", lease=5))
+                printer.run("COMPARE_BELTS_RESPONSES", FREQ_START=5, FREQ_END=15)
+                stock = printer.chip.stock
+                self.assertGreaterEqual(len(stock), 9)
+                # A batch the socket can't take is dropped, so each datagram is checked against its own batch.
+                received = receiver.read()
+                self.assertGreaterEqual(len(received), 9)
+                for raw in received:
+                    got = parse_datagram(raw)
+                    msg = stock[got["sequence"]]
+                    self.assertEqual(raw, datagram(got["sequence"], got["freq"], 3, 1, got["phase"], msg["data"]))
+                self.assertFalse(any(dict.__contains__(msg, "data") for msg in printer.chip.batches))
+                self.assertTrue(parse_capture(printer.captures[0])[2])
+
     def test_lease_runs_out_or_ends(self) -> None:
         for klipper, bulk in KLIPPERS:
             with self.subTest(klipper=klipper):
@@ -973,6 +1033,24 @@ class LiveStreamTest(unittest.TestCase):
                 self.assertEqual(swept, sorted(swept))
                 self.assertTrue(all(math.isnan(d["freq"]) for d in datagrams if d["phase"] == ""))
                 self.assertEqual({d["phase"] for d in datagrams} - {"", "X"}, set())
+
+    def test_a_finished_test_lets_go_of_its_sequence(self) -> None:
+        """Only the live view reads the phases, and a sweep's sequence is the largest thing Klipper keeps."""
+        for klipper, bulk in KLIPPERS:
+            with self.subTest(klipper=klipper):
+                printer = self.printer(klipper, bulk)
+                printer.run("AXES_SHAPER_CALIBRATION", AXIS="x", FREQ_START=5, FREQ_END=12)
+                self.assertEqual(printer.module.timeline, [])
+
+    def test_a_frequency_is_the_entrys_its_time_falls_in(self) -> None:
+        seq = [(.125, 5., 5.), (.25, -5., 6.), (.25, 5., 7.), (.375, 5., 8.)]
+        phase = shaketune.Phase("X", 2., seq=seq, offset=.5)
+        for tau, freq in ((0., 5.), (.125, 5.), (.1875, 6.), (.25, 6.), (.3125, 8.), (.375, 8.)):
+            with self.subTest(tau=tau):
+                self.assertEqual(phase.freq_at(2.5 + tau), freq)
+        for tau in (-.0625, .4375):
+            with self.subTest(tau=tau):
+                self.assertTrue(math.isnan(phase.freq_at(2.5 + tau)))
 
     def test_stepped_tools_show_their_step(self) -> None:
         cases = (("CREATE_VIBRATIONS_PROFILE", {"MIN_SPEED": 20, "MAX_SPEED": 30, "SPEED_INCREMENT": 5},

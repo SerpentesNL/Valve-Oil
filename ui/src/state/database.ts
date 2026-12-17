@@ -34,21 +34,9 @@ export async function deleteItem(namespace: string, key: string): Promise<void> 
   await client.call('server.database.delete_item', { namespace, key })
   wrote(id)
   readAt.set(id, Date.now())
-  cache.set((c) => without(id, c))
+  cache.set(({ [id]: _gone, ...rest }) => rest)
 }
 
-/** Reads a key again, for a value another browser may have changed since this page loaded it. */
-export async function reloadItem(namespace: string, key: string): Promise<void> {
-  const id = `${namespace}:${key}`
-  const sent = writeCount
-  const v = await getItem<unknown>(namespace, key)
-  if ((lastWrite.get(id) ?? -1) > sent) return
-  readAt.set(id, Date.now())
-  cache.set((c) => (v === undefined ? without(id, c) : { ...c, [id]: v }))
-}
-
-/** The cache without one key. */
-const without = (id: string, { [id]: _gone, ...rest }: Record<string, unknown>) => rest
 const cache = createStore<Record<string, unknown>>({})
 const loaded = createStore<Record<string, true>>({})
 
@@ -195,4 +183,10 @@ export function useDbItem<T>(namespace: string, key: string, fallback: T): [T, (
   const isLoaded = useStore(loaded, (l) => !!l[id]) || value !== undefined
   useEffect(() => show(id), [id])
   return [value ?? fallback, (v: T) => postItem(namespace, key, v), isLoaded]
+}
+
+/** A value in Valve Oil UI's namespace, read and saved through `read`, which makes anything stored a valid value. */
+export function useCheckedItem<T>(key: string, read: (value: unknown) => T): [T, (v: T) => Promise<void>, boolean] {
+  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, key, undefined)
+  return [read(stored), (v: T) => save(read(v)), loaded]
 }

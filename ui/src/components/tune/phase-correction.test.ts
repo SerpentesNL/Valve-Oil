@@ -10,6 +10,7 @@ import {
   reportEntries,
   reportPath,
   verifyCommand,
+  waitsForHome,
   type CalibrationReport,
   type VerifyReport,
 } from './phase-correction'
@@ -76,6 +77,16 @@ describe('status', () => {
     expect(phaseStatus({})).toMatchObject({ present: false, available: false, active: false, motors: [] })
     expect(phaseStatus(undefined).present).toBe(false)
     expect(phaseStatus({ phase: 'idle', progress: { done: 1, total: 0 } })).toMatchObject({ phase: null, progress: null })
+  })
+
+  it('waits for X and Y to be homed only while a motor has no angle', () => {
+    const noAngle = { name: 'stepper_x', corrected: false, why: 'no angle' }
+    expect(waitsForHome(noAngle, '')).toBe(true)
+    expect(waitsForHome(noAngle, 'xz')).toBe(true)
+    expect(waitsForHome(noAngle, 'xy')).toBe(false)
+    expect(waitsForHome({ ...noAngle, why: 'off' }, '')).toBe(false)
+    expect(waitsForHome({ ...noAngle, why: 'setup changed' }, '')).toBe(false)
+    expect(waitsForHome({ ...noAngle, corrected: true, why: null }, '')).toBe(false)
   })
 
   it('takes report paths only for reports', () => {

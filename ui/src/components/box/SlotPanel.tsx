@@ -1,8 +1,10 @@
 // The selected slot: what it holds, and its actions on one row, enabled as the fork's QIDI Box card enables them. A
-// slot a printing print doesn't use also ejects and edits while it prints (slotActions).
+// slot a printing print doesn't use also ejects and edits while it prints (slotActions). A slot marked Tangled says so,
+// with Clear Tangled, and doesn't load until it's cleared.
 import { lazy, Suspense, useState } from 'react'
 import { ArrowDown, ArrowUp, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
 import { Spool } from '../Spool'
+import { Notice } from '../ui'
 import { SLOT_SPOOL } from './BoxUnits'
 import { send } from '../control/common'
 import { WriteTagIcon } from '../WriteTagIcon'
@@ -38,9 +40,25 @@ function TagButtons({ box, slot, onWrite }: { box: BoxState; slot: QidiBoxSlot; 
   )
 }
 
+/** A slot marked Tangled, which doesn't load until it's cleared: what to do, and Clear Tangled. */
+export function TangledNotice({ slot, ready }: { slot: number; ready: boolean }) {
+  return (
+    <div className="tone-warn mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-ink">
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">{t('box.slot.tangled')}</div>
+        <div className="text-[12.5px] text-ink-2">{t('box.slot.tangled_hint')}</div>
+      </div>
+      <button className="btn btn-sm" disabled={!ready} onClick={() => send(boxCommands.clearTangled(slot))}>
+        {t('box.slot.clear_tangled')}
+      </button>
+    </div>
+  )
+}
+
 /** Load or Unload, Eject, and Cut, as fit where the slot's filament is, and In/Out. */
 function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const a = slotActions(box, slot)
+  const ready = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready')
   const [cutting, setCutting] = useState(false)
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   const shown = shownButtons(box, slot)
@@ -89,7 +107,8 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
           )}
         </div>
       )}
-      {a.hint && <div className="tone-warn mt-2.5 rounded-lg px-3 py-2 text-[12.5px] text-ink">{a.hint}</div>}
+      {a.tangled && <TangledNotice slot={slot.index} ready={ready} />}
+      {a.hint && <Notice tone="warn" icon={false} className="mt-2.5 text-[12.5px]">{a.hint}</Notice>}
       {!isBox && externalSpoolLoads(box) && !box.busy && box.toolheadFilament == null && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.no_toolhead_sensor')}</div>}
       {box.printState === 'printing' && loads && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.printing_hint')}</div>}
       {!box.canEditFilament && box.filamentDatabaseInvalid && <div className="mt-2 text-[12.5px] text-bad">{t('box.slot.database_invalid')}</div>}

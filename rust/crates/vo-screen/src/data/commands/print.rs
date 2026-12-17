@@ -52,6 +52,11 @@ pub fn z_adjust(delta: f64) -> String {
     format!("SET_GCODE_OFFSET Z_ADJUST={} MOVE=1", gcode::number((delta * 1000.0).round() / 1000.0))
 }
 
+/// Pressure advance, to the thousandth: `SET_PRESSURE_ADVANCE ADVANCE=<value>`.
+pub fn pressure_advance(value: f64) -> String {
+    format!("SET_PRESSURE_ADVANCE ADVANCE={}", gcode::number((value * 1000.0).round() / 1000.0))
+}
+
 /// A fan at a percentage: `M106 P<n> S<0-255>`, or `M106 S`/`M107` for a plain `[fan]`.
 pub fn fan(p: Option<i32>, percent: f64) -> String {
     let s255 = (percent.clamp(0.0, 100.0) / 100.0 * 255.0).round();
@@ -107,6 +112,9 @@ mod tests {
         assert_eq!(flow(98.0), "M221 S98");
         assert_eq!(z_adjust(-0.005), "SET_GCODE_OFFSET Z_ADJUST=-0.005 MOVE=1");
         assert_eq!(z_adjust(0.010000000000000002), "SET_GCODE_OFFSET Z_ADJUST=0.01 MOVE=1");
+        assert_eq!(pressure_advance(0.033), "SET_PRESSURE_ADVANCE ADVANCE=0.033");
+        assert_eq!(pressure_advance(0.030999999999999996), "SET_PRESSURE_ADVANCE ADVANCE=0.031");
+        assert_eq!(pressure_advance(0.0), "SET_PRESSURE_ADVANCE ADVANCE=0");
         assert_eq!(fan(Some(0), 80.0), "M106 P0 S204");
         assert_eq!(fan(Some(3), 0.0), "M106 P3 S0");
         assert_eq!(fan(None, 50.0), "M106 S128");

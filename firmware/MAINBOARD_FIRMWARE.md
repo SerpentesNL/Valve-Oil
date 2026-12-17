@@ -37,7 +37,7 @@ Run these from the unpacked installer folder (`~/valve-oil`) over SSH:
 
 The script:
 
-1. Reads the mainboard's bootloader and firmware through Klipper's connection to it, and admits them only if both match a validated build exactly. The one exception is a bootloader byte the manifest declares inert for its build, which that build never reads or runs: the IRQ 24 interrupt vector's byte at `0x080000A2`, which interrupt the bootloader never enables. A bootloader that differs from a validated build only there is admitted as that build, and `report.json` names the build as `bootloader_build`.
+1. Reads the mainboard's bootloader and firmware through Klipper's connection to it, and admits them only if both match a validated build exactly. When they don't match, it reads the mainboard again one word at a time, which is slower, and decides from that read. The one exception is a bootloader byte the manifest declares inert for its build, which that build never reads or runs: the IRQ 24 interrupt vector's byte at `0x080000A2`, which interrupt the bootloader never enables. A bootloader that differs from a validated build only there is admitted as that build, and `report.json` names the build as `bootloader_build`.
 2. Saves the read-back under `~/printer_data/.vo_mainboard_firmware_backups/`.
 3. Builds the patched image from the mainboard's own stock firmware, flashes it, reads it back, and checks it matches exactly, with the bootloader unchanged. Once the services stop, closing the SSH session or pressing Ctrl-C doesn't stop it.
 

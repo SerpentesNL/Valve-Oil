@@ -395,6 +395,10 @@ When a step of a Box load, unload, or eject fails, QIDI pauses it with a line su
 
 With QIDI's code, `FLOW_STOP` never finished and only a Klipper restart got the printer back. It now finishes straight away. A step that ends with an error, such as `Communication timeout during homing` from a Box motor, is now paused like a failed step, so Retry and Stop work. A load, unload, or eject outside a print also switches to absolute positioning first, which stops `Move out of range` failures after something left relative positioning on.
 
+### Failed load at print start
+
+When the Box doesn't load the first filament, the print pauses right away with the nozzle off. Free the filament, then **Resume** to load it again and carry on with print start, or cancel the print. When the Box stops print start with filament at the toolhead, such as after `QDE_004_024`, fix what its error says before you resume. For `QDE_004_024`, check that the filament entered the extruder.
+
 ### Failed tool changes during a print
 
 When a step of a filament change during a print fails, the print pauses, and **Resume** finishes the change and carries on. A step that ended with an error, such as `Error during homing b_endstop: Communication timeout during homing`, used to cancel the print. It now pauses it too, and the console says which step failed and why. Only a Klipper shutdown, such as a lost Box connection, still ends the print.
@@ -443,6 +447,8 @@ When the external spool was fed by hand after a Box load, QIDI's unload did noth
 
 Pausing turns the nozzle off. With the Box, **Resume** now moves the toolhead to the waste chute and heats the nozzle back up before QIDI's resume reloads the filament. QIDI's resume cut first, so after a long pause it stopped with `Extrude below minimum temp`.
 
+If you load another Box slot from the Box card while a print is paused, the tool prints from that slot for the rest of the print, and **Resume** carries on from it. QIDI's resume used to unload it and load the tool's old slot again.
+
 ## When a slot runs out during a print
 
 When a slot runs out and the print doesn't [carry on by itself](#when-a-spool-runs-out), it pauses. The print card on Valve Oil UI's Home and the VO screen then say which slot ran out and list the Box slots it can continue from, each with its material, and the external spool. Pick one to continue the print from it. For a Box slot, the printer heats the nozzle at the waste chute, loads that slot, purges, and carries on. The tool uses that slot for the rest of the print, so later tool changes load it too.
@@ -479,6 +485,8 @@ Same type means PLA for PLA, whatever the filament's name or brand. PLA-CF, PLA+
 
 When the Box sees the end of a spool, the print carries on with the filament still in the tube. Once the toolhead sensor no longer sees filament, the print pauses, loads the slot it picked at the waste chute, and carries on, with no pause alert. With the toolhead filament sensor turned off, nothing pauses and the print carries on without filament. If the print changes tool before the toolhead runs out, see [A slot that runs out during a tool change](#a-slot-that-runs-out-during-a-tool-change).
 
+If something holds the end of the filament in the Box, the print pauses right away instead, since the toolhead would otherwise pull against it and print short. Continuing unloads what's left of that filament first, then loads the slot. If it doesn't come out of the toolhead and the hub, the print stays paused, the card says why, and nothing else loads. Pull the filament out, then pick a slot again. The external spool isn't listed until the toolhead and the hub are clear.
+
 The print pauses and calls you, with the list of slots, when:
 
 - The setting is **Pause** and the slot has no backups.
@@ -489,6 +497,16 @@ The print pauses and calls you, with the list of slots, when:
 ### When the external spool runs out
 
 When the external spool runs out during a print, the print pauses. Load the external spool, then resume. With a Box attached, Valve Oil UI and the VO screen also list the Box slots holding the external spool's material, or every loaded slot if the external spool has no filament set. Picking one turns **Use QIDI Box** on for the rest of the print and loads the slot through the Box hub, so its tube has to reach the toolhead, as with a Y splitter. **Use QIDI Box** is off again after the print ends.
+
+### When a spool is tangled
+
+When a spool won't turn, because its filament is wrapped or something caught the spool, the Box can't feed it. QIDI's firmware then pauses the print with `QDE_004_013`, with the filament still loaded. Valve Oil treats this like a runout of that slot, and the print card says the Box couldn't feed it:
+
+- With [backups](#choosing-backups) or **When a spool runs out** set to carry on, the printer unloads the tangled slot, loads the next one, and carries on by itself.
+- Otherwise, the print card lists the slots it can continue from, as after a runout. The external spool isn't listed, since the tangled filament is still in the toolhead.
+- Continuing unloads the tangled slot first. If its filament doesn't come out of the toolhead and the hub, the print stays paused, the card says why, and nothing else loads. Free the filament, then pick a slot again.
+
+The slot is marked **Tangled** on the Box card and the VO screen. A Tangled slot isn't loaded, listed, or picked as a backup, and still ejects. Once its spool turns freely, press **Clear Tangled**, or run `VO_BOX_TANGLE_CLEAR SLOT=<n>`. To carry on from the same spool instead, free its filament during the pause and press **Resume**. That clears the mark too.
 
 ## Runouts during Box loads and unloads
 

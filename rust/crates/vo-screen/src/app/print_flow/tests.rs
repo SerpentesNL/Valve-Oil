@@ -14,6 +14,8 @@ fn runout() -> App {
     let p = &mut a.state.printer;
     let mut vars = p.get("save_variables", "variables").clone();
     vars["box_count"] = json!(2);
+    // T1 printed from 1D when it ran out.
+    vars["value_t1"] = json!("slot3");
     p.merge(&json!({"save_variables":{"variables":vars},"vo_box_runout_continue":{"runout_slot":3,"choices":[0,1,2,3,4,16]}}));
     a.after_status();
     a
@@ -287,4 +289,222 @@ fn try_again_shows_only_when_it_can_help() {
     status(&mut a, json!({"box_stepper slot3":{"runout_button":1}}));
     assert!(!labels(&a).contains("Try 1D again"));
     assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
+}
+
+fn tangled() -> App {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/runout-tangled.json")).unwrap();
+    a.after_status();
+    a
+}
+
+/// The running tool prints from `slot`, loaded at the toolhead, as after a Box load during the pause.
+fn tool_moved_to(a: &mut App, slot: &str) {
+    let mut vars = a.state.printer.get("save_variables", "variables").clone();
+    vars["value_t1"] = json!(slot);
+    vars["slot_sync"] = json!(slot);
+    a.notify("notify_status_update", json!([{"save_variables": {"variables": vars}}, 0]));
+}
+
+#[test]
+fn a_tangle_says_the_box_couldnt_feed_and_continuing_unloads_it_first() {
+    let mut a = tangled();
+    let card = labels(&a);
+    for text in [
+        "Paused · The Box couldn't feed 1B",
+        "Its spool may be tangled or stuck. Continue from a PLA slot in any color.",
+        "Continuing unloads 1B first.",
+        "Free 1B's filament, then Resume carries on from it.",
+        "Resume print",
+    ] {
+        assert!(card.contains(text), "{text}: {card}");
+    }
+    assert!(!card.contains("External spool") && !card.contains("Try 1B again"), "{card}");
+    a.state.system.prefs.language = Language::Russian;
+    let card = labels(&a);
+    for text in [
+        "Пауза · Box не смог подать 1B",
+        "Перед продолжением 1B будет выгружен.",
+        "Освободите филамент 1B, и «Продолжить» продолжит печать с него.",
+        "Продолжить печать",
+    ] {
+        assert!(card.contains(text), "{text}: {card}");
+    }
+    tap(&mut a, PrintAction::Continue(3));
+    assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 3 && q.load));
+}
+
+#[test]
+fn a_tangle_with_no_material_reuses_the_any_material_hint() {
+    let mut a = tangled();
+    a.notify("notify_status_update", json!([{"vo_box_runout_continue": {"family": ""}}, 0]));
+    let card = labels(&a);
+    assert!(card.contains("Check the material first") && !card.contains("tangled or stuck"), "{card}");
+    assert!(card.contains("Continuing unloads 1B first."), "{card}");
+}
+
+#[test]
+fn a_tangle_resumes_from_the_tangled_slot() {
+    let mut a = tangled();
+    tap(&mut a, PrintAction::RetryRunout);
+    assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 1 && !q.load));
+}
+
+#[test]
+fn resume_says_and_resumes_from_the_slot_the_tool_now_prints_from() {
+    for tangle in [false, true] {
+        let mut a = tangled();
+        if !tangle {
+            let status = json!({"vo_box_runout_continue": {"cause": "runout", "tangled": [], "choices": [0, 3, 16]},
+                "box_stepper slot1": {"runout_button": 1}});
+            a.notify("notify_status_update", json!([status, 0]));
+            assert!(!labels(&a).contains("Try 1B again"), "nothing at 1B's inlet");
+        }
+        tool_moved_to(&mut a, "slot3");
+        let card = labels(&a);
+        assert!(card.contains("Resume carries on from 1D.") && card.contains("Resume print"), "{card}");
+        assert!(!card.contains("Free 1B's filament") && !card.contains("Try 1B again"), "{card}");
+        tap(&mut a, PrintAction::RetryRunout);
+        assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 3 && !q.load));
+        a.notify("notify_status_update", json!([{"vo_pause_timeout": {"resuming": true}}, 0]));
+        let live = labels(&a);
+        assert!(live.contains("Resuming print") && live.contains("1D"), "{live}");
+    }
+}
+
+#[test]
+fn resume_shows_for_another_slot_only_while_its_loaded() {
+    let mut a = runout();
+    a.state.system.prefs.language = Language::English;
+    // 1D is offered as a new spool, so Try 1D again doesn't show.
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::RetryRunout)));
+    let mut vars = a.state.printer.get("save_variables", "variables").clone();
+    vars["value_t1"] = json!("slot0");
+    vars["slot_sync"] = json!("slot2");
+    a.notify("notify_status_update", json!([{"save_variables": {"variables": vars.clone()}}, 0]));
+    assert!(!labels(&a).contains("Resume carries on"), "1A isn't loaded at the toolhead");
+    vars["slot_sync"] = json!("slot0");
+    a.notify("notify_status_update", json!([{"save_variables": {"variables": vars}}, 0]));
+    assert!(labels(&a).contains("Resume carries on from 1A."));
+}
+
+/// A slip at print start that the monitor cancelled, with print_stats in `state` and `filename` loaded.
+fn slipped(state: &str, filename: &str, cancelled: Option<f64>) -> App {
+    let mut a = app();
+    a.state.system.prefs.language = Language::English;
+    a.state.printer.merge(&json!({
+        "print_stats": {"state": state, "filename": filename},
+        "vo_step_loss_monitor": {"slipped_cycles": {"x": 9}, "cancellation": {
+            "filename": "part.gcode", "motor": "x", "cycles": 9, "belt_mm": 7.0,
+            "slipped": 1000.0, "started": 990.0, "cancelled": cancelled}},
+    }));
+    a.state.last_job = crate::data::job::PastJob::from_job(
+        &json!({"filename": "part.gcode", "status": "cancelled", "end_time": 1001.0}),
+    );
+    a.after_status();
+    a
+}
+fn actions(a: &App) -> usize {
+    a.pending.values().filter(|r| matches!(r, Req::Action)).count()
+}
+
+#[test]
+fn step_loss_result_home_resets_the_file_qidis_cancel_leaves() {
+    let mut a = slipped("cancelled", "part.gcode", Some(1001.0));
+    let result = labels(&a);
+    assert!(result.contains("Print cancelled automatically") && result.contains("X motor lost steps"), "{result}");
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Details));
+    assert!(labels(&a).contains("Missed step cycles: 9"));
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Result));
+    let sent = actions(&a);
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Home));
+    assert_eq!(actions(&a), sent + 1, "Home sends the reset Done would have");
+    // The reset clears the file and the report stays, so Home marks the job.
+    a.state.printer.merge(&json!({"print_stats": {"state": "standby", "filename": ""}}));
+    a.after_status();
+    let job = Job::read(&a.state.printer);
+    assert_eq!(pf::screen(&a.state, &a.view.print, &job), None);
+    assert!(labels(&a).contains("Auto-cancelled"));
+}
+
+#[test]
+fn step_loss_result_home_after_the_reset_sends_nothing() {
+    let mut a = slipped("standby", "", Some(1001.0));
+    let sent = actions(&a);
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Home));
+    assert_eq!(actions(&a), sent);
+    assert!(labels(&a).contains("Auto-cancelled"));
+}
+
+#[test]
+fn step_loss_cancel_in_progress_offers_no_buttons() {
+    let a = slipped("printing", "part.gcode", None);
+    let shown = labels(&a);
+    assert!(
+        shown.contains("Cancelling print automatically") && shown.contains("Wait for the printer to stop"),
+        "{shown}"
+    );
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| matches!(hit, Action::Print(PrintAction::Slip(..)))));
+}
+
+#[test]
+fn step_loss_report_only_for_the_state_it_belongs_to() {
+    // A report the monitor hasn't marked cancelled, with the print over, and one marked cancelled while a print runs.
+    for (state, cancelled) in [("cancelled", None), ("standby", None), ("printing", Some(1001.0))] {
+        let a = slipped(state, "part.gcode", cancelled);
+        assert_eq!(crate::screens::print_flow::finished::Slip::read(&a.state), None, "{state}");
+        assert!(!labels(&a).contains("Auto-cancelled"), "{state}");
+    }
+    // An operator's cancel of another file keeps its plain label.
+    let mut a = slipped("standby", "", Some(1001.0));
+    a.state.last_job = crate::data::job::PastJob::from_job(
+        &json!({"filename": "other.gcode", "status": "cancelled", "end_time": 1001.0}),
+    );
+    tap(&mut a, PrintAction::Slip(1000.0, pf::SlipPage::Home));
+    let shown = labels(&a);
+    assert!(shown.contains("Cancelled") && !shown.contains("Auto-cancelled"), "{shown}");
+}
+
+#[test]
+fn objects_by_the_print_title_opens_objects() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/printing-objects.json")).unwrap();
+    let home = labels(&a);
+    assert!(home.contains("Objects") && home.contains("3 of 4"), "{home}");
+    tap(&mut a, PrintAction::Objects);
+    assert_eq!(a.view.print.page, Page::Objects);
+    assert!(labels(&a).contains("Leave out"));
+    tap(&mut a, PrintAction::Back);
+    assert_eq!(a.view.print.page, Page::Main);
+
+    // A file without objects has no Objects button.
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/printing.json")).unwrap();
+    assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::Objects)));
+}
+
+#[test]
+fn heater_keypad_opens_from_the_chart_and_goes_back_to_it() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/temps-chart.json")).unwrap();
+    tap(&mut a, PrintAction::Keypad("extruder".into()));
+    assert!(matches!(&a.view.print.overlay, Some(Overlay::Keypad { heater, .. }) if heater == "extruder"));
+    a.act(Action::Print(PrintAction::Key(Key::Cancel)));
+    assert_eq!(a.view.print.overlay, Some(Overlay::Temps));
+}
+
+#[test]
+fn pressure_advance_steps_by_a_thousandth() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/tune.json")).unwrap();
+    tap(&mut a, PrintAction::Step(Knob::PressureAdvance, true));
+    assert_eq!(pf::shown(&a.state, &a.view.print, &Knob::PressureAdvance), 0.033);
+    let p = &a.state.printer;
+    assert_eq!(
+        pf::command(p, &Knob::PressureAdvance, 0.033, 0.032).as_deref(),
+        Some("SET_PRESSURE_ADVANCE ADVANCE=0.033")
+    );
+    assert_eq!(pf::command(p, &Knob::PressureAdvance, 0.032, 0.032), None);
+    a.state.printer.merge(&json!({"extruder": {"pressure_advance": 0.0}}));
+    a.view.print.pending.clear();
+    assert_eq!(pf::next(&a.state, &a.view.print, &Knob::PressureAdvance, false), None, "not below 0");
 }

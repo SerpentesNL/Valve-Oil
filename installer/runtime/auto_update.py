@@ -35,7 +35,7 @@ from .box_enablement import (
     maybe_repair_saved_variables,
     verify_pending_saved_variable_expectations,
 )
-from . import earlier_names, messages, printer_disruption, safety, update_folder, update_window
+from . import bundle_swap, earlier_names, messages, printer_disruption, safety, update_folder, update_window
 from .bootstrap import INSTALL_NICE_ENV, restore_install_priority
 from .errors import (
     ActivePrintError,
@@ -233,7 +233,6 @@ def remove_auto_update_units(*, environ: dict[str, str] | None, run: RunFn, pass
     """Uninstall: stop and remove the check's units where the install's own restore left them, such as an earlier
     release's units or a run that found nothing installed. Units this package doesn't recognize are left alone."""
     directory = systemd_dir(environ)
-    fake_root = directory != SYSTEMD_DIR
     owned = []
     for name, marker, legacy in ((TIMER_NAME, TIMER_MARKER, LEGACY_TIMER), (SERVICE_NAME, SERVICE_MARKER, LEGACY_SERVICE)):
         try:
@@ -242,10 +241,6 @@ def remove_auto_update_units(*, environ: dict[str, str] | None, run: RunFn, pass
         except OSError:
             continue
     if not owned:
-        return
-    if fake_root:
-        for name in owned:
-            (directory / name).unlink()
         return
     if TIMER_NAME in owned:
         _run_sudo_ignore_failure(printer_disruption.systemctl(None, "disable", "--now", TIMER_NAME), run=run, password=password or "")
@@ -258,7 +253,7 @@ def remove_auto_update_units(*, environ: dict[str, str] | None, run: RunFn, pass
 def settle_installed_bundle(paths: RuntimePaths, environ: dict[str, str]) -> None:
     """On the printer, make the bundle this install runs from the one the check and "update now" run, in the printer
     user's home, when the install was started from anywhere else, and retire the folder earlier releases used."""
-    if environ.get(SYSTEM_ROOT_ENV) or paths.printer_data_root != INSTALLED_BUNDLE.parent / "printer_data":
+    if paths.printer_data_root != INSTALLED_BUNDLE.parent / "printer_data":
         return
     home = paths.printer_data_root.parent
     target = home / BUNDLE_ROOT_NAME
@@ -389,7 +384,7 @@ def run_auto_update_check(
         # QIDI's Offline Update empties QIDI's update folder. Putting QIDI's own files back changes nothing of Valve
         # Oil's, so every check does it, a check that only looks and a check during a print too.
         update_folder.restore_for_run(paths, load_manifest(paths.installer_root / "package.yaml"), reporter=reporter,
-                                      environ=dict(env))
+                                      environ=dict(env), run=run)
     except UpdateFolderMissingError as exc:
         reporter.line(exc.message)
         update_check.publish_failed(paths, enrolled=enrolled, message=exc.message)
@@ -726,7 +721,7 @@ def run_latest_installer(
             _record_refused_build(paths, expected_checksum, staged_version)
             raise OlderReleaseError(messages.AUTO_UPDATE_OLDER_RELEASE.format(version=staged_version,
                                                                               installed=installed_version))
-        previous_bundle = _replace_bundle(staged_bundle, paths.bundle_root, previous=stage / "previous")
+        previous_bundle = _replace_bundle(staged_bundle, paths.bundle_root)
         archive_path.unlink()
         result = run_installer(
             ["/bin/sh", str(paths.bundle_root / "install.sh"), "--yes", "--plain"],
@@ -742,9 +737,11 @@ def run_latest_installer(
         # Only an installer that failed before it changed the installed state gets the previous bundle back; one that
         # failed after leaves the installed release's own bundle in place for the next check.
         if previous_bundle is not None and _installed_state_bytes(paths) == installed_state:
-            _restore_bundle(previous_bundle, paths.bundle_root, failed=stage / "failed")
+            _restore_bundle(previous_bundle, paths.bundle_root)
         raise
     finally:
+        if previous_bundle is not None:
+            bundle_swap.remove_tree(previous_bundle)
         shutil.rmtree(stage, ignore_errors=True)
 
 
@@ -813,39 +810,18 @@ def _new_stage(paths: RuntimePaths) -> Path:
         raise AutoUpdateError(messages.AUTO_UPDATE_INSTALLER_FAILED) from exc
 
 
-def _replace_bundle(staged: Path, bundle_root: Path, *, previous: Path) -> Path | None:
-    """Put the staged bundle in place of the installed one in one rename where the kernel can swap two directories;
-    otherwise move the old one aside first. The old bundle ends up under the run directory, which is removed."""
-    from .qidi_package import exchange_paths
-
-    try:
-        if bundle_root.exists() and not bundle_root.is_symlink() and exchange_paths(staged, bundle_root):
-            return staged  # the old bundle is at `staged` now
-    except OSError:
-        pass  # not on the same filesystem
-    if bundle_root.exists() or bundle_root.is_symlink():
-        shutil.move(str(bundle_root), previous)
-    try:
-        shutil.move(str(staged), bundle_root)
-    except OSError:
-        if previous.exists():
-            shutil.move(str(previous), bundle_root)
-        raise
-    return previous if previous.exists() else None
+def _replace_bundle(staged: Path, bundle_root: Path) -> Path | None:
+    """Put the staged bundle in place of the installed one (bundle_swap), and return where the installed one is kept
+    until the installer run ends."""
+    return bundle_swap.put_in_place(staged, bundle_root, keep_old=True)
 
 
-def _restore_bundle(previous: Path, bundle_root: Path, *, failed: Path) -> None:
+def _restore_bundle(previous: Path, bundle_root: Path) -> None:
     """A child installer failed before its caller records success; leave the working bundle in place for recovery."""
-    from .qidi_package import exchange_paths
-
-    try:
-        if bundle_root.exists() and not bundle_root.is_symlink() and exchange_paths(previous, bundle_root):
-            return
-    except OSError:
-        pass
-    if bundle_root.exists() or bundle_root.is_symlink():
-        shutil.move(str(bundle_root), failed)
-    shutil.move(str(previous), bundle_root)
+    bundle_swap.flush_tree(previous)
+    failed = bundle_swap.swap_in(previous, bundle_root, role="failed")
+    if failed is not None:
+        bundle_swap.remove_tree(failed)
 
 
 def _download_archive(archive_url: str, archive_path: Path, *, urlopen: UrlOpenFn) -> str:

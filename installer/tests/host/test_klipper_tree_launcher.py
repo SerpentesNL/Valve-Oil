@@ -132,6 +132,12 @@ class LauncherTests(unittest.TestCase):
             # Klipper would try to rebuild the library, and the printers have no compiler.
             "a C helper source newer than the library": (lambda: touch_later(self.tree / "klippy/chelper/serialqueue.c"),
                                                          "valve_oil", "qidi", "tree_changed", False),
+            "vo_klippy.so changed": (lambda: replace_same_size(self.tree / klipper_tree.VO_KLIPPY), "valve_oil", "qidi",
+                                     "tree_changed", False),
+            "vo_klippy.so removed": (lambda: (self.tree / klipper_tree.VO_KLIPPY).unlink(), "valve_oil", "qidi",
+                                     "tree_changed", False),
+            "vo_klippy.so newer than the C helper library": (lambda: touch_later(self.tree / klipper_tree.VO_KLIPPY),
+                                                             "valve_oil", "qidi", "tree_changed", False),
             "no drop-in": (lambda: Path(self.paths["dropin"]).unlink(), "valve_oil", "qidi", "launcher_not_installed", False),
             "an inactive drop-in": (lambda: Path(self.paths["dropin"]).write_text(klipper_tree.DROPIN_INACTIVE),
                                     "valve_oil", "qidi", "launcher_not_installed", False),
@@ -309,6 +315,75 @@ class PackageTreeTests(unittest.TestCase):
         generated = temp_path("vo-chelper-cdef-") / "_chelper_cdef.py"
         ffi.emit_python_code(str(generated))
         self.assertIn(generated.read_text(encoding="utf-8"), prepared)
+
+    def test_the_package_ships_the_pinned_vo_klippy(self):
+        # scripts/build_vo_services.py builds it from rust/crates/vo-klippy and prints the digest to pin.
+        self.assertTrue(klipper_tree.VO_KLIPPY_PAYLOAD.is_file())
+        self.assertEqual(klipper_tree.sha256_file(klipper_tree.VO_KLIPPY_PAYLOAD), klipper_tree.VO_KLIPPY_SHA256)
+
+    def test_the_vo_klippy_build_is_refused_unless_glibcs_python_can_load_it(self):
+        from scripts import build_vo_services as build
+
+        dynamic = (" 0x000000000000000e (SONAME)             Library soname: [libvo_klippy.so]\n"
+                   " 0x000000000000000c (INIT)               0x1000\n")
+        # readelf's view of a no_std probe built as scripts/build_vo_services.py builds the library.
+        symbols = "\n".join((
+            "Symbol table '.dynsym' contains 11 entries:",
+            "   Num:    Value          Size Type    Bind   Vis      Ndx Name",
+            "     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND ",
+            "     1: 0000000000000a00     0 SECTION LOCAL  DEFAULT    9 .init",
+            "     2: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_deregisterTMCloneTable",
+            "     3: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_registerTMCloneTable",
+            "     4: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND __cxa_finalize",
+            "     5: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND __deregister_frame_info",
+            "     6: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND __register_frame_info",
+            "     7: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND getauxval",
+            "     8: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND memcpy",
+            "     9: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND memset",
+            "    10: 0000000000001234   120 FUNC    GLOBAL DEFAULT   12 vo_bulk_ring_init",
+            "    12: 0000000000001334   120 FUNC    GLOBAL DEFAULT   12 vo_sweep_init",
+        )) + "\n"
+        self.assertEqual(build.library_problems(dynamic, symbols), [])
+        needs_libc = dynamic + " 0x0000000000000001 (NEEDED)             Shared library: [libc.so]\n"
+        self.assertIn("libc.so", build.library_problems(needs_libc, symbols)[0])
+        calls_malloc = symbols + "    11: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND malloc\n"
+        self.assertEqual(build.library_problems(dynamic, calls_malloc),
+                         ["it leaves malloc to the process that loads it"])
+        exports_other = symbols + "    11: 0000000000002000    16 FUNC    GLOBAL DEFAULT   12 rust_helper\n"
+        self.assertEqual(build.library_problems(dynamic, exports_other),
+                         ["it exports rust_helper, which isn't one of the library's functions"])
+        no_exports = "".join(line + "\n" for line in symbols.splitlines() if " vo_" not in line)
+        self.assertEqual(build.library_problems(dynamic, no_exports), ["it exports none of the library's functions"])
+
+    def test_vo_klippy_is_staged_as_pinned_and_older_than_the_c_helper_library(self):
+        root = temp_path("vo-klipper-vo-klippy-")
+        manifest, tree_source = fake_klipper_tree(root, load_manifest(REPO_ROOT / "installer/package.yaml"), FIRMWARE,
+                                                  unit=False)
+        qidi = root / "home/qidi/klipper/klippy"
+        pins = manifest.system_optimizations.klipper_tree.modules_for(FIRMWARE)
+        with tree_source:
+            tree = klipper_tree.plan(source=klipper_tree.TREE_SOURCE, printer="max4", firmware=FIRMWARE,
+                                     package_version="test", extra_modules=(), qidi_modules=pins)
+            target = root / "tree"
+            klipper_tree.stage(tree, target, qidi_klippy=qidi, soc=SOC)
+            self.assertEqual((target / klipper_tree.VO_KLIPPY).read_bytes(), klipper_tree.VO_KLIPPY_PAYLOAD.read_bytes())
+            self.assertEqual(klipper_tree.read_marker(target)["files"][klipper_tree.VO_KLIPPY]["sha256"],
+                             klipper_tree.VO_KLIPPY_SHA256)
+            # Klipper rebuilds c_helper.so when anything beside it is newer, and the printers have no compiler.
+            self.assertTrue(klipper_tree.chelper_newest(target))
+            self.assertEqual(klipper_tree.state(target, tree), klipper_tree.CURRENT)
+            # A library that isn't the pinned build makes no tree.
+            with mock.patch.object(klipper_tree, "VO_KLIPPY_SHA256", "0" * 64), \
+                    self.assertRaises(klipper_tree.KlipperTreeError):
+                klipper_tree.stage(tree, root / "unpinned", qidi_klippy=qidi, soc=SOC)
+            self.assertFalse((root / "unpinned" / klipper_tree.MARKER).exists())
+            # No module of Valve Oil's takes its place.
+            module = root / "module.py"
+            module.write_text("# a module\n", encoding="utf-8")
+            with self.assertRaises(klipper_tree.KlipperTreeError):
+                klipper_tree.plan(source=klipper_tree.TREE_SOURCE, printer="max4", firmware=FIRMWARE,
+                                  package_version="test", extra_modules=[(module, klipper_tree.VO_KLIPPY)],
+                                  qidi_modules=pins)
 
     def test_the_package_tree_has_moonrakers_config_and_docs_folders(self):
         # Moonraker warns `Supplied path (/home/qidi/vo-klipper/config) for (config_examples) is invalid` without them.

@@ -10,17 +10,19 @@ import json
 import zipfile
 
 from installer.runtime import valve_oil_status as status_file
+from installer.runtime import touchscreen, vo_screen_service, vo_services
 from installer.tests.interface.harness import for_each_implementation
 from installer.tests.interface.status_printer import (
     BUNDLE,
     PRINTER_DATA,
     SYSTEMD_RUN,
     WIFI_JOIN,
+    WIFI_POWER,
     WIFI_SCAN,
     StatusCase,
 )
 
-WIFI_KEYS = ["adapter", "wifi", "ethernet", "scan", "join", "scan_allowed", "blocked_by"]
+WIFI_KEYS = ["adapter", "enabled", "wifi", "ethernet", "scan", "join", "scan_allowed", "blocked_by"]
 SCAN_KEYS = ["state", "started_at", "finished_at", "error", "current", "networks"]
 JOIN_KEYS = ["state", "ssid", "started_at", "finished_at", "outcome", "error", "address"]
 SCANNED = {"current": {"ssid": "Home:Upstairs", "frequency": 5180, "signal": -61, "security": "wpa",
@@ -68,7 +70,7 @@ class Network(StatusCase):
         body = json.loads(data)
         self.assertEqual(list(body), WIFI_KEYS)
         self.assertEqual(data.decode(), json.dumps({
-            "adapter": True, "wifi": {"present": True, "up": True, "address": "192.168.1.146"},
+            "adapter": True, "enabled": None, "wifi": {"present": True, "up": True, "address": "192.168.1.146"},
             "ethernet": {"present": True, "up": True, "address": "10.1.2.3"},
             "scan": {"state": "idle", "started_at": None, "finished_at": None, "error": None, "current": None,
                      "networks": []},
@@ -219,8 +221,9 @@ class Network(StatusCase):
         self.assertEqual([n["ssid"] for n in body["scan"]["networks"] if n["current"]], ["Shop"])
         # QIDI's touchscreen Wi-Fi switch is turned on once a join has worked, as the touchscreen writes it.
         posts = [(path, json.loads(data)) for method, path, data in failed_calls if path.startswith("/server/database/config")]
-        self.assertEqual(posts, [("/server/database/config/select", {"section": "general", "key": "wlan"}),
-                                 ("/server/database/config/update", {"section": "general", "key": "wlan", "value": "1"})])
+        updates = [i for i, (path, _) in enumerate(posts) if path == "/server/database/config/update"]
+        self.assertEqual([posts[i][1] for i in updates], [{"section": "general", "key": "wlan", "value": "1"}])
+        self.assertEqual(posts[updates[0] - 1], ("/server/database/config/select", {"section": "general", "key": "wlan"}))
         joins = [call for call in self.printer.calls("systemd-run") if WIFI_JOIN in " ".join(call)]
         self.assertEqual(len(joins), 2)
         self.assertEqual(self.python_command(joins[0][len(SYSTEMD_RUN) + 1:]), ["/usr/bin/python3", "-I", "-S", WIFI_JOIN])
@@ -247,8 +250,7 @@ class Network(StatusCase):
             body = self.joined()
             self.assertEqual((body["join"]["state"], body["join"]["address"]), ("joined", "10.0.0.8"))
             self.assertIsNone(json.loads(self.printer.path("/.fake/wifi_join.input").read_text())["password"])
-        self.assertEqual([path for _, path, _ in self.moonraker.requests if path.startswith("/server/database/config")],
-                         ["/server/database/config/select"] * 2)
+        self.assertEqual([path for _, path, _ in self.moonraker.requests if path == "/server/database/config/update"], [])
         # The script's answers, as it gives them.
         for state, join in (
             ({"answer": {"outcome": "not_found", "error": "The network wasn't found."}},
@@ -268,6 +270,173 @@ class Network(StatusCase):
         self.post("/api/wifi-join", {"ssid": "Shop", "password": "shop-secret-2"})
         body = self.joined()["join"]
         self.assertEqual((body["state"], body["outcome"], body["error"]), ("failed", "failed", ROOT_REFUSED))
+
+    # ---- Turning Wi-Fi off and on ----
+
+    def qidi_switch(self, value: str | None) -> list:
+        """QIDI's Wi-Fi switch in QIDI Moonraker's config table, `value` or never set, which writes change; the writes."""
+        switch = {"value": value}
+        writes = []
+
+        def select(body):
+            if switch["value"] is None:
+                return {"result": {"status": "error", "message": "Config item 'general.wlan' not found"}}
+            return {"result": {"status": "success", "result": {"general.wlan": switch["value"]}}}
+
+        def update(body):
+            request = json.loads(body)
+            writes.append(request["value"])
+            if self.printer.fake_state("wifi_power").get("unsaved"):
+                return {"result": {"status": "error", "message": "database is locked"}}
+            switch["value"] = request["value"]
+            return {"result": {"status": "success", "result": {"general.wlan": request["value"]}}}
+
+        self.moonraker.routes["POST /server/database/config/select"] = select
+        self.moonraker.routes["POST /server/database/config/update"] = update
+        return writes
+
+    def power_requests(self) -> list:
+        try:
+            lines = self.printer.path("/.fake/wifi_power.jsonl").read_text().splitlines()
+        except FileNotFoundError:
+            return []
+        return [json.loads(line) for line in lines]
+
+    def on_ethernet(self) -> None:
+        self.links(ethernet="up")
+        self.printer.set_ipv4("wlan0", "192.168.1.146")
+        self.printer.set_ipv4("eth0", "10.1.2.3")
+
+    def test_wifi_is_turned_off_only_on_ethernet_and_the_choice_is_kept_in_qidis_switch(self) -> None:
+        self.links()
+        self.printer.set_ipv4("wlan0", "192.168.1.146")
+        writes = self.qidi_switch(None)
+        self.printer.set_fake_state("wifi_scan", {"answer": SCANNED})
+        self.start()
+        # A switch never set is on, as QIDI's app takes it.
+        self.assertIs(self.wifi()["enabled"], True)
+        for request in ({}, {"enabled": "false"}, {"enabled": 0}, {"enabled": False, "source": "ui"}):
+            self.assertEqual(self.post("/api/wifi-power", request),
+                             (400, {"error": 'Expected {"enabled": false} or {"enabled": true}.'}))
+        self.assertEqual(self.call("GET", "/api/wifi-power")[0], 405)
+        # Off would take a printer on Wi-Fi alone off the network.
+        no_ethernet = {"code": "no_ethernet", "message": "the printer isn't connected over Ethernet"}
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": False}), (409, {
+            "error": "Wi-Fi can't be turned off now: the printer isn't connected over Ethernet.",
+            "blocked_by": [no_ethernet]}))
+        self.links(ethernet="up")
+        self.printer.set_ipv4("eth0", "169.254.242.144")
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": False})[1]["blocked_by"], [no_ethernet])
+        self.printer.set_ipv4("eth0", "10.1.2.3")
+        self.moonraker.objects["print_stats"]["state"] = "printing"
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": False}), (409, {
+            "error": "Wi-Fi can't be turned off now: a print is running or paused.",
+            "blocked_by": [{"code": "printing", "message": "a print is running or paused"}]}))
+        self.moonraker.objects["print_stats"]["state"] = "standby"
+        self.assertEqual((self.power_requests(), writes), ([], []))
+
+        self.post("/api/wifi-scan")
+        self.assertEqual(len(self.scanned()["scan"]["networks"]), 7)
+        status, body = self.post("/api/wifi-power", {"enabled": False})
+        self.assertEqual((status, list(body), body["enabled"]), (200, WIFI_KEYS, False))
+        # The last scan's networks are gone with Wi-Fi.
+        self.assertEqual(body["scan"], {"state": "idle", "started_at": None, "finished_at": None, "error": None,
+                                        "current": None, "networks": []})
+        self.assertEqual((self.power_requests(), writes), ([{"enabled": False}], ["0"]))
+        [call] = [call for call in self.printer.calls("systemd-run") if WIFI_POWER in " ".join(call)]
+        self.assertEqual(self.python_command(call[len(SYSTEMD_RUN) + 1:]), ["/usr/bin/python3", "-I", "-S", WIFI_POWER])
+        self.assertIs(self.wifi()["enabled"], False)
+
+        # On needs no Ethernet, and is refused during a print as off is.
+        self.links(ethernet="down")
+        self.moonraker.objects["print_stats"]["state"] = "paused"
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": True})[1]["error"],
+                         "Wi-Fi can't be turned on now: a print is running or paused.")
+        self.moonraker.objects["print_stats"]["state"] = "standby"
+        status, body = self.post("/api/wifi-power", {"enabled": True})
+        self.assertEqual((status, body["enabled"]), (200, True))
+        self.assertEqual((self.power_requests(), writes), ([{"enabled": False}, {"enabled": True}], ["0", "1"]))
+        self.service.stop()
+        self.assertIn("Turned Wi-Fi off", self.service.output)
+        self.assertIn("Turned Wi-Fi on", self.service.output)
+
+    def test_a_switch_that_fails_leaves_wifi_and_qidis_switch_agreeing(self) -> None:
+        self.on_ethernet()
+        writes = self.qidi_switch("1")
+        self.printer.set_fake_state("wifi_power", {"answer": {"error": "wpa_supplicant isn't running on wlan0."},
+                                                   "status": 2})
+        self.start()
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": False}),
+                         (500, {"error": "wpa_supplicant isn't running on wlan0."}))
+        self.assertEqual(writes, [])
+        # Moonraker not saving the switch would leave Wi-Fi off only until the next start, so it's turned back on.
+        self.printer.set_fake_state("wifi_power", {"unsaved": True})
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": False}),
+                         (500, {"error": "Moonraker didn't save the Wi-Fi setting. Wi-Fi was left on."}))
+        self.assertEqual(self.power_requests()[-2:], [{"enabled": False}, {"enabled": True}])
+        self.assertIs(self.wifi()["enabled"], True)
+        # On saves the switch first, and puts it back off when Wi-Fi doesn't come on.
+        self.printer.set_fake_state("wifi_power", {})
+        self.post("/api/wifi-power", {"enabled": False})
+        self.printer.set_fake_state("wifi_power", {"answer": "garbage", "status": 1})
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": True}), (500, {"error": "Wi-Fi couldn't be turned on."}))
+        self.assertEqual(writes[-3:], ["0", "1", "0"])
+        self.assertIs(self.wifi()["enabled"], False)
+        self.printer.set_fake_state("wifi_power", {"unsaved": True})
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": True}),
+                         (500, {"error": "Moonraker didn't save the Wi-Fi setting."}))
+        self.printer.set_fake_state("wifi_power", {})
+        self.printer.set_fake_state("systemd-run", {"refuse": True})
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": True}), (500, {"error": ROOT_REFUSED}))
+        self.printer.set_fake_state("systemd-run", {})
+        self.printer.path(WIFI_POWER).unlink()
+        self.assertEqual(self.post("/api/wifi-power", {"enabled": True}),
+                         (500, {"error": "Valve Oil's installer is not in /home/qidi/valve-oil."}))
+
+    def vo_screen(self, app: str = "vo-screen.service") -> None:
+        self.printer.write(vo_screen_service.UNIT_FILE, vo_screen_service.UNIT_CONTENT)
+        self.printer.write(vo_services.PROGRAM_FILE, "program\n")
+        link = self.printer.path(touchscreen.check_program().ENABLED)
+        if not link.is_symlink():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(vo_screen_service.UNIT_FILE)
+        self.printer.set_fake_state("systemctl", {"units": {app: "active"}})
+
+    def test_the_vo_screen_keeps_wifi_off_at_the_start_while_qidis_switch_is_off(self) -> None:
+        # QIDI's app turns Wi-Fi off at its start while its switch is off; with the VO screen on the touchscreen, the
+        # status service does.
+        self.on_ethernet()
+        self.vo_screen()
+        writes = self.qidi_switch("0")
+        self.start()
+        # The service logs once the script has returned, and lets go of the switch after that.
+        self.wait_until(lambda: self.power_requests() and not any(
+            b["code"] == "switch_running" for b in self.wifi()["blocked_by"]), "Wi-Fi turned off")
+        self.assertEqual((self.power_requests(), writes), ([{"enabled": False}], []))
+        self.service.stop()
+        self.assertIn("Turned Wi-Fi off, as its switch is off", self.service.output)
+
+    def test_without_ethernet_at_the_start_wifi_stays_on_and_its_switch_goes_back_on(self) -> None:
+        self.links(ethernet="down")
+        self.vo_screen()
+        writes = self.qidi_switch("0")
+        self.start()
+        self.wait_until(lambda: writes, "the switch turned on")
+        self.assertEqual((writes, self.power_requests()), (["1"], []))
+        self.assertIs(self.wifi()["enabled"], True)
+
+    def test_the_start_leaves_wifi_to_qidis_app_or_a_switch_that_is_on(self) -> None:
+        for app, value in (("qidi-client.service", "0"), ("vo-screen.service", "1"), ("vo-screen.service", None)):
+            with self.subTest(app=app, value=value):
+                self.on_ethernet()
+                self.vo_screen(app)
+                writes = self.qidi_switch(value)
+                self.start()
+                self.wait_until(lambda: any(path == "/server/database/config/select" for _, path, _ in
+                                            self.moonraker.requests) or app != "vo-screen.service", "the switch read")
+                self.wifi()
+                self.service.stop()
+                self.assertEqual((writes, self.power_requests()), ([], []))
 
     # ---- The qidi password ----
 

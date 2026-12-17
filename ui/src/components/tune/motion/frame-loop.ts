@@ -18,8 +18,6 @@ export class FrameLoop {
   private id = 0
   private last = 0
   private running = false
-  /** Frames drawn, for tests and measurement. */
-  frames = 0
 
   constructor(private raf: Raf = browserRaf) {}
 
@@ -43,7 +41,6 @@ export class FrameLoop {
   private tick = (now: number) => {
     this.id = 0
     const dt = this.last ? Math.min(0.25, (now - this.last) / 1000) : 1 / 60
-    this.frames++
     let more = false
     for (const fn of this.callbacks) if (fn(now, dt)) more = true
     // A callback may have woken the loop already.

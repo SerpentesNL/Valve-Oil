@@ -76,6 +76,9 @@ fn top_row(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, unit: usize, s
         let target = c.target.filter(|t| *t > 0.0);
         let text = match (target, heat_left(Some(c), s.now).filter(|l| *l > 0.0)) {
             (Some(t), Some(left)) => match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!("Fűtés {} °C · {}", gnum(t), format::duration(left, s.language()))
+                }
                 crate::data::i18n::Language::English => {
                     format!("Heating {} °C · {}", gnum(t), format::duration(left, s.language()))
                 }
@@ -84,6 +87,7 @@ fn top_row(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, unit: usize, s
                 }
             },
             (Some(t), None) => match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Fűtés {} °C", gnum(t)),
                 crate::data::i18n::Language::English => format!("Heating {} °C", gnum(t)),
                 crate::data::i18n::Language::Russian => format!("Нагрев до {} °C", gnum(t)),
             },
@@ -250,6 +254,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
     y += 18.0 + 4.0;
     // Tool badges and the slot's state, centred on one line.
     let status = match model::slot_status(b, slot) {
+        SlotStatus::Tangled => Some((ui.tr("Tangled"), t.warn_tint, t.warn)),
         SlotStatus::Loaded => Some((ui.tr("Loaded"), t.accent_tint, t.accent_ink)),
         SlotStatus::Hub => Some((ui.tr("At hub"), t.warn_tint, t.warn)),
         SlotStatus::Reading => Some((ui.tr("Reading tag"), t.accent_tint, t.accent_ink)),
@@ -285,6 +290,9 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
     let shown = model::shown_buttons(b, slot);
     let is_box = slot.index != EXTERNAL_SLOT;
     let mut out = Vec::new();
+    if is_box && b.tangled.contains(&slot.index) {
+        out.push(("Clear Tangled", Icon::CircleCheck, BoxAction::ClearTangled(slot.index), a.clear_tangled));
+    }
     if shown.load {
         out.push(("Load", Icon::ArrowDownToLine, BoxAction::Load(slot.index), a.load));
     }
@@ -319,6 +327,9 @@ fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
     let shown = model::shown_buttons(b, slot);
     let loads = shown.load || shown.unload;
     let mut out = Vec::new();
+    if b.tangled.contains(&slot.index) && slot.index != EXTERNAL_SLOT {
+        out.push((ui.tr("Free its filament, then clear Tangled.").into(), t.warn));
+    }
     if a.hint.is_some() {
         out.push((model::stranded_hint(b, slot, ui.locale()), t.warn));
     }
@@ -675,6 +686,7 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
             let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));
             let of = sp.initial_weight.map(|w| format::weight(w, language));
             let sub = match (left, of, language) {
+                (Some(l), Some(o), crate::data::i18n::Language::Hungarian) => format!("{l} / {o}"),
                 (Some(l), Some(o), crate::data::i18n::Language::English) => format!("{l} of {o}"),
                 (Some(l), Some(o), crate::data::i18n::Language::Russian) => format!("{l} из {o}"),
                 (Some(l), None, _) => l,
@@ -705,6 +717,7 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
 /// "Spool #3".
 fn spool_name(language: crate::data::i18n::Language, id: u64) -> String {
     match language {
+        crate::data::i18n::Language::Hungarian => format!("Tekercs #{id}"),
         crate::data::i18n::Language::English => format!("Spool #{id}"),
         crate::data::i18n::Language::Russian => format!("Катушка #{id}"),
     }

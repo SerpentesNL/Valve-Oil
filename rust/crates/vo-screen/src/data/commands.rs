@@ -91,9 +91,13 @@ pub fn use_box(on: bool) -> Call {
 }
 
 /// A slot's Spoolman spool (`components/spoolman/store.ts` `setSlotSpool`): Valve Oil's `VO_SPOOLMAN_SLOT`, with 0 for
-/// none.
-pub fn slot_spool(slot: usize, spool: Option<u64>) -> Call {
-    Call::gcode(format!("VO_SPOOLMAN_SLOT SLOT={slot} SPOOL={}", spool.unwrap_or(0)))
+/// none, then any lines that set the slot's filament from the spool.
+pub fn slot_spool(slot: usize, spool: Option<u64>, filament: Option<&str>) -> Call {
+    let give = format!("VO_SPOOLMAN_SLOT SLOT={slot} SPOOL={}", spool.unwrap_or(0));
+    Call::gcode(match filament {
+        Some(lines) => format!("{give}\n{lines}"),
+        None => give,
+    })
 }
 
 /// Moonraker's active spool (`store.ts` `setActiveSpool`): `server.spoolman.post_spool_id`, with no ID for none.
@@ -220,6 +224,22 @@ pub fn vo_switch(name: &str, on: bool) -> Call {
 pub fn vo_choice(name: &str, value: &str) -> Call {
     let value = value.replace('\\', "\\\\").replace('"', "\\\"");
     Call::gcode(format!("SAVE_VARIABLE VARIABLE={name} VALUE='\"{value}\"'"))
+}
+
+/// Settings → Printer's bed mesh area or probe points (`meshGridCommand`): an X and a Y, or None to go back to
+/// printer.cfg's.
+pub fn mesh_grid(field: crate::data::mesh_grid::Field, value: Option<[f64; 2]>) -> Call {
+    let name = field.variable();
+    Call::gcode(match value {
+        Some([x, y]) => {
+            format!(
+                "SAVE_VARIABLE VARIABLE={name} VALUE=[{},{}]",
+                crate::data::gcode::number(x),
+                crate::data::gcode::number(y)
+            )
+        }
+        None => format!("SAVE_VARIABLE VARIABLE={name} VALUE=None"),
+    })
 }
 
 /// What a Box slot runout does (`vo_box_runout`, a choice in VO UI's Settings → Printer).
@@ -361,6 +381,19 @@ mod tests {
         ] {
             assert_eq!(box_runout(mode), Call::gcode(saved.into()), "{mode:?}");
         }
+        use crate::data::mesh_grid::Field;
+        assert_eq!(
+            mesh_grid(Field::Min, Some([30.0, 20.5])),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_bed_mesh_min VALUE=[30,20.5]".into())
+        );
+        assert_eq!(
+            mesh_grid(Field::Count, Some([11.0, 9.0])),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_bed_mesh_probe_count VALUE=[11,9]".into())
+        );
+        assert_eq!(
+            mesh_grid(Field::Max, None),
+            Call::gcode("SAVE_VARIABLE VARIABLE=vo_bed_mesh_max VALUE=None".into())
+        );
         assert_eq!(load_alert_test("chime"), Call::gcode("VO_LOAD_ALERT_TEST TUNE=chime".into()));
         assert_eq!(
             timelapse_setting("park_time", json!(0.5)),
@@ -373,7 +406,11 @@ mod tests {
 
     #[test]
     fn screen_language_round_trips_through_the_saved_value() {
-        for language in [crate::data::i18n::Language::Russian, crate::data::i18n::Language::English] {
+        for language in [
+            crate::data::i18n::Language::Hungarian,
+            crate::data::i18n::Language::Russian,
+            crate::data::i18n::Language::English,
+        ] {
             let call = screen_language(language);
             assert_eq!(call.method, "server.database.post_item");
             assert_eq!(call.params["namespace"], "valve_oil_ui");
@@ -400,8 +437,14 @@ mod tests {
 
     #[test]
     fn spoolman_matches_vo_ui() {
-        assert_eq!(slot_spool(1, Some(3)), Call::gcode("VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3".into()));
-        assert_eq!(slot_spool(16, None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=16 SPOOL=0".into()));
+        assert_eq!(slot_spool(1, Some(3), None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3".into()));
+        assert_eq!(slot_spool(16, None, None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=16 SPOOL=0".into()));
+        assert_eq!(
+            slot_spool(1, Some(3), Some("SAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"")),
+            Call::gcode(
+                "VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"".into()
+            )
+        );
         assert_eq!(active_spool(Some(3)), Call::new("server.spoolman.post_spool_id", json!({"spool_id": 3})));
         assert_eq!(active_spool(None), Call::new("server.spoolman.post_spool_id", json!({})));
         assert_eq!(

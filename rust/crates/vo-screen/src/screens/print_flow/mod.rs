@@ -33,7 +33,9 @@ use std::time::{Duration, Instant};
 
 /// Tune's Z offset steps, in millimetres.
 pub const Z_STEPS: [f64; 3] = [0.005, 0.01, 0.05];
-/// Tune's heater target step, in degrees, VO UI's Tune's default. The keypad sets any other target.
+/// Tune's pressure advance step, VO UI's.
+pub const PA_STEP: f64 = 0.001;
+/// The heaters' chart's target step, in degrees. The keypad sets any other target.
 pub const TEMP_STEP: f64 = 5.0;
 /// How long after the last tap of a run its command goes.
 pub const SETTLE_TAPS: Duration = Duration::from_millis(300);
@@ -60,7 +62,8 @@ pub enum Overlay {
     Temps,
     /// Asking whether to leave an object out.
     LeaveOut(String),
-    /// The keypad for a heater's target, with what's typed, and whether Set refused it (the range shows in red).
+    /// The keypad for a heater's target over the chart, with what's typed, and whether Set refused it (the range shows
+    /// in red).
     Keypad { heater: String, entry: String, refused: bool },
     /// Pause at layer, as it's being set.
     PauseAtLayer(PauseDraft),
@@ -83,6 +86,7 @@ pub enum Knob {
     Speed,
     Flow,
     ZOffset,
+    PressureAdvance,
     Fan(String),
 }
 
@@ -101,6 +105,7 @@ pub struct Pending {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct PrintView {
     pub page: Page,
+    pub slip: Option<(f64, SlipPage)>,
     pub overlay: Option<Overlay>,
     /// Index into [`Z_STEPS`].
     pub z_step: usize,
@@ -167,6 +172,7 @@ pub enum PrintAction {
     Continue(usize),
     SpoolPage(usize),
     RetryRunout,
+    Slip(f64, SlipPage),
     /// Done with a finished print.
     Done,
     /// Close what's over the screen.
@@ -206,6 +212,12 @@ pub struct Runout {
     pub suggested: Option<usize>,
     pub continuing: Option<usize>,
     pub error: String,
+    /// QIDI's wrap detection paused the print because the Box couldn't feed the slot (`cause` "tangled"), not a
+    /// runout.
+    pub tangled: bool,
+    /// The slot the print's Resume carries on from: the running tool's saved slot (`value_t<tool>`), which a Box load
+    /// during the pause moves, else the slot that ran out.
+    pub resume_slot: usize,
 }
 
 impl Runout {
@@ -225,14 +237,28 @@ pub fn runout(p: &Printer) -> Option<Runout> {
     let choices = r.get("choices").and_then(|v| v.as_array()).map_or_else(Vec::new, |a| {
         a.iter().filter_map(|v| v.as_i64()).filter(|s| *s >= 0).map(|s| s as usize).collect()
     });
+    let slot = slot_at("runout_slot")?;
+    let resume_slot = slot_at("tool")
+        .and_then(|tool| crate::data::qbox::slot_number(p.variable(&format!("value_t{tool}"))))
+        .filter(|s| *s <= EXTERNAL_SLOT)
+        .unwrap_or(slot);
     Some(Runout {
-        slot: slot_at("runout_slot")?,
+        slot,
         family: r.get("family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         choices,
         suggested: slot_at("suggested"),
         continuing: slot_at("continuing"),
         error: r.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        tangled: r.get("cause").and_then(|v| v.as_str()) == Some("tangled"),
+        resume_slot,
     })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlipPage {
+    Result,
+    Details,
+    Home,
 }
 
 /// What Home shows for the print.
@@ -245,6 +271,7 @@ pub enum Screen {
     /// Paused at the start, asking whether to print every filament from the external spool.
     SpoolChoice,
     Finished,
+    StepLoss(finished::Slip, SlipPage),
 }
 
 /// The print screen Home shows instead of Printing or Home, if any.
@@ -252,6 +279,10 @@ pub fn screen(s: &State, view: &PrintView, job: &Job) -> Option<Screen> {
     let p = &s.printer;
     if p.klippy != Klippy::Ready {
         return None;
+    }
+    if let Some(slip) = finished::Slip::read(s) {
+        let page = view.slip.filter(|(at, _)| *at == slip.slipped).map_or(SlipPage::Result, |(_, page)| page);
+        return (page != SlipPage::Home).then_some(Screen::StepLoss(slip, page));
     }
     if job.state.active() {
         match view.page {
@@ -267,8 +298,12 @@ pub fn screen(s: &State, view: &PrintView, job: &Job) -> Option<Screen> {
         }
         return start_stages::read(p).map(Screen::Start);
     }
-    let ended = matches!(job.state, JobState::Complete | JobState::Cancelled | JobState::Error);
-    (ended && !job.filename.is_empty()).then_some(Screen::Finished)
+    file_loaded(job).then_some(Screen::Finished)
+}
+
+/// The print has ended with its file still loaded, which Done resets.
+pub fn file_loaded(job: &Job) -> bool {
+    matches!(job.state, JobState::Complete | JobState::Cancelled | JobState::Error) && !job.filename.is_empty()
 }
 
 /// Draws the print screen Home shows, if there is one; false leaves Home to Printing or Home.
@@ -285,6 +320,7 @@ pub fn draw_screen(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job, 
         Some(Screen::Runout(r)) => runout::draw(ui, s, view, r),
         Some(Screen::SpoolChoice) => spool_choice::draw(ui, s, view),
         Some(Screen::Finished) => finished::draw(ui, s, job),
+        Some(Screen::StepLoss(slip, page)) => slip.draw(ui, s, *page),
         None => return false,
     }
     true
@@ -296,7 +332,7 @@ pub fn overlay(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     match &view.overlay {
         Some(Overlay::Temps) => chart::draw(ui, s, view, screen),
         Some(Overlay::LeaveOut(name)) => objects::ask_dialog(ui, screen, name),
-        Some(Overlay::Keypad { heater, entry, refused }) => tune::keypad(ui, s, screen, heater, entry, *refused),
+        Some(Overlay::Keypad { heater, entry, refused }) => chart::keypad(ui, s, screen, heater, entry, *refused),
         Some(Overlay::PauseAtLayer(draft)) => pause_layer::draw(ui, s, screen, draft),
         None => {}
     }
@@ -324,14 +360,19 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
             } else {
                 crate::data::qbox::slot_label(r.slot)
             };
-            let status = match s.language() {
-                crate::data::i18n::Language::English => format!("Paused · {slot} ran out"),
-                crate::data::i18n::Language::Russian => format!("Пауза · закончился филамент: {slot}"),
+            let status = match (s.language(), r.tangled) {
+                (crate::data::i18n::Language::Hungarian, false) => format!("Szünet · {slot} kifogyott"),
+                (crate::data::i18n::Language::English, false) => format!("Paused · {slot} ran out"),
+                (crate::data::i18n::Language::Russian, false) => format!("Пауза · закончился филамент: {slot}"),
+                (crate::data::i18n::Language::Hungarian, true) => format!("Szünet · adagolási hiba: {slot}"),
+                (crate::data::i18n::Language::English, true) => format!("Paused · The Box couldn't feed {slot}"),
+                (crate::data::i18n::Language::Russian, true) => format!("Пауза · Box не смог подать {slot}"),
             };
             Some(Bar { status, warn: true, progress, ..Bar::default() })
         }
         Screen::SpoolChoice => Some(Bar {
             status: match s.language() {
+                crate::data::i18n::Language::Hungarian => "Szünet · külső tekercs a fejnél".into(),
                 crate::data::i18n::Language::English => "Paused · external spool at the toolhead".into(),
                 crate::data::i18n::Language::Russian => "Пауза · внешняя катушка у печатающей головки".into(),
             },
@@ -339,6 +380,7 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
             progress,
             ..Bar::default()
         }),
+        Screen::StepLoss(slip, _) => Some(Bar { status: slip.status(s), warn: true, ..Bar::default() }),
         Screen::Finished => {
             let at = s
                 .last_job
@@ -346,6 +388,9 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
                 .filter(|j| j.filename == job.filename)
                 .and_then(|j| j.end_time)
                 .map(|t| match s.language() {
+                    crate::data::i18n::Language::Hungarian => {
+                        format!(" · {}", format::clock(t, s.twelve_hour, s.language()))
+                    }
                     crate::data::i18n::Language::English => {
                         format!(" at {}", format::clock(t, s.twelve_hour, s.language()))
                     }
@@ -355,8 +400,11 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
                 })
                 .unwrap_or_default();
             let (status, progress) = match (s.language(), job.state) {
+                (crate::data::i18n::Language::Hungarian, JobState::Complete) => (format!("Elkészült{at}"), Some(1.0)),
                 (crate::data::i18n::Language::English, JobState::Complete) => (format!("Finished{at}"), Some(1.0)),
+                (crate::data::i18n::Language::Hungarian, JobState::Cancelled) => (format!("Megszakítva{at}"), progress),
                 (crate::data::i18n::Language::English, JobState::Cancelled) => (format!("Cancelled{at}"), progress),
+                (crate::data::i18n::Language::Hungarian, _) => ("Hiba miatt leállt".to_string(), progress),
                 (crate::data::i18n::Language::English, _) => ("Stopped with an error".to_string(), progress),
                 (crate::data::i18n::Language::Russian, JobState::Complete) => (format!("Завершено{at}"), Some(1.0)),
                 (crate::data::i18n::Language::Russian, JobState::Cancelled) => (format!("Отменено{at}"), progress),
@@ -369,7 +417,7 @@ pub fn bar_for(s: &State, job: &Job, screen: Option<&Screen>) -> Option<Bar> {
 }
 
 /// The value Klipper reports for a knob: a heater's target, speed and flow in percent, the Z offset in millimetres,
-/// a fan in percent.
+/// pressure advance, a fan in percent.
 pub fn reported(p: &Printer, knob: &Knob) -> f64 {
     let percent = |v: Option<f64>| (v.unwrap_or(1.0) * 100.0).round();
     match knob {
@@ -377,6 +425,7 @@ pub fn reported(p: &Printer, knob: &Knob) -> f64 {
         Knob::Speed => percent(p.num("gcode_move", "speed_factor")),
         Knob::Flow => percent(p.num("gcode_move", "extrude_factor")),
         Knob::ZOffset => p.get("gcode_move", "homing_origin").get(2).and_then(|v| v.as_f64()).unwrap_or(0.0),
+        Knob::PressureAdvance => p.num("extruder", "pressure_advance").unwrap_or(0.0),
         Knob::Fan(o) => (p.num(o, "speed").unwrap_or(0.0) * 100.0).round(),
     }
 }
@@ -414,6 +463,7 @@ pub fn next(s: &State, view: &PrintView, knob: &Knob, up: bool) -> Option<f64> {
         Knob::Speed => stepped(5.0, 10.0, 500.0),
         Knob::Flow => stepped(1.0, 50.0, 200.0),
         Knob::ZOffset => stepped(Z_STEPS[view.z_step.min(Z_STEPS.len() - 1)], -5.0, 5.0),
+        Knob::PressureAdvance => stepped(PA_STEP, 0.0, 2.0),
         Knob::Fan(_) => stepped(10.0, 0.0, 100.0),
     }
 }
@@ -422,7 +472,7 @@ pub fn next(s: &State, view: &PrintView, knob: &Knob, up: bool) -> Option<f64> {
 /// None when there's nothing to change.
 pub fn command(p: &Printer, knob: &Knob, value: f64, base: f64) -> Option<String> {
     let same = match knob {
-        Knob::ZOffset => ((value - base) * 1000.0).round() == 0.0,
+        Knob::ZOffset | Knob::PressureAdvance => ((value - base) * 1000.0).round() == 0.0,
         _ => value.round() == base.round(),
     };
     if same {
@@ -433,6 +483,7 @@ pub fn command(p: &Printer, knob: &Knob, value: f64, base: f64) -> Option<String
         Knob::Speed => cmd::speed(value),
         Knob::Flow => cmd::flow(value),
         Knob::ZOffset => cmd::z_adjust(value - base),
+        Knob::PressureAdvance => cmd::pressure_advance(value),
         Knob::Fan(o) => cmd::fan(tune_fans(p).into_iter().find(|f| f.object == *o)?.p, value),
     })
 }
@@ -441,12 +492,12 @@ pub fn command(p: &Printer, knob: &Knob, value: f64, base: f64) -> Option<String
 pub fn arrived(p: &Printer, knob: &Knob, value: f64) -> bool {
     let now = reported(p, knob);
     match knob {
-        Knob::ZOffset => (now - value).abs() < 0.0005,
+        Knob::ZOffset | Knob::PressureAdvance => (now - value).abs() < 0.0005,
         _ => now.round() == value.round(),
     }
 }
 
-/// A value as Tune shows it: "250°" or "Off", "100%", "−0.020", "80%" or "Off".
+/// A value as Tune and the heaters' chart show it: "250°" or "Off", "100%", "−0.020", "0.032", "80%" or "Off".
 pub fn value_text(knob: &Knob, v: f64) -> String {
     match knob {
         Knob::Heater(_) if v.round() <= 0.0 => "Off".into(),
@@ -454,6 +505,7 @@ pub fn value_text(knob: &Knob, v: f64) -> String {
         Knob::Speed | Knob::Flow => format!("{:.0}%", v),
         Knob::ZOffset if v < -0.0005 => format!("−{:.3}", -v),
         Knob::ZOffset => format!("{:.3}", v.abs()),
+        Knob::PressureAdvance => format!("{:.3}", v),
         Knob::Fan(_) if v.round() <= 0.0 => "Off".into(),
         Knob::Fan(_) => format!("{:.0}%", v),
     }
@@ -473,7 +525,7 @@ pub fn warm(ui: &mut Ui<Action>, s: &State) {
     finished::draw(ui, s, &job);
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     chart::draw(ui, s, &view, screen);
-    tune::keypad(ui, s, screen, "extruder", "250", false);
+    chart::keypad(ui, s, screen, "extruder", "250", false);
 }
 
 #[cfg(test)]
@@ -562,6 +614,7 @@ mod tests {
             family: "PLA".into(),
             choices: vec![3, 0, EXTERNAL_SLOT],
             suggested: Some(3),
+            resume_slot: 1,
             ..Runout::default()
         };
         assert_eq!(screen(&s, &v, &Job::read(&s.printer)), Some(Screen::Runout(r)));

@@ -22,13 +22,13 @@ it('keeps the messages the first page names, with their plural forms and the key
       'box.state.idle': 'Idle',
       'box.state.loading': 'Loading',
       'tune.screen.title': 'Tune',
-      'tune.screen.tab_bed': 'Bed',
+      'common.bed': 'Bed',
       'settings.general.title': 'General',
     },
     named,
   )
   expect(Object.keys(first)).toEqual(['home.title', 'files.selected_one', 'files.selected_other', 'box.state.idle', 'box.state.loading', 'tune.screen.title'])
-  expect(Object.keys(rest)).toEqual(['tune.screen.tab_bed', 'settings.general.title'])
+  expect(Object.keys(rest)).toEqual(['common.bed', 'settings.general.title'])
 })
 
 it("makes every dynamic import of the app's own modules wait for the rest of the messages, on the same lines", () => {

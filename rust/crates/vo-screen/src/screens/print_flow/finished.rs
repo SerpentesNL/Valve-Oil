@@ -5,10 +5,11 @@
 use super::super::frame::CONTENT;
 use super::super::printing;
 use super::super::Action;
-use super::PrintAction;
+use super::{PrintAction, SlipPage};
 use crate::data::format;
+use crate::data::i18n::Language;
 use crate::data::job::{Job, JobState};
-use crate::data::printer::{trend, Heater, Trend};
+use crate::data::printer::{trend, Heater, Klippy, Trend};
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
@@ -35,6 +36,9 @@ pub fn stats(s: &State, job: &Job) -> [(String, String, String); 2] {
     let meta = s.meta.get(&job.filename);
     let slicer =
         meta.and_then(|m| m.estimated_time).filter(|e| *e > 0.0).map_or(String::new(), |e| match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Szeletelő szerint {}", format::duration(e, s.language()))
+            }
             crate::data::i18n::Language::English => format!("Slicer said {}", format::duration(e, s.language())),
             crate::data::i18n::Language::Russian => {
                 format!("По оценке слайсера: {}", format::duration(e, s.language()))
@@ -45,11 +49,13 @@ pub fn stats(s: &State, job: &Job) -> [(String, String, String); 2] {
     let length = used.map_or("—".to_string(), |mm| {
         if mm < 1000.0 {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{mm:.0} mm"),
                 crate::data::i18n::Language::English => format!("{mm:.0} mm"),
                 crate::data::i18n::Language::Russian => format!("{mm:.0} мм"),
             }
         } else {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{:.1} m", mm / 1000.0),
                 crate::data::i18n::Language::English => format!("{:.1} m", mm / 1000.0),
                 crate::data::i18n::Language::Russian => format!("{:.1} м", mm / 1000.0),
             }
@@ -117,12 +123,200 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job) {
     let gone = s.last_job.as_ref().is_some_and(|j| j.filename == job.filename && !j.exists);
     if !job.filename.starts_with('/') && !gone && !crate::data::bed_dry::drying(&s.printer) {
         let action = Action::PrintAgain(job.filename.clone());
-        widgets::button(ui, again, ButtonKind::Primary, repeat, action, true);
+        widgets::button(ui, again, ButtonKind::Primary, repeat, action, s.printer.ready());
     }
     let label = Label::new(ui.tr("Done"), 16.0).icon(Icon::Check, 20.0);
-    widgets::button(ui, done, ButtonKind::Plain, label, Action::Print(PrintAction::Done), true);
+    widgets::button(ui, done, ButtonKind::Plain, label, Action::Print(PrintAction::Done), s.printer.ready());
 
     heaters(ui, column, s);
+}
+
+/// A startup slip belongs to one run, even after Klipper clears the active file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slip {
+    filename: String,
+    pub slipped: f64,
+    motor: &'static str,
+    cycles: u64,
+    belt_mm: Option<f64>,
+    started: Option<f64>,
+    cancelled: Option<f64>,
+}
+
+impl Slip {
+    pub fn read(s: &State) -> Option<Self> {
+        let p = &s.printer;
+        let report = p.get("vo_step_loss_monitor", "cancellation").as_object()?;
+        let cancelled = report.get("cancelled").and_then(|v| v.as_f64());
+        let state = p.text("print_stats", "state");
+        if !s.connected
+            || p.klippy != Klippy::Ready
+            || !matches!((state, cancelled), ("printing" | "paused", None) | ("cancelled" | "standby", Some(_)))
+        {
+            return None;
+        }
+        let motor = match report.get("motor")?.as_str()? {
+            "x" => "X",
+            "y" => "Y",
+            _ => return None,
+        };
+        Some(Self {
+            filename: report.get("filename")?.as_str()?.to_owned(),
+            slipped: report.get("slipped")?.as_f64()?,
+            motor,
+            cycles: report.get("cycles")?.as_u64()?,
+            belt_mm: report.get("belt_mm").and_then(|v| v.as_f64()),
+            started: report.get("started").and_then(|v| v.as_f64()),
+            cancelled,
+        })
+    }
+
+    pub fn matches(&self, job: &crate::data::job::PastJob) -> bool {
+        self.filename == job.filename && job.end_time.is_some_and(|end| end >= self.slipped.floor())
+    }
+
+    fn cause(&self, s: &State) -> String {
+        match s.language() {
+            Language::Hungarian => format!("{} motor lépésvesztése", self.motor),
+            Language::English => format!("{} motor lost steps", self.motor),
+            Language::Russian => format!("Двигатель {} пропустил шаги", self.motor),
+        }
+    }
+
+    pub fn status(&self, s: &State) -> String {
+        let lang = s.language();
+        if self.cancelled.is_none() {
+            return lang.select("Cancelling…", "Отмена печати…").into();
+        }
+        let outstanding =
+            s.printer.get("vo_step_loss_monitor", "slipped_cycles").as_object().is_some_and(|axes| !axes.is_empty());
+        if outstanding {
+            lang.select("Home X and Y before moving", "Требуется базирование X и Y").into()
+        } else {
+            lang.select("Print cancelled", "Печать отменена").into()
+        }
+    }
+
+    fn action(&self, page: SlipPage) -> Action {
+        Action::Print(PrintAction::Slip(self.slipped, page))
+    }
+
+    pub fn draw(&self, ui: &mut Ui<Action>, s: &State, page: SlipPage) {
+        let (card, column) = CONTENT.split_right(COLUMN, GAP);
+        widgets::card(ui, card);
+        heaters(ui, column, s);
+        let t = ui.theme;
+        let lang = s.language();
+        let r = card.inset(16.0);
+        let x = r.x;
+        let line = |ui: &mut Ui<Action>, left, y, text: &str, size, weight, color| {
+            widgets::text_fit(ui, left, y, lh(size), text, TextStyle::new(size, weight), color, r.right() - left);
+        };
+        ui.push(Step::Box { r: Rect::new(x, r.y, 44., 44.), radius: 12., fill: t.bad_tint, ring: None });
+        ui.push(Step::Icon { icon: Icon::TriangleAlert, x: x + 8., y: r.y + 7., size: 28., color: t.bad });
+        let title = if self.cancelled.is_some() {
+            lang.select("Print cancelled automatically", "Печать отменена автоматически")
+        } else {
+            lang.select("Cancelling print automatically", "Принтер отменяет печать")
+        };
+        line(ui, x + 56., 81., title, 20., BOLD, t.bad);
+        line(ui, x + 56., 109., &self.filename, 15., SEMIBOLD, t.ink_2);
+        ui.push(Step::Box { r: Rect::new(x, 146., r.w, 1.), radius: 0., fill: t.line, ring: None });
+        line(ui, x, 162., &self.cause(s), 23., BOLD, t.ink);
+        let row = Rect::new(x, r.bottom() - 54., r.w, 54.);
+        let (label, icon, next) = if page == SlipPage::Details {
+            let cycles = format!("{} {}", lang.select("Missed step cycles:", "Пропущено циклов:"), self.cycles);
+            let events = [
+                (self.started, lang.select("Print started", "Начало печати")),
+                (Some(self.slipped), cycles.as_str()),
+                (self.cancelled, lang.select("Printer cancelled the print", "Принтер отменил печать")),
+            ];
+            for (i, (at, what)) in events.into_iter().enumerate() {
+                let Some(at) = at else { continue };
+                let y = 200. + i as f32 * 33.;
+                let mut clock = format::clock(at, s.twelve_hour, lang);
+                let end = clock.find(' ').unwrap_or(clock.len());
+                clock.insert_str(end, &format!(":{:02}", at as u64 % 60));
+                line(ui, x, y, &clock, 16., SEMIBOLD, t.ink_2);
+                line(ui, x + 120., y, what, 16., SEMIBOLD, if i == 1 { t.bad } else { t.ink });
+            }
+            ui.push(Step::Box { r: Rect::new(x, 310., r.w, 71.), radius: 10., fill: t.inset, ring: None });
+            if let Some(mm) = self.belt_mm {
+                let belt = match lang {
+                    Language::Hungarian => format!("Szíjelmozdulás: {mm:.1} mm"),
+                    Language::English => format!("Equivalent belt travel: {mm:.1} mm"),
+                    Language::Russian => format!("Ход ремня: {mm:.1} мм").replace('.', ","),
+                };
+                line(ui, x + 12., 320., &belt, 16., SEMIBOLD, t.ink);
+            }
+            line(
+                ui,
+                x + 12.,
+                346.,
+                lang.select("Actual toolhead shift unknown.", "Точное смещение головки неизвестно."),
+                16.,
+                400,
+                t.ink_2,
+            );
+            (ui.tr("Back"), Icon::ArrowLeft, SlipPage::Result)
+        } else {
+            line(
+                ui,
+                x,
+                201.,
+                lang.select("The printer lost the toolhead position.", "Принтер потерял положение головки."),
+                17.,
+                400,
+                t.ink_2,
+            );
+            line(ui, x, 226., lang.select("This print can't resume.", "Продолжить печать нельзя."), 17., 400, t.ink_2);
+            ui.push(Step::Box { r: Rect::new(x, 270., r.w, 111.), radius: 10., fill: t.inset, ring: None });
+            line(
+                ui,
+                x + 14.,
+                281.,
+                lang.select("Before moving the toolhead", "Перед перемещением головки"),
+                17.,
+                BOLD,
+                t.ink,
+            );
+            line(
+                ui,
+                x + 14.,
+                311.,
+                lang.select("Make sure the toolhead path is clear.", "Убедитесь, что путь головки свободен."),
+                16.,
+                400,
+                t.ink,
+            );
+            line(
+                ui,
+                x + 14.,
+                337.,
+                lang.select("Then home X and Y together.", "Затем выполните базирование X и Y."),
+                16.,
+                400,
+                t.ink,
+            );
+            (lang.select("Details", "Подробнее"), Icon::Info, SlipPage::Details)
+        };
+        if self.cancelled.is_none() {
+            line(
+                ui,
+                x,
+                row.y + 14.,
+                lang.select("Wait for the printer to stop.", "Дождитесь остановки принтера."),
+                17.,
+                SEMIBOLD,
+                t.ink_2,
+            );
+            return;
+        }
+        let (left, right) = row.split_left((r.w - GAP) / 2., GAP);
+        widgets::button(ui, left, ButtonKind::Plain, Label::new(label, 17.).icon(icon, 20.), self.action(next), true);
+        let home = Label::new(ui.tr("Home"), 17.).icon(Icon::House, 20.);
+        widgets::button(ui, right, ButtonKind::Primary, home, self.action(SlipPage::Home), true);
+    }
 }
 
 /// `.pill` with 14 px text.
@@ -187,6 +381,7 @@ fn idle_row(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     let doing = match log.and_then(|l| trend(&l.temps, target)) {
         Some(Trend::Holding) => ui.tr("Holding").to_string(),
         Some(Trend::Eta(secs)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Fűtés · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::English => format!("Heating · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::Russian => format!("Нагрев · {}", format::duration(secs, s.language())),
         },

@@ -262,6 +262,9 @@ class BoxSpoolRoll:
             return
         self.slots = slots
         self.toolhead = toolhead
+        # vo-actor: a heated Box; rolls only empty slots, one at a time, and
+        # none while box_busy() (a paused print, a QIDI Box task, a tool
+        # change) or vo_box_spare_slots moves a motor.
         self.timer = self.reactor.register_timer(self._tick, self.reactor.NOW)
         logging.info("vo_box_spool_roll: active, %d slots", len(slots))
 

@@ -278,6 +278,9 @@ fn gallery<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State) {
     let block = lh(11.0) + 6.0 + name_lines.len() as f32 * lh(30.0) + 16.0 + lh(17.0) + 6.0 + lh(17.0);
     let mut y = ((480.0 - block) / 2.0 + oy).round();
     let when = match s.language() {
+        crate::data::i18n::Language::Hungarian => {
+            format!("Nyomtatva {}", format::ago(item.end_time, s.now, s.language()))
+        }
         crate::data::i18n::Language::English => format!("Printed {}", format::ago(item.end_time, s.now, s.language())),
         crate::data::i18n::Language::Russian => {
             format!("Напечатано {}", format::ago(item.end_time, s.now, s.language()))
@@ -313,6 +316,7 @@ fn gallery<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State) {
     widgets::text(ui, tx, y, lh(17.0), &facts.join(" · "), body, t.ink_2);
 
     let count = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("{} / {}", (slide % items.len() as u64) + 1, items.len()),
         crate::data::i18n::Language::English => format!("{} of {}", (slide % items.len() as u64) + 1, items.len()),
         crate::data::i18n::Language::Russian => format!("{} из {}", (slide % items.len() as u64) + 1, items.len()),
     };
@@ -513,6 +517,7 @@ fn stats<A: Clone + PartialEq>(ui: &mut Ui<A>, s: &State) {
     let mut head = s.identity.title().to_string();
     if let Some(since) = s.saver.since {
         head = match language {
+            crate::data::i18n::Language::Hungarian => format!("{head} · {} óta", saver::month_year(since, language)),
             crate::data::i18n::Language::English => format!("{head} · since {}", saver::month_year(since, language)),
             crate::data::i18n::Language::Russian => format!("{head} · с {}", saver::month_year(since, language)),
         };

@@ -1,9 +1,9 @@
 // Valve Oil's Box load and unload motion: reads vo_box_feed_motion and edits only through VO_BOX_MOTION, as the
 // fork's QidiBoxMotion does. Each printer publishes its own settings (the Plus 5 has no per-slot overrides).
 import { useState } from 'react'
-import { confirm, SectionLabel } from '../ui'
+import { confirm, SectionLabel, Notice } from '../ui'
 import { qidiBoxSlotLabel, qidiBoxSlotNumber } from '../../qidi/qidi-box'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -15,22 +15,8 @@ const FIELDS = ['fast_length', 'fast_speed_1', 'fast_speed_2', 'approach_speed',
 // Settings that apply to every slot and have no per-slot override.
 const GLOBAL_ONLY = ['unload_extruder_length']
 
-// The fields with a label; any other the module publishes shows its own name.
-const LABELS: Record<string, MessageKey> = {
-  approach_speed: 'box.motion.labels.approach_speed',
-  hub_speed: 'box.motion.labels.hub_speed',
-  fast_length: 'box.motion.labels.fast_length',
-  fast_speed: 'box.motion.labels.fast_speed',
-  fast_speed_1: 'box.motion.labels.fast_speed_1',
-  fast_speed_2: 'box.motion.labels.fast_speed_2',
-  load_accel: 'box.motion.labels.load_accel',
-  park_speed: 'box.motion.labels.park_speed',
-  unload_accel: 'box.motion.labels.unload_accel',
-  unload_extruder_length: 'box.motion.labels.unload_extruder_length',
-  unload_speed: 'box.motion.labels.unload_speed',
-  unload_speed_1: 'box.motion.labels.unload_speed_1',
-  unload_speed_2: 'box.motion.labels.unload_speed_2',
-}
+// The fields with a label (box.motion.labels.<field>); any other the module publishes shows its own name.
+const LABELLED = new Set(['approach_speed', 'hub_speed', 'fast_length', 'fast_speed', 'fast_speed_1', 'fast_speed_2', 'load_accel', 'park_speed', 'unload_accel', 'unload_extruder_length', 'unload_speed', 'unload_speed_1', 'unload_speed_2'])
 
 type Values = Record<string, unknown>
 type Limit = { min: number; max: number; unit?: string }
@@ -53,7 +39,7 @@ const isSet = (v: unknown) => v !== null && v !== undefined
 export function BoxMotion() {
   const raw = usePrinter((s) => s.status.vo_box_feed_motion)
   const printing = useJobActive()
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [open, setOpen] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -124,7 +110,7 @@ export function BoxMotion() {
   // The refused command's reason comes back with the request, so it's shown beside the fields.
   const run = async (scope: string, script: string, ask?: string) => {
     if (locked) return
-    if (ask && !(await confirm({ title: t('box.motion.title'), body: ask, confirm: t('box.motion.reset'), danger: true }))) return
+    if (ask && !(await confirm({ title: t('box.motion.title'), body: ask, confirm: t('common.reset'), danger: true }))) return
     setPending(true)
     setErrors(({ [scope]: _, ...rest }) => rest)
     try {
@@ -160,7 +146,7 @@ export function BoxMotion() {
           const wrong = f in d && invalid(f, d[f])
           return (
             <label key={f} className="grid min-w-0 content-start gap-1">
-              <span className="lbl truncate">{LABELS[f] ? t(LABELS[f]) : f}</span>
+              <span className="lbl truncate">{LABELLED.has(f) ? t(`box.motion.labels.${f}` as MessageKey) : f}</span>
               <input
                 className="field num"
                 style={wrong || bad ? { boxShadow: 'inset 0 0 0 1.5px var(--crimson)' } : undefined}
@@ -206,9 +192,9 @@ export function BoxMotion() {
       <div className="text-[12.5px] text-ink-3">{hint}</div>
       {fields(scope)}
       {errors[scope] && (
-        <div className="tone-bad rounded-lg px-3 py-2 text-ink" role="alert">
+        <Notice tone="bad" icon={false} role="alert">
           {errors[scope]}
-        </div>
+        </Notice>
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <button className="btn btn-sm btn-ghost" disabled={locked} onClick={() => run(scope, resetScript, ask)}>
@@ -234,7 +220,7 @@ export function BoxMotion() {
             </div>
           ))}
           {locked && !pending && <div className="text-[12.5px] text-ink-3">{t('box.motion.locked')}</div>}
-          {editor('global', t('box.motion.global_hint'), t('box.motion.reset'), 'VO_BOX_MOTION RESET=1', t('box.motion.reset_all_confirm'))}
+          {editor('global', t('box.motion.global_hint'), t('common.reset'), 'VO_BOX_MOTION RESET=1', t('box.motion.reset_all_confirm'))}
           {slotKeys.length > 0 && (
             <div className="grid">
               {slotKeys.map((key) => (

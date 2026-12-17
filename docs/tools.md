@@ -8,8 +8,9 @@ Run these from Fluidd's console or macro controls after installing and restartin
 |---|---|
 | [`VO_TEST_PROBE CONFIRM=1`](#nozzle-load-cell-check) | Checks that the nozzle load cell responds to light pressure. No motion. |
 | `VO_PROBE_ACCURACY_CENTER [SAMPLES=20]` | Homes, moves to the bed center (`X195 Y195` on the Max 4) at `Z10`, and runs Klipper's `PROBE_ACCURACY`. |
-| `VO_CORNER_BED_SCREW_CHECK` | Homes, runs `Z_TILT_ADJUST`, then `SCREWS_TILT_CALCULATE`. |
-| `SCREWS_TILT_CALCULATE` | Klipper's bed screw adjustment helper. |
+| [`VO_CORNER_BED_SCREW_CHECK`](#bed-screws) | Homes, runs `Z_TILT_ADJUST`, then `SCREWS_TILT_CALCULATE`. |
+| [`SCREWS_TILT_CALCULATE`](#bed-screws) | Klipper's bed screw adjustment helper. |
+| [`BED_SCREWS_ADJUST`](#bed-screws) | Klipper's by-hand bed screw helper, with a sheet of paper at each screw. |
 | `VO_RESET_TOOL_MAPPINGS` | Restores QIDI Box tool-to-slot mappings to T0 → 1A, T1 → 1B, and so on. Idle only. |
 | [`VO_FILAMENT_SENSOR ENABLE=0`](#external-spool-runout-sensor) | Stops the external spool's runout sensor from pausing prints. |
 | [`VO_BOX_MOTION`](qidi-box.md#load-and-unload-speed) | Shows or sets QIDI Box load and unload speeds. |
@@ -20,6 +21,14 @@ Run these from Fluidd's console or macro controls after installing and restartin
 | [`RELOAD_GCODE_MACROS`](#reloading-macros) | Puts macros you edited into use without restarting Klipper. Valve Oil's Klipper only. |
 | [`M300 S<Hz> P<ms>`](#beeper-songs) | Plays a note on the beeper. |
 | [`COMPARE_BELTS_RESPONSES`, `AXES_SHAPER_CALIBRATION`, `CREATE_VIBRATIONS_PROFILE`, `AXES_MAP_CALIBRATION`, `EXCITATE_AXIS_AT_FREQ`, `VO_SHAKETUNE_HOLD`](#shaketune) | Shake&Tune's tools, and Valve Oil UI's live accelerometer view. |
+
+## Bed screws
+
+On the Max 4, Plus 5, and Q2, the VO screen's **Settings → Calibration → Bed screws** and Valve Oil UI's **Tune → Bed** check the bed screws. **Check bed screws** homes, levels the bed with Z tilt, then probes beside each screw, and shows the bed from above with a dial at each screw. The dial reads like a clock face. Its arc shows how far to turn the screw, from 12 o'clock, and its arrow shows which way. `01:15` is one full turn and a quarter. The front left screw is the base the others are measured against, so leave it as it is. A screw within 6 minutes of a turn shows **Level**. Turn the others, then choose **Again without homing** to check them again.
+
+**Level by hand** runs Klipper's `BED_SCREWS_ADJUST` on the Max 4, Plus 5, and Q2. It homes first if the printer isn't homed, then lowers the nozzle to each screw in turn. Slide a sheet of paper under the nozzle and turn the screw until the paper drags slightly. Choose **Adjusted** if you turned it a lot, or **Accept** to go on to the next screw, and **Abort** to stop. When `BED_SCREWS_ADJUST` starts from the console or Valve Oil UI, the VO screen opens its Bed screws page by itself and wakes up for it.
+
+Neither shows during a print. The Smart 5 has no bed screw positions set up, so it has neither.
 
 ## Nozzle load-cell check
 
@@ -62,7 +71,7 @@ The console shows when the toolhead sensor trips and whether it will pause.
 
 On the Max 4, X and Y are driven by QIDI's closed-loop motors. When one slips, for example when the toolhead hits a curled part or a belt binds, the rest of the print is shifted and QIDI's software doesn't notice. The step-loss monitor checks both motors about twice a second while X and Y are homed and pauses the print when one slips. Printers without closed-loop X/Y motors, such as the Plus 5 and Smart 5, aren't affected.
 
-It's **on by default**. To turn it off, run this in Fluidd's console, or set it back to `1` to turn it on again. Neither needs a restart.
+It's **on by default**. To turn it off, run this in Fluidd's console with [recovery](#correcting-the-position-after-a-slip) off, or set it back to `1` to turn it on again. Neither needs a restart.
 
 ```gcode
 SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0
@@ -70,8 +79,8 @@ SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0
 
 **When a motor slips:**
 
-- During a print, the print pauses. The console shows a message such as `!! The stepper_x motor slipped 14 step cycles (10.9 mm of belt): the toolhead is no longer where Klipper thinks it is. Home X and Y before moving it again. The print is paused.`, and Fluidd's warning banner shows how far each motor has slipped since X and Y were homed.
-- During print start, before the first layer, the print is cancelled instead.
+- During a print, the print pauses. The console shows a message such as `!! The stepper_x motor slipped 14 step cycles (10.9 mm of belt), so the toolhead is no longer where Klipper thinks it is. Home X and Y before moving it again. The print is paused.`, and Fluidd's warning banner shows how far each motor has slipped since X and Y were homed.
+- During print start, before the first layer, the printer cancels the print instead. The VO screen keeps the filename and the motor that slipped on screen. **Details** shows when it happened and the equivalent belt travel, not how far the toolhead moved. Check that the toolhead path is clear and home X and Y together before moving it. After you return to **Home**, the last print shows **Auto-cancelled** there and on Home in Valve Oil UI.
 - With no print running, the console shows the same message without pausing.
 - During input shaper calibration (`SHAPER_CALIBRATE` or `TEST_RESONANCES`), the message also says where the test was, for example `It happened during the resonance test on X, between 98 and 104 Hz, so the test's results above 98 Hz may be wrong.` The test carries on with the toolhead off position. Home X and Y and run the calibration again.
 - On Valve Oil's Klipper, the message ends by saying whether Klipper was held up just before the slip, for example `In the 5 s before it, Klipper's main loop was held for 2.41 s and the boards ran out of steps, the next ones 460 ms late, which can slip the motors.` A slip with `the boards didn't run out of steps` came from the printer itself, such as the toolhead catching on the part or a belt binding. Include the message when you report a slip.
@@ -84,7 +93,7 @@ The monitor catches a slip of one step cycle (0.78 mm of belt) or more, within a
 
 A slipped motor reports exactly how far it fell behind, so Klipper's position can be moved to where the toolhead really is without homing. That's more exact than homing again, which can land up to about 1 mm off on the Max 4.
 
-Recovery is **off by default** and needs the step-loss monitor on as well:
+Recovery is **off by default**. Turning it on keeps the step-loss monitor on as well:
 
 ```gcode
 SAVE_VARIABLE VARIABLE=vo_step_loss_recovery VALUE=1
@@ -109,6 +118,7 @@ Input shaper calibration, from `SHAPER_CALIBRATE` in the console or the printer'
 
 - The toolhead wanders up to about 20 mm either side of the test point along the axis being tested. The test takes as long as before, about two minutes per axis.
 - The console says which test ran.
+- With [Valve Oil's Klipper](klipper.md), a test along X or Y that would take the toolhead past the axis limits stops before it moves. If Klipper falls so far behind during the test that the motors would run out of steps, the toolhead slows to a stop and the console says `Klipper fell behind during the resonance test, so it stopped the toolhead. The test can be run again.` Run it again.
 - With [Valve Oil's Klipper](klipper.md), the console names the fans running when the test starts, for example `Fans running: cooling_fan, hotend_fan.` Their vibration can show up in the result. Turn them off, or let the nozzle cool for the hotend fan, and run the test again. Fans that run whenever the motors are on, such as the mainboard fan, aren't named.
 - On the Plus 5 and Smart 5 the newer test shakes a little less hard, to stay within what the printer's motors can do. The console says `ACCEL_PER_HZ lowered from 150 to 147` on the Plus 5 or `ACCEL_PER_HZ lowered from 150 to 94` on the Smart 5.
 - On the Q2, `SHAPER_CALIBRATE` keeps QIDI's 20 to 150 Hz range and shakes at 130 mm/s² per Hz instead of QIDI's 150, with either test, so the newer test stays within the Q2's `max_accel` of 20000: at 150 it would need 22900 mm/s². A `FREQ_END=` or `ACCEL_PER_HZ=` you add applies instead, and a newer test it takes above `max_accel` stops before the toolhead moves, as on the other printers. `TEST_RESONANCES` lowers it to 147, as on the Plus 5.
@@ -194,7 +204,7 @@ Run it from **Phase correction** in the list on Valve Oil UI's Tune → Motion s
 
 Home the printer first, from the console. The card homes it for you. Calibration and verification move the toolhead fast along each motor's diagonal through the bed centre, so clear the whole bed. They're loud at the top speeds. Both are refused during a print. On the Plus 5 the strokes stay in front of Y310, clear of the waste chute, on the Max 4 in front of Y370, and on the Q2 in front of Y260.
 
-**What the card shows.** It lists each motor as corrected or not, with the reason, and switches the correction on and off. A report opens with each motor's headline reduction, the ripple before and after, and the vibration by speed. A verification also shows the change at each speed with its uncertainty, and the vibration over speed and frequency in 3D. **How it works** draws what the saved correction does to one motor, at a speed you pick.
+**What the card shows.** It lists each motor as corrected or not, with the reason, and switches the correction on and off. After Klipper starts and before X and Y are homed, it shows each motor's setting and says the steppers must be homed first. A report opens with each motor's headline reduction, the ripple before and after, and the vibration by speed. A verification also shows the change at each speed with its uncertainty, and the vibration over speed and frequency in 3D. **How it works** draws what the saved correction does to one motor, at a speed you pick.
 
 **Results** are in `config/vo_phase_correction/`. `profile.json` is the correction in use, `profile.prev.json` the one before it, and the newest 10 calibration and verification reports are kept. A QIDI firmware update keeps them. Uninstall leaves them.
 
@@ -212,7 +222,7 @@ Homing and probing moves are never corrected, and nothing changes below about 2 
 
 On the Max 4, the **Fans** card in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) has two settings that QIDI firmware updates and Valve Oil updates keep.
 
-**Hotend fan pin.** Some Max 4s have the hotend fan wired to the toolhead board's `PB10` instead of `PA15`, the pin in QIDI's `printer.cfg`. With the fan on the other pin it never spins, and once the nozzle passes 50 °C Klipper shuts down with `Code:QDE_002_002` for the hotend fan's speed check. Each QIDI firmware update puts `printer.cfg` back to `PA15`. Choose **THR:PB10** if your fan is wired there, then restart Klipper. The fan's speed is still checked as before. With the setting left alone, the pin in `printer.cfg` is used, including one you edited by hand. The card shows that pin, and for `PB10` offers **Keep THR:PB10**, which saves it so the next QIDI update doesn't undo it.
+**Hotend fan pin.** Some Max 4s have the hotend fan wired to the toolhead board's `PB10` instead of `PA15`, the pin in QIDI's `printer.cfg`. With the fan on the other pin it never spins, and once the nozzle passes 50 °C Klipper shuts down with `Code:QDE_002_002` for the hotend fan's speed check. Each QIDI firmware update puts `printer.cfg` back to `PA15`. Choose **THR:PB10** if your fan is wired there, then restart Klipper. The fan's speed is still checked as before. With the setting left alone, the pin in `printer.cfg` is used. A `PB10` you edited into `printer.cfg` by hand is saved as the setting when Klipper next starts, so the next QIDI update doesn't undo it.
 
 **Mainboard fan speed.** The mainboard fan runs while the Z motors are on or the nozzle is heating, and for 30 seconds after, at 60% in QIDI's configuration. Set it from 60 to 100%. A change applies within a second, with no restart.
 

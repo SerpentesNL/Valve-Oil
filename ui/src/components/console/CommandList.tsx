@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { SearchField } from '../ui'
 import { fillCommand, useGcodeHelp } from './store'
 import { t } from '../../i18n'
 
@@ -15,10 +15,7 @@ export function CommandList({ onPick, className = '' }: { onPick?: () => void; c
   const internal = names.filter((n) => n.startsWith('_')).length
   return (
     <div className={`flex min-h-0 flex-col gap-2 ${className}`}>
-      <div className="relative">
-        <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-        <input className="field pl-8!" placeholder={t('console.list.search_n', { n: names.length })} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('console.list.search')} spellCheck={false} />
-      </div>
+      <SearchField placeholder={t('console.list.search_n', { n: names.length })} value={q} onChange={setQ} aria-label={t('console.list.search')} spellCheck={false} />
       {internal > 0 && (
         <label className="flex items-center gap-2 text-[12px] text-ink-3">
           <input type="checkbox" checked={!hideInternal} onChange={(e) => setHideInternal(!e.target.checked)} className="accent-[var(--accent)]" />

@@ -69,6 +69,7 @@ fn note(ui: &Ui<Action>, s: &State) -> Option<String> {
     } else if !u.screen_error.is_empty() {
         Some(if u.screen_blocked_by.is_empty() {
             match s.language() {
+                Language::Hungarian => format!("Sikertelen kijelzőváltás. {}", u.screen_error),
                 Language::English => format!("The touchscreen wasn't switched: {}", u.screen_error),
                 Language::Russian => format!("Экран не переключён: {}", u.screen_error),
             }
@@ -98,12 +99,13 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32, note: Opt
     let r = row(ui, Rect::new(top.x, top.y, top.w, 52.0), "Brightness", None, true);
     let track = Rect::new(r.right() - 170.0, r.center_y() - 22.0, 170.0, 44.0);
     let target = slider::target(track);
-    slider::slider(ui, track, fraction(s.system.prefs.brightness), target, Action::Settings(Act::Brightness));
+    slider::slider(ui, track, fraction(s.system.prefs.brightness), target, Action::Settings(Act::Brightness), true);
 
     // Language has its own full-width row, matching every other Screen setting.
     let r = row(ui, Rect::new(top.x, top.y + 52.0, top.w, 52.0), "Language", None, false);
-    let languages = [Language::English, Language::Russian];
-    let labels: Vec<&str> = languages.iter().map(|language| language.label(s.system.prefs.language)).collect();
+    // In VO UI's order, each in its own name.
+    let languages = [Language::English, Language::Hungarian, Language::Russian];
+    let labels: Vec<&str> = languages.iter().map(|language| language.name()).collect();
     let style = TextStyle::new(16.0, CONTROL);
     let widths: Vec<f32> = labels.iter().map(|label| 32.0 + ui.measure(label, &style)).collect();
     let mut x = r.right() - widths.iter().sum::<f32>() - 6.0 * (widths.len() - 1) as f32;
@@ -120,6 +122,7 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32, note: Opt
         .iter()
         .map(|m| match (s.language(), *m) {
             (_, 0) => ui.tr("Never").to_string(),
+            (Language::Hungarian, _) => format!("{m} p"),
             (Language::English, _) => format!("{m} m"),
             (Language::Russian, _) => format!("{m} мин"),
         })
@@ -257,7 +260,7 @@ mod tests {
 
     #[test]
     fn the_language_buttons_leave_the_brightness_slider_free() {
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let frame = frame(language, 0.0);
             let (track, _) = frame.hits.iter().find(|(_, a)| *a == Action::Settings(Act::Brightness)).unwrap();
             let mut x = track.x;
@@ -269,7 +272,7 @@ mod tests {
                 );
                 x += 4.0;
             }
-            for language in [Language::English, Language::Russian] {
+            for language in [Language::English, Language::Russian, Language::Hungarian] {
                 assert!(frame.hits.iter().any(|(_, a)| *a == Action::Settings(Act::Language(language))));
             }
         }
@@ -277,10 +280,10 @@ mod tests {
 
     #[test]
     fn language_is_a_full_row_below_brightness() {
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let frame = frame(language, 0.0);
             let brightness = frame.hits.iter().find(|(_, a)| *a == Action::Settings(Act::Brightness)).unwrap().0;
-            for language in [Language::English, Language::Russian] {
+            for language in [Language::English, Language::Russian, Language::Hungarian] {
                 let button =
                     frame.hits.iter().find(|(_, a)| *a == Action::Settings(Act::Language(language))).unwrap().0;
                 assert!(button.y >= brightness.bottom(), "{language:?} overlaps the brightness row");

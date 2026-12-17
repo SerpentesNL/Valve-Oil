@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
 import { draftField, MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
@@ -10,6 +10,9 @@ import './control.css'
 
 /** Runs G-code, logging it to the console and toasting a failure. */
 export const send = (gcode: string) => attempt(() => runGcode(gcode))
+
+/** The small accent link beside a field's label that puts its value back. */
+export const ResetButton = (props: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" {...props} />
 
 // Homes this page sent that Klipper hasn't finished. Klipper marks an axis homed as its home starts, so homed_axes
 // can't say whether a home is done.
@@ -271,19 +274,6 @@ export function NumberInput({
   )
 }
 
-/**
- * A Klipper object's name in sentence case: "temperature_sensor Chamber_Thermal_Protection_Sensor" reads "Chamber
- * thermal protection sensor", and all-caps words such as MCU stay as they are.
- */
-export function objectLabel(obj: string) {
-  const name = obj.includes(' ') ? obj.slice(obj.indexOf(' ') + 1) : obj
-  return name
-    .split(/[_\s]+/)
-    .filter(Boolean)
-    .map((w, i) => (w.length > 1 && w === w.toUpperCase() ? w : i === 0 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()))
-    .join(' ')
-}
-
 /** A short note under a control: why it's disabled, or what it does. */
 export function Note({ children, tone }: { children: ReactNode; tone?: 'warn' | 'info' }) {
   return <div className={`text-[12.5px] ${tone === 'warn' ? 'text-warn' : tone === 'info' ? 'text-info' : 'text-ink-3'}`}>{children}</div>
@@ -291,7 +281,7 @@ export function Note({ children, tone }: { children: ReactNode; tone?: 'warn' | 
 
 // A color input that sends only the final color: React's onChange fires on every move inside the picker, the native
 // change event once it's picked.
-export function ColorInput({ value, onPick, label }: { value: string; onPick: (hex: string) => void; label: string }) {
+export function ColorInput({ value, onPick, label, disabled }: { value: string; onPick: (hex: string) => void; label: string; disabled?: boolean }) {
   const ref = useRef<HTMLInputElement>(null)
   const pick = useRef(onPick)
   pick.current = onPick
@@ -305,5 +295,5 @@ export function ColorInput({ value, onPick, label }: { value: string; onPick: (h
   useEffect(() => {
     if (ref.current) ref.current.value = value
   }, [value])
-  return <input ref={ref} type="color" className="absolute inset-0 cursor-pointer opacity-0" defaultValue={value} aria-label={label} />
+  return <input ref={ref} type="color" className="absolute inset-0 cursor-pointer opacity-0" defaultValue={value} aria-label={label} disabled={disabled} />
 }

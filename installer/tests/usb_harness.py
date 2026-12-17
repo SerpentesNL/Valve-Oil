@@ -55,6 +55,16 @@ exit 0
     "chown": """#!/bin/sh
 exit 0
 """,
+    # Records each flush, with every file under the fake root's home and etc folders as it then was, in $FAKE/syncs.
+    "sync": """#!/bin/sh
+echo "sync" >> "$FAKE/calls"
+{
+  echo "sync"
+  for directory in "$FAKE/../home" "$FAKE/../etc"; do
+    [ -d "$directory" ] && find "$directory" -type f -exec cksum {} +
+  done
+} >> "$FAKE/syncs"
+""",
     # The launcher's interpreter: runs the bundle's framebuffer reader on a framebuffer of the size in
     # $FAKE/framebuffer, and records the installer it execs.
     "fake-python": f"""#!/bin/sh
@@ -117,6 +127,8 @@ def make_bundle(path: Path, members: dict[str, bytes] | None = None, *, symlink:
     members = {
         "valve-oil/installer/runtime/update_screen.py": (
             usb_drive_image.REPO_ROOT / "installer/runtime/update_screen.py").read_bytes(),
+        "valve-oil/installer/runtime/bundle_swap.py": (
+            usb_drive_image.REPO_ROOT / "installer/runtime/bundle_swap.py").read_bytes(),
         **(members if members is not None else {
             "valve-oil/install.sh": b"#!/bin/sh\n",
             "valve-oil/installer/runtime/bootstrap.py": b"raise SystemExit(0)\n",
@@ -190,6 +202,30 @@ class FakePrinter:
     def calls(self) -> list[str]:
         path = self.fake / "calls"
         return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    def syncs(self) -> list[dict[str, str]]:
+        """Each `sync` the scripts ran: the files under the fake root's home and etc folders then, by path from the
+        root, with their checksum and size."""
+        path = self.fake / "syncs"
+        syncs: list[dict[str, str]] = []
+        for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+            if line == "sync":
+                syncs.append({})
+                continue
+            checksum, size, name = line.split(" ", 2)
+            syncs[-1][str(Path(os.path.normpath(name)).relative_to(self.root))] = f"{checksum} {size}"
+        return syncs
+
+    def unflushed(self, *paths: Path) -> list[str]:
+        """Of `paths`, files whose content isn't what the last sync saw, as a power cut after the scripts would lose."""
+        last = self.syncs()[-1] if self.syncs() else {}
+        changed = []
+        for path in paths:
+            name = str(path.relative_to(self.root))
+            result = subprocess.run(["cksum", str(path)], capture_output=True, text=True, check=True)
+            if last.get(name) != " ".join(result.stdout.split()[:2]):
+                changed.append(name)
+        return changed
 
     def env(self, **extra: str) -> dict[str, str]:
         return {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "FAKE": str(self.fake),

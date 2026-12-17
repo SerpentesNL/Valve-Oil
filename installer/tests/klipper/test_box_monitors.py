@@ -52,6 +52,18 @@ class Status:
         return self.status
 
 
+class SaveVariables:
+    """Klipper's save_variables: the saved variables in allVariables, which its status reports as "variables"."""
+
+    def __init__(self, variables):
+        self.allVariables = variables
+        self.status_reads = 0
+
+    def get_status(self, eventtime=None):
+        self.status_reads += 1
+        return {"variables": self.allVariables}
+
+
 class Gcode:
     """Klipper's gcode object, and the G-code command a handler is given: the console is one list."""
 
@@ -439,7 +451,7 @@ class Rs485Printer:
 
     def start(self):
         """Klipper reads printer.cfg and builds its printer objects, as at startup and at RESTART."""
-        self.printer = Printer(self.logs / "klippy.log", {"save_variables": Status(variables=self.variables)})
+        self.printer = Printer(self.logs / "klippy.log", {"save_variables": SaveVariables(self.variables)})
         loaders = {"box485": self.manager_class, "vo_box485_monitor": self.module.load_config}
         for name in self.load_order:
             self.printer.objects[name] = loaders[name](Config(self.printer, self.sections, name))
@@ -994,7 +1006,7 @@ class LinkPrinter:
                    "print_stats": Status(state="printing")}
         self.variables = variables
         if variables is not None:
-            objects["save_variables"] = Status(variables=variables)
+            objects["save_variables"] = self.save_variables = SaveVariables(variables)
         self.printer = Printer(self.klippy_log, objects)
         self.advance, self.send_event = self.printer.advance, self.printer.send_event
         self.module = load_extra("box_link_monitor")
@@ -1029,6 +1041,15 @@ class BoxLinkMonitorTest(unittest.TestCase):
                 self.assertEqual(os.listdir(printer.logs), ["klippy.log"])
                 self.assertEqual([mcu.queries for mcu in printer.mcus], [[], [], [], []])
                 self.assertEqual(printer.dmesg.runs, 0)
+
+    def test_the_sample_each_second_reads_the_saved_variables_without_asking_save_variables_for_its_status(self) -> None:
+        # QIDI's save_variables copies about 100 defaults into its status on every call.
+        printer = LinkPrinter(self, {ENABLE: 1})
+        printer.send_event("klippy:connect")
+        printer.advance(60.)
+
+        self.assertIn("enabled via saved variable", printer.log())
+        self.assertEqual(printer.save_variables.status_reads, 0)
 
     def test_saved_variable_turns_recording_on_and_off_without_a_restart(self) -> None:
         for value in (1, "1", True, "true"):

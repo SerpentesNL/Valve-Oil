@@ -346,6 +346,7 @@ After an install or automatic update that applies zram swap, the CPU governor, a
 - **THEN** it schedules a reboot about 10 seconds later, which runs only if no print is running or paused and every heater target is 0, both when it is scheduled and when it runs
 - **AND** when the scheduled reboot runs, a printer state that can't be read, as while Klipper starts, is read again for up to 5 minutes before the reboot is left pending
 - **AND** an install during a print, or one that cannot read the printer state, reboots nothing and tells the operator to reboot
+- **AND** the reboot runs even when the folder the install started from is gone by then, such as a copied bundle removed as the installer returns
 
 #### Scenario: No reboot after an unfinished run
 - **WHEN** an install ends while Klipper still has to restart onto the installed files, or any reboot is about to be scheduled or run while Klipper isn't ready

@@ -1,13 +1,15 @@
 //! A slot's Spoolman spool (mockups `spoolman-pick*` and `spoolman-weight`, approved 2026-12-12): Spoolman's unarchived
 //! spools with VO UI's material filter, sort, and search, the slot's own spool marked, and separate actions below the list. One tap gives
-//! the slot that spool, after VO UI's questions, with VO UI's command. The slot's spool has a pencil that sets the
-//! filament left on it in Spoolman with the keypad. VO UI's Spool selection (`components/spoolman/SpoolSelectionDialog.tsx`)
-//! does the same.
+//! the slot that spool, after VO UI's questions, with VO UI's command, and the spool's filament and color when the slot
+//! could be edited now. The slot's spool has a pencil that sets the filament left on it in Spoolman with the keypad.
+//! VO UI's Spool selection (`components/spoolman/SpoolSelectionDialog.tsx`) does the same.
 //!
 //! The list is Spoolman's, read when the page opens (`State::spool_list`) and dropped when it's left.
 
 use super::{BoxAction, Effect, Page};
+use crate::data::box_model as model;
 use crate::data::commands;
+use crate::data::filaments;
 use crate::data::format;
 use crate::data::i18n::Language;
 use crate::data::qbox::{slot_label, EXTERNAL_SLOT};
@@ -153,8 +155,10 @@ impl SpoolPage {
 /// The top bar's title.
 pub fn title(slot: usize, language: Language) -> String {
     match (slot == EXTERNAL_SLOT, language) {
+        (true, Language::Hungarian) => "Külső tekercs · Spoolman".into(),
         (true, Language::English) => "External spool · Spoolman".into(),
         (true, Language::Russian) => "Внешняя катушка · Spoolman".into(),
+        (false, Language::Hungarian) => format!("Box {} · {} tekercs", slot / 4 + 1, slot_label(slot)),
         (false, Language::English) => format!("Box {} · {} spool", slot / 4 + 1, slot_label(slot)),
         (false, Language::Russian) => format!("Box {} · катушка {}", slot / 4 + 1, slot_label(slot)),
     }
@@ -186,13 +190,27 @@ fn loaded(s: &State, p: &SpoolPage) -> bool {
     }
 }
 
-/// What choosing sends.
-fn choose(p: &SpoolPage, spool: Option<u64>) -> Effect {
+/// What choosing sends. A spool given to a slot the operator could edit now also sets the slot's filament and color
+/// from the spool, as the slot's Save would (VO UI's `spoolSlotLines`).
+fn choose(s: &State, p: &SpoolPage, spool: Option<u64>) -> Effect {
     if p.active_only {
-        Effect::Send(commands::active_spool(spool))
-    } else {
-        Effect::Send(commands::slot_spool(p.slot, spool))
+        return Effect::Send(commands::active_spool(spool));
     }
+    let filament = spool.and_then(|id| spool_in_list(s, id)).and_then(|sp| slot_filament(s, p.slot, sp));
+    Effect::Send(commands::slot_spool(p.slot, spool, filament.as_deref()))
+}
+
+/// The lines that set `slot`'s filament from `spool`, or None when the slot can't be edited now, the library has
+/// none of the spool's material, or nothing changes.
+fn slot_filament(s: &State, slot: usize, spool: &Spool) -> Option<String> {
+    let b = model::derive(s);
+    let sl = b.slot(slot)?;
+    if !b.has_controller || !model::edit_free(&b, sl) {
+        return None;
+    }
+    let db = s.filament_db.as_deref()?;
+    let offered = &db[..s.filament_offered.min(db.len())];
+    filaments::save_script(sl, &filaments::spool_filament(offered, sl, spool)?)
 }
 
 /// Only printers that report both fields support registration. Zero uses the catalog.
@@ -267,7 +285,7 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
             let chosen = spool.and_then(|id| spool_in_list(s, id));
             let questions = sm::questions(chosen, loaded(s, p), &s.printer, meta, s.spool_warn);
             if questions.is_empty() {
-                let effect = choose(p, spool);
+                let effect = choose(s, p, spool);
                 *page = Page::Slots;
                 return vec![effect, Effect::SpoolRows];
             }
@@ -280,7 +298,7 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
             }
             left.remove(0);
             if left.is_empty() {
-                let effect = choose(p, spool);
+                let effect = choose(s, p, spool);
                 *page = Page::Slots;
                 return vec![effect, Effect::SpoolRows];
             }
@@ -413,6 +431,7 @@ fn sort_label(key: &str) -> &'static str {
 fn amounts(sp: &Spool, language: Language) -> (String, Option<String>) {
     let left = sp.remaining_weight.map_or_else(|| "—".to_string(), |w| format::weight(w.max(0.0), language));
     let of = sp.initial_weight.map(|w| match language {
+        Language::Hungarian => format!("/ {}", format::weight(w, language)),
         Language::English => format!("of {}", format::weight(w, language)),
         Language::Russian => format!("из {}", format::weight(w, language)),
     });
@@ -542,6 +561,7 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
         let value = match (grams, s.language()) {
             (0, _) => ui.tr("Catalog").to_string(),
             (_, Language::Russian) => format!("{grams} г"),
+            (_, Language::Hungarian) => format!("{grams} g"),
             (_, Language::English) => format!("{grams} g"),
         };
         let r = settings::row(ui, weight, "Starting weight", None, false);
@@ -750,6 +770,7 @@ fn row(ui: &mut Ui<Action>, s: &State, r: Rect, sp: &Spool, here: bool, slot: Op
         super::parts::pill(ui, tx + nw + 8.0, top + (lh(16.0) - lh(12.0) - 8.0) / 2.0, l, 12.0, fill, ink);
     }
     let used = match (sp.last_used, language) {
+        (Some(at), Language::Hungarian) => format!("Utoljára használva {}", format::ago(at, s.now, language)),
         (Some(at), Language::English) => format!("Last used {}", format::ago(at, s.now, language)),
         (Some(at), Language::Russian) => format!("Использована {}", format::ago(at, s.now, language)),
         (None, _) => ui.tr("Never used").to_string(),
@@ -850,6 +871,9 @@ pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         let (title, range) = match (*kind, s.language()) {
             (Weight::Starting, _) => {
                 (ui.tr("Starting weight").to_string(), ui.tr("0 (catalog) to 100000 g").to_string())
+            }
+            (Weight::Remaining(id), Language::Hungarian) => {
+                (format!("Maradék a tekercsen (#{id})"), format!("0–{max} g"))
             }
             (Weight::Remaining(id), Language::English) => {
                 (format!("Filament left on spool #{id}"), format!("0 to {max} g"))

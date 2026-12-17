@@ -131,7 +131,17 @@ impl State {
         self.system.prefs.language
     }
 
-    /// Takes the filament library as read: None when it couldn't be read or isn't JSON.
+    /// Takes a read of the filament library. One that failed keeps the filaments read before, so a passing fault
+    /// doesn't empty the pickers, and still says the library couldn't be read, as VO UI does.
+    pub fn filament_library_read(&mut self, read: super::filaments::LibraryRead) {
+        match read {
+            super::filaments::LibraryRead::Filaments(db) => self.set_filament_db(Some(db)),
+            super::filaments::LibraryRead::Missing => self.set_filament_db(None),
+            super::filaments::LibraryRead::Failed => self.filament_db_error = true,
+        }
+    }
+
+    /// Takes the filament library: None when the printer has none.
     pub fn set_filament_db(&mut self, db: Option<Vec<Filament>>) {
         self.filament_db_error = db.as_ref().is_none_or(|d| d.is_empty());
         self.filament_db = db;

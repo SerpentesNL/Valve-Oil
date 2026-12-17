@@ -5,6 +5,7 @@
 // meanings, what to do, details, log lines, errors) is English and is shown as it arrives.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
+import { isRecord, text } from '../../lib/json'
 
 export type FaultCheckSince = 'all' | 'day' | 'start'
 export type FaultCheckState = 'idle' | 'running' | 'done' | 'failed'
@@ -16,13 +17,18 @@ export const FAULT_SEVERITIES: readonly FaultSeverity[] = ['fault', 'fixed', 're
 /** How often the card asks again while a check runs. */
 export const FAULT_CHECK_POLL_MS = 2000
 
+/**
+ * How long until the card asks about a running check again: not while the page is hidden, at once when it shows again
+ * after being hidden, and otherwise after FAULT_CHECK_POLL_MS.
+ */
+export const faultCheckPollDelay = (shown: boolean, wasHidden: boolean): number | null => (!shown ? null : wasHidden ? 0 : FAULT_CHECK_POLL_MS)
+
 export interface FaultFinding {
   id: string
   title: string
   severity: FaultSeverity
   meaning: string
   action: string
-  fixed_in: string | null
   /** A web address, only when it is one. */
   docs: string | null
   count: number
@@ -33,16 +39,7 @@ export interface FaultFinding {
   evidence: string[]
 }
 
-export interface FaultCheckedFile {
-  name: string
-  size: number
-  read_from: number
-  bytes_read: number
-}
-
 export interface FaultChecked {
-  since: FaultCheckSince | null
-  files: FaultCheckedFile[]
   /** The first and last log times read, in the printer's time. */
   from: string | null
   to: string | null
@@ -50,20 +47,16 @@ export interface FaultChecked {
   complete: boolean
   /** "time": the check stopped at its time limit. */
   stopped: 'time' | null
-  elapsed: number | null
 }
 
 export interface FaultResult {
   checked: FaultChecked
-  installed: string | null
   /** Most severe first. */
   findings: FaultFinding[]
 }
 
 export interface FaultCheck {
   state: FaultCheckState
-  since: FaultCheckSince | null
-  started_at: string | null
   finished_at: string | null
   error: string | null
   /** null while running or failed, and when the service sent a result this page doesn't read. */
@@ -73,12 +66,9 @@ export interface FaultCheck {
 
 const STATES: readonly string[] = ['idle', 'running', 'done', 'failed']
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
-const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [])
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0)
-const since = (value: unknown): FaultCheckSince | null => (FAULT_CHECK_SINCE.includes(value as FaultCheckSince) ? (value as FaultCheckSince) : null)
 
 const webAddress = (value: unknown): string | null => {
   const url = optionalText(value)
@@ -102,7 +92,6 @@ const parseFinding = (value: unknown): FaultFinding | null => {
     severity: FAULT_SEVERITIES.includes(value.severity as FaultSeverity) ? (value.severity as FaultSeverity) : 'info',
     meaning: text(value.meaning),
     action: text(value.action),
-    fixed_in: optionalText(value.fixed_in),
     docs: webAddress(value.docs),
     count: count(value.count),
     first: optionalText(value.first),
@@ -114,21 +103,12 @@ const parseFinding = (value: unknown): FaultFinding | null => {
 
 const parseChecked = (value: unknown): FaultChecked => {
   const checked = isRecord(value) ? value : {}
-  const files = Array.isArray(checked.files)
-    ? checked.files.filter(isRecord).flatMap((file) => {
-        const name = optionalText(file.name)
-        return name ? [{ name, size: count(file.size), read_from: count(file.read_from), bytes_read: count(file.bytes_read) }] : []
-      })
-    : []
   return {
-    since: since(checked.since),
-    files,
     from: optionalText(checked.from),
     to: optionalText(checked.to),
     // A result that doesn't say it read everything didn't.
     complete: checked.complete === true,
     stopped: checked.stopped === 'time' ? 'time' : null,
-    elapsed: typeof checked.elapsed === 'number' && Number.isFinite(checked.elapsed) ? checked.elapsed : null,
   }
 }
 
@@ -138,7 +118,7 @@ const parseResult = (value: unknown): FaultResult | null => {
   const findings = (Array.isArray(value.findings) ? value.findings : []).map(parseFinding).filter((f): f is FaultFinding => f !== null)
   // Array.prototype.sort is stable, so findings of one severity keep the checker's order.
   findings.sort((a, b) => FAULT_SEVERITIES.indexOf(a.severity) - FAULT_SEVERITIES.indexOf(b.severity))
-  return { checked: parseChecked(value.checked), installed: optionalText(value.installed), findings }
+  return { checked: parseChecked(value.checked), findings }
 }
 
 /** GET or POST api/diagnostics's body, or null when it isn't a check this page understands. */
@@ -147,8 +127,6 @@ export const parseFaultCheck = (value: unknown): FaultCheck | null => {
   const state = value.state as FaultCheckState
   return {
     state,
-    since: since(value.since),
-    started_at: optionalText(value.started_at),
     finished_at: optionalText(value.finished_at),
     error: optionalText(value.error),
     result: state === 'done' ? parseResult(value.result) : null,

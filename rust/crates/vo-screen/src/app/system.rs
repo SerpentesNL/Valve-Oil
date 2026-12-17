@@ -7,6 +7,7 @@
 use super::{App, Event, Req};
 use crate::data::commands;
 use crate::data::lights;
+use crate::data::mesh_grid;
 use crate::data::printer::Klippy;
 use crate::data::status_service::{self, Answer};
 use crate::data::system::{ScreenPrefs, Versions};
@@ -23,6 +24,7 @@ use crate::screens::settings::{
 };
 use crate::screens::{klipper, scroll, Action, Tab, View};
 use crate::ui::keyboard::Keys;
+use crate::ui::keypad;
 use crate::ui::slider;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -39,6 +41,8 @@ const STOPPED_STATUS_POLL: Duration = Duration::from_secs(60);
 /// With sleep set to Never, Settings stops asking Valve Oil's status after this long without a touch, as it does
 /// after the sleep time otherwise.
 const NEVER_DOZE: Duration = Duration::from_secs(10 * 60);
+/// How long the Network page waits for Wi-Fi, turned on, to connect before it scans anyway.
+const CONNECT_SECS: f64 = 45.0;
 /// The longest a name or password typed on the keyboard may be.
 const TEXT_LIMIT: usize = wifi::MAX_PASSWORD;
 
@@ -55,6 +59,7 @@ pub enum Call {
     Wifi,
     WifiScan,
     WifiJoin,
+    WifiPower,
     TimeZone,
     SetTimeZone,
     SetClock,
@@ -64,6 +69,8 @@ pub enum Call {
 pub struct Reply {
     pub call: Call,
     pub result: Result<Answer, String>,
+    /// The request's number ([`Local::asked`]), which tells an answer from before a change from one after it.
+    pub read: u64,
 }
 
 /// A Moonraker request for these screens.
@@ -83,7 +90,17 @@ pub struct Local {
     status_busy: bool,
     wifi_busy: bool,
     time_zone_busy: bool,
+    /// How many status-service requests were made, each one's number.
+    asked: u64,
+    /// The first request whose answer to a read of the status, Wi-Fi, or time zone counts. A change asked of the
+    /// service moves it past the reads already on their way, whose answers, from before the change, would undo what
+    /// its answer shows (VO UI's `stop()` before each action).
+    status_from: u64,
+    wifi_from: u64,
+    zone_from: u64,
     next_wifi: Option<Instant>,
+    /// Until when the Network page waits for Wi-Fi, turned on, to connect before it scans anyway.
+    connecting_until: Option<Instant>,
     next_klippy: Instant,
     /// Whether the status was wanted at the last tick, to ask at once when it starts being wanted.
     status_wanted: bool,
@@ -163,7 +180,12 @@ impl Local {
             status_busy: false,
             wifi_busy: false,
             time_zone_busy: false,
+            asked: 0,
+            status_from: 0,
+            wifi_from: 0,
+            zone_from: 0,
             next_wifi: None,
+            connecting_until: None,
             next_klippy: now,
             status_wanted: false,
             shown_pane: None,
@@ -231,7 +253,26 @@ fn refusal(result: &Result<Answer, String>) -> (String, Vec<vo_status::Blocker>)
 
 impl App {
     /// Calls the status service off the drawing thread; the answer comes back as [`Event::Status`].
-    fn status_call(&self, call: Call, route: &'static str, body: Option<Value>) {
+    fn status_call(&mut self, call: Call, route: &'static str, body: Option<Value>) {
+        // A change lets go of the reads of what it changes that are on their way; the next read asks again.
+        match call {
+            Call::CheckNow | Call::UpdateNow | Call::AutoUpdate | Call::Uninstall | Call::Screen | Call::UsbInstall => {
+                self.stop_status_read()
+            }
+            // The status carries the clock's format too.
+            Call::SetClock => self.stop_status_read(),
+            Call::WifiScan | Call::WifiJoin | Call::WifiPower => {
+                self.sys.wifi_from = self.sys.asked + 1;
+                self.sys.wifi_busy = false;
+            }
+            Call::SetTimeZone => {
+                self.sys.zone_from = self.sys.asked + 1;
+                self.sys.time_zone_busy = false;
+            }
+            Call::Status | Call::Wifi | Call::TimeZone => {}
+        }
+        self.sys.asked += 1;
+        let read = self.sys.asked;
         let tx = self.tx.clone();
         std::thread::Builder::new()
             .name("status".into())
@@ -241,9 +282,19 @@ impl App {
                     Some(b) => status_service::post(route, b),
                     None => status_service::get(route),
                 };
-                let _ = tx.send(Event::Status(Reply { call, result }));
+                let _ = tx.send(Event::Status(Reply { call, result, read }));
             })
             .ok();
+    }
+
+    /// Lets go of a status read on its way, whose answer would put back what a change replaces.
+    fn stop_status_read(&mut self) {
+        self.sys.status_from = self.sys.asked + 1;
+        if self.sys.status_busy {
+            // Its answer would have set when to ask next.
+            self.sys.status_busy = false;
+            self.sys.next_status.get_or_insert_with(Instant::now);
+        }
     }
 
     fn poll_status(&mut self) {
@@ -291,9 +342,12 @@ impl App {
     pub(super) fn system_tick(&mut self, now: Instant) {
         self.saver_tick(now, self.touched);
         // Klipper's state and message while it isn't ready, every 2 seconds as VO UI's initKlippy while it starts,
-        // and seldom while it's stopped, which only a restart Moonraker announces ends.
+        // and seldom while it's stopped, which only a restart Moonraker announces ends. Also while it's ready but its
+        // objects aren't being read, after Moonraker refused the listing or the subscription, so the screen doesn't
+        // stay on the status from before.
         let klippy = self.state.printer.klippy;
-        if self.state.connected && klippy != Klippy::Ready && now >= self.sys.next_klippy {
+        let unread = klippy == Klippy::Ready && !self.listing;
+        if self.state.connected && (klippy != Klippy::Ready || unread) && now >= self.sys.next_klippy {
             let stopped = matches!(klippy, Klippy::Shutdown | Klippy::Error);
             self.sys.next_klippy = now + if stopped { KLIPPY_STOPPED_POLL } else { KLIPPY_POLL };
             self.request("server.info", Value::Null, Req::System(MrReq::KlippyState));
@@ -343,6 +397,9 @@ impl App {
             self.view.settings.timelapse = None;
             self.view.settings.choose = None;
             self.state.system.time_zone.error.clear();
+        }
+        if self.view.tab != Tab::Settings {
+            self.view.settings.bed_screws.open = false;
         }
         // Out of Settings, its zone list and the zones' clocks go; About reads them again when it shows.
         if self.view.tab != Tab::Settings {
@@ -395,9 +452,10 @@ impl App {
         }
         self.sys.status_wanted = wanted;
 
-        // The Wi-Fi every 2 seconds while a scan or a join runs and Network is open.
+        // The Wi-Fi every 2 seconds while a scan or a join runs, or Wi-Fi turned on is connecting, and Network is open.
         let n = &self.state.system.network;
-        let running = n.wifi.as_ref().is_some_and(|w| w.scan_state == "scanning" || w.join.state == "joining");
+        let running =
+            n.connecting || n.wifi.as_ref().is_some_and(|w| w.scan_state == "scanning" || w.join.state == "joining");
         if pane == Some(Pane::Network) && running && self.sys.next_wifi.is_some_and(|at| now >= at) {
             self.sys.next_wifi = None;
             self.load_wifi();
@@ -420,11 +478,15 @@ impl App {
             print_running,
             self.state.system.prefs.sleep_during_print,
         ) && !self.probe_notice_shown()
-            && !self.view.settings.calibration.active();
+            && !self.view.settings.calibration.active()
+            && !self.bed_screws_awake();
         if !can_sleep {
             self.sys.active_at = now;
         }
-        if self.view.standby && (!can_sleep || minutes == 0) && (!self.sys.held_standby || self.probe_notice_shown()) {
+        if self.view.standby
+            && (!can_sleep || minutes == 0)
+            && (!self.sys.held_standby || self.probe_notice_shown() || self.bed_screws_awake())
+        {
             self.view.standby = false;
             self.sys.caselight_sleep_pending = false;
             self.sys.active_at = now;
@@ -702,14 +764,17 @@ impl App {
         }
         let Some(page) = self.view.settings.timelapse.as_mut() else { return };
         let Some(base) = page.drag_from else { return };
-        let count = self.state.timelapse.rows(page.group).len();
+        let count = self.state.timelapse.rows(self.state.timelapse.group(page.group)).len();
         self.dirty |= settings::timelapse::LIST.drag(&mut page.top, base, from, to, count);
     }
 
     /// A finger went down: where a drag of Settings → Screen or Printer starts from.
     pub(super) fn screen_press(&mut self) {
         let local = &mut self.view.settings;
-        let scrolls = local.scrolling_rows_visible() && local.ask.is_none() && local.choose.is_none();
+        let scrolls = local.scrolling_rows_visible()
+            && local.ask.is_none()
+            && local.choose.is_none()
+            && local.mesh_keypad.is_none();
         local.pane_drag_from = (self.view.tab == Tab::Settings && scrolls).then_some(local.pane_scroll);
     }
 
@@ -722,6 +787,7 @@ impl App {
             || !local.scrolling_rows_visible()
             || local.ask.is_some()
             || local.choose.is_some()
+            || local.mesh_keypad.is_some()
             || !viewport.contains(from.0, from.1)
         {
             return;
@@ -813,6 +879,8 @@ impl App {
                 local.time_zone = None;
                 local.timelapse = None;
                 local.choose = None;
+                local.mesh_keypad = None;
+                local.bed_screws.open = false;
             }
             Act::TimeZone => {
                 let Some(info) = &self.state.system.time_zone.info else { return };
@@ -868,36 +936,74 @@ impl App {
             }
             Act::MotorsOff(m) => self.send(commands::motors_off_minutes(m)),
             Act::ChamberAuxFan(speed) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::chamber_heat_aux_fan(speed));
                 }
             }
             Act::Choose(c) => local.choose = c,
             Act::Tune(tune) => {
                 local.choose = None;
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_choice("vo_load_alert_tune", &tune));
                 }
             }
             Act::PlayTune => {
                 let tune = settings::printer::tune(&self.state.printer);
-                if self.state.printer.klippy == Klippy::Ready && tune != "off" {
+                if self.state.printer.ready() && tune != "off" {
                     self.send(commands::load_alert_test(tune));
                 }
             }
             Act::AlertLight(on) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_switch("vo_load_alert_light", on));
                 }
             }
             Act::FinishLight(on) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::vo_switch("vo_finish_light", on));
                 }
             }
+            Act::PolarCoolerAttached(on) => {
+                if self.state.printer.ready() {
+                    self.send(commands::vo_switch("vo_polar_cooler_attached", on));
+                }
+            }
             Act::BoxRunout(mode) => {
-                if self.state.printer.klippy == Klippy::Ready {
+                if self.state.printer.ready() {
                     self.send(commands::box_runout(mode));
+                }
+            }
+            Act::MeshOpen(field, axis) => {
+                let ready = self.state.printer.ready();
+                if let Some(grid) = mesh_grid::read(&self.state.printer).filter(|_| ready) {
+                    let entry = crate::data::gcode::number(grid.value(field)[axis]);
+                    local.mesh_keypad = Some(settings::MeshKeypad { field, axis, entry, fresh: true });
+                }
+            }
+            Act::MeshKey(key) => {
+                let Some(k) = local.mesh_keypad.as_mut() else { return };
+                match key {
+                    keypad::Key::Cancel => local.mesh_keypad = None,
+                    keypad::Key::Set => {
+                        let Some(grid) = mesh_grid::read(&self.state.printer) else { return };
+                        let Some(v) = settings::printer::mesh_entry(&grid, k) else { return };
+                        let call = commands::mesh_grid(k.field, Some(grid.with(k.field, k.axis, v)));
+                        local.mesh_keypad = None;
+                        if self.state.printer.ready() {
+                            self.send(call);
+                        }
+                    }
+                    keypad::Key::Off | keypad::Key::Card => {}
+                    keypad::Key::Digit(_) | keypad::Key::Delete => {
+                        let from = if k.fresh { "" } else { k.entry.as_str() };
+                        k.entry = keypad::press(from, key);
+                        k.fresh = false;
+                    }
+                }
+            }
+            Act::MeshReset(field) => {
+                if self.state.printer.ready() {
+                    self.send(commands::mesh_grid(field, None));
                 }
             }
             Act::Timelapse => {
@@ -1029,6 +1135,7 @@ impl App {
                 }
             }
             Act::Page(p) => local.page = p,
+            Act::WifiPower(on) => self.wifi_power(on),
             Act::DismissJoin => {
                 let n = &mut self.state.system.network;
                 n.dismissed = n.wifi.as_ref().and_then(|w| w.join.finished_at.clone());
@@ -1045,6 +1152,7 @@ impl App {
                 }
             }
             Act::Back => {
+                local.bed_screws.open = false;
                 local.edit = None;
                 local.time_zone = None;
                 local.timelapse = None;
@@ -1121,6 +1229,18 @@ impl App {
         self.status_call(Call::WifiScan, "wifi-scan", Some(json!({})));
     }
 
+    /// Turn Wi-Fi on or off, when the switch shows and nothing holds it.
+    fn wifi_power(&mut self, on: bool) {
+        let n = &mut self.state.system.network;
+        let allowed = n.wifi.as_ref().is_some_and(|w| wifi::show_switch(w) && w.scan_allowed && w.enabled != Some(on));
+        if !allowed || n.power_pending.is_some() || n.starting || n.join_pending {
+            return;
+        }
+        n.power_pending = Some(on);
+        n.error.clear();
+        self.status_call(Call::WifiPower, "wifi-power", Some(json!({ "enabled": on })));
+    }
+
     fn join(&mut self, ssid: &str, password: Option<String>) {
         let n = &mut self.state.system.network;
         n.join_pending = true;
@@ -1130,6 +1250,16 @@ impl App {
 
     /// A status-service answer.
     pub(super) fn status_reply(&mut self, r: Reply) {
+        let from = match r.call {
+            Call::Status => self.sys.status_from,
+            Call::Wifi => self.sys.wifi_from,
+            Call::TimeZone => self.sys.zone_from,
+            _ => 0,
+        };
+        if r.read < from {
+            // A read from before a change: the change's answer, or a read after it, says what is now.
+            return;
+        }
         let now = crate::data::format::now();
         let answered = r.result.as_ref().is_ok_and(ok);
         if r.call == Call::Status {
@@ -1201,6 +1331,9 @@ impl App {
                 } else {
                     let (e, _) = refusal(&r.result);
                     u.error = match language {
+                        crate::data::i18n::Language::Hungarian => {
+                            format!("Az automatikus frissítés nem módosítható. {e}")
+                        }
                         crate::data::i18n::Language::English => format!("Automatic updates couldn't be changed: {e}"),
                         crate::data::i18n::Language::Russian => format!("Не удалось изменить автообновления: {e}"),
                     };
@@ -1225,6 +1358,9 @@ impl App {
                         let (e, b) = refusal(&r.result);
                         u.error = if b.is_empty() {
                             match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az eltávolítás nem indult el. {e}")
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("The uninstall couldn't be started: {e}")
                                 }
@@ -1237,6 +1373,9 @@ impl App {
                         if !u.blocked_by.is_empty() {
                             let reason = vo_status::uninstall_blocked_text(&u.blocked_by, language);
                             u.error = match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az eltávolítás nem indult el. {reason}")
+                                }
                                 crate::data::i18n::Language::English => format!("Uninstall couldn't start. {reason}"),
                                 crate::data::i18n::Language::Russian => format!("Не удалось начать удаление. {reason}"),
                             };
@@ -1262,6 +1401,9 @@ impl App {
                         let (e, b) = refusal(&r.result);
                         u.error = if b.is_empty() {
                             match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az USB-telepítő nem indult el. {e}")
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("The USB installer couldn't start: {e}")
                                 }
@@ -1272,6 +1414,9 @@ impl App {
                         } else {
                             let reasons: Vec<String> = b.iter().map(|b| vo_status::sentence(&b.message)).collect();
                             match language {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Az USB-telepítő nem indult el. {}", reasons.join(" "))
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("The USB installer couldn't start. {}", reasons.join(" "))
                                 }
@@ -1325,10 +1470,25 @@ impl App {
                         }
                     }
                 }
-                // The first time Network opens with no list yet, it scans.
+                // Wi-Fi turned on has connected, or was given long enough: the networks it sees.
                 let n = &mut self.state.system.network;
-                let fresh = n.wifi.as_ref().is_some_and(|w| w.scan_state == "idle" && w.scan_allowed);
-                if !n.scanned_on_open && n.wifi.is_some() {
+                if n.connecting {
+                    let connected = n.wifi.as_ref().is_some_and(|w| w.wifi.up && w.wifi.address.is_some());
+                    let expired = self.sys.connecting_until.is_none_or(|at| Instant::now() >= at);
+                    if connected || expired {
+                        n.connecting = false;
+                        n.scanned_on_open = true;
+                        self.sys.connecting_until = None;
+                        self.scan();
+                    }
+                }
+                // The first time Network opens with no list yet, it scans, unless Wi-Fi is off or still connecting.
+                let n = &mut self.state.system.network;
+                let fresh = n
+                    .wifi
+                    .as_ref()
+                    .is_some_and(|w| w.scan_state == "idle" && w.scan_allowed && w.enabled != Some(false));
+                if !n.scanned_on_open && !n.connecting && n.wifi.is_some() {
                     n.scanned_on_open = true;
                     if fresh {
                         self.scan();
@@ -1405,6 +1565,30 @@ impl App {
                             None => n.error = e,
                         }
                         if refused {
+                            self.load_wifi();
+                        }
+                    }
+                }
+                self.sys.next_wifi = Some(Instant::now() + Duration::from_secs_f64(wifi::POLL_SECS));
+            }
+            Call::WifiPower => {
+                let n = &mut self.state.system.network;
+                let asked = n.power_pending.take();
+                match &r.result {
+                    Ok(a) if ok(a) => {
+                        if let Some(w) = wifi::parse(&a.body) {
+                            n.wifi = Some(w);
+                        }
+                        // Turned on: the page asks until the printer is on a network, then scans.
+                        if asked == Some(true) {
+                            n.connecting = true;
+                            self.sys.connecting_until = Some(Instant::now() + Duration::from_secs_f64(CONNECT_SECS));
+                        }
+                    }
+                    _ => {
+                        let (e, _) = refusal(&r.result);
+                        n.error = e;
+                        if matches!(&r.result, Ok(a) if a.status == 409) {
                             self.load_wifi();
                         }
                     }
@@ -1575,7 +1759,7 @@ mod tests {
         assert!(app.state.system.updates.usb_pending && app.state.system.updates.usb_disabled());
         let job = json!({"job": {"id": "usb-1", "kind": "usb_install", "state": "running", "started_at": null,
                                  "finished_at": null, "log": [], "message": "", "run_id": null}});
-        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 202, body: job }) });
+        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 202, body: job }), read: 0 });
         let u = &app.state.system.updates;
         assert!(!u.usb_pending);
         assert_eq!(u.usb(crate::data::format::now()).map(|j| j.state), Some("running".into()));
@@ -1595,7 +1779,7 @@ mod tests {
         app.settings_act(Act::Confirm);
         let body = json!({"error": "The USB installer can't start: a print is running, paused, or starting.",
                           "blocked_by": [{"code": "printing", "message": "a print is running, paused, or starting"}]});
-        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 409, body }) });
+        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 409, body }), read: 0 });
         app
     }
 
@@ -1612,14 +1796,70 @@ mod tests {
                 "started_at": utc(finished - 30.0), "finished_at": utc(finished), "log": [],
                 "message": "could not unpack the bundle", "run_id": null});
             let body = body["vo_status"].clone();
-            app.status_reply(Reply { call: Call::Status, result: Ok(Answer { status: 200, body: body.clone() }) });
+            app.status_reply(Reply {
+                call: Call::Status,
+                result: Ok(Answer { status: 200, body: body.clone() }),
+                read: 0,
+            });
             assert_eq!(app.view.tab == crate::screens::Tab::Settings, shown);
             assert_eq!(app.state.system.updates.usb(now).is_some(), shown);
             // Only the first answer after start opens Updates.
             app.view.tab = crate::screens::Tab::Home;
-            app.status_reply(Reply { call: Call::Status, result: Ok(Answer { status: 200, body }) });
+            app.status_reply(Reply { call: Call::Status, result: Ok(Answer { status: 200, body }), read: 0 });
             assert_eq!(app.view.tab, crate::screens::Tab::Home);
         }
+    }
+
+    #[test]
+    fn a_status_read_from_before_a_change_doesnt_undo_it() {
+        let mut app = app("tests/fixtures/settings-updates.json");
+        let fixture: Value = serde_json::from_str(include_str!("../../tests/fixtures/settings-updates.json")).unwrap();
+        let status = |enabled: bool| {
+            let mut body = fixture["vo_status"].clone();
+            body["auto_update"]["enabled"] = json!(enabled);
+            body["clock"] = json!({"hours": 24, "follows_zone": false, "zone_hours": 24});
+            Ok(Answer { status: 200, body })
+        };
+        let auto = |app: &App| app.state.system.updates.status.as_ref().and_then(|s| s.auto_update);
+        assert_eq!(auto(&app), Some(true));
+        // A read is on its way when automatic updates are turned off; the change answers first, then the read.
+        app.poll_status();
+        let before = app.sys.asked;
+        app.settings_act(Act::AutoUpdate(false));
+        app.status_reply(Reply { call: Call::AutoUpdate, result: status(false), read: app.sys.asked });
+        assert_eq!(auto(&app), Some(false));
+        app.status_reply(Reply { call: Call::Status, result: status(true), read: before });
+        assert_eq!(auto(&app), Some(false), "the older read is let go");
+        // The change's own answer asked again, and that read counts.
+        assert!(app.sys.status_busy && app.sys.asked > before + 1);
+        app.status_reply(Reply { call: Call::Status, result: status(true), read: app.sys.asked });
+        assert_eq!(auto(&app), Some(true));
+
+        // The clock's format, which the status carries too.
+        app.state.twelve_hour = false;
+        app.poll_status();
+        let before = app.sys.asked;
+        app.settings_act(Act::Clock("12".into()));
+        let clock = json!({"clock": {"hours": 12, "follows_zone": false, "zone_hours": 24}});
+        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 200, body: clock }), read: 0 });
+        assert!(app.state.twelve_hour);
+        app.status_reply(Reply { call: Call::Status, result: status(true), read: before });
+        assert!(app.state.twelve_hour, "the older read is let go");
+        assert!(app.sys.next_status.is_some(), "and the next read is due");
+    }
+
+    #[test]
+    fn a_time_zone_read_from_before_setting_one_doesnt_undo_it() {
+        let mut app = app("tests/fixtures/settings-updates.json");
+        let zone = |name: &str| Ok(Answer { status: 200, body: json!({"zone": name, "zones": [name]}) });
+        let shown = |app: &App| app.state.system.time_zone.info.as_ref().map(|i| i.zone.clone());
+        app.load_time_zone();
+        let before = app.sys.asked;
+        app.settings_act(Act::Zone("Europe/Budapest".into()));
+        app.status_reply(Reply { call: Call::SetTimeZone, result: zone("Europe/Budapest"), read: app.sys.asked });
+        app.status_reply(Reply { call: Call::TimeZone, result: zone("America/Chicago"), read: before });
+        assert_eq!(shown(&app).as_deref(), Some("Europe/Budapest"));
+        assert!(!app.sys.time_zone_busy, "a later read asks again");
     }
 
     #[test]
@@ -1651,6 +1891,55 @@ mod tests {
     }
 
     #[test]
+    fn wifi_turns_off_only_on_ethernet_and_scans_once_it_connects_again() {
+        // Wi-Fi only: the switch doesn't show, and a stale tap sends nothing.
+        let mut first = app("tests/fixtures/settings-network.json");
+        first.state.system.network.wifi.as_mut().unwrap().enabled = Some(true);
+        first.settings_act(Act::WifiPower(false));
+        assert_eq!(first.state.system.network.power_pending, None);
+
+        let mut on_app = app("tests/fixtures/settings-network-off.json");
+        on_app.settings_act(Act::WifiPower(true));
+        assert_eq!(on_app.state.system.network.power_pending, Some(true));
+        // A second tap while the first is on its way does nothing.
+        on_app.settings_act(Act::WifiPower(false));
+        assert_eq!(on_app.state.system.network.power_pending, Some(true));
+        let mut body: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/settings-network-off.json")).unwrap();
+        body["wifi"]["enabled"] = json!(true);
+        let on = body["wifi"].clone();
+        on_app.status_reply(Reply {
+            call: Call::WifiPower,
+            result: Ok(Answer { status: 200, body: on.clone() }),
+            read: 0,
+        });
+        let n = &on_app.state.system.network;
+        assert_eq!((n.power_pending, n.connecting), (None, true));
+        assert_eq!(n.wifi.as_ref().unwrap().enabled, Some(true));
+        // Not on a network yet: still connecting, and no scan.
+        let read = on_app.sys.asked;
+        on_app.status_reply(Reply { call: Call::Wifi, result: Ok(Answer { status: 200, body: on.clone() }), read });
+        assert!(on_app.state.system.network.connecting && !on_app.state.system.network.starting);
+        let mut connected = on;
+        connected["wifi"] = json!({"present": true, "up": true, "address": "192.168.1.170"});
+        on_app.status_reply(Reply { call: Call::Wifi, result: Ok(Answer { status: 200, body: connected }), read });
+        let n = &on_app.state.system.network;
+        assert!(!n.connecting && n.starting, "connected, so it scans");
+
+        // A refusal is said, and the switch stays as it was.
+        let mut off_app = app("tests/fixtures/settings-network-switch.json");
+        off_app.settings_act(Act::WifiPower(false));
+        assert_eq!(off_app.state.system.network.power_pending, Some(false));
+        let body = json!({"error": "Wi-Fi can't be turned off now: the printer isn't connected over Ethernet.",
+                          "blocked_by": [{"code": "no_ethernet", "message": "the printer isn't connected over Ethernet"}]});
+        off_app.status_reply(Reply { call: Call::WifiPower, result: Ok(Answer { status: 409, body }), read: 0 });
+        let n = &off_app.state.system.network;
+        assert_eq!(n.power_pending, None);
+        assert_eq!(n.error, "Wi-Fi can't be turned off now: the printer isn't connected over Ethernet.");
+        assert_eq!(n.wifi.as_ref().unwrap().enabled, Some(true));
+    }
+
+    #[test]
     fn a_clock_pick_goes_to_the_status_service_and_its_answer_sets_the_clock() {
         let mut app = app("tests/fixtures/settings-about-12-hour.json");
         assert!(app.state.twelve_hour);
@@ -1660,7 +1949,7 @@ mod tests {
         app.settings_act(Act::Clock("12".into()));
         assert_eq!(app.state.system.time_zone.clock_setting.as_deref(), Some("24"));
         let body = json!({"clock": {"hours": 24, "follows_zone": false, "country": "US", "zone_hours": 12}});
-        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 200, body }) });
+        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 200, body }), read: 0 });
         assert_eq!(app.state.system.time_zone.clock_setting, None);
         assert!(!app.state.twelve_hour);
         let clock = app.state.system.updates.status.as_ref().and_then(|st| st.clock).unwrap();
@@ -1668,7 +1957,7 @@ mod tests {
         // A refusal is said under the row, and the clock stays.
         app.settings_act(Act::Clock("zone".into()));
         let body = json!({"error": "Moonraker didn't answer, so the clock wasn't changed."});
-        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 503, body }) });
+        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 503, body }), read: 0 });
         assert_eq!(app.state.system.time_zone.clock_error, "Moonraker didn't answer, so the clock wasn't changed.");
         assert!(!app.state.twelve_hour);
     }
@@ -1724,7 +2013,7 @@ mod tests {
     fn dragging_the_timelapse_page_scrolls_a_row_at_a_time() {
         let mut app = app("tests/fixtures/settings-timelapse-parking.json");
         let rows = app.state.timelapse.rows(crate::data::timelapse::Group::Parking).len();
-        assert_eq!(rows, 10, "parked at a corner without firmware retraction");
+        assert_eq!(rows, 9, "parked at a corner without firmware retraction");
         let last = settings::timelapse::LIST.last_top(rows);
         app.view.settings.timelapse.as_mut().unwrap().top = 0;
         app.timelapse_press();
@@ -1772,6 +2061,40 @@ mod tests {
     }
 
     #[test]
+    fn the_bed_mesh_keypad_saves_the_pair_with_klipper_ready() {
+        use crate::data::mesh_grid::Field;
+        use crate::ui::keypad::Key;
+        let mut app = app("tests/fixtures/settings-printer.json");
+        app.state.printer.klippy = Klippy::Shutdown;
+        app.settings_act(Act::MeshOpen(Field::Max, 1));
+        assert_eq!(app.view.settings.mesh_keypad, None, "nothing while Klipper isn't ready");
+        app.state.printer.klippy = Klippy::Ready;
+        app.settings_act(Act::MeshOpen(Field::Max, 1));
+        let k = app.view.settings.mesh_keypad.clone().unwrap();
+        assert_eq!((k.field, k.axis, k.entry.as_str(), k.fresh), (Field::Max, 1, "375", true));
+        app.screen_press();
+        assert_eq!(app.view.settings.pane_drag_from, None, "the keypad does not scroll the rows under it");
+        for key in [Key::Digit(3), Key::Digit(9), Key::Digit(9)] {
+            app.settings_act(Act::MeshKey(key));
+        }
+        app.settings_act(Act::MeshKey(Key::Set));
+        assert!(app.view.settings.mesh_keypad.is_some(), "399 is past printer.cfg's 375");
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 0);
+        app.settings_act(Act::MeshKey(Key::Delete));
+        app.settings_act(Act::MeshKey(Key::Delete));
+        app.settings_act(Act::MeshKey(Key::Digit(0)));
+        app.settings_act(Act::MeshKey(Key::Digit(0)));
+        assert_eq!(app.view.settings.mesh_keypad.as_ref().unwrap().entry, "300");
+        app.settings_act(Act::MeshKey(Key::Set));
+        assert_eq!(app.view.settings.mesh_keypad, None);
+        app.settings_act(Act::MeshReset(Field::Count));
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 2, "the pair, then the reset");
+        app.settings_act(Act::MeshOpen(Field::Count, 0));
+        app.settings_act(Act::MeshKey(Key::Cancel));
+        assert_eq!(app.view.settings.mesh_keypad, None);
+    }
+
+    #[test]
     fn the_load_alert_is_saved_and_played_with_klipper_ready() {
         let mut app = app("tests/fixtures/settings-printer.json");
         app.state.printer.klippy = Klippy::Ready;
@@ -1781,14 +2104,16 @@ mod tests {
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(false));
         app.settings_act(Act::FinishLight(false));
+        app.settings_act(Act::PolarCoolerAttached(false));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Type));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5);
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6);
         app.state.printer.klippy = Klippy::Shutdown;
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(true));
         app.settings_act(Act::FinishLight(true));
+        app.settings_act(Act::PolarCoolerAttached(true));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Pause));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5, "nothing while Klipper isn't ready");
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6, "nothing while Klipper isn't ready");
     }
 
     #[test]

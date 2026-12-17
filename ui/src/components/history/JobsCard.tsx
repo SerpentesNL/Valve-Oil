@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Search, Trash2 } from 'lucide-react'
-import { Card, Choices, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirm } from '../ui'
+import { ChevronLeft, ChevronRight, Columns3, Download, Ellipsis, FileDown, History as HistoryIcon, Trash2 } from 'lucide-react'
+import { Card, Choices, Dialog, Empty, Loading, MenuButton, SortHeader, Spinner, Toggle, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { deleteAllJobs, history, loadHistory, useHistoryState } from '../../state/history'
-import { displayName } from '../../lib/format'
-import { saveBlob, useMedia } from '../../lib/browser'
-import { csvHeader, exportValue, filterJobs, fmtDateTime, fmtLength, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
+import { displayName, fmtDateTime, fmtLength } from '../../lib/format'
+import { saveBlob, useWide } from '../../lib/browser'
+import { csvHeader, exportValue, filterJobs, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
-import { Cell, StatusPill, Thumb, confirmDelete } from './bits'
+import { Cell, Thumb, askDeleteJob } from './bits'
+import { StatusPill } from '../files/cells'
 import { JobDialog } from './JobDialog'
 import { t } from '../../i18n'
 
@@ -39,7 +40,7 @@ export function JobsCard() {
   }, [jobs])
   const list = useMemo(() => sortJobs(filterJobs(jobs, query, group), sort.key, sort.desc), [jobs, query, group, sort])
   // One layout at a time, the table on wider screens and the list on phones.
-  const wide = useMedia('(min-width: 768px)')
+  const wide = useWide()
   const pages = Math.max(1, Math.ceil(list.length / PAGE))
   const p = Math.min(page, pages - 1)
   const rows = list.slice(p * PAGE, p * PAGE + PAGE)
@@ -94,15 +95,12 @@ export function JobsCard() {
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[200px] flex-1 sm:max-w-[320px]">
-          <Search size={15} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t('history.jobs.search')} value={query} onChange={(e) => (setQuery(e.target.value), setPage(0))} spellCheck={false} />
-        </label>
+        <SearchField className="min-w-[200px] flex-1 sm:max-w-[320px]" placeholder={t('history.jobs.search')} value={query} onChange={(v) => (setQuery(v), setPage(0))} spellCheck={false} />
         <div className="-mx-1 max-w-full overflow-x-auto px-1">
           <Choices
             value={group}
             onChange={(v) => (setGroup(v), setPage(0))}
-            options={[{ value: 'all' as const, label: t('history.jobs.all') }, ...STATUS_GROUPS.map((g) => ({ value: g, label: groupLabel(g) }))].map((o) => ({
+            options={[{ value: 'all' as const, label: t('common.all') }, ...STATUS_GROUPS.map((g) => ({ value: g, label: groupLabel(g) }))].map((o) => ({
               value: o.value,
               label: (
                 <>
@@ -125,13 +123,13 @@ export function JobsCard() {
           {!wide && (
             <div className="grid gap-1.5">
               {rows.map((j) => (
-                <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 bg-inset p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }} onClick={() => setOpen(j.job_id)}>
+                <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 well p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} onClick={() => setOpen(j.job_id)}>
                   <Thumb filename={j.filename} meta={j.metadata} exists={j.exists} size={46} />
                   <span className="grid min-w-0 flex-1 gap-1">
                     <span className="truncate font-semibold">{displayName(j.filename)}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
                       <StatusPill status={j.status} />
-                      <span>{fmtDateTime(j.start_time)}</span>
+                      <span>{fmtDateTime(j.start_time * 1000)}</span>
                       <span className="num">{fmtSpan(j.print_duration)}</span>
                       {j.filament_used > 0 && <span className="num">{fmtLength(j.filament_used)}</span>}
                     </span>
@@ -148,9 +146,9 @@ export function JobsCard() {
                 <thead>
                   <tr>
                     <th className="w-[56px] !pl-4" />
-                    <SortHeader label={t('history.columns.name')} k="filename" sort={sort} onSort={sortBy} />
+                    <SortHeader label={t('history.columns.name')} on={sort.key === 'filename'} desc={sort.desc} onSort={() => sortBy('filename')} />
                     {columns.map((c) => (
-                      <SortHeader key={c.key} label={c.label} k={c.key} sort={sort} onSort={c.kind === 'colors' ? undefined : sortBy} />
+                      c.kind === 'colors' ? <th key={c.key}>{c.label}</th> : <SortHeader key={c.key} label={c.label} on={sort.key === c.key} desc={sort.desc} onSort={() => sortBy(c.key)} />
                     ))}
                     <th className="w-[44px]" />
                   </tr>
@@ -178,7 +176,7 @@ export function JobsCard() {
                           label={t('history.jobs.job_actions')}
                           items={[
                             { label: t('history.jobs.details'), onSelect: () => setOpen(j.job_id) },
-                            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => confirmDelete(j) },
+                            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => askDeleteJob(j) },
                           ]}
                         />
                       </td>
@@ -213,19 +211,6 @@ export function JobsCard() {
       {openJob && <JobDialog job={openJob} onClose={() => setOpen(null)} />}
       <ColumnsDialog open={picker} onClose={() => setPicker(false)} columns={allColumns} onToggle={(key, v) => attempt(() => saveConfigured(toggleColumn(configured, key, v)))} />
     </Card>
-  )
-}
-
-function SortHeader({ label, k, sort, onSort }: { label: string; k: string; sort: { key: string; desc: boolean }; onSort?: (k: string) => void }) {
-  const on = sort.key === k
-  if (!onSort) return <th>{label}</th>
-  return (
-    <th aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink-2'}`} onClick={() => onSort(k)}>
-        {label}
-        {on && (sort.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
-      </button>
-    </th>
   )
 }
 

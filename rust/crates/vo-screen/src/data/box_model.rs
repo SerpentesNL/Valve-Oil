@@ -72,6 +72,9 @@ pub struct BoxModel {
     pub runout_groups: HashMap<usize, Vec<usize>>,
     /// Each source slot's saved backups in order (`vo_box_runout_continue`'s `backup_orders`).
     pub backup_orders: HashMap<usize, Vec<usize>>,
+    /// The Box slots marked Tangled since QIDI's wrap detection found their spool wouldn't feed
+    /// (`vo_box_runout_continue`'s `tangled`). Klipper refuses to load one until the mark is cleared.
+    pub tangled: Vec<usize>,
     pub last_load_slot: Option<usize>,
     pub hub_sensor: Option<f64>,
     pub hub_slot: Option<usize>,
@@ -232,17 +235,32 @@ fn step_text(p: &Printer, t: &Task, language: crate::data::i18n::Language, targe
     let running = match action {
         None => {
             return match (language, t.paused) {
+                (crate::data::i18n::Language::Hungarian, true) => "A Box művelete sikertelen".into(),
                 (crate::data::i18n::Language::English, true) => "Box step failed".into(),
+                (crate::data::i18n::Language::Hungarian, false) => "Folyamatban…".into(),
                 (crate::data::i18n::Language::English, false) => "Working…".into(),
                 (crate::data::i18n::Language::Russian, true) => "Сбой операции Box".into(),
                 (crate::data::i18n::Language::Russian, false) => "Выполняется…".into(),
             };
         }
         Some("wipe") if !t.paused && wiping == Some(false) => match language {
+            crate::data::i18n::Language::Hungarian => "Öblítés".to_string(),
             crate::data::i18n::Language::English => "Purging".to_string(),
             crate::data::i18n::Language::Russian => "Продувка".to_string(),
         },
         Some("heat") => match language {
+            crate::data::i18n::Language::Hungarian => {
+                let mut text = "Fúvóka fűtése".to_string();
+                if let Some(temp) = target {
+                    text += &format!(" {temp} °C-ra");
+                }
+                if external {
+                    text += " a külső tekercshez";
+                } else if let Some(label) = &slot {
+                    text += &format!(" · {label}");
+                }
+                text
+            }
             crate::data::i18n::Language::English => {
                 let mut text = "Heating nozzle".to_string();
                 if let Some(temp) = target {
@@ -269,6 +287,20 @@ fn step_text(p: &Printer, t: &Task, language: crate::data::i18n::Language, targe
             }
         },
         Some(a @ ("load" | "unload" | "eject")) => match language {
+            crate::data::i18n::Language::Hungarian => {
+                let (verb, noun) = match a {
+                    "load" => ("Betöltés", "Szál betöltése"),
+                    "unload" => ("Visszahúzás", "Szál visszahúzása"),
+                    _ => ("Kiadás", "Szál kiadása"),
+                };
+                if external {
+                    format!("{verb} · külső tekercs")
+                } else if let Some(label) = &slot {
+                    format!("{verb} · {label}")
+                } else {
+                    noun.to_string()
+                }
+            }
             crate::data::i18n::Language::English => {
                 let (verb, noun) = match a {
                     "load" => ("Loading", "Loading filament"),
@@ -305,6 +337,7 @@ fn step_text(p: &Printer, t: &Task, language: crate::data::i18n::Language, targe
     };
     if t.paused {
         match language {
+            crate::data::i18n::Language::Hungarian => format!("Sikertelen · {running}"),
             crate::data::i18n::Language::English => format!("{running} failed"),
             crate::data::i18n::Language::Russian => format!("{running}: сбой"),
         }
@@ -319,6 +352,7 @@ pub fn failed_step_text(p: &Printer, step: &str, language: crate::data::i18n::La
         task_text(p, &Task { step: Some(step.to_string()).filter(|s| !s.is_empty()), paused: true }, language)
     } else {
         match language {
+            crate::data::i18n::Language::Hungarian => format!("{step}. lépés"),
             crate::data::i18n::Language::English => format!("Step {step}"),
             crate::data::i18n::Language::Russian => format!("Шаг {step}"),
         }
@@ -461,7 +495,10 @@ fn runout_groups(slots: &[Slot], mode: RunoutMode) -> HashMap<usize, Vec<usize>>
 pub fn derive(s: &State) -> BoxModel {
     let p = &s.printer;
     let base = qbox::derive(p);
-    let ready = p.klippy == Klippy::Ready;
+    // Commands wait until Klipper has answered this connection; what shows follows Moonraker's word that it's ready,
+    // so the Box doesn't change shape after a reconnect.
+    let ready = p.ready();
+    let shown = p.klippy == Klippy::Ready;
     let has_controller = p.status.contains_key("multi_color_controller") || p.has("multi_color_controller");
     let print_state = match p.text("print_stats", "state") {
         "" => "standby".to_string(),
@@ -488,7 +525,7 @@ pub fn derive(s: &State) -> BoxModel {
         }
     };
     let stranded = toolhead_filament == Some(false) && hub == Some(0.0) && out_of_print(p);
-    let stranded_recovery = ready
+    let stranded_recovery = shown
         && has_controller
         && base.box_count > 0
         && !button_busy
@@ -528,7 +565,7 @@ pub fn derive(s: &State) -> BoxModel {
         let list = p.get("vo_box_spare_slots", field).as_array()?;
         Some(list.iter().filter_map(Value::as_u64).map(|n| n as usize).collect())
     };
-    let in_print = numbers("print_slots").filter(|_| ready && print_state == "printing" && has("VO_BOX_SLOT_EJECT"));
+    let in_print = numbers("print_slots").filter(|_| shown && print_state == "printing" && has("VO_BOX_SLOT_EJECT"));
     let spare = |sl: &&Slot| {
         let i = sl.index;
         i != EXTERNAL_SLOT && sl.present && base.loaded != Some(i) && hub_slot != Some(i)
@@ -560,6 +597,7 @@ pub fn derive(s: &State) -> BoxModel {
         runout_mode: runout_mode_in_use(p),
         runout_groups: runout_groups(&base.slots, runout_mode_in_use(p)),
         backup_orders: backup_orders(p),
+        tangled: tangled(p),
         last_load_slot: slot_number(p.variable("last_load_slot")),
         hub_sensor: hub,
         hub_slot,
@@ -628,6 +666,8 @@ pub struct SlotActions {
     pub edit: bool,
     pub write_tag: bool,
     pub cut: bool,
+    /// The slot is marked Tangled, and `VO_BOX_TANGLE_CLEAR` clears the mark.
+    pub clear_tangled: bool,
     pub hint: Option<String>,
 }
 
@@ -640,6 +680,7 @@ pub fn edit_free(b: &BoxModel, slot: &Slot) -> bool {
 pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
     let is_box = slot.index != EXTERNAL_SLOT;
     let base = !b.busy && is_box && slot.present;
+    let tangled = is_box && b.tangled.contains(&slot.index);
     // READ_RFID needs a clear Box hub (QDE_004_011). The external spool bypasses it.
     let rfid_needs_unload =
         base && b.has_controller && (b.base.loaded.is_some_and(|i| i < EXTERNAL_SLOT) || b.hub_sensor == Some(0.0));
@@ -662,7 +703,8 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         eject = true;
     }
     SlotActions {
-        load: (base && b.enabled && !at_hub_loaded)
+        // Klipper refuses to load a Tangled slot.
+        load: (base && b.enabled && !at_hub_loaded && !tangled)
             || (external && b.toolhead_filament == Some(false))
             || external_load_with_box,
         unload,
@@ -673,14 +715,17 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         // A spool on an empty slot's rollers can be tagged before its filament is fed.
         write_tag: b.can_write_tag && is_box && !b.busy,
         cut: b.can_cut && !b.mapping_locked,
+        clear_tangled: tangled && b.ready,
         hint: b.stranded_recovery.then(|| stranded_hint(b, slot, crate::data::i18n::Language::English)),
     }
 }
 
 pub fn rfid_hint(b: &BoxModel, language: crate::data::i18n::Language) -> String {
-    use crate::data::i18n::Language::{English, Russian};
+    use crate::data::i18n::Language::{English, Hungarian, Russian};
     let loaded = b.base.loaded.filter(|&i| i < EXTERNAL_SLOT).or(b.hub_slot).map(slot_label);
     match (language, loaded) {
+        (Hungarian, Some(slot)) => format!("Címkeolvasás előtt húzd vissza a szálat ({slot})."),
+        (Hungarian, None) => "Címkeolvasás előtt húzd vissza a szálat.".into(),
         (English, Some(slot)) => format!("Unload {slot} to read the tag."),
         (English, None) => "Unload filament to read the tag.".into(),
         (Russian, Some(slot)) => format!("Чтобы считать метку, выгрузите филамент из {slot}."),
@@ -690,8 +735,14 @@ pub fn rfid_hint(b: &BoxModel, language: crate::data::i18n::Language) -> String 
 
 pub fn stranded_hint(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> String {
     match (language, b.stranded_slot) {
+        (crate::data::i18n::Language::Hungarian, None) => "A szál az elosztó és a fej között áll. Visszahúzáskor a Boxba kerül, kiadáskor elhagyja a Boxot.".into(),
         (crate::data::i18n::Language::English, None) => "Filament is stopped between the hub and the toolhead. Unload pulls it back into the Box; Eject removes it from the Box.".into(),
+        (crate::data::i18n::Language::Hungarian, Some(at)) if at == slot.index => format!("A(z) {} szála az elosztó és a fej között áll. Visszahúzáskor a Boxba kerül, kiadáskor elhagyja a Boxot.", slot_label(at)),
         (crate::data::i18n::Language::English, Some(at)) if at == slot.index => format!("{}'s filament is stopped between the hub and the toolhead. Unload pulls it back into the Box; Eject removes it from the Box.", slot_label(at)),
+        (crate::data::i18n::Language::Hungarian, Some(at)) => {
+            let label = slot_label(at);
+            format!("A(z) {label} szála az elosztó és a fej között áll. Előbb húzd vissza vagy add ki a(z) {label} szálát.")
+        }
         (crate::data::i18n::Language::English, Some(at)) => {
             let label = slot_label(at);
             format!("{label}'s filament is stopped between the hub and the toolhead. Unload or eject {label} first.")
@@ -743,15 +794,23 @@ pub fn shown_buttons(b: &BoxModel, slot: &Slot) -> Shown {
     // At the toolhead: QIDI's hub sensor has it from this slot, stranded filament from it, or QIDI's loaded slot.
     let at_toolhead = a.unload || (!a.load && b.base.loaded == Some(slot.index));
     // With Use QIDI Box off the Box loads nothing, so Load is hidden. Unload and Eject stay, for a slot loaded before
-    // the switch was turned off.
-    Shown { load: !at_toolhead && b.enabled, unload: at_toolhead, eject: true, cut: b.can_cut && at_toolhead }
+    // the switch was turned off. A Tangled slot doesn't load until its mark is cleared.
+    let tangled = b.tangled.contains(&slot.index);
+    Shown {
+        load: !at_toolhead && b.enabled && !tangled,
+        unload: at_toolhead,
+        eject: true,
+        cut: b.can_cut && at_toolhead,
+    }
 }
 
 /// `slotOverline`: the slot, its tools, and whether it's loaded.
 pub fn overline(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> String {
     if b.base.box_count == 0 {
         return match (language, b.base.loaded == Some(slot.index)) {
+            (crate::data::i18n::Language::Hungarian, true) => "Fejbe töltve".into(),
             (crate::data::i18n::Language::English, true) => "Loaded to the toolhead".into(),
+            (crate::data::i18n::Language::Hungarian, false) => "Nincs betöltve".into(),
             (crate::data::i18n::Language::English, false) => "Not loaded".into(),
             (crate::data::i18n::Language::Russian, true) => "Загружено в печатающую головку".into(),
             (crate::data::i18n::Language::Russian, false) => "Не загружено".into(),
@@ -792,6 +851,13 @@ fn backup_orders(p: &Printer) -> HashMap<usize, Vec<usize>> {
         .collect()
 }
 
+/// The Box slots `vo_box_runout_continue` reports marked Tangled.
+fn tangled(p: &Printer) -> Vec<usize> {
+    p.get("vo_box_runout_continue", "tangled").as_array().map_or_else(Vec::new, |list| {
+        list.iter().filter_map(Value::as_u64).map(|n| n as usize).filter(|n| *n < EXTERNAL_SLOT).collect()
+    })
+}
+
 /// What a slot's runout does (VO UI's `runoutText`): its saved backups, else the slots the runout setting continues
 /// from. None for Pause.
 pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> Option<String> {
@@ -807,6 +873,7 @@ pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Langu
         Some(members) => {
             let others: Vec<String> = members.iter().filter(|m| **m != slot.index).map(|m| slot_label(*m)).collect();
             match language {
+                crate::data::i18n::Language::Hungarian => format!("Folytatás innen · {}", others.join(", ")),
                 crate::data::i18n::Language::English => format!("Continues from {}", others.join(", ")),
                 crate::data::i18n::Language::Russian => format!("Продолжит с {}", others.join(", ")),
             }
@@ -818,6 +885,7 @@ pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Langu
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotStatus {
     Reading,
+    Tangled,
     Loaded,
     Hub,
     Ready,
@@ -827,6 +895,8 @@ pub enum SlotStatus {
 pub fn slot_status(b: &BoxModel, slot: &Slot) -> SlotStatus {
     if slot.reading {
         SlotStatus::Reading
+    } else if b.tangled.contains(&slot.index) {
+        SlotStatus::Tangled
     } else if b.base.loaded == Some(slot.index) {
         SlotStatus::Loaded
     } else if b.hub_sensor == Some(0.0) && b.hub_slot == Some(slot.index) {
@@ -855,12 +925,14 @@ pub fn details(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language)
     let mut out = Vec::new();
     if let (true, Some(min), Some(max)) = (slot.present, slot.min_temp, slot.max_temp) {
         out.push(match language {
+            crate::data::i18n::Language::Hungarian => format!("Fúvóka {min}–{max} °C"),
             crate::data::i18n::Language::English => format!("Nozzle {min}–{max} °C"),
             crate::data::i18n::Language::Russian => format!("Сопло {min}–{max} °C"),
         });
     }
     if let (true, Some(t)) = (slot.present, slot.box_max_temp.filter(|t| *t > 0.0)) {
         out.push(match language {
+            crate::data::i18n::Language::Hungarian => format!("Fűtés {t} °C-ra"),
             crate::data::i18n::Language::English => format!("Heat up to {t} °C"),
             crate::data::i18n::Language::Russian => format!("Нагрев до {t} °C"),
         });
@@ -887,10 +959,12 @@ pub fn list_and(items: &[String], language: crate::data::i18n::Language) -> Stri
         [] => String::new(),
         [a] => a.clone(),
         [a, b] => match language {
+            crate::data::i18n::Language::Hungarian => format!("{a} és {b}"),
             crate::data::i18n::Language::English => format!("{a} and {b}"),
             crate::data::i18n::Language::Russian => format!("{a} и {b}"),
         },
         [rest @ .., last] => match language {
+            crate::data::i18n::Language::Hungarian => format!("{} és {last}", rest.join(", ")),
             crate::data::i18n::Language::English => format!("{}, and {last}", rest.join(", ")),
             crate::data::i18n::Language::Russian => format!("{} и {last}", rest.join(", ")),
         },
@@ -1059,6 +1133,11 @@ pub mod cmd {
 
     pub fn stop() -> String {
         "FLOW_STOP".into()
+    }
+
+    /// Clears a slot's Tangled mark.
+    pub fn clear_tangled(slot: usize) -> String {
+        format!("VO_BOX_TANGLE_CLEAR SLOT={slot}")
     }
 
     pub fn heater(heater: &str, target: f64) -> String {

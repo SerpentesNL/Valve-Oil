@@ -80,9 +80,18 @@ export function useHistoryState<S>(selector: (s: HistoryState) => S): S {
   return useStore(history, selector)
 }
 
+// Each load is numbered, and only the newest one's answer is taken. Jobs added, finished, or deleted while it's on its
+// way are applied to its answer too.
+let historyLoad = 0
+let loadLimit = HISTORY_LOAD
+let changedDuringLoad: ((jobs: Job[]) => Job[])[] = []
+
 /** Loads the newest `limit` jobs; 0 loads every job, as Fluidd's Load all does. Taken from the recent jobs when they
  * hold that many and are current. */
 export async function loadHistory(limit = HISTORY_LOAD) {
+  const load = ++historyLoad
+  loadLimit = limit
+  changedDuringLoad = []
   const kept = recent.get()
   if (limit > 0 && limit <= RECENT_JOBS && kept.value && !kept.stale) {
     const jobs = (kept.value.slice(0, limit) as unknown as Job[]).sort(byStart)
@@ -92,12 +101,21 @@ export async function loadHistory(limit = HISTORY_LOAD) {
   history.set((s) => ({ ...s, loading: true }))
   try {
     const r = await client.call<{ count: number; jobs: Job[] }>('server.history.list', { limit, order: 'desc' })
-    const jobs = [...r.jobs].sort(byStart)
-    history.set((s) => ({ ...s, jobs, loaded: true, loading: false, allLoaded: limit === 0 || jobs.length < limit }))
+    if (load !== historyLoad) return
+    const allLoaded = limit === 0 || r.jobs.length < limit
+    const jobs = changedDuringLoad.reduce((list, change) => change(list), [...r.jobs].sort(byStart))
+    history.set((s) => ({ ...s, jobs, loaded: true, loading: false, allLoaded }))
   } catch (e) {
+    if (load !== historyLoad) return
     history.set((s) => ({ ...s, loaded: true, loading: false }))
     throw e
   }
+}
+
+/** Applies a change to the jobs shown, and to the answer of a load on its way. */
+function changeJobs(change: (jobs: Job[]) => Job[]) {
+  if (history.get().loading) changedDuringLoad.push(change)
+  history.set((s) => ({ ...s, jobs: change(s.jobs) }))
 }
 
 export async function loadTotals() {
@@ -110,12 +128,12 @@ export async function loadTotals() {
 }
 
 function upsertJob(job: Job) {
-  history.set((s) => ({ ...s, jobs: withJob(s.jobs, job) }))
+  changeJobs((jobs) => withJob(jobs, job))
 }
 
 function dropJobs(ids: string[]) {
   const gone = new Set(ids)
-  history.set((s) => ({ ...s, jobs: s.jobs.filter((j) => !gone.has(j.job_id)) }))
+  changeJobs((jobs) => jobs.filter((j) => !gone.has(j.job_id)))
   recent.patch((jobs) => jobs.filter((j) => !gone.has(j.job_id)))
 }
 
@@ -126,7 +144,8 @@ export async function deleteJob(uid: string) {
 
 export async function deleteAllJobs() {
   await client.call<{ deleted_jobs: string[] }>('server.history.delete_job', { all: true })
-  history.set((s) => ({ ...s, jobs: [], allLoaded: true }))
+  changeJobs(() => [])
+  history.set((s) => ({ ...s, allLoaded: true }))
   recent.patch(() => [])
 }
 
@@ -177,9 +196,15 @@ export async function loadTimelapse() {
   timelapse.set((s) => ({ ...s, settings, lastFrame }))
 }
 
+/** Only the settings, as the Settings screen reads them when it opens. */
+export async function loadTimelapseSettings() {
+  const settings = await client.call<TimelapseSettings>('machine.timelapse.get_settings')
+  timelapse.set((s) => ({ ...s, settings }))
+}
+
 export async function postTimelapseSettings(settings: Partial<TimelapseSettings>) {
   const r = await client.call<TimelapseSettings>('machine.timelapse.post_settings', settings)
-  timelapse.set((s) => ({ ...s, settings: r }))
+  if (r && typeof r === 'object') timelapse.set((s) => ({ ...s, settings: r }))
 }
 
 export const renderTimelapse = () => client.call('machine.timelapse.render')
@@ -192,6 +217,11 @@ type TimelapseEvent =
   | { action: string; status?: string }
 
 function onTimelapseEvent(e: TimelapseEvent) {
+  if (e.action === 'newsetting') {
+    const { action: _, ...changed } = e as Partial<TimelapseSettings> & { action: string }
+    timelapse.set((s) => (s.settings ? { ...s, settings: { ...s.settings, ...changed } } : s))
+    return
+  }
   if (e.action === 'newframe') {
     const f = e as Extract<TimelapseEvent, { action: 'newframe' }>
     if (f.status === 'error') toast(t('history.timelapse.frame_error'), 'error')
@@ -236,7 +266,9 @@ function reloadHistory() {
   if (!components().includes('history') || !historyStale) return
   historyStale = false
   const s = history.get()
-  loadHistory(s.allLoaded && s.loaded ? 0 : Math.max(HISTORY_LOAD, s.jobs.length)).catch(() => (historyStale = true))
+  // A Load all on its way is read again whole, so the list isn't cut back to the newest jobs.
+  const all = (s.allLoaded && s.loaded) || (s.loading && loadLimit === 0)
+  loadHistory(all ? 0 : Math.max(HISTORY_LOAD, s.jobs.length)).catch(() => (historyStale = true))
 }
 
 function reload() {
@@ -262,7 +294,7 @@ client.on('notify_history_changed', (p) => {
   const job = e?.job
   if (job && (e.action === 'added' || e.action === 'finished')) {
     recent.patch((jobs) => withJob(jobs, job as unknown as HistoryJob))
-    if (history.get().loaded) upsertJob(job)
+    if (history.get().loaded || history.get().loading) upsertJob(job)
   } else if (job && e.action === 'deleted') dropJobs([job.job_id])
   else {
     recent.invalidate()

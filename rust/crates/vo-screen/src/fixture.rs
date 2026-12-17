@@ -53,6 +53,9 @@
 //! {"view": {"tab": "settings", "pane": "network", "edit": {"what": "password", "ssid": "Guest", "text": "abc"}}}
 //! ```
 //!
+//! Settings → Calibration → Bed screws goes in `view.bed_screws` (see `screens::bed_screws::from_fixture`), and its
+//! questions are `view.dialog` `bed_screws_check` and `bed_screws_by_hand`.
+//!
 //! Thumbnail paths are relative to the file; an `.svg` thumbnail is drawn as a PNG one would be. The screensavers'
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
 
@@ -60,7 +63,7 @@ use crate::data::job::{FileMeta, PastJob};
 use crate::data::state::{Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
 use crate::screens::files::{FilesView, Layout};
-use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView};
+use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView, SlipPage};
 use crate::screens::print_setup::{self, Setup};
 use crate::screens::{Dialog, Tab, View};
 use crate::ui::toast::{Toast, Tone};
@@ -167,6 +170,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         Some("resume_print") => Some(Dialog::ResumePrint),
         Some("discard_print") => Some(Dialog::DiscardPrint),
         Some("dry_bed") => Some(Dialog::DryBed),
+        Some("bed_screws_check") => Some(Dialog::BedScrews(crate::screens::bed_screws::Ask::Check)),
+        Some("bed_screws_by_hand") => Some(Dialog::BedScrews(crate::screens::bed_screws::Ask::ByHand)),
         _ => None,
     };
     let (files, setup) = files_fixture(&mut s, v, dir);
@@ -328,6 +333,7 @@ fn print_view(v: &Value) -> PrintView {
                         "speed" => Knob::Speed,
                         "flow" => Knob::Flow,
                         "z_offset" => Knob::ZOffset,
+                        "pressure_advance" => Knob::PressureAdvance,
                         o if o.starts_with("fan") => Knob::Fan(o.to_string()),
                         o => Knob::Heater(o.to_string()),
                     };
@@ -341,9 +347,19 @@ fn print_view(v: &Value) -> PrintView {
                 .collect()
         })
         .unwrap_or_default();
+    // `slip`: `[slipped, "result" | "details" | "home"]`, the step-loss result's page for the report slipped then.
+    let slip = v["slip"].as_array().and_then(|a| {
+        let page = match a.get(1)?.as_str()? {
+            "details" => SlipPage::Details,
+            "home" => SlipPage::Home,
+            _ => SlipPage::Result,
+        };
+        Some((a.first()?.as_f64()?, page))
+    });
     PrintView {
         page,
         overlay,
+        slip,
         z_step: v["z_step"].as_u64().unwrap_or(0) as usize,
         pending,
         list_top: v["list_top"].as_u64().unwrap_or(0) as usize,

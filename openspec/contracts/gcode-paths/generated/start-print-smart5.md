@@ -313,7 +313,7 @@ Forbidden patterns:
 
 Condition: `all Valve Oil starts`
 
-Source: `installer/klipper/macros/filament.cfg:246-345`
+Source: `installer/klipper/macros/filament.cfg:249-355`
 
 Direct visible macro calls in branch slice:
 
@@ -339,7 +339,7 @@ Forbidden patterns:
 
 Condition: `Box enabled and either no Box attached (prints from the external spool and leaves the Box off), the USB Box stack loaded with the start tool's slot on no connected USB Box, or filament at the toolhead with the Box hub clear (the external spool's; a print with no tool changes prints from it, others pause to ask before any Box motion, and RESUME prints every filament from it); a later start on a Box slot or normal end turns the Box back on`
 
-Source: `installer/klipper/macros/filament.cfg:277-340`
+Source: `installer/klipper/macros/filament.cfg:280-350`
 
 Direct visible macro calls in branch slice:
 
@@ -359,7 +359,8 @@ Ordered invariants:
 - `SET_GCODE_VARIABLE MACRO=_VO_START_SPOOL_CHOICE VARIABLE=prep VALUE="{prep}"`
 - `SET_GCODE_VARIABLE MACRO=_VO_START_SPOOL_CHOICE VARIABLE=pending VALUE=1`
 - `PAUSE E=0`
-- `{% if not ask_source %}`
+- `{% if retry_unloaded %}`
+- `{% if not ask_source and not retry_unloaded %}`
 - `{% if no_box %}`
 - `M118 No QIDI Box is attached, so Use QIDI Box is now off and T{tool} prints from the external spool`
 - `_VO_SAVE_VARIABLE_BASE VARIABLE=enable_box VALUE=0`
@@ -383,7 +384,7 @@ Forbidden patterns:
 
 Condition: `RESUME while print start waits on the external spool question: prep runs again from the external spool, then the print resumes from where prep left the toolhead`
 
-Source: `installer/klipper/macros/filament.cfg:509-518`
+Source: `installer/klipper/macros/filament.cfg:590-599`
 
 Direct visible macro calls in branch slice:
 
@@ -408,7 +409,7 @@ Forbidden patterns:
 
 Condition: `vo_keep_loaded_between_prints == 1 and retained physical state is proven`
 
-Source: `installer/klipper/macros/filament.cfg:346-394`
+Source: `installer/klipper/macros/filament.cfg:356-404`
 
 Direct visible macro calls in branch slice:
 
@@ -469,11 +470,62 @@ Forbidden patterns:
 
 Condition: `box_enabled and retention is disabled or retained physical state is not proven`
 
-Source: `installer/klipper/macros/filament.cfg:395-449`
+Source: `installer/klipper/macros/filament.cfg:405-415`
 
 Direct visible macro calls in branch slice:
 
 - `SAVE_VARIABLE`
+- `_VO_START_AFTER_BOX_LOAD`
+
+Ordered invariants:
+
+- `_VO_START_STAGE STAGE=load DETAIL={tool_slot}`
+- `SET_PRINT_SUB_STATUS SUB_STATUS=change_filament`
+- `BOX_PRINT_START EXTRUDER={tool} HOTENDTEMP={purge_temp}`
+- `_VO_START_AFTER_BOX_LOAD PAUSES={printer.vo_load_alert.pauses} {rawparams}`
+
+Forbidden patterns:
+
+- `CLEAR_NOZZLE`
+- `VO_WIPE_AND_SCRAPE_NOZZLE`
+- `VO_EXTRUSION_AND_FLUSH`
+- `Z_TILT_ADJUST`
+- `_VO_PREPARE_PRINT_MESH`
+
+### box_load_failed
+
+Condition: `the Box load failed: BOX_PRINT_START sent PAUSE, or the toolhead sensor detects no filament; print start stops there`
+
+Source: `installer/klipper/macros/filament.cfg:488-504`
+
+Direct visible macro calls in branch slice:
+
+- `pause`
+- `m104`
+
+Ordered invariants:
+
+- `SET_GCODE_VARIABLE MACRO=_VO_START_LOAD_RETRY VARIABLE=prep VALUE="{prep}"`
+- `SET_GCODE_VARIABLE MACRO=_VO_START_LOAD_RETRY VARIABLE=pending VALUE=1`
+- `{% if not printer.pause_resume.is_paused %}`
+- `PAUSE E=0`
+- `M104 S0`
+
+Forbidden patterns:
+
+- `VO_EXTRUSION_AND_FLUSH`
+- `VO_WAIT_BED`
+- `Z_TILT_ADJUST`
+- `_VO_PREPARE_PRINT_MESH`
+
+### box_after_load
+
+Condition: `the Box load worked: BOX_PRINT_START sent no PAUSE and the toolhead sensor detects filament`
+
+Source: `installer/klipper/macros/filament.cfg:505-561`
+
+Direct visible macro calls in branch slice:
+
 - `VO_EXTRUSION_AND_FLUSH`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `m104`
@@ -492,9 +544,6 @@ Direct visible macro calls in branch slice:
 
 Ordered invariants:
 
-- `_VO_START_STAGE STAGE=load DETAIL={tool_slot}`
-- `SET_PRINT_SUB_STATUS SUB_STATUS=change_filament`
-- `BOX_PRINT_START EXTRUDER={tool} HOTENDTEMP={purge_temp}`
 - `VO_EXTRUSION_AND_FLUSH PURGETEMP={purge_temp} CHAMBER={chamber_target} PRE_SCRAPE=1`
 - `_VO_START_STAGE STAGE=clean_nozzle`
 - `{% if purge_temp > scrape_target %}`
@@ -530,11 +579,52 @@ Forbidden patterns:
 - `CLEAR_NOZZLE`
 - `VO_WIPE_AND_SCRAPE_NOZZLE`
 
+### box_load_retry
+
+Condition: `RESUME after a failed Box load: prep runs again from the load, and the print resumes only if it got through`
+
+Source: `installer/klipper/macros/filament.cfg:567-570`
+
+Direct visible macro calls in branch slice:
+
+- `OPTIMIZED_START_PRINT_FILAMENT_PREP`
+- `_VO_START_LOAD_RETRY_RESUME`
+
+Ordered invariants:
+
+- `OPTIMIZED_START_PRINT_FILAMENT_PREP`
+- `_VO_START_LOAD_RETRY_RESUME`
+
+Forbidden patterns:
+
+- `_KM_RESUME_BASE`
+- `RESUME_PRINT`
+
+### box_load_retry_resume
+
+Condition: `neither another failed load nor the external spool question is pending`
+
+Source: `installer/klipper/macros/filament.cfg:574-584`
+
+Direct visible macro calls in branch slice:
+
+- `save_gcode_state`
+
+Ordered invariants:
+
+- `SAVE_GCODE_STATE NAME=PAUSE_STATE`
+- `_KM_RESUME_BASE`
+- `SET_PRINT_MAIN_STATUS MAIN_STATUS=print_start`
+
+Forbidden patterns:
+
+- `RESUME_PRINT`
+
 ### no_box_external_spool
 
 Condition: `!box_available || !enable_box || start tool on no connected USB Box; Use QIDI Box on with no Box attached reaches it with the Box turned off and left off`
 
-Source: `installer/klipper/macros/filament.cfg:450-503`
+Source: `installer/klipper/macros/filament.cfg:416-473`
 
 Direct visible macro calls in branch slice:
 
@@ -588,7 +678,7 @@ Forbidden patterns:
 
 Condition: `the mesh chosen for this print in Valve Oil UI's print dialog is a saved mesh, or no mesh was chosen and vo_start_bed_mesh_profile is non-empty`
 
-Source: `installer/klipper/macros/bed_mesh.cfg:20-25`
+Source: `installer/klipper/macros/bed_mesh.cfg:26-31`
 
 Direct visible macro calls in branch slice:
 
@@ -611,7 +701,7 @@ Forbidden patterns:
 
 Condition: `an adaptive mesh was chosen for this print in Valve Oil UI's print dialog, or no mesh was chosen and vo_start_bed_mesh_profile is absent or empty`
 
-Source: `installer/klipper/macros/bed_mesh.cfg:26-35`
+Source: `installer/klipper/macros/bed_mesh.cfg:32-41`
 
 Direct visible macro calls in branch slice:
 
@@ -643,12 +733,13 @@ Source: `installer/klipper/printers/smart5/nozzle_motion.cfg:49-66`
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_start_pre_scrape_wipe_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `M204 S5000`
 - `{% for i in range(5) %}`
 - `G1 Y{km.park_y - 19} F10000`
@@ -681,12 +772,13 @@ Source: `installer/klipper/printers/smart5/nozzle_motion.cfg:71-82`
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_wipe_nozzle_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `M204 S10000`
 - `{% for i in range(5) %}`
 - `G1 Y{km.park_y - 19} F10000`
@@ -710,18 +802,20 @@ Forbidden patterns:
 
 ### chute_wipe_and_drop_dispatch
 
-Condition: `PATTERN=MIXED selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop`
+Condition: `Moves to the chute first, from wherever the toolhead is; PATTERN=MIXED then selects the print-start pre-scrape wipe; omitted or other values select the fast silicone wipe; both release waste through Valve Oil's chute drop`
 
-Source: `installer/klipper/macros/filament.cfg:196-202`
+Source: `installer/klipper/macros/filament.cfg:198-205`
 
 Direct visible macro calls in branch slice:
 
+- `_VO_CHUTE_APPROACH`
 - `_VO_START_PRE_SCRAPE_WIPE`
 - `_VO_WIPE_NOZZLE`
 - `_VO_CHUTE_DROP`
 
 Ordered invariants:
 
+- `_VO_CHUTE_APPROACH`
 - `{% if params.PATTERN|default("FAST")|upper == "MIXED" %}`
 - `_VO_START_PRE_SCRAPE_WIPE`
 - `{% else %}`
@@ -747,13 +841,14 @@ Source: `installer/klipper/printers/smart5/nozzle_motion.cfg:87-101`
 Direct visible macro calls in branch slice:
 
 - `save_gcode_state`
+- `_VO_KNOWN_FRAME`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `restore_gcode_state`
 
 Ordered invariants:
 
 - `SAVE_GCODE_STATE NAME=vo_chute_drop_state`
-- `G90`
+- `_VO_KNOWN_FRAME`
 - `M204 S10000`
 - `OPTIMIZED_MOVE_TO_TRASH`
 - `G1 X66 F6000`
@@ -815,7 +910,7 @@ Forbidden patterns:
 
 Condition: `external-spool start, with optional vendor chute cleanup guarded by Box object availability`
 
-Source: `installer/klipper/macros/filament.cfg:227-242`
+Source: `installer/klipper/macros/filament.cfg:230-245`
 
 Direct visible macro calls in branch slice:
 
@@ -851,7 +946,7 @@ Forbidden patterns:
 
 Condition: `fresh Box or external-spool scrape complete and vendor chute cleanup object available`
 
-Source: `installer/klipper/macros/filament.cfg:206-211`
+Source: `installer/klipper/macros/filament.cfg:209-214`
 
 Direct visible macro calls in branch slice:
 
@@ -876,7 +971,7 @@ Forbidden patterns:
 
 Condition: `PRE_SCRAPE=1 selects mixed-speed start wiping; omitted or zero retains fast non-start cleanup`
 
-Source: `installer/klipper/macros/filament.cfg:693-739`
+Source: `installer/klipper/macros/filament.cfg:779-825`
 
 Direct visible macro calls in branch slice:
 

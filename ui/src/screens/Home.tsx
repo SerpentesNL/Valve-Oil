@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
-import { HoldButton, confirm } from '../components/ui'
+import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { fmtLength } from '../components/Panels'
+import { fmtLength } from '../lib/format'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'
@@ -13,22 +13,21 @@ import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
 import { DryRunning } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
-import { client, runGcode, usePrinter } from '../state/printer'
-import { jobProgress, remainingSeconds, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
+import { client, useKlippyReady, usePrinter } from '../state/printer'
+import { jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, useResuming, useRunout, useStartSpoolChoice, useStartStages } from '../state/job'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { displayName, fmtAgo, fmtDuration, fmtEta } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
-import { HomeLayout } from '../dashboard/home/layout'
+import { HomeLayout, hasSpoolman } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
-import { useHomeEditor } from '../dashboard/home/editor'
+import { useHomeEditor } from '../dashboard/home/editor/useHomeEditor'
 import { setHomeInteraction } from '../lib/home-interaction'
-import { slotByIndex, useBox, useBoxBusy } from '../state/box'
+import { useBox, useBoxBusy } from '../state/box'
 import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
-
-export { RecentFiles } from '../components/home-deck/RecentFiles'
+import { send } from '../components/control/common'
 
 const homeSession = new HomeSession()
 export function HomeScreen() {
@@ -43,11 +42,13 @@ export function HomeScreen() {
   const jobs = useHistory(500)
   const offer = usePowerLossOffer(showJob ? null : jobs?.[0])
   const busy = useBoxBusy()
+  const spoolman = usePrinter(hasSpoolman)
   const onWidthChange = useCallback((next: number) => setWidth((old) => old === next ? old : next), [])
   const hook = useHomeEditor({
     session: homeSession, size, width,
     safety: { ready: connection === 'open/ready', eventKey: `${connection}/${printEvent}`, busy,
-      attention: printState === 'paused' ? t('home.job.paused') : offer ? t('home.power_loss.title') : undefined },
+      attention: printState === 'paused' ? t('common.paused') : offer ? t('home.power_loss.title') : undefined },
+    capabilities: { spoolman },
     onBeforeSpatialEdit: (bounds) => homeSession.materialize(bounds),
   })
   useLayoutEffect(() => {
@@ -81,12 +82,14 @@ export function JobCard() {
   const resuming = job.state === 'paused' ? (reported ?? (resumeSent ? { heating: false, target: 0 } : null)) : null
   const runout = useRunout()
   const box = useBox()
-  // After a runout the job card's Resume retries the slot that ran out, and shows only while that can help.
-  const retry = !runout || retryOffered(runout, !!slotByIndex(box, runout.slot)?.present)
+  // After a runout the job card's Resume carries on from the tool's slot, and shows only while that can help.
+  const retry = !runout || retryOffered(runout, box)
   const pause = usePauseReason()
   const spoolChoice = useStartSpoolChoice()
   // While the print start runs, its stages stand in for the progress, which hasn't begun.
   const stages = useStartStages()
+  // After a reconnect the card shows the last state until Klipper answers; its buttons wait for that.
+  const ready = useKlippyReady()
   const resume = async () => {
     if (resuming) return
     setResumeSent(true)
@@ -105,7 +108,7 @@ export function JobCard() {
   const statusText = {
     printing: stages ? t('home.job.starting') : t('home.job.now_printing'),
     // In the status line, not a row of its own, so the card doesn't grow when Resume is pressed.
-    paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('home.job.paused'),
+    paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('common.paused'),
     complete: t('home.job.finished'),
     cancelled: t('home.job.cancelled'),
     error: t('home.job.error'),
@@ -119,7 +122,7 @@ export function JobCard() {
   return (
     <section className="card grid content-start gap-3.5 @container">
       <div className="flex gap-3.5">
-        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well">
           {thumb ? (
             <>
               <img src={thumb} alt="" className="max-h-[90%] max-w-[90%] object-contain opacity-35 grayscale" />
@@ -149,7 +152,7 @@ export function JobCard() {
           </div>
         </div>
       </div>
-      {job.message && job.state !== 'printing' && !resuming && <div className={`rounded-lg px-3 py-2 text-ink ${job.state === 'error' ? 'tone-bad' : 'tone-warn'}`}>{job.message}</div>}
+      {job.message && job.state !== 'printing' && !resuming && <Notice tone={job.state === 'error' ? 'bad' : 'warn'} icon={false}>{job.message}</Notice>}
       {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
         {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
         {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
@@ -190,28 +193,28 @@ export function JobCard() {
               </button>
             ) : spoolChoice || pause || !retry ? null : job.state === 'paused' ? (
               // The start's spool question and the pause card above have their own resume.
-              <button className="btn btn-primary btn-lg px-2!" onClick={resume}>
+              <button className="btn btn-primary btn-lg px-2!" disabled={!ready} onClick={resume}>
                 <Play size={14} /> {t('home.job.resume')}
               </button>
             ) : (
-              <button className="btn btn-lg px-2!" onClick={() => attempt(() => client.print('pause'))}>
-                <Pause size={14} /> {t('home.job.pause')}
+              <button className="btn btn-lg px-2!" disabled={!ready} onClick={() => attempt(() => client.print('pause'))}>
+                <Pause size={14} /> {t('common.pause')}
               </button>
             )}
-            <button className="btn btn-lg px-2!" onClick={() => setTune(true)}>
+            <button className="btn btn-lg px-2!" disabled={!ready} onClick={() => setTune(true)}>
               <SlidersHorizontal size={14} /> {t('home.job.tune')}
             </button>
-            <HoldButton className="btn-lg px-2!" onHold={cancelPrint} onTap={confirmCancel}>
+            <HoldButton className="btn-lg px-2!" disabled={!ready} onHold={cancelPrint} onTap={confirmCancel}>
               <X size={14} /> {tr('home.job.cancel_hold', {}, { hint: (c) => <span className="hidden text-[11.5px] font-medium opacity-80 @min-[400px]:inline">{c}</span> })}
             </HoldButton>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[t('home.job.speed', { pct: Math.round(job.speedFactor * 100) }), t('home.job.flow', { pct: Math.round(job.extrudeFactor * 100) })].map((label, i) => (
-              <button key={i} className={CHIP} onClick={() => setTune(true)}>
+              <button key={i} className={CHIP} disabled={!ready} onClick={() => setTune(true)}>
                 {label}
               </button>
             ))}
-            <button className={`num ${CHIP}`} onClick={() => setTune(true)}>
+            <button className={`num ${CHIP}`} disabled={!ready} onClick={() => setTune(true)}>
               Z {job.zOffset >= 0 ? '+' : ''}
               {job.zOffset.toFixed(3)}
             </button>
@@ -224,12 +227,12 @@ export function JobCard() {
         <>
           <div className="grid grid-cols-3 gap-2">
             <Stat label={t('home.job.printing')} value={fmtDuration(job.printDuration)} />
-            <Stat label={t('home.job.filament')} value={job.filamentUsed > 0 ? fmtLength(job.filamentUsed) : meta?.filament_total ? fmtLength(meta.filament_total) : '—'} />
+            <Stat label={t('common.filament')} value={job.filamentUsed > 0 ? fmtLength(job.filamentUsed) : meta?.filament_total ? fmtLength(meta.filament_total) : '—'} />
             <Stat label={t('home.job.slicer')} value={meta?.estimated_time ? fmtDuration(meta.estimated_time) : '—'} />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <ReprintButton filename={job.filename} />
-            <button className="btn" onClick={() => attempt(() => runGcode('SDCARD_RESET_FILE'))}>
+            <button className="btn" disabled={!ready} onClick={() => send('SDCARD_RESET_FILE')}>
               {t('common.done')}
             </button>
           </div>
@@ -243,6 +246,7 @@ export function JobCard() {
 // ---- between prints ----
 export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
+  const autoCancelled = useAutoCancelled(last)
   // While filament dries on the bed, the dry stands in for the last print and the interrupted one, which can't start.
   const drying = useBedDry() != null
   return (
@@ -260,7 +264,16 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
                 {displayName(last.filename)}
               </div>
               <div className="text-[12.5px] text-ink-3">
-                {t(last.status === 'completed' ? 'home.ready.last_finished' : last.status === 'cancelled' ? 'home.ready.last_cancelled' : 'home.ready.last_failed', { ago: last.end_time ? fmtAgo(last.end_time) : '' })}
+                {t(
+                  last.status === 'completed'
+                    ? 'home.ready.last_finished'
+                    : autoCancelled
+                      ? 'home.ready.last_auto_cancelled'
+                      : last.status === 'cancelled'
+                        ? 'home.ready.last_cancelled'
+                        : 'home.ready.last_failed',
+                  { ago: last.end_time ? fmtAgo(last.end_time) : '' },
+                )}
               </div>
             </div>
             <ReprintButton filename={last.filename} started={last.start_time} small />
@@ -281,6 +294,7 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
 function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
   const [busy, setBusy] = useState(false)
   const needsFilament = useNeedsFilament()
+  const ready = useKlippyReady()
   // Busy from the first click until the call ends, so a double click can't send two resumes.
   const run = async (ask: () => Promise<boolean>, action: () => Promise<unknown>) => {
     if (busy) return
@@ -318,7 +332,7 @@ function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
       </div>
       {/* Side by side, each on its own line when the language's labels don't fit. */}
       <div className="flex flex-wrap gap-2">
-        <button className="btn btn-primary flex-auto" disabled={busy || needsFilament} onClick={resume}>
+        <button className="btn btn-primary flex-auto" disabled={busy || needsFilament || !ready} onClick={resume}>
           <Play size={14} /> {t('home.power_loss.resume')}
         </button>
         <button className="btn flex-auto" disabled={busy} onClick={discard}>
@@ -345,10 +359,11 @@ function ReprintButton({ filename, started, small }: { filename: string; started
   // Hidden once the file is deleted, or replaced since the print started, which would print another.
   const meta = useFileMeta(file)
   const { printStart } = useBedDryHome()
+  const ready = useKlippyReady()
   if (!file || printedFileGone(meta, started) || !printStart) return null
   return (
     <>
-      <button className={`btn ${small ? 'btn-sm' : 'btn-primary'}`} onClick={() => setOpen(true)}>
+      <button className={`btn ${small ? 'btn-sm' : 'btn-primary'}`} disabled={!ready} onClick={() => setOpen(true)}>
         <RotateCcw size={small ? 13 : 14} /> {t('home.job.print_again')}
       </button>
       {open && <PrintDialog filename={file} onClose={() => setOpen(false)} />}

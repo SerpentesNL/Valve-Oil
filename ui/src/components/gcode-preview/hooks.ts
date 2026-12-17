@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { usePrinter } from '../../state/printer'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { useTheme } from '../../lib/theme'
 import { isActive, type JobState } from '../../state/job'
 import { useGcodesFile, type FileMeta } from '../../state/files'
@@ -59,7 +59,7 @@ export function usePrintFollow(path: string | null) {
     }
   })
   const exclude = usePrinter((s) => s.status.exclude_object)
-  const klippyReady = usePrinter((s) => s.klippy === 'ready')
+  const klippyReady = useKlippyReady()
   const active = isActive(job.state)
   const printing = useGcodesFile(active ? job.filename : null)
   const isPrinterFile = !!path && active && printing === path

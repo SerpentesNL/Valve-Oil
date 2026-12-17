@@ -906,6 +906,9 @@ class PhaseCorrection:
 
     def _start_idle_timer(self):
         if self.idle_timer is None:
+            # vo-actor: idle only; skips while a calibration session runs, a
+            # home is under way, a print is printing or paused, idle_timeout is
+            # Printing, or the toolhead moves.
             self.idle_timer = self.reactor.register_timer(
                 self._idle_tick, self.reactor.monotonic() + IDLE_READ_SECONDS)
 
@@ -982,6 +985,9 @@ class PhaseCorrection:
                 or not self._closed_loop():
             return
         self.reads_queued = True
+        # vo-actor: a closed-loop driver re-seeding its angle; takes the G-code
+        # lock, skips during a calibration session, waits for moves, and
+        # changes the correction only while nothing homes or moves.
         self.reactor.register_callback(
             lambda eventtime: self._closed_loop_reads())
 
@@ -1351,6 +1357,9 @@ class PhaseCorrection:
             return
         if not is_enable or not self.ready or self.session is not None:
             return
+        # vo-actor: a motor enable; skips while print_stats is printing or
+        # paused or a calibration session runs, takes the G-code lock, and
+        # waits for moves.
         self.reactor.register_callback(
             lambda eventtime: self._enable_read(motor))
 

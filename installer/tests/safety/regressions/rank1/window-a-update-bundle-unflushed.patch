@@ -1,0 +1,17 @@
+# Window (a), fixed in af0cb9de: automatic updates and Update now swapped the unpacked release into ~/valve-oil
+# without flushing it, so a power cut after the rename committed left empty files there.
+# Property: S1.5
+# Run: auto_update-max4-installed
+# Cuts: in (_replace_bundle|swap_in|put_in_place)$
+diff --git a/installer/runtime/auto_update.py b/installer/runtime/auto_update.py
+--- a/installer/runtime/auto_update.py
++++ b/installer/runtime/auto_update.py
+@@ -813,7 +813,7 @@ def _new_stage(paths: RuntimePaths) -> Path:
+ def _replace_bundle(staged: Path, bundle_root: Path) -> Path | None:
+     """Put the staged bundle in place of the installed one (bundle_swap), and return where the installed one is kept
+     until the installer run ends."""
+-    return bundle_swap.put_in_place(staged, bundle_root, keep_old=True)
++    return bundle_swap.swap_in(staged, bundle_root)
+ 
+ 
+ def _restore_bundle(previous: Path, bundle_root: Path) -> None:

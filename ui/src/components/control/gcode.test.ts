@@ -11,6 +11,7 @@ import {
   gcodeMacroParams,
   misreadGcodeNumber,
   moveGcode,
+  zAdjustGcode,
   zEnds,
 } from './gcode'
 
@@ -139,6 +140,13 @@ describe('extrudeGcode', () => {
   })
 })
 
+describe('zAdjustGcode', () => {
+  it('moves the Z offset by a signed step, moving the nozzle only once Z is homed', () => {
+    expect(zAdjustGcode(0.01, true)).toBe('SET_GCODE_OFFSET Z_ADJUST=+0.01 MOVE=1')
+    expect(zAdjustGcode(-0.005, false)).toBe('SET_GCODE_OFFSET Z_ADJUST=-0.005 MOVE=0')
+  })
+})
+
 describe('numbers sent to Klipper', () => {
   it('are written in plain decimals, to six places', () => {
     const target = 0.1 + 0.2
@@ -149,12 +157,12 @@ describe('numbers sent to Klipper', () => {
   })
 
   it('that Klipper would misread are found, in G-code words and in parameters', () => {
-    for (const script of ['G1 X1e-7 F7800', '_CLIENT_LINEAR_MOVE X=1E-7 F=7800', 'SET_VELOCITY_LIMIT VELOCITY=1e+21',
+    for (const script of ['G1 X1e-7 F7800', '_CLIENT_LINEAR_MOVE X=1E-7 F=7800', 'VO_BOX_RFID_WRITE SLOT=1e-7 FILAMENT=1 COLORS=00E676', 'SET_VELOCITY_LIMIT VELOCITY=1e+21',
       `SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${NaN}`, `M104 S${Infinity}`, 'G90\nG1 Z-5e-7']) {
       expect(misreadGcodeNumber(script), script).not.toBeNull()
     }
     for (const script of ['G1 X0.000001 F7800', 'M117 Done in 1e5 seconds', 'RESPOND MSG="1e-7"', 'BED_MESH_PROFILE LOAD=default',
-      'SET_GCODE_OFFSET Z_ADJUST=+0.01 MOVE=1', 'EXCLUDE_OBJECT NAME="PART;1E5"']) {
+      'SET_GCODE_OFFSET Z_ADJUST=+0.01 MOVE=1', 'EXCLUDE_OBJECT NAME="PART;1E5"', 'VO_BOX_RFID_WRITE SLOT=1 FILAMENT=1 COLORS=00E676']) {
       expect(misreadGcodeNumber(script), script).toBeNull()
     }
   })

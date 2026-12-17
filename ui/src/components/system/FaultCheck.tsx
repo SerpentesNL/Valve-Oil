@@ -1,15 +1,18 @@
 // The Diagnostics tab's fault check: Valve Oil's status service reads the printer's logs for its known fault signatures
 // (GET and POST api/diagnostics) and this card shows what it found. The service's text is English and is shown as it
 // arrives; only this card's own words are translated.
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, ExternalLink, LoaderCircle, Package, Stethoscope } from 'lucide-react'
 import { Card, Loading, Segmented, Spinner } from '../ui'
 import { clearSupportError, downloadSupportBundle, statusRequest, useValveOil } from '../../state/valve-oil'
 import { errorText, saveBlob } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
-import { FAULT_CHECK_POLL_MS, FAULT_CHECK_SINCE, faultReportName, parseFaultCheck, type FaultCheck, type FaultCheckSince, type FaultFinding, type FaultResult, type FaultSeverity } from './fault-check'
+import { useStatusRead } from '../settings/status-read'
+import { WaitingCard } from '../settings/common'
+import { OpenIssueButton } from '../updates/Report'
+import { usePageVisible } from '../visibility'
+import { FAULT_CHECK_SINCE, faultCheckPollDelay, faultReportName, parseFaultCheck, type FaultCheckSince, type FaultFinding, type FaultResult, type FaultSeverity } from './fault-check'
 import { locale, t, type MessageKey } from '../../i18n'
-import { tr } from '../../i18n/rich'
 
 const SEVERITY_TONE: Record<FaultSeverity, string> = {
   fault: 'tone-warn',
@@ -19,54 +22,31 @@ const SEVERITY_TONE: Record<FaultSeverity, string> = {
 }
 
 export function FaultCheckCard() {
-  const { supportPending, supportError } = useValveOil()
+  const { supportPending, supportError, status } = useValveOil()
+  const issueUrl = status?.support_issue_url
   const [since, setSince] = useState<FaultCheckSince>('all')
-  const [check, setCheck] = useState<FaultCheck | null>(null)
-  const [loaded, setLoaded] = useState(false)
-  // An older Valve Oil, whose status service has no Diagnostics check.
-  const [absent, setAbsent] = useState(false)
-  const [error, setError] = useState('')
+  // absent: an older Valve Oil, whose status service has no Diagnostics check. failures counts failed requests, so a
+  // check that's running is asked for again after one fails.
+  const { value: check, setValue: setCheck, loaded, absent, setAbsent, error, setError, failures, load } = useStatusRead('/diagnostics', parseFaultCheck, { unreadable: 'system.diagnostics.check.unreadable' })
   const [starting, setStarting] = useState(false)
-  // Counts failed requests, so a check that's running is asked for again after one fails.
-  const [failures, setFailures] = useState(0)
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const parsed = parseFaultCheck(await statusRequest('/diagnostics', 'GET', signal))
-      if (signal?.aborted) return
-      setAbsent(false)
-      if (parsed) {
-        setCheck(parsed)
-        setError('')
-      } else setError(t('system.diagnostics.check.unreadable'))
-    } catch (e) {
-      if (signal?.aborted) return
-      if (e instanceof VoStatusRequestError && e.status === 404) setAbsent(true)
-      else {
-        setError(errorText(e))
-        setFailures((n) => n + 1)
-      }
-    }
-    setLoaded(true)
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    load(controller.signal)
-    return () => controller.abort()
-  }, [load])
-
-  // While a check runs, ask again every 2 seconds until it finishes.
+  // While a check runs, ask again every 2 seconds until it finishes, while the page shows, and at once when it shows
+  // again.
   const running = check?.state === 'running'
+  const shown = usePageVisible()
+  const wasHidden = useRef(false)
   useEffect(() => {
-    if (!running) return
+    if (!running) return void (wasHidden.current = false)
+    const delay = faultCheckPollDelay(shown, wasHidden.current)
+    wasHidden.current = !shown
+    if (delay == null) return
     const controller = new AbortController()
-    const timer = setTimeout(() => load(controller.signal), FAULT_CHECK_POLL_MS)
+    const timer = setTimeout(() => load(controller.signal), delay)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [running, check, failures, load])
+  }, [running, check, failures, load, shown])
 
   const start = async () => {
     setStarting(true)
@@ -93,13 +73,12 @@ export function FaultCheckCard() {
 
   const title = t('system.diagnostics.check.title')
   const icon = <Stethoscope size={15} />
-  if (absent) {
+  if (absent)
     return (
-      <Card title={title} icon={icon}>
-        <p className="m-0 text-ink-2">{t('system.diagnostics.check.needs_newer')}</p>
-      </Card>
+      <WaitingCard title={title} icon={icon} waiting={false}>
+        {t('system.diagnostics.check.needs_newer')}
+      </WaitingCard>
     )
-  }
 
   const busy = running || starting
   const result = check?.state === 'done' ? check.result : null
@@ -125,6 +104,7 @@ export function FaultCheckCard() {
         <button className="btn" disabled={supportPending || !loaded} onClick={downloadSupportBundle}>
           {supportPending ? <LoaderCircle size={14} className="spin" /> : <Package size={14} />} {t('system.diagnostics.check.download_bundle')}
         </button>
+        {issueUrl && <OpenIssueButton className="btn" disabled={!loaded} />}
       </div>
       <p className="mb-0 mt-2 text-[13px] text-ink-3">{t('system.diagnostics.check.bundle_hint')}</p>
       {error && <p className="mb-0 text-warn">{error}</p>}
@@ -186,7 +166,6 @@ function ResultView({ result, finished }: { result: FaultResult; finished: Date 
       {result.findings.map((f) => (
         <FindingView key={f.id} finding={f} />
       ))}
-      {result.findings.length > 0 && <p className="m-0 text-[13px] text-ink-3">{tr('system.diagnostics.check.report_hint', {}, { b: (c) => <b>{c}</b> })}</p>}
     </div>
   )
 }
@@ -195,10 +174,10 @@ function FindingView({ finding: f }: { finding: FaultFinding }) {
   // i18n-ignore: log times and a dash between them
   const when = f.first && f.last && f.first !== f.last ? `${f.first} – ${f.last}` : (f.first ?? f.last)
   return (
-    <article className="grid gap-2 rounded-xl bg-inset p-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
+    <article className="grid gap-2 rounded-xl well p-3.5">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <b className="text-[14.5px] text-ink">{f.title}</b>
-        <span className={`pill ${SEVERITY_TONE[f.severity]} py-0.5!`}>{t(`system.diagnostics.check.severity.${f.severity}` as MessageKey)}</span>
+        <span className={`pill ${SEVERITY_TONE[f.severity]} pill-sm`}>{t(`system.diagnostics.check.severity.${f.severity}` as MessageKey)}</span>
       </div>
       <div className="flex flex-wrap gap-x-3 text-[12.5px] text-ink-3">
         {f.count > 0 && <span>{t('system.diagnostics.check.times', { count: f.count })}</span>}

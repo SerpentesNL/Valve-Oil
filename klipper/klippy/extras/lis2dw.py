@@ -226,6 +226,14 @@ class LIS2DW:
         logging.info("%s finished '%s' measurements", self.lis_type, self.name)
         self.set_reg(REG_LIS2DW_FIFO_CTRL, 0x00)
     def _process_batch(self, eventtime):
+        # Valve Oil: vo_klippy.so decodes, maps and rounds the samples.
+        if self.ffreader.is_native():
+            samples = self.ffreader.pull_samples_native(self.axes_map)
+            if not samples:
+                return {}
+            return bulk_sensor.NativeBatch(
+                samples=samples, errors=self.last_error_count,
+                overflows=self.ffreader.get_last_overflows())
         samples = self.ffreader.pull_samples()
         self._convert_samples(samples)
         if not samples:

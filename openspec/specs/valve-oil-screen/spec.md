@@ -106,7 +106,7 @@ The VO screen SHALL offer Valve Oil updates, update checks, uninstall, the touch
 - **THEN** the VO screen stops asking the status service for Valve Oil's status until the next touch, which asks at once
 
 ### Requirement: Prints run from the touchscreen
-The VO screen SHALL list print files with their time and filaments, start a chosen file, and show a running print's progress, time left, and feeding slot. It SHALL pause, resume, and tune a print, and SHALL cancel one only after a deliberate confirmation. During a print start it SHALL show the start's stages by name with the current one marked, whichever UI started the print.
+The VO screen SHALL list print files with their time and filaments, start a chosen file, and show a running print's progress, time left, and feeding slot. It SHALL pause, resume, and tune a print, and SHALL cancel one only after a deliberate confirmation. During a print start it SHALL show the start's stages by name with the current one marked, whichever UI started the print. It SHALL explain automatic cancellation for lost steps until acknowledged or another job starts.
 
 #### Scenario: Print started from the touchscreen
 - **WHEN** an operator starts a file from the VO screen
@@ -120,8 +120,23 @@ The VO screen SHALL list print files with their time and filaments, start a chos
 - **WHEN** no print is running or paused
 - **THEN** the top bar offers no emergency stop, so a stray touch between prints can't shut Klipper down
 
+#### Scenario: The active file clears after a slip
+- **WHEN** a motor loses steps during preparation and the printer cancels the job and clears the file
+- **THEN** the operator sees the filename, motor, loss of position, why the print cannot resume and how to check the path and home X and Y before moving
+- **AND** after acknowledgement Home marks that job Auto-cancelled without repeating the details or adding a button
+- **AND** acknowledging it clears the file the printer's cancel left loaded, as Done does after a print
+
+#### Scenario: Returning to the printer
+- **WHEN** the screen wakes, restarts or reconnects while Klipper still reports the cancellation
+- **THEN** the result remains available without relying on the last job in history
+- **AND** starting another print, even of the same file, retires the result
+
+#### Scenario: Other outcomes
+- **WHEN** the operator cancels, the printer pauses for a slip or the print finishes normally
+- **THEN** the screen does not report an automatic cancellation
+
 ### Requirement: Print options on the touchscreen
-Before starting a file, the VO screen SHALL offer the same one-print choices as VO UI's print dialog, through the same Klipper command. While printing, Tune SHALL set the heater targets, speed, flow, Z offset, and the fans the printer has, stepping the heater targets by 5°, with the keypad for any other target, and the Z offset by VO UI's steps. Where the print dialog offers the polar cooler, Tune and Control → Fans SHALL each offer a switch that turns it on or off at once with VO UI's command.
+Before starting a file, the VO screen SHALL offer the same one-print choices as VO UI's print dialog, through the same Klipper command. While printing, Tune SHALL set the speed, flow, pressure advance, Z offset, and fans as VO UI's Tune does, and the heaters' chart SHALL set the heater targets. Where the print dialog offers the polar cooler, Tune and Control → Fans SHALL each offer a switch that turns it on or off at once with VO UI's command.
 
 #### Scenario: Box slots or the external spool
 - **WHEN** an operator starts a file from the VO screen with each filament matched to a Box slot or the external spool
@@ -131,6 +146,14 @@ Before starting a file, the VO screen SHALL offer the same one-print choices as 
 - **WHEN** an operator picks a saved mesh on the VO screen and starts the print
 - **THEN** the print uses that mesh and probes no other, and the next print started from VO UI or a slicer uses the printer's mesh setting
 
+#### Scenario: Pressure advance tuned during a print
+- **WHEN** an operator taps + on Tune's pressure advance during a print
+- **THEN** the printer's pressure advance goes up by 0.001 at once, and VO UI's Tune and toolhead card show the new value
+
+#### Scenario: Heater target set during a print
+- **WHEN** an operator opens the heaters' chart from the print screen and steps a heater's target or types one on its keypad
+- **THEN** − and + step the target by 5°, the keypad takes any other target in the heater's range, and closing the keypad goes back to the chart
+
 #### Scenario: Polar cooler switched during a print
 - **WHEN** a polar cooler is marked attached and an operator touches Polar cooler on Tune or Control → Fans during a print
 - **THEN** the cooler turns on or off at once, the switch shows its new state on both pages, and VO UI's Fans and lights card shows the same
@@ -138,6 +161,25 @@ Before starting a file, the VO screen SHALL offer the same one-print choices as 
 #### Scenario: No polar cooler attached
 - **WHEN** the printer has no polar cooler pin, or Polar cooler attached is off
 - **THEN** neither Tune nor Control → Fans shows a polar cooler switch
+
+### Requirement: Polar cooler attached on the touchscreen
+Settings → Printer on the VO screen SHALL offer Polar cooler attached on the printers where VO UI's Settings → Printer offers it, saved with VO UI's command while Klipper is ready.
+
+#### Scenario: Polar cooler attached set on the touchscreen
+- **WHEN** an operator turns Polar cooler attached off or on in the VO screen's Settings → Printer
+- **THEN** VO UI's Settings → Printer shows the same, and the polar cooler's switches and print choice hide or show on both
+
+### Requirement: Leaving out objects from the touchscreen
+When a print's file defines objects, the VO screen SHALL offer Objects on the print card, by the print's title, and in Tune, as VO UI offers it on its print card. Objects SHALL show the plate with each object and leave one out only after the operator confirms, with VO UI's command.
+
+#### Scenario: Leaving out an object from the print card
+- **WHEN** a print's file defines objects and an operator touches Objects by the print's title
+- **THEN** Objects opens as it does from Tune, and leaving an object out asks first
+- **AND** the button shows how many objects are left once some are left out, as VO UI's print card does
+
+#### Scenario: A file without objects
+- **WHEN** a print's file defines no objects
+- **THEN** neither the print card nor Tune offers Objects
 
 ### Requirement: Continue from another slot after a runout
 When a print pauses because a Box slot ran out, the VO screen SHALL offer the same continue choices as VO UI, through the same Klipper command.
@@ -239,7 +281,7 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 - **THEN** Language is a full-width row below Brightness, and a drag reveals every lower Screen setting, warning, printer-name control, and accent swatch without exposing touch targets outside the visible content area
 
 #### Scenario: Lower Printer settings
-- **WHEN** an operator opens Settings → Printer on a printer with a chamber heater, a Box, the load alert, and the timelapse, in English or Russian
+- **WHEN** an operator opens Settings → Printer on a printer with a chamber heater, the bed mesh settings, a Box, the load alert, and the timelapse, in English or Russian
 - **THEN** a drag reveals Timelapse and every other row without exposing touch targets outside the visible content area, and the tune list over the rows doesn't scroll them
 
 #### Scenario: Russian action and status labels fit their controls
@@ -433,11 +475,15 @@ While Moonraker has its timelapse component, Settings → Printer on the VO scre
 - **THEN** the VO screen shows the camera with a note that the Moonraker configuration manages it, and offers no way to change it
 
 ### Requirement: Interface language on the VO screen
-The VO screen SHALL offer English and Russian as its interface languages, default to English when no valid selection is stored, and retain the selection across restarts and updates. Russian SHALL cover all Valve Oil-owned screen, dialog, confirmation, setting, empty, waiting, error, and screensaver text while preserving user-provided names and filenames, protocol identifiers, and unknown external error text.
+The VO screen SHALL offer English, Hungarian, and Russian as its interface languages, each named in its own language, default to English when no valid selection is stored, and retain the selection across restarts and updates. Hungarian and Russian SHALL cover all Valve Oil-owned screen, dialog, confirmation, setting, empty, waiting, error, and screensaver text while preserving user-provided names and filenames, protocol identifiers, and unknown external error text.
 
 #### Scenario: Operator selects Russian
 - **WHEN** an operator selects Russian in the VO screen settings
 - **THEN** the selected screen and subsequent VO screen views render their Valve Oil-owned text in Russian
+
+#### Scenario: Operator selects Hungarian
+- **WHEN** an operator selects Magyar in the VO screen settings
+- **THEN** the selected screen and subsequent VO screen views render their Valve Oil-owned text in Hungarian, with every label whole inside its control
 
 #### Scenario: Russian printer settings
 - **WHEN** an operator opens Settings → Printer or Timelapse in Russian, including a loading or failed Timelapse read and a picker
@@ -593,3 +639,25 @@ The Custom image screensaver SHALL show a picture the operator chose in VO UI ac
 #### Scenario: The picture is gone
 - **WHEN** the screensaver is Custom image and its picture has been deleted or can't be read
 - **THEN** the VO screen shows the clock
+
+### Requirement: A tangled spool on the touchscreen
+The VO screen's runout screen SHALL say after a tangled spool what Valve Oil UI says and offer the same slots, and its Resume SHALL name the slot the print resumes from as Valve Oil UI does. Its Box slots SHALL show Tangled, offer Clear Tangled through VO UI's command, and not show Load for a Tangled slot.
+
+#### Scenario: A tangled spool on the touchscreen
+- **WHEN** QIDI's Box code pauses the print because 1A's spool won't turn
+- **THEN** the runout screen says the Box couldn't feed 1A, lists the same slots as VO UI, and says continuing unloads 1A first
+
+#### Scenario: A Tangled slot on the touchscreen
+- **WHEN** an operator opens a Tangled slot
+- **THEN** the VO screen shows Tangled and Clear Tangled and no Load, as VO UI does
+
+### Requirement: Klipper's by-hand bed screw helper wakes the VO screen
+When Klipper's by-hand bed screw helper starts, the VO screen SHALL wake from its screensaver and stay awake while the helper waits at a screw, as for a calibration step started on the screen. A bed screw check started on the screen SHALL keep it awake until it ends.
+
+#### Scenario: Helper starts while the screen sleeps
+- **WHEN** `BED_SCREWS_ADJUST` starts while the VO screen sleeps
+- **THEN** the VO screen wakes on its Bed screws page and stays awake until the helper ends
+
+#### Scenario: Check outlasts the idle time
+- **WHEN** a bed screw check started on the VO screen runs longer than the idle time without a touch
+- **THEN** the screen stays awake until the check ends, and the idle timer resumes after it

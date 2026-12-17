@@ -17,6 +17,7 @@ LOADED = dict(boxes=1, enable_box=1, tools={0: "slot0"}, loaded_slot="slot0", cu
 
 class SurveyTraceTests(checks.FlowTestCase):
     def setUp(self):
+        super().setUp()
         # The stand-ins' module plays QIDI's compiled modules.
         patcher = patch.object(tracer, "VENDOR_PY_MODULES", tracer.VENDOR_PY_MODULES + ("qidi",))
         patcher.start()

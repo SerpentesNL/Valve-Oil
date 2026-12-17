@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Camera, ChevronLeft, ChevronRight, Cpu, Film, Folder, Info, KeyRound, Layers, Move, Printer, Puzzle, RefreshCw, SlidersHorizontal, Tablet, Thermometer, Wifi } from 'lucide-react'
 import { Spinner } from '../components/ui'
-import { DashboardPage, type PageDefinition, type Placement } from '../dashboard'
+import { DashboardPage, regionPage, type Placement } from '../dashboard'
 import { useMedia } from '../lib/browser'
 import { href, useSubPath } from '../lib/router'
 import { useConnected, usePrinter } from '../state/printer'
@@ -64,8 +64,7 @@ export function SettingsScreen() {
     ...(showNavigation ? [{ id: 'navigation', x: 0, y: 0, width: 1, sizing: 'intrinsic' as const, sticky: wide }] : []),
     ...(showSection ? [{ id: 'section', x: wide ? 1 : 0, y: wide ? 0 : 1, width: wide ? 3 : 1, sizing: 'intrinsic' as const }] : []),
   ]
-  const grid = { mode: 'flow' as const, columns: wide ? 4 : 1, gap: 14, placements }
-  const definition: PageDefinition<'settings'> = {
+  const definition = regionPage({
     route: 'settings',
     title: current ? (
       <span className="flex items-center gap-1.5">
@@ -76,21 +75,16 @@ export function SettingsScreen() {
         <span className="hidden lg:inline">{t('settings.screen.title')}</span>
       </span>
     ) : t('settings.screen.title'),
-    allowedKinds: ['navigation', 'section'],
-    blocks: [
-      { id: 'navigation', kind: 'region', widget: 'navigation' },
-      { id: 'section', kind: 'region', widget: 'section' },
-    ],
-    registry: {
-      navigation: { kind: 'region', render: () => (
+    regions: {
+      navigation: () => (
         <nav className="grid gap-1.5" aria-label={t('settings.screen.sections')}>
           {sections.map((s) => (
             <NavRow key={s.id} href={href('settings', s.id)} icon={s.icon} title={sectionLabel(s)} sub={sectionSub(s)} on={(current ?? (sub ? undefined : sections[0]))?.id === s.id} />
           ))}
           <UpdatesLink />
         </nav>
-      ) },
-      section: { kind: 'region', render: () => (
+      ),
+      section: () => (
         <div className="grid min-w-0 content-start gap-3.5">
           {/* The database is read on mount, so the sections wait for Moonraker to answer. */}
           {open ? (current ?? sections[0]).body() : (
@@ -99,10 +93,10 @@ export function SettingsScreen() {
             </div>
           )}
         </div>
-      ) },
+      ),
     },
-    template: { id: 'settings', sizes: { desktop: grid, tablet: grid, phone: grid } },
-  }
+    grid: { mode: 'flow', columns: wide ? 4 : 1, gap: 14, placements },
+  })
   return <DashboardPage definition={definition} />
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clock, Layers, Play, Trash2, TriangleAlert } from 'lucide-react'
-import { Dialog, HoldButton, Toggle } from './ui'
+import { Clock, Layers, Play, Trash2 } from 'lucide-react'
+import { Dialog, HoldButton, Notice, Toggle } from './ui'
 import { attempt, toast } from './toast'
 import { Spool } from './Spool'
 import { client, runGcode, usePrinter } from '../state/printer'
@@ -9,7 +9,7 @@ import { deleteItem, fetchMeta, thumbnailUrl, type FileMeta } from '../state/fil
 import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourcesOk, type PrintSources } from '../state/print-sources'
 import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxFileMetadata } from '../qidi/qidi-box'
-import { displayName, fmtBytes, fmtDuration, fmtAgo } from '../lib/format'
+import { displayName, fmtSize, fmtDuration, fmtAgo } from '../lib/format'
 import { useBedDryHome, useJobActive } from '../state/job'
 import { t } from '../i18n'
 
@@ -133,7 +133,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
       }
     >
       <div className="flex gap-4">
-        <div className="grid h-[120px] w-[150px] flex-none place-items-center overflow-hidden rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="grid h-[120px] w-[150px] flex-none place-items-center overflow-hidden rounded-xl well">
           {thumb ? <img src={thumb} alt="" className="max-h-full max-w-full object-contain" /> : <Layers size={28} className="text-ink-3" />}
         </div>
         <div className="grid min-w-0 content-start gap-1.5">
@@ -147,7 +147,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
             {meta?.filament_weight_total != null && <span className="chip">{t('app.units.g', { n: Math.round(meta.filament_weight_total) })}</span>}
           </div>
           <div className="text-ink-3">
-            {[meta?.slicer, meta?.size != null ? fmtBytes(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
+            {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
           </div>
           {busy && <div className="text-warn">{t('app.print.busy')}</div>}
           {!printStart && <div className="text-warn">{t('app.print.drying')}</div>}
@@ -201,16 +201,8 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
               </div>
             )
           })}
-          {useBoxForPrint && !mappingOk && (
-            <div className="tone-warn flex items-center gap-2 rounded-lg px-3 py-2 text-ink">
-              <TriangleAlert size={15} className="flex-none" /> {t('app.print.map_all')}
-            </div>
-          )}
-          {external && box.toolheadFilament === false && (
-            <div className="tone-warn flex items-center gap-2 rounded-lg px-3 py-2 text-ink">
-              <TriangleAlert size={15} className="flex-none" /> {t('app.print.no_toolhead_filament')}
-            </div>
-          )}
+          {useBoxForPrint && !mappingOk && <Notice tone="warn">{t('app.print.map_all')}</Notice>}
+          {external && box.toolheadFilament === false && <Notice tone="warn">{t('app.print.no_toolhead_filament')}</Notice>}
           {useBoxForPrint && !external && box.slots.every((s) => s.index === QIDI_BOX_EXTERNAL_SLOT || !s.present) && <div className="text-ink-3">{t('app.print.no_slots')}</div>}
         </div>
       )}
@@ -222,7 +214,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
 function PrintOptions({ chosen, profiles, offered, onMesh, onPolarCooler }: { chosen: PrintChoice; profiles: string[]; offered: boolean; onMesh: (mesh: string) => void; onPolarCooler: (on: boolean) => void }) {
   const names = chosen.mesh && !profiles.includes(chosen.mesh) ? [...profiles, chosen.mesh] : profiles
   return (
-    <div className="mt-4 grid gap-2.5 rounded-xl bg-inset px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="mt-4 grid gap-2.5 rounded-xl well px-3.5 py-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1 font-semibold">{t('app.print.mesh')}</div>
         <select className="field max-w-full" aria-label={t('app.print.mesh')} value={chosen.mesh} onChange={(e) => onMesh(e.target.value)}>

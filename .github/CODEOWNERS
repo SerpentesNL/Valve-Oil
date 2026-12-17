@@ -6,3 +6,8 @@
 /scripts/check_*.py @thelegendtubaguy
 /scripts/run_installer_core_tests.py @thelegendtubaguy
 /scripts/format_klipper_configs.py @thelegendtubaguy
+# The safety properties, their checks, and the shell steps the safety checks can't see.
+/openspec/contracts/safety/** @thelegendtubaguy
+/installer/tests/safety/** @thelegendtubaguy
+/installer/release/*.sh @thelegendtubaguy
+/installer/usb/* @thelegendtubaguy

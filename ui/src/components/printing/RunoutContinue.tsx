@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { Loader2, Play } from 'lucide-react'
-import { attempt } from '../toast'
-import { runGcode } from '../../state/printer'
 import { slotByIndex, useBox } from '../../state/box'
-import { retryOffered, type RunoutStatus } from '../../state/runout'
+import { resumeSlot, retryOffered, type RunoutStatus } from '../../state/runout'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { t } from '../../i18n'
+import { PlayIcon, PrintAlert } from './PrintAlert'
+import { send } from '../control/common'
+import { useKlippyReady } from '../../state/printer'
 
 /**
  * On a print paused because a Box slot or the external spool ran out: what ran out and the sources the printer offers,
  * each continuing the print from that source with VO_RUNOUT_CONTINUE. The printer picks them by the material family
  * that ran out, with the one the runout setting would pick first, and offers the external spool after a Box slot runout. A
- * new spool in the slot that ran out shows up as a choice too. The print's Resume tries what ran out again.
+ * new spool in the slot that ran out shows up as a choice too. After the Box couldn't feed a slot (a tangled spool) the
+ * external spool isn't offered, and continuing unloads that slot first. The print's Resume carries on from the tool's
+ * slot: what ran out, or the slot a Box load during the pause moved the tool to.
  */
 export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; resuming: boolean }) {
   const box = useBox()
@@ -19,7 +21,9 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
   const [sent, setSent] = useState<number | null>(null)
   const loading = runout.continuing ?? sent
   const busy = loading != null || resuming
+  const ready = useKlippyReady()
   const external = runout.source === 'external'
+  const tangled = runout.cause === 'tangled'
   const family = runout.family
   const label = (index: number) => slotByIndex(box, index)?.label ?? qidiBoxSlotLabel(index)
   const slot = label(runout.slot)
@@ -27,7 +31,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
     if (busy) return
     setSent(index)
     try {
-      await attempt(() => runGcode(`VO_RUNOUT_CONTINUE SLOT=${index}`))
+      await send(`VO_RUNOUT_CONTINUE SLOT=${index}`)
     } finally {
       setSent(null)
     }
@@ -39,10 +43,10 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       <button
         key={index}
         className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${index === QIDI_BOX_EXTERNAL_SLOT ? '@min-[400px]:col-span-2' : ''}`}
-        disabled={busy}
+        disabled={busy || !ready}
         onClick={() => go(index)}
       >
-        {loading === index ? <Loader2 size={14} className="spin flex-none" /> : <Play size={14} className="flex-none" />}
+        <PlayIcon busy={loading === index} />
         {index === QIDI_BOX_EXTERNAL_SLOT ? (
           <span className="min-w-0">
             <span className="font-semibold">{t('home.runout.external')}</span>
@@ -61,17 +65,30 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       </button>
     )
   }
-  const retry = !external && retryOffered(runout, !!slotByIndex(box, runout.slot)?.present)
+  const from = resumeSlot(runout, box.toolMap)
+  const moved = from !== runout.slot
+  const resume = !retryOffered(runout, box)
+    ? ''
+    : moved
+      ? t('home.runout.resume_from', { slot: label(from) })
+      : external
+        ? ''
+        : tangled
+          ? t('home.runout.retry_tangled', { slot })
+          : t('home.runout.retry', { slot })
+  const why = tangled
+    ? family
+      ? t('home.runout.hint_tangled', { family })
+      : t('home.runout.hint_any', { slot })
+    : family
+      ? t('home.runout.hint', { slot, family })
+      : t('home.runout.hint_any', { slot })
   const hint =
     loading === QIDI_BOX_EXTERNAL_SLOT
       ? t('home.runout.continuing_external')
       : loading != null
         ? t('home.runout.continuing', { slot: label(loading) })
-        : external
-          ? family
-            ? t('home.runout.hint_external', { family })
-            : t('home.runout.hint_external_any')
-          : `${family ? t('home.runout.hint', { slot, family }) : t('home.runout.hint_any', { slot })}${retry ? ` ${t('home.runout.retry', { slot })}` : ''}`
+        : `${external ? (family ? t('home.runout.hint_external', { family }) : t('home.runout.hint_external_any')) : why}${resume ? ` ${resume}` : ''}`
   const none = external
     ? family
       ? t('home.runout.none_external', { family })
@@ -81,18 +98,19 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       : t('home.runout.none_loaded')
 
   return (
-    <div className="tone-warn grid gap-2 rounded-lg px-3 py-2 text-ink">
-      <div>
-        <div className="font-semibold">{external ? t('home.runout.title_external') : t('home.runout.title', { slot })}</div>
-        <div className="text-[12.5px] text-ink-2">{hint}</div>
-        {external && runout.choices.some((c) => c !== QIDI_BOX_EXTERNAL_SLOT) && <div className="text-[12.5px] text-ink-2">{t('home.runout.hub_note')}</div>}
-      </div>
-      {runout.error && loading == null && <div className="tone-bad rounded-md px-2.5 py-1.5 text-[12.5px]">{runout.error}</div>}
+    <PrintAlert
+      title={external ? t('home.runout.title_external') : tangled ? t('home.runout.title_tangled', { slot }) : t('home.runout.title', { slot })}
+      body={hint}
+      note={external && runout.choices.some((c) => c !== QIDI_BOX_EXTERNAL_SLOT) && t('home.runout.hub_note')}
+      error={loading == null && runout.error}
+    >
       {runout.choices.length ? (
         <div className="grid gap-1.5 @min-[400px]:grid-cols-2">{runout.choices.map(choice)}</div>
       ) : (
         <div className="text-[12.5px] text-ink-2">{none}</div>
       )}
-    </div>
+      {/* After a Box load moved the tool, the tangled slot's filament has already left the toolhead. */}
+      {tangled && !moved && runout.choices.length > 0 && <div className="text-[12.5px] text-ink-2">{t('home.runout.tangled_note', { slot })}</div>}
+    </PrintAlert>
   )
 }

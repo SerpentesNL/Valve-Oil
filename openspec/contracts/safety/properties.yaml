@@ -1,0 +1,28 @@
+# Safety properties. Rank 1: the printer can start and be recovered. Rank 2: Valve Oil doesn't fail a print.
+# The code owner reviews every change to this file. See README.md.
+properties:
+  - {id: S1.1, rank: 1, name: Boots, text: "The boot-path links and /sbin/init are as installer-core's boot check requires, every unit Valve Oil enabled names files that exist and parse, and the boot partition holds QIDI's bytes or Valve Oil's verified bytes."}
+  - {id: S1.2, rank: 1, name: Klipper starts, text: "printer.cfg, its includes, and every section load under the Klipper the launcher picks, and Valve Oil's macros load when Valve Oil's include is present."}
+  - {id: S1.3, rank: 1, name: Moonraker and the screen start, text: "Moonraker's configuration parses with its components present, the chosen touchscreen app is enabled with its files whole, and nothing an earlier boot left holds the screen."}
+  - {id: S1.4, rank: 1, name: Operator data is kept, text: "Saved variables, the SAVE_CONFIG block, operator config sections and links, and Box slot data are kept or migrated as documented."}
+  - {id: S1.5, rank: 1, name: Recoverable, text: "~/valve-oil holds one whole release, and the next install, uninstall, or restore finishes or refuses naming a documented recovery that finishes."}
+  - {id: S1.6, rank: 1, name: Back to stock, text: "Uninstall from any reached state leaves what uninstall promises."}
+  - {id: S1.7, rank: 1, name: Boards, text: "From a board's first erase to its verify, a flash record and an enabled rescue path exist."}
+  - {id: S1.8, rank: 1, name: Reachable, text: "Network configuration and SSH are as before the operation."}
+  - {id: S2.1, rank: 2, name: One mover, text: "No actor moves the toolhead, extruder, or a Box motor while another flow uses it, or while the printer homes or probes."}
+  - {id: S2.2, rank: 2, name: In bounds, text: "Moves stay in the printer's travel and out of its rear windows, and X and Y move only when homed."}
+  - {id: S2.3, rank: 2, name: Filament leaves only in the print or at the chute, text: "Extrusion outside the print happens only at the chute."}
+  - {id: S2.4, rank: 2, name: Heat ends, text: "After a cancel, error, or stop, the nozzle heater ends off or at the cancel cooldown's hold, and no heater stays on without an owner."}
+  - {id: S2.5, rank: 2, name: No shutdown, text: "No ordering makes Klipper shut down or raise an internal error."}
+  - {id: S2.6, rank: 2, name: Hands off a print, text: "Background actors don't start, pause, resume, or end a print."}
+  - {id: S2.7, rank: 2, name: Print order, text: "A print's moves run in file order, none dropped or repeated, except in cancelled objects, across pause, filament change, and power-loss resume."}
+  - {id: S2.8, rank: 2, name: Resume where it paused, text: "The first move after a resume starts at the print's height with filament at the toolhead."}
+  - {id: S2.9, rank: 2, name: No Z onto a part, text: "Between a print's first layer and the next print's start, no flow or background actor homes or probes Z, except the operator's own command."}
+exceptions:
+  - {property: S2.1, actor: vo_box_spool_roll, reason: "Turns empty slots during a print on its own motion queue, which no print move uses."}
+  - {property: S2.6, actor: vo_step_loss_monitor, reason: "Pauses, cancels, or recovers a print that lost steps, which would fail anyway."}
+  - {property: S2.6, actor: vo_pause_timeout, reason: "Cancels a print paused past the operator's timeout so the heaters don't stay on."}
+  - {property: S2.6, actor: box flow safety stops, reason: "A Box flow that can't finish stops the print rather than print without filament."}
+  - {property: S2.1, actor: vo_cancel_probing, reason: "Ends a probe the operator cancelled."}
+  - {property: S2.1, actor: vo_motors_off, reason: "Turns motors off only while the printer is idle."}
+  - {property: S2.9, actor: operator commands after a print has ended, reason: "after a print has ended, removing the part before homing is the operator's job (maintainer decision)."}

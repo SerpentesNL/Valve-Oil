@@ -30,7 +30,7 @@ export function install(fake) {
     }
   }
 
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
+  const { printing } = fake
   const switching = () => sc.job?.state === 'running'
   const onScreen = () => sc.running ?? (sc.fallback || sc.selected === 'qidi' ? 'qidi' : 'valve_oil')
 
@@ -72,11 +72,7 @@ export function install(fake) {
     }, 3000)
   }
 
-  const send = (res, code, body) => {
-    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(body))
-    return true
-  }
+  const send = fake.json
 
   fake.voStatus((body) => {
     if (sc.absent) return
@@ -90,31 +86,18 @@ export function install(fake) {
     if (path !== '/vo-status/api/screen' || sc.absent) return false
     if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
     if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let body
-    try {
-      body = raw ? JSON.parse(raw) : {}
-    } catch {
-      return send(res, 400, { error: 'Expected a JSON request.' })
-    }
+    const body = await fake.jsonBody(req, res)
+    if (body === undefined) return true
     if (!['valve_oil', 'qidi'].includes(body.use) || !['ui', 'screen', undefined].includes(body.source) || Object.keys(body).some((key) => !['use', 'source'].includes(key)))
       return send(res, 400, { error: 'Expected {"use": "valve_oil"} or {"use": "qidi"}, with an optional "source" of "ui" or "screen".' })
-    await new Promise((r) => setTimeout(r, 300))
+    await fake.sleep(300)
     const blocked = blockers(body.use)
     if (blocked.length) return send(res, 409, { error: `The touchscreen app can't be switched now: ${blocked.map((b) => b.message).join('; ')}.`, blocked_by: blocked })
     change(body.use)
     return send(res, 202, { job: jobBody() })
   })
 
-  fake.gcode((C, p) => {
-    if (C !== 'VO_SCREEN_STATE') return false
-    apply((p.NAME ?? 'vo').toLowerCase())
-    fake.pushConsole(`// Touchscreen switch: ${sc.state}`)
-    return true
-  })
-
-  fake.commands({ VO_SCREEN_STATE: `Fake: set the touchscreen switch's state (NAME=${STATES.join('|')})` })
+  fake.scenarioCommand('VO_SCREEN_STATE', `Fake: set the touchscreen switch's state (NAME=${STATES.join('|')})`, 'vo', (name) => (apply(name), `Touchscreen switch: ${sc.state}`))
 
   apply(fake.args.screen ?? 'vo')
 }

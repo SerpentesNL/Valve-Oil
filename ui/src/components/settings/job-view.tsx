@@ -28,7 +28,7 @@ export function JobView({ id, failed, log, show, hide, children }: { id: string;
 /** A running job: what it's doing over a moving bar, then any more it says. */
 export function RunningBox({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="grid gap-1.5 rounded-lg bg-inset px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="grid gap-1.5 rounded-lg well px-3 py-2.5">
       <div className="font-medium">{title}</div>
       <div className="bar live">
         <i style={{ width: '100%' }} />
@@ -53,7 +53,7 @@ export function Log({ lines }: { lines: string[] }) {
         const el = e.currentTarget
         following.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 8
       }}
-      className="m-0 max-h-[240px] overflow-auto rounded-lg bg-inset p-2.5 font-mono text-[12px] whitespace-pre-wrap text-ink-2 shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere]"
+      className="m-0 max-h-[240px] overflow-auto rounded-lg well p-2.5 font-mono text-[12px] whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]"
     >
       {lines.join('\n')}
     </pre>

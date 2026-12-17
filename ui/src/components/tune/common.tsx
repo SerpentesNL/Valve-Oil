@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Info, TriangleAlert } from 'lucide-react'
-import { usePrinter } from '../../state/printer'
+import { useState } from 'react'
+import { printer, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { useHomedAxes } from '../control/common'
+import { useResize } from '../../lib/resize'
+import { calibrationBlock } from './full-calibration'
 
 /** What the Tune tools need to know before they move the printer, as Fluidd decides it. */
 export function usePrinterFlags() {
@@ -17,39 +18,40 @@ export function usePrinterFlags() {
   }
 }
 
+/**
+ * A tool's command once the operator confirms it, homing first where the printer isn't homed. Both are read from the
+ * printer as it is when the confirm resolves, not when it opened, since a print can start while the dialog waits. Null
+ * when the operator cancels, a print runs or is paused, commands still run, or Klipper isn't ready.
+ */
+export async function confirmedMove(confirmed: Promise<boolean>, command: string): Promise<string | null> {
+  if (!(await confirmed)) return null
+  const state = printer.get()
+  const block = calibrationBlock(state, false)
+  if (block && block !== 'pending') return null
+  const axes = (state.status.toolhead?.homed_axes as string | undefined) ?? ''
+  return `${['x', 'y', 'z'].every((a) => axes.includes(a)) ? '' : 'G28\n'}${command}`
+}
+
 /** An element's width, following resizes; 600 until measured. `now` measures it at once rather than at the first resize report. */
 export function useWidth<T extends HTMLElement>(now = true) {
-  const ref = useRef<T>(null)
   const [width, setWidth] = useState(600)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 600))
-    ro.observe(el)
-    if (now) setWidth(el.clientWidth || 600)
-    return () => ro.disconnect()
-  }, [now])
+  const ref = useResize<T>((el) => setWidth(el.clientWidth || 600), [now], now)
   return [ref, width] as const
 }
 
-/** A warning (or, with tone info, a note) in a Tune card; small ones sit under a control. */
-export function Banner({ tone = 'warn', small, className = 'mt-3', children }: { tone?: 'warn' | 'info'; small?: boolean; className?: string; children: ReactNode }) {
-  const Icon = tone === 'warn' ? TriangleAlert : Info
-  return (
-    <div className={`tone-${tone} ${className} flex items-start gap-2 rounded-lg px-3 ${small ? 'py-2 text-[12.5px]' : 'py-2.5'}`}>
-      <Icon size={small ? 14 : 15} className="mt-0.5 flex-none" />
-      <span className="text-ink">{children}</span>
-    </div>
-  )
-}
-
 /** A measured value in a tile, such as a mesh's range. */
-export function Stat({ label, value, unit, hot }: { label: string; value: string; unit: string; hot?: boolean }) {
+export function Stat({ label, value, unit, hot }: { label: string; value: string; unit?: string; hot?: boolean }) {
   return (
     <div className={`tile ${hot ? 'hot' : ''}`}>
       <span className="section-label">{label}</span>
       <span className="v num">
-        {value} <small>{unit}</small>
+        {unit == null ? (
+          value
+        ) : (
+          <>
+            {value} <small>{unit}</small>
+          </>
+        )}
       </span>
     </div>
   )

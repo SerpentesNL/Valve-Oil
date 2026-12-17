@@ -44,6 +44,25 @@ export async function loadRunBatches(files: ListedRun[], load: (file: ListedRun)
 }
 
 /**
+ * Reads the run being written after 300 ms, then every 2 s while it's still `short` of the meshes reported, up to five
+ * more times. Returns what stops it, including a read already in flight, which then schedules no other.
+ */
+export function retryLiveRun(load: () => Promise<void>, short: () => boolean): () => void {
+  let tries = 0
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout>
+  const attempt = async () => {
+    await load()
+    if (!stopped && short() && tries++ < 5) timer = setTimeout(attempt, 2000)
+  }
+  timer = setTimeout(attempt, 300)
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+}
+
+/**
  * A run file. The run being written changes with every mesh, so it's never taken from the browser's cache; a saved
  * run is checked with Moonraker first, which answers unchanged without sending it again.
  */
@@ -153,17 +172,14 @@ export function BedSoakCard() {
   useEffect(() => {
     const file = status.file
     if (!file) return
-    let tries = 0
-    let timer: ReturnType<typeof setTimeout>
-    const attemptLoad = async () => {
+    return retryLiveRun(
       // Kept as of the listing before the read, so a later listing showing a newer write reads it again.
-      const listedAt = filesRef.current.find((f) => `${BED_SOAK_FOLDER}/${f.filename}` === file)?.modified ?? NaN
-      await loadRun(file, listedAt, true)
-      const run = runsRef.current[file]?.run
-      if ((run == null || run.meshes.length < status.meshes) && tries++ < 5) timer = setTimeout(attemptLoad, 2000)
-    }
-    timer = setTimeout(attemptLoad, 300)
-    return () => clearTimeout(timer)
+      () => loadRun(file, filesRef.current.find((f) => `${BED_SOAK_FOLDER}/${f.filename}` === file)?.modified ?? NaN, true),
+      () => {
+        const run = runsRef.current[file]?.run
+        return run == null || run.meshes.length < status.meshes
+      },
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveKey, loadRun])
 
@@ -192,7 +208,7 @@ export function BedSoakCard() {
   const openedEntry = opened ? entries.find((e) => e.path === opened) : undefined
 
   const stop = async () => {
-    if (!(await confirm({ title: t('tune.soak.stop_title'), body: t('tune.soak.stop_body'), confirm: t('tune.soak.stop'), danger: true }))) return
+    if (!(await confirm({ title: t('tune.soak.stop_title'), body: t('tune.soak.stop_body'), confirm: t('common.stop'), danger: true }))) return
     setStopping(true)
     await attempt(() => client.call('printer.vo_bed_soak.stop'))
     setStopping(false)
@@ -202,7 +218,7 @@ export function BedSoakCard() {
 
   const action = running && tab === 'run' ? (
     <button className="btn btn-sm btn-danger" disabled={status.stop_requested || stopping} onClick={stop}>
-      {stopping ? <Spinner size={12} /> : <Square size={12} />} {t('tune.soak.stop')}
+      {stopping ? <Spinner size={12} /> : <Square size={12} />} {t('common.stop')}
     </button>
   ) : tab === 'run' && !showSetup ? (
     <button className="btn btn-sm" onClick={() => setDismissed(status.file)}>

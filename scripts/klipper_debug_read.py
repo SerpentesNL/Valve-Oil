@@ -7,7 +7,8 @@ twice, and the board answers each command once, in the order it runs them, so th
 A board drops answers that don't fit its transmit buffer, as with 16 commands at a time on the THR: a batch whose
 answers don't all arrive within SETTLE_SECONDS, or more than were asked for, is read again. Nothing waits on the
 board's acknowledgement, which a dropped answer can hold back for good. Every read the tools take is checked by hash
-afterwards.
+afterwards, and read_confirmed reads a board again one word at a time when the hashes aren't ones Valve Oil knows, so
+a batch that came back wrong can't make a known board look like one it doesn't know.
 """
 from __future__ import annotations
 
@@ -23,8 +24,8 @@ class ReadFailed(Exception):
     pass
 
 
-def read_words(reader, addresses, *, order: int = 2) -> list[int]:
-    """The value `debug_read` returns for each address, in order, as an unsigned integer."""
+def read_words(reader, addresses, *, order: int = 2, batch: int = BATCH) -> list[int]:
+    """The value `debug_read` returns for each address, in order, as an unsigned integer, with `batch` commands sent at a time."""
     reactor = reader.reactor
     parser = reader.get_msgparser()
     queue = reader.get_default_command_queue()
@@ -32,28 +33,38 @@ def read_words(reader, addresses, *, order: int = 2) -> list[int]:
     reader.register_response(lambda params: answers.append(int(params["val"]) & 0xFFFFFFFF), "debug_result")
     values: list[int] = []
     try:
-        for start in range(0, len(addresses), BATCH):
-            batch = addresses[start:start + BATCH]
-            commands = [parser.create_command("debug_read order=%d addr=%d" % (order, address)) for address in batch]
+        for start in range(0, len(addresses), batch):
+            group = addresses[start:start + batch]
+            commands = [parser.create_command("debug_read order=%d addr=%d" % (order, address)) for address in group]
             for _ in range(ATTEMPTS):
                 del answers[:]
                 for command in commands:
                     reader.raw_send(command, 0, 0, queue)
                 until = reactor.monotonic() + SETTLE_SECONDS
-                while len(answers) < len(batch) and reactor.monotonic() < until:
+                while len(answers) < len(group) and reactor.monotonic() < until:
                     reactor.pause(reactor.monotonic() + 0.002)
-                if len(answers) == len(batch):
+                if len(answers) == len(group):
                     values.extend(answers)
                     break
                 # An answer was lost or came late: let any late ones arrive before the batch is sent again.
                 reactor.pause(reactor.monotonic() + SETTLE_SECONDS)
             else:
-                raise ReadFailed("the board did not answer debug_read at 0x%08x" % batch[0])
+                raise ReadFailed("the board did not answer debug_read at 0x%08x" % group[0])
     finally:
         reader.register_response(None, "debug_result")
     return values
 
 
-def read_bytes(reader, start: int, end: int) -> bytes:
+def read_bytes(reader, start: int, end: int, *, batch: int = BATCH) -> bytes:
     """The bytes from start up to end, read as little-endian 32-bit words."""
-    return b"".join(value.to_bytes(4, "little") for value in read_words(reader, list(range(start, end, 4))))
+    return b"".join(value.to_bytes(4, "little")
+                    for value in read_words(reader, list(range(start, end, 4)), batch=batch))
+
+
+def read_confirmed(read, recognised):
+    """What read(batch) returns, read BATCH words at a time, or one word at a time when recognised() doesn't accept the
+    fast read. Only the slow read decides that a board holds something Valve Oil doesn't know."""
+    flash = read(BATCH)
+    if recognised(flash):
+        return flash
+    return read(1)

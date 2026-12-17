@@ -1,14 +1,14 @@
 // Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
-import { Card, SectionLabel } from '../ui'
-import { fmtAgo } from '../../lib/format'
-import { usePrinter } from '../../state/printer'
+import { Card, SectionLabel, Notice, Swatches } from '../ui'
+import { fmtAgo, fmtWeight } from '../../lib/format'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
 import { refreshAssignments, startSpoolman, useSpoolman } from './store'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
-import { assignmentKey, fmtLength, fmtWeight, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
+import { assignmentKey, fmtLength, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
 import { t } from '../../i18n'
 import { usePhoneFold } from '../home-deck/fold'
 
@@ -19,26 +19,17 @@ const sentence = (parts: (string | null)[]) => {
 const slotTarget = (slot: number) => (slot === QIDI_BOX_EXTERNAL_SLOT ? t('spoolman.target_external') : t('spoolman.target_slot', { slot: qidiBoxSlotLabel(slot) }))
 
 /**
- * Shown only while Moonraker has its Spoolman component loaded. `slots` lists each Box slot's spool when Valve Oil's
- * vo_spoolman module reports them (on by default).
+ * Shown only while Moonraker has its Spoolman component loaded (LazySpoolmanCard), with each Box slot's spool when
+ * Valve Oil's vo_spoolman module reports them.
  */
-export function SpoolmanCard({ className = '', slots = true, grouped = false }: { className?: string; slots?: boolean; grouped?: boolean }) {
-  const enabled = usePrinter((s) => !!s.server?.components.includes('spoolman'))
-  useEffect(() => {
-    if (enabled) return startSpoolman()
-  }, [enabled])
-  if (!enabled) return null
-  return <SpoolmanCardBody className={className} showSlots={slots} grouped={grouped} />
-}
-
-function SpoolmanCardBody({ className, showSlots, grouped }: { className: string; showSlots: boolean; grouped: boolean }) {
+export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const connected = useSpoolman((s) => s.connected)
   const error = useSpoolman((s) => s.error)
   const raw = useSpoolman((s) => s.spools)
   const activeId = useSpoolman((s) => s.activeSpool)
   const url = useSpoolman((s) => s.url)
   const spoolmanModule = usePrinter((s) => s.status.vo_spoolman)
-  const klippyReady = usePrinter((s) => s.klippy === 'ready')
+  const klippyReady = useKlippyReady()
   const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined
@@ -53,43 +44,34 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
 
   const assignments = assignmentKey(perSlot)
   useEffect(refreshAssignments, [assignments])
+  useEffect(startSpoolman, [])
 
   // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null
   // With no slot spools set the active spool doesn't follow the loaded slot, so there's nothing per slot to show. A slot
   // whose spool tag belongs to no spool yet is listed to be given one.
   const slotRows =
-    showSlots && perSlot && (perSlot.spools.size || perSlot.needsSpool.size)
+    perSlot && (perSlot.spools.size || perSlot.needsSpool.size)
       ? [...new Set([...perSlot.spools.keys(), ...perSlot.needsSpool, ...(perSlot.loadedSlot != null ? [perSlot.loadedSlot] : [])])].sort((a, b) => a - b)
       : []
-  const pick = (slot: number) => {
-    setChoice({ slot, spool: perSlot?.spools.get(slot) ?? null, loaded: perSlot?.loadedSlot === slot })
-    setOpen(true)
-  }
+  const choose = (slot: SlotChoice | null) => (setChoice(slot), setOpen(true))
 
   return (
     <Card
-      className={className}
       fold={grouped ? undefined : fold}
       title={grouped ? undefined : 'Spoolman'}
       icon={<Disc3 size={14} />}
       aside={
-        <button
-          className="btn btn-sm"
-          onClick={() => {
-            setChoice(null)
-            setOpen(true)
-          }}
-        >
+        <button className="btn btn-sm" onClick={() => choose(null)}>
           {t('spoolman.change_spool')}
         </button>
       }
     >
-      {grouped && <button className="btn btn-sm mb-2" disabled={!connected} onClick={() => { setChoice(null); setOpen(true) }}>{t('spoolman.change_spool')}</button>}
+      {grouped && <button className="btn btn-sm mb-2" disabled={!connected} onClick={() => choose(null)}>{t('spoolman.change_spool')}</button>}
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
-        <Note tone="info">{t('spoolman.inactive')}</Note>
+        <Note tone="tip">{t('spoolman.inactive')}</Note>
       ) : (
         <Note tone="warn">
           {t('spoolman.unavailable')}
@@ -108,7 +90,7 @@ function SpoolmanCardBody({ className, showSlots, grouped }: { className: string
                 spool={spools.get(perSlot!.spools.get(slot) ?? -1)}
                 loaded={perSlot!.loadedSlot === slot}
                 newTag={perSlot!.needsSpool.has(slot)}
-                onPick={klippyReady ? () => pick(slot) : undefined}
+                onPick={klippyReady ? () => choose({ slot, spool: perSlot?.spools.get(slot) ?? null, loaded: perSlot?.loadedSlot === slot }) : undefined}
               />
             ))}
           </div>
@@ -151,17 +133,9 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         <div className="grid gap-x-[18px] @sm:grid-cols-2">
         <Row k={t('spoolman.row.vendor')}>{f.vendor?.name || '—'}</Row>
         <Row k={t('spoolman.row.material')}>{f.material || '—'}</Row>
-        <Row k={t('spoolman.row.filament')}>{f.name || '—'}</Row>
+        <Row k={t('common.filament')}>{f.name || '—'}</Row>
         <Row k={t('spoolman.row.colors')}>
-          {color ? (
-            <span className="inline-flex items-center gap-1">
-              {color.map((c) => (
-                <span key={c} className="swatch" style={{ background: c }} title={c.toUpperCase()} />
-              ))}
-            </span>
-          ) : (
-            '—'
-          )}
+          {color ? <Swatches colors={color.map((c) => c.toUpperCase())} /> : '—'}
         </Row>
         <Row k={t('spoolman.row.remaining')}>
           <Amount value={fmtWeight(spool.remaining_weight)} of={fmtWeight(spool.initial_weight)} />
@@ -173,8 +147,8 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
         </Row>
         {spool.location && <Row k={t('spoolman.row.location')}>{spool.location}</Row>}
         {spool.lot_nr && <Row k={t('spoolman.row.lot_nr')}>{spool.lot_nr}</Row>}
-        <Row k={t('spoolman.row.first_used')}>{spool.first_used ? fmtAgo(spool.first_used / 1000) : t('spoolman.row.never')}</Row>
-        <Row k={t('spoolman.row.last_used')}>{spool.last_used ? fmtAgo(spool.last_used / 1000) : t('spoolman.row.never')}</Row>
+        <Row k={t('spoolman.row.first_used')}>{spool.first_used ? fmtAgo(spool.first_used / 1000) : t('common.never')}</Row>
+        <Row k={t('spoolman.row.last_used')}>{spool.last_used ? fmtAgo(spool.last_used / 1000) : t('common.never')}</Row>
         </div>
       </div>
       {spool.comment && <p className="mt-2 mb-0 text-[12.5px] text-ink-2">{spool.comment}</p>}
@@ -219,17 +193,15 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
           {newTag ? t('spoolman.new_spool_hint') : sentence([slot === QIDI_BOX_EXTERNAL_SLOT ? t('box.external_spool') : null, loaded ? t('spoolman.loaded') : null, spoolId != null ? `#${spoolId}` : null])}
         </span>
       </span>
-      {spool && <span className="num flex-none text-[12.5px] font-semibold">{fmtWeight(spool.remaining_weight, 0)}</span>}
+      {spool && <span className="num flex-none text-[12.5px] font-semibold">{fmtWeight(Math.round(spool.remaining_weight ?? NaN))}</span>}
     </button>
   )
 }
 
-function Note({ tone, children }: { tone: 'warn' | 'info'; children: ReactNode }) {
-  const Icon = tone === 'warn' ? CircleAlert : Info
+function Note({ tone, children }: { tone: 'warn' | 'tip'; children: ReactNode }) {
   return (
-    <div className={`mb-2.5 flex items-start gap-2 rounded-lg px-3 py-2 last:mb-0 ${tone === 'warn' ? 'tone-warn' : 'tone-info'}`}>
-      <Icon size={16} className="mt-px flex-none" />
-      <div className="min-w-0 text-[12.5px] leading-snug">{children}</div>
-    </div>
+    <Notice tone={tone} icon={tone === 'warn' ? <CircleAlert size={16} /> : <Info size={16} />} className="mb-2.5 text-[12.5px] leading-snug last:mb-0">
+      {children}
+    </Notice>
   )
 }

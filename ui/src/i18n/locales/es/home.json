@@ -17,7 +17,6 @@
     "stage_temp": "{{temp}}°",
     "stage_to": "A {{temp}}°",
     "stage_adaptive": "Adaptativa",
-    "paused": "En pausa",
     "finished": "Terminada",
     "cancelled": "Cancelada",
     "error": "Detenida por un error",
@@ -28,7 +27,6 @@
     "resuming_button": "Reanudando…",
     "resuming_heating": "Calentando la boquilla a {{target}}°",
     "resuming_purging": "Purgando y limpiando la boquilla",
-    "pause": "Pausar",
     "tune": "Afinar",
     "cancel_hold": "Cancelar <hint>mantén</hint>",
     "cancel_confirm_title": "¿Cancelar esta impresión?",
@@ -38,19 +36,23 @@
     "speed": "Velocidad {{pct}}%",
     "flow": "Flujo {{pct}}%",
     "printing": "Impresión",
-    "filament": "Filamento",
     "slicer": "Slicer",
     "print_again": "Imprimir de nuevo"
   },
   "runout": {
     "title": "{{slot}} se quedó sin filamento",
     "title_external": "La bobina externa se quedó sin filamento",
+    "title_tangled": "El Box no pudo alimentar {{slot}}",
     "hint": "Continúa desde una ranura de {{family}} de cualquier color, desde la bobina externa o desde una bobina nueva en {{slot}}.",
     "hint_any": "El filamento de {{slot}} no tiene material asignado, así que se ofrecen todas las ranuras cargadas.",
+    "hint_tangled": "Puede que su bobina esté enredada o atascada. Continúa desde una ranura de {{family}} de cualquier color.",
     "retry": "Reanudar vuelve a intentar {{slot}}.",
+    "retry_tangled": "Libera el filamento de {{slot}} y Reanudar continúa desde ella.",
+    "resume_from": "Reanudar continúa desde {{slot}}.",
     "hint_external": "Continúa desde una ranura del Box de {{family}}, o carga la bobina externa y reanuda.",
     "hint_external_any": "La bobina externa no tiene filamento asignado, así que se ofrecen todas las ranuras cargadas del Box. O carga la bobina externa y reanuda.",
     "hub_note": "Una ranura del Box carga a través del hub del Box, así que su tubo tiene que llegar al cabezal.",
+    "tangled_note": "Al continuar, primero se descarga {{slot}}.",
     "continuing": "Cargando {{slot}} y reanudando la impresión…",
     "continuing_external": "Calentando la boquilla. Empuja el filamento de la bobina externa en el cabezal, y la impresión se reanuda cuando esté cargado.",
     "external": "Bobina externa",
@@ -96,6 +98,7 @@
     "title": "Lista para imprimir",
     "last_finished": "Última impresión, terminada {{ago}}",
     "last_cancelled": "Última impresión, cancelada {{ago}}",
+    "last_auto_cancelled": "Última impresión, cancelada automáticamente {{ago}}",
     "last_failed": "Última impresión, fallida {{ago}}",
     "empty": "Sube un archivo o envía uno desde tu slicer."
   },
@@ -117,7 +120,6 @@
     "none": "Aún no hay archivos."
   },
   "camera": {
-    "view": "Vista",
     "camera": "Cámara",
     "layers": "Capas",
     "unavailable": "Cámara no disponible",
@@ -160,9 +162,6 @@
   "tune": {
     "title": "Afinar",
     "z_step": "Paso de offset Z",
-    "temp_step": "Paso de temperatura",
-    "now": "ahora {{value}}",
-    "speed": "Velocidad",
     "flow": "Flujo",
     "z_offset": "Offset Z",
     "part_fan": "Ventilador de pieza",
@@ -254,8 +253,6 @@
     "effect_spread": "Expansión",
     "effect_flash": "Destello",
     "status_note": "La luz de estado de QIDI. Respira en reposo y se llena con el progreso de la impresión. Otro efecto la sustituye hasta que vuelvas a elegir Estado de la impresora.",
-    "color": "Color",
-    "speed": "Velocidad",
     "speed_slow": "Lenta",
     "speed_normal": "Normal",
     "speed_fast": "Rápida",
@@ -367,16 +364,12 @@
   "dry": {
     "dry": "Secar",
     "title": "Secar filamento",
-    "filament": "Filamento",
-    "temperature": "Temperatura",
     "time": "Tiempo",
-    "hours_unit": "h",
     "start": "Iniciar",
     "empty_bed": "Asegúrate de que la cama esté vacía.",
     "getting_ready": "Preparando…",
     "spools": "Pon las bobinas en la cama.",
     "drying": "Secando filamento",
-    "time_left": "Tiempo restante",
-    "stop": "Detener"
+    "time_left": "Tiempo restante"
   }
 }

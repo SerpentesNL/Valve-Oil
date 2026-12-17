@@ -72,6 +72,9 @@ pub struct Heater {
 pub struct Printer {
     pub klippy: Klippy,
     pub klippy_message: String,
+    /// Klipper hasn't yet answered this connection's subscription since it connected or Klipper started again: the
+    /// status is the last one read, which screens still show but nothing acts on ([`Printer::ready`]).
+    pub unanswered: bool,
     pub objects: Vec<String>,
     /// Object name to its fields, merged from every update. Keyed with FxHash: a frame looks objects up hundreds of
     /// times, and the names come from Klipper, not from anyone the screen must guard against.
@@ -119,6 +122,8 @@ const SUBSCRIBE: &[&str] = &[
     "vo_start_stages",
     "vo_box_runout_continue",
     "vo_box_heat",
+    // Settings → Printer's bed mesh area and probe points; it changes only when Klipper starts.
+    super::mesh_grid::OBJECT,
     super::bed_dry::OBJECT,
     super::lights::CASELIGHT_PIN,
     super::control::POLAR_COOLER,
@@ -133,6 +138,7 @@ const SUBSCRIBE_TYPES: &[&str] = &["heater_generic ", "box_stepper ", "aht20_f "
 const SUBSCRIBE_TYPE_FIELDS: &[(&str, &[&str])] = &[("fan_generic ", &["speed"])];
 /// Objects subscribed to a few fields only, because their other fields change all the time.
 const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
+    ("vo_step_loss_monitor", &["cancellation", "slipped_cycles"]),
     ("fan", &["speed"]),
     ("motion_report", &["live_velocity", "live_extruder_velocity"]),
     // The print's speed, flow, and Z offset, not the positions that change with every move.
@@ -154,6 +160,8 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     ("vo_box_spare_slots", &["print_slots", "moving"]),
     // Each Box slot's Spoolman spool, the slots whose new tag needs one, and the loaded slot.
     (super::spoolman::OBJECT, super::spoolman::FIELDS),
+    // Klipper's by-hand bed screws helper, which opens Bed screws when it starts; it changes only while it runs.
+    ("bed_screws", &["is_active", "state", "current_screw", "accepted_screws"]),
 ];
 const BOX_EXTRAS: &str = "box_extras";
 /// `box_extras` without its `boxes` list, which is resent whole whenever a Box's humidity or temperature moves. The
@@ -161,22 +169,33 @@ const BOX_EXTRAS: &str = "box_extras";
 const BOX_EXTRAS_FIELDS: &[&str] = &["box_button_state", "b_endstop_state", "is_tool_change"];
 /// What a heater the screen draws reads, and all a Box heater is read for (its power isn't shown).
 const HEATER_FIELDS: &[&str] = &["temperature", "target"];
-/// Objects subscribed while the screen sleeps, whatever it shows: what wakes it (a pause, the probe Z offset notice),
+/// Objects subscribed while the screen sleeps, whatever it shows: what wakes it (a pause, the probe Z offset notice,
+/// Klipper's by-hand bed screws helper),
 /// what standby acts on (the case light, the print's file), and what the Clock and the charts read.
 const ASLEEP: &[(&str, Option<&[&str]>)] = &[
     ("webhooks", None),
     ("print_stats", None),
     ("vo_start_stages", None),
+    ("vo_step_loss_monitor", Some(&["cancellation"])),
     ("vo_pause_timeout", None),
     (crate::screens::probe_notice::OBJECT, None),
     (super::lights::CASELIGHT_PIN, None),
     ("virtual_sdcard", Some(&["is_active", "progress"])),
     ("display_status", Some(&["progress"])),
     ("vo_load_alert", Some(&["pause"])),
+    ("bed_screws", Some(&["is_active"])),
 ];
-/// Configuration sections kept from `configfile.settings`: heater limits and the bed's size.
-const SETTINGS: &[&str] =
-    &["extruder", "heater_bed", "stepper_x", "stepper_y", "bed_mesh", super::lights::CASELIGHT_PIN];
+/// Configuration sections kept from `configfile.settings`: heater limits, the bed's size, and its screws.
+const SETTINGS: &[&str] = &[
+    "extruder",
+    "heater_bed",
+    "stepper_x",
+    "stepper_y",
+    "bed_mesh",
+    super::lights::CASELIGHT_PIN,
+    "screws_tilt_adjust",
+    "bed_screws",
+];
 /// Objects subscribed only while Control's Move tab shows them, since the toolhead's position changes with every move.
 /// `idle_timeout` says whether Klipper is busy, which a move without homing waits out.
 const SUBSCRIBE_MOVES: &[(&str, &[&str])] = &[
@@ -185,8 +204,8 @@ const SUBSCRIBE_MOVES: &[(&str, &[&str])] = &[
     ("idle_timeout", &["state"]),
 ];
 
-/// Objects subscribed only while Calibration shows: whether Klipper is busy or homed, a pending save, and what says a
-/// calibration is saved or needed, the saved mesh profiles among them.
+/// Objects subscribed only while Calibration shows: whether Klipper is busy or homed, a pending save, what says a
+/// calibration is saved or needed, the saved mesh profiles among them, and Bed screws' results.
 const SUBSCRIBE_CALIBRATION: &[(&str, &[&str])] = &[
     ("idle_timeout", &["state"]),
     ("toolhead", &["homed_axes"]),
@@ -195,6 +214,8 @@ const SUBSCRIBE_CALIBRATION: &[(&str, &[&str])] = &[
     ("vo_printer_warnings", &["warnings"]),
     ("vo_phase_correction", &["supported", "active", "phase", "motors"]),
     ("bed_mesh", &["profiles"]),
+    // Bed screws' results.
+    ("screws_tilt_adjust", &["results"]),
 ];
 
 /// Whether a heater object's history is kept: the heaters the screens list and chart.
@@ -447,9 +468,20 @@ impl Printer {
         self.settings.get(&section).and_then(|s| s.get("max_temp")).and_then(Value::as_f64)
     }
 
+    /// Whether Klipper is ready and has answered this connection's subscription, so commands may act on its status
+    /// (VO UI's `useKlippyReady`). Moonraker says Klipper is ready before that answer comes.
+    pub fn ready(&self) -> bool {
+        self.klippy == Klippy::Ready && !self.unanswered
+    }
+
     /// Whether a print is printing or paused.
     pub fn job_active(&self) -> bool {
         matches!(self.text("print_stats", "state"), "printing" | "paused")
+    }
+
+    /// Whether a print is printing, not paused (VO UI's `usePrinting`).
+    pub fn printing(&self) -> bool {
+        self.text("print_stats", "state") == "printing"
     }
 }
 

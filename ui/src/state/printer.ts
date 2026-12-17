@@ -1,12 +1,11 @@
 import { MoonrakerClient, resolveMoonrakerOrigin, type ConnectionState } from '../moonraker/client'
 import { createStore, useStore } from '../lib/store'
+import { isRecord } from '../lib/json'
 import { readLocal, saveLocal } from '../lib/browser'
 import { misreadGcodeNumber } from '../components/control/gcode'
 import { t } from '../i18n'
 import { START_SPOOL_CHOICE_OBJECT } from './start-spool-choice'
 import { hasCommand } from './klipper-commands'
-
-export { hasCommand }
 
 export type KlippyState = 'startup' | 'ready' | 'error' | 'shutdown' | 'disconnected' | 'unknown'
 // Klipper object status: object name -> field -> value. Values are whatever Klipper reports.
@@ -59,6 +58,13 @@ export type PrinterState = {
 
 export const client = new MoonrakerClient(resolveMoonrakerOrigin())
 
+/**
+ * Where Valve Oil's services beside Moonraker are asked (/vo-status, /vo-addons, /vo-filaments): Valve Oil UI talks only
+ * to the web server that served it. In development the dev server proxies them to the printer or the fake
+ * (vite.config.ts), so the page's own origin is used there too.
+ */
+export const serviceOrigin = () => (import.meta.env.DEV ? location.origin : client.httpBase)
+
 // ---- the last state this browser saw, to start from: a page shows the printer as it last was while Klipper's live
 // state is read again (about a second and a half on a Max 4), as it does while Klipper restarts. Screens draw at
 // once and keep their shape, and what needs Klipper waits for it to be ready. ----
@@ -108,6 +114,7 @@ export function usePrinter<S>(selector: (s: PrinterState) => S): S {
 }
 
 export const useConnected = () => usePrinter((s) => s.conn === 'open')
+export const useKlippyReady = () => usePrinter((s) => s.klippy === 'ready')
 
 /** The revision of one file root's contents, which moves when Moonraker reports a change in that root. */
 export const useFilesRev = (root = 'gcodes') => usePrinter((s) => s.fileRevs[root] ?? 0)
@@ -164,6 +171,7 @@ const SUBSCRIBE = [
   'quad_gantry_level',
   'screws_tilt_adjust',
   'manual_probe',
+  'bed_screws',
   'firmware_retraction',
   'input_shaper',
   'neopixel ',
@@ -259,7 +267,6 @@ function flush() {
 // (DEEP_COMPARISON_MODULES in its webhooks.py), so they merge all the way down, as extra.filament_info needs.
 // Every other object's fields arrive whole.
 const DEEP_MERGE = new Set(['multi_color_controller'])
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 function mergeChanges(prev: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...prev }
   for (const [k, v] of Object.entries(next)) {
@@ -517,6 +524,8 @@ type ProcStat = Record<string, any>
 // time; its live host statistics carry that time as they're sent, which measures the difference.
 let hostClockOffsetSeconds = 0
 export const hostClockOffset = () => hostClockOffsetSeconds
+/** The printer's clock now, in epoch seconds, as Klipper's and Valve Oil's end times count. */
+export const printerNow = () => Date.now() / 1000 + hostClockOffsetSeconds
 
 function hostStats(p: ProcStat, prev: HostStats | null, initial: boolean): HostStats {
   const mr = initial ? p.moonraker_stats?.[p.moonraker_stats.length - 1] : p.moonraker_stats

@@ -50,9 +50,26 @@ function entryIndex() {
   if (fresh) history.replaceState({ ...state, [historyKey]: index }, '', location.href)
   return index
 }
+// A screen with unsaved changes (the macro editor) decides whether a route change goes ahead: it returns true to let it,
+// or false and later calls proceed() to go or stay() to put the address back.
+type LeaveGuard = (proceed: () => void, stay: () => void) => boolean
+let leaveGuard: LeaveGuard | null = null
+export function setLeaveGuard(guard: LeaveGuard | null) {
+  leaveGuard = guard
+}
+
 function changed() {
   const target = location.hash
   const index = entryIndex()
+  if (target !== accepted && leaveGuard) {
+    const originIndex = acceptedIndex
+    const go = () => {
+      accepted = target
+      acceptedIndex = index
+      listeners.forEach((fn) => fn())
+    }
+    if (!leaveGuard(go, () => history.go(originIndex - index))) return
+  }
   if (target !== accepted && current(target) !== 'home') {
     const originIndex = acceptedIndex
     if (!homeLeave(() => { setHomeNavigationCancel(null); accepted = target; acceptedIndex = index; listeners.forEach((fn) => fn()) })) {

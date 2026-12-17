@@ -78,12 +78,18 @@ pub fn target_error(value: f64, range: TargetRange, language: super::i18n::Langu
     }
     if value < range.min {
         return Some(match language {
+            super::i18n::Language::Hungarian => {
+                format!("Adj meg 0-t vagy legalább {} °C-ot.", gcode::number(range.min))
+            }
             super::i18n::Language::English => format!("Enter 0 or at least {} °C.", gcode::number(range.min)),
             super::i18n::Language::Russian => format!("Введите 0 или не менее {} °C.", gcode::number(range.min)),
         });
     }
     if value > range.max {
         return Some(match language {
+            super::i18n::Language::Hungarian => {
+                format!("Adj meg 0-t vagy legfeljebb {} °C-ot.", gcode::number(range.max))
+            }
             super::i18n::Language::English => format!("Enter 0 or at most {} °C.", gcode::number(range.max)),
             super::i18n::Language::Russian => format!("Введите 0 или не более {} °C.", gcode::number(range.max)),
         });

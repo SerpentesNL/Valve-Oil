@@ -39,6 +39,8 @@ const fake = {
   gcode: (fn: (typeof commands)[number]) => commands.push(fn),
   commands: () => {},
   pushConsole: () => {},
+  json: (res: ServerResponse, code: number, body: unknown) => (res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body)), true),
+  scenarioCommand: (command: string, _help: string, fallback: string, apply: (name: string) => string) => commands.push((C, p) => C === command && (apply((p.NAME ?? fallback).toLowerCase()), true)),
 }
 const scenario = (name: string) => {
   commands.forEach((c) => c('VO_FILAMENTS', { NAME: name }))
@@ -169,5 +171,18 @@ describe('the Box pickers', () => {
       ['QFR01', 410],
     ])
     expect(model.withinNozzle(lib.filamentLists.get().database!, 350).map((f) => f.id)).toEqual(['QFA01', 'QFA02', 'QFC20'])
+  })
+
+  it('keep the filaments read before when a read fails for a moment', async () => {
+    scenario('fresh')
+    await lib.loadFilamentLists()
+    const before = lib.filamentLists.get().database
+    expect(before?.length).toBeGreaterThan(0)
+    const shown = location
+    // Nothing answers on port 1, as while the service restarts.
+    vi.stubGlobal('location', { ...shown, origin: 'http://127.0.0.1:1', host: '127.0.0.1:1', href: 'http://127.0.0.1:1/' })
+    await lib.loadFilamentLists(6)
+    vi.stubGlobal('location', shown)
+    expect(lib.filamentLists.get()).toEqual({ database: before, databaseError: true })
   })
 })

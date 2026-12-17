@@ -87,6 +87,9 @@ class BedDry:
         self.bed_target = self.chamber_target = 0.
         # The auxiliary fan's speed before the dry raised it, or None.
         self.fan_restore = None
+        # vo-actor: a dry, which runs only between prints since vo_print_guard
+        # refuses a print start while one runs; sets only the bed and chamber
+        # targets and the auxiliary fan, and moves nothing.
         self.timer = self.reactor.register_timer(self._check)
         self.gcode.register_command("VO_BED_DRY", self.cmd_VO_BED_DRY,
                                     desc=self.cmd_VO_BED_DRY_help)
@@ -95,6 +98,8 @@ class BedDry:
                                     desc=self.cmd_VO_BED_DRY_STOP_help)
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._shutdown)
+        # vo-actor: the idle timeout while a dry runs, between prints; puts
+        # back only the bed and chamber targets it turned off.
         self.printer.register_event_handler("idle_timeout:idle", self._idle)
 
     def _ready(self):

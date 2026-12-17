@@ -8,7 +8,6 @@ const SPEED = 20
 const MESH_MIN = [15, 15]
 const MESH_MAX = [375, 375]
 const BED_SOAK_DIR = 'vo_bed_soak'
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const round = (v, d = 6) => Math.round(v * 10 ** d) / 10 ** d
 
 // A seeded random, so the bed looks the same on every start.
@@ -125,9 +124,8 @@ const COMMANDS = {
 }
 
 export function install(fake) {
-  const { set, pushConsole, rpcError } = fake
+  const { set, pushConsole, rpcError, sleep, homed } = fake
   const st = () => fake.state.status
-  const homed = () => ['x', 'y', 'z'].every((a) => (st().toolhead?.homed_axes ?? '').includes(a))
   const requireHomed = () => {
     if (!homed()) throw rpcError('Must home axis first: 195.000 195.000 30.000 [0.000]')
   }
@@ -193,21 +191,29 @@ export function install(fake) {
     const s = SETTINGS.screws_tilt_adjust
     return [1, 2, 3, 4].map((i) => ({ key: `screw${i}`, xy: s[`screw${i}`], name: s[`screw${i}_name`] }))
   }
+  // Each run alternates between a bed with screws to turn (one level, one 00:11 clockwise, one 01:15 counterclockwise)
+  // and one turned level, so Check again shows both.
+  let screwRuns = 0
   async function screwsTilt() {
     requireHomed()
     await busy(0, async () => {
-      const zs = [2.4612, 2.4398, 2.4875, 2.4521]
+      const zs = screwRuns++ % 2 ? [2.4612, 2.4589, 2.4641, 2.4598] : [2.4612, 2.3387, 3.3362, 2.4566]
       const results = {}
+      for (const [i, s] of screws().entries()) {
+        // The probe's two samples at the screw.
+        for (const dz of [0.0004, -0.0004]) {
+          await sleep(450)
+          pushConsole(`// probe at ${s.xy[0].toFixed(3)},${s.xy[1].toFixed(3)} is z=${(zs[i] + dz).toFixed(6)}`)
+        }
+      }
       pushConsole('// 01:20 means 1 full turn and 20 minutes, CW=clockwise, CCW=counter-clockwise')
       for (const [i, s] of screws().entries()) {
-        await sleep(900)
-        const diff = zs[i] - zs[0]
-        // CW-M4 is 0.7 mm per turn.
-        const turns = Math.abs(diff) / 0.7
-        const full = Math.floor(turns)
-        const minutes = Math.round((turns - full) * 60)
-        const sign = diff < 0 ? 'CCW' : 'CW'
-        results[s.key] = { z: zs[i], sign, adjust: i === 0 ? '00:00' : `${String(full).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`, is_base: i === 0 }
+        // As Klipper works it out for CW-M4, 0.7 mm a turn: a screw below the base turns clockwise.
+        const turns = (zs[0] - zs[i]) / 0.7
+        const full = Math.trunc(Math.abs(turns))
+        const minutes = Math.round((Math.abs(turns) - full) * 60)
+        const sign = turns >= 0 ? 'CW' : 'CCW'
+        results[s.key] = { z: zs[i], sign: i === 0 ? 'CW' : sign, adjust: i === 0 ? '00:00' : `${String(full).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`, is_base: i === 0 }
         pushConsole(i === 0 ? `// ${s.name} (base) : x=${s.xy[0].toFixed(1)}, y=${s.xy[1].toFixed(1)}, z=${zs[i].toFixed(5)}` : `// ${s.name} : x=${s.xy[0].toFixed(1)}, y=${s.xy[1].toFixed(1)}, z=${zs[i].toFixed(5)} : adjust ${sign} ${results[s.key].adjust}`)
       }
       set('screws_tilt_adjust', { error: false, max_deviation: null, results })
@@ -391,9 +397,7 @@ export function install(fake) {
     fake.broadcast('notify_filelist_changed', [{ action: 'modify_file', item: { path: `${BED_SOAK_DIR}/${name}`, root: 'config' } }])
   }
   const fileName = (started, bed, chamber) => {
-    const d = new Date(started * 1000)
-    const p = (n) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-bed${bed}${chamber ? `-chamber${chamber}` : ''}.jsonl`
+    return `${fake.stamp(new Date(started * 1000))}-bed${bed}${chamber ? `-chamber${chamber}` : ''}.jsonl`
   }
   const LIMITS = { speed: 0.002, out_of_line: 0.015, jump: 0.015, bed_wait: 1, chamber_wait: 3 }
   const idleSoak = () => ({

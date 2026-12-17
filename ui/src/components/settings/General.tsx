@@ -4,7 +4,7 @@ import { confirm, Segmented } from '../ui'
 import { attempt, toast } from '../toast'
 import { setTheme, useThemePreference } from '../../lib/theme'
 import { deleteItem, getItem, VALVE_OIL_UI } from '../../state/database'
-import { Row, SettingsCard, TextField, UiToggleRow } from './common'
+import { ColorInput, Row, SettingsCard, TextField, UiToggleRow } from './common'
 import { useUiSetting } from './fluidd'
 import { browserLanguage, LANGUAGES, languageStore, locale, setLanguage, t, type LangChoice } from '../../i18n'
 import { useStore } from '../../lib/store'
@@ -17,12 +17,15 @@ import { pickClock, printerClock } from '../../state/printer-clock'
 import { ICON_MAX_BYTES, iconFileProblem, iconHref, isSvgIcon, PALETTE } from '../../lib/identity'
 import type { MessageKey } from '../../i18n'
 import { previewColor as showPreview, useAccentColor, useCurrentIcon, useIcon } from '../../state/identity'
-import { fmtBytes } from '../../lib/format'
+import { fmtSize } from '../../lib/format'
+import { usePrinter } from '../../state/printer'
 
 export function GeneralSettings() {
   const theme = useThemePreference()
   const [name, setName] = useUiSetting('general.instanceName')
   const model = useStore(valveOil, (s) => s.status?.printer.name ?? '')
+  // Only Trinamic drivers report overheating.
+  const trinamic = usePrinter((s) => s.objects.some((o) => /^tmc\d+ /.test(o)))
 
   return (
     <>
@@ -35,7 +38,7 @@ export function GeneralSettings() {
         <IconRow />
         <LanguageRow />
         <ClockRow />
-        <Row title={t('settings.general.theme')} sub={t('settings.general.theme_sub')}>
+        <Row title={t('settings.general.theme')}>
           <Segmented
             label={t('settings.general.theme')}
             value={theme}
@@ -50,15 +53,15 @@ export function GeneralSettings() {
         <UiToggleRow path="general.confirmOnEstop" title={t('settings.general.confirm_estop')} />
       </SettingsCard>
 
-      <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />} footer={t('settings.general.warnings_footer')}>
+      <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />}>
         <UiToggleRow path="warnings.warnOnCpuThrottled" title={t('settings.general.warn_cpu')} sub={t('settings.general.warn_cpu_sub')} />
-        <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} sub={t('settings.general.warn_drivers_sub')} />
+        {trinamic && <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} />}
       </SettingsCard>
 
       <SettingsCard title="Valve Oil UI" icon={<RotateCcw size={14} />}>
-        <Row title={t('settings.general.reset')} sub={t('settings.general.reset_sub')}>
+        <Row title={t('settings.general.reset')}>
           <button className="btn btn-sm btn-danger" onClick={resetPreferences}>
-            <RotateCcw size={13} /> {t('settings.general.reset_button')}
+            <RotateCcw size={13} /> {t('common.reset')}
           </button>
         </Row>
       </SettingsCard>
@@ -156,7 +159,7 @@ function LanguageRow() {
   const choice = useStore(languageStore, (s) => s.choice)
   const auto = LANGUAGES.find((l) => l.code === browserLanguage())!.name
   return (
-    <Row title={t('settings.general.language')} sub={t('settings.general.language_sub')}>
+    <Row title={t('settings.general.language')}>
       <select className="field w-auto" aria-label={t('settings.general.language')} value={choice} onChange={(e) => void setLanguage(e.target.value as LangChoice)}>
         <option value="auto">{t('settings.general.language_auto', { name: auto })}</option>
         {LANGUAGES.map((l) => (
@@ -187,7 +190,7 @@ function ClockRow() {
     }
   }
   return (
-    <Row title={t('settings.general.clock')} sub={t('settings.general.clock_sub')}>
+    <Row title={t('settings.general.clock')}>
       <select className="field w-auto" aria-label={t('settings.general.clock')} value={clockPick(clock)} disabled={saving} onChange={(e) => void pick(e.target.value as ClockPick)}>
         <option value="zone">{t('settings.general.clock_zone', { example: sample(clock.zone_hours) })}</option>
         <option value="12">{t('settings.general.clock_12', { example: sample(12) })}</option>
@@ -240,7 +243,7 @@ function ColorRow() {
   }, [])
 
   return (
-    <Row title={t('settings.general.color')} sub={t('settings.general.color_sub')}>
+    <Row title={t('common.color')} sub={t('settings.general.color_sub')}>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('settings.general.palette')}>
         {PALETTE.map((p) => {
           const name = t(`settings.general.palette_colors.${p.id}` as MessageKey)
@@ -259,11 +262,9 @@ function ColorRow() {
           )
         })}
       </div>
-      <input
+      <ColorInput
         ref={input}
-        type="color"
-        className="h-8 w-12 cursor-pointer rounded-md border-0 bg-transparent p-0"
-        aria-label={t('settings.general.color')}
+        aria-label={t('common.color')}
         // i18n-ignore: Valve Oil's amber, the default accent
         value={draft ?? color ?? '#f2b05a'}
         onChange={(e) => (setDraft(e.target.value), previewSoon(e.target.value))}
@@ -294,14 +295,14 @@ function IconRow() {
     if (!file) return
     const problem = iconFileProblem(file)
     if (problem === 'type') return toast(t('settings.general.icon_not_svg', { name: file.name }), 'error')
-    if (problem === 'size') return toast(t('settings.general.icon_too_large', { name: file.name, size: fmtBytes(ICON_MAX_BYTES) }), 'error')
+    if (problem === 'size') return toast(t('settings.general.icon_too_large', { name: file.name, size: fmtSize(ICON_MAX_BYTES) }), 'error')
     const text = await file.text()
     if (!isSvgIcon(text) || !(await drawable(iconHref(text)))) return toast(t('settings.general.icon_unreadable', { name: file.name }), 'error')
     await attempt(() => setIcon(text))
   }
 
   return (
-    <Row title={t('settings.general.icon')} sub={t('settings.general.icon_sub', { size: fmtBytes(ICON_MAX_BYTES) })}>
+    <Row title={t('settings.general.icon')} sub={t('settings.general.icon_sub', { size: fmtSize(ICON_MAX_BYTES) })}>
       <img src={shown} alt={t('settings.general.icon_preview')} width={28} height={28} className="h-7 w-7 flex-none object-contain" />
       <button className="btn btn-sm" onClick={() => input.current?.click()}>
         <Upload size={13} /> {t('settings.general.icon_upload')}
@@ -327,7 +328,7 @@ async function resetPreferences() {
   const ok = await confirm({
     title: t('settings.general.reset'),
     body: t('settings.general.reset_confirm'),
-    confirm: t('settings.general.reset_button'),
+    confirm: t('common.reset'),
     danger: true,
   })
   if (!ok) return

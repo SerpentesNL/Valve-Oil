@@ -5,7 +5,7 @@
 const STAGE_SECONDS = 4
 
 export function install(fake) {
-  const { set, state } = fake
+  const { set, state, sleep } = fake
   let run = 0
 
   fake.status((status) => {
@@ -13,8 +13,6 @@ export function install(fake) {
   })
 
   const report = (stages, current, details) => set('vo_start_stages', { stages, current, details })
-  const running = () => ['printing', 'paused'].includes(state.status.print_stats.state)
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   async function start(id) {
     const slot = String(state.status.save_variables?.variables?.value_t0 ?? 'slot0')
@@ -31,7 +29,7 @@ export function install(fake) {
       report(stages, i, { ...details })
       for (let s = 0; s < STAGE_SECONDS || state.status.print_stats.state === 'paused'; s++) {
         await sleep(1000)
-        if (id !== run || !running()) return report([], -1, {})
+        if (id !== run || !fake.printing()) return report([], -1, {})
       }
     }
     report([], -1, {})

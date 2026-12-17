@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
-import { usePrinter } from './printer'
+import { useMemo } from 'react'
+import { useTicking } from '../lib/browser'
+import { printerNow, usePrinter, type PrinterState } from './printer'
 import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
-import type { FileMeta } from './files'
+import type { FileMeta, HistoryJob } from './files'
 import { startStages } from './start-stages'
 import { startSpoolChoicePending } from './start-spool-choice'
 import { runoutStatus } from './runout'
 import { pauseReason } from './pause-reason'
+import { autoCancelled } from './step-loss'
+
+/** The step-loss monitor cancelled this job at its start. */
+export function useAutoCancelled(job: HistoryJob | undefined) {
+  return usePrinter((s) => job != null && s.klippy === 'ready' && autoCancelled(s.status, job))
+}
 
 /** The print start's stages while one is under way, else null. */
 export function useStartStages() {
@@ -100,6 +107,19 @@ export function usePrinting() {
   return usePrinter((s) => s.status.print_stats?.state === 'printing')
 }
 
+/**
+ * The running or paused print, as its file and when it started by this page's clock (print_stats counts total_duration
+ * from the start, pauses included), or null between prints. Two prints of one file start at different times.
+ */
+export function printIdentity(s: PrinterState): { filename: string; start: number } | null {
+  const ps = s.status.print_stats
+  if (!isActive(ps?.state) || !ps?.filename) return null
+  return { filename: ps.filename as string, start: Date.now() / 1000 - ((ps.total_duration as number | undefined) ?? 0) }
+}
+
+/** Whether two printIdentity readings are the same print, allowing for status updates a few seconds apart. */
+export const samePrint = (a: ReturnType<typeof printIdentity>, b: ReturnType<typeof printIdentity>) => !!a && !!b && a.filename === b.filename && Math.abs(a.start - b.start) < 10
+
 /** True while a print is running or paused. */
 export function useJobActive() {
   return usePrinter((s) => isActive(s.status.print_stats?.state))
@@ -118,12 +138,6 @@ export function useBedDryHome() {
 /** A dry's seconds left, from the clock at each render, which runs again every 15 seconds while it dries. */
 export function useBedDryLeft(): number | null {
   const dry = useBedDry()
-  const [, tick] = useState(0)
-  const running = dry != null
-  useEffect(() => {
-    if (!running) return
-    const t = setInterval(() => tick((n) => n + 1), 15_000)
-    return () => clearInterval(t)
-  }, [running])
-  return dry ? bedDryLeft(dry, Date.now() / 1000) : null
+  useTicking(dry != null, 15_000)
+  return dry ? bedDryLeft(dry, printerNow()) : null
 }

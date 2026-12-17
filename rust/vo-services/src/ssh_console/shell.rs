@@ -120,9 +120,7 @@ pub fn write_integration() -> Option<PathBuf> {
     let path = dir.join(INTEGRATION);
     let profile = paths::host("/etc/profile");
     let text = integration_script(&profile.to_string_lossy());
-    let temporary = dir.join(format!("{INTEGRATION}.tmp"));
-    fs::write(&temporary, text).ok()?;
-    fs::rename(&temporary, &path).ok()?;
+    vo_common::files::replace(&path, text.as_bytes(), 0o644).ok()?;
     Some(path)
 }
 

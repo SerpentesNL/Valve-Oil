@@ -1,10 +1,10 @@
 import { readLocal, saveLocal } from '../../../lib/browser'
+import { isRecord as object } from '../../../lib/json'
 import { overlaps, validRect } from './geometry'
 import { builtIn } from './templates'
 import { HOME_GRID, REQUIRED, SIZES, WIDGET_IDS, type HomeRecord, type HomeView, type Panel, type Rect, type ViewName, type WidgetId } from './types'
 
 export const HOME_KEY = 'vo-home-layout-v1'
-const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const keys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).every((key) => allowed.includes(key))
 const widget = (id: unknown): id is WidgetId => typeof id === 'string' && WIDGET_IDS.includes(id as WidgetId)
 const viewName = (name: unknown): name is ViewName => name === 'normal' || name === 'compact'

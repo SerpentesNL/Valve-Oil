@@ -1,4 +1,4 @@
-import { VALVE_OIL_UI, useDbItem } from './database'
+import { useCheckedItem } from './database'
 
 // The VO screen's own settings, kept in Moonraker's database in Valve Oil UI's namespace so the VO screen and VO UI
 // read and write the same values: `vo_screen.brightness`, the backlight in percent, `vo_screen.sleep_minutes`, how
@@ -53,31 +53,16 @@ export function caselightSleep(value: unknown): boolean {
 }
 
 /** The VO screen's brightness and its setter. */
-export function useVoScreenBrightness(): [number, (v: number) => Promise<void>, boolean] {
-  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, BRIGHTNESS_KEY, BRIGHTNESS_DEFAULT)
-  return [brightness(stored), (v: number) => save(brightness(v)), loaded]
-}
+export const useVoScreenBrightness = () => useCheckedItem(BRIGHTNESS_KEY, brightness)
 
 /** The VO screen's sleep time and its setter. */
-export function useVoScreenSleep(): [SleepMinutes, (v: SleepMinutes) => Promise<void>, boolean] {
-  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, SLEEP_KEY, SLEEP_DEFAULT)
-  return [sleepMinutes(stored), (v: SleepMinutes) => save(sleepMinutes(v)), loaded]
-}
+export const useVoScreenSleep = () => useCheckedItem(SLEEP_KEY, sleepMinutes)
 
 /** Whether the VO screen may sleep during prints and its setter. */
-export function useVoScreenSleepDuringPrint(): [boolean, (v: boolean) => Promise<void>, boolean] {
-  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, SLEEP_DURING_PRINT_KEY, SLEEP_DURING_PRINT_DEFAULT)
-  return [sleepDuringPrint(stored), (v: boolean) => save(sleepDuringPrint(v)), loaded]
-}
+export const useVoScreenSleepDuringPrint = () => useCheckedItem(SLEEP_DURING_PRINT_KEY, sleepDuringPrint)
 
 /** The VO screen's screensaver and its setter. */
-export function useVoScreenSaver(): [Screensaver, (v: Screensaver) => Promise<void>, boolean] {
-  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, SCREENSAVER_KEY, SCREENSAVER_DEFAULT)
-  return [screensaver(stored), (v: Screensaver) => save(screensaver(v)), loaded]
-}
+export const useVoScreenSaver = () => useCheckedItem(SCREENSAVER_KEY, screensaver)
 
 /** Whether sleeping turns `output_pin caselight` off and its setter. */
-export function useVoScreenCaselightSleep(): [boolean, (v: boolean) => Promise<void>, boolean] {
-  const [stored, save, loaded] = useDbItem<unknown>(VALVE_OIL_UI, CASELIGHT_SLEEP_KEY, CASELIGHT_SLEEP_DEFAULT)
-  return [caselightSleep(stored), (v: boolean) => save(caselightSleep(v)), loaded]
-}
+export const useVoScreenCaselightSleep = () => useCheckedItem(CASELIGHT_SLEEP_KEY, caselightSleep)

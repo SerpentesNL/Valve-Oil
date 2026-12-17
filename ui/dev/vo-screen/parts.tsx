@@ -22,6 +22,7 @@ import {
   Box,
   SlidersHorizontal,
   Pause,
+  Shapes,
   X,
 } from 'lucide-react'
 import { HeaterTile, Spool } from './main'
@@ -249,13 +250,38 @@ function HeroMap() {
   )
 }
 
-/** The print card as chosen: the slicer's picture filling up, the numbers beside it, the live tiles, the buttons. */
-export function PrintCard() {
+/** Where the print card offers Objects, for choosing one (`print-objects`). */
+type ObjectsAt = 'none' | 'button' | 'chip' | 'picture'
+
+/** The print card as chosen: the slicer's picture filling up, the numbers beside it, the live tiles, the buttons, and
+ * Objects by the title when the file defines objects (`print-objects` B, chosen 2026-12-16). */
+export function PrintCard({ objects = 'chip' }: { objects?: ObjectsAt } = {}) {
+  const thumb = <ThumbFill src={STAND} frac={128 / 272} size={150} top={0.19} bottom={0.93} />
   return (
     <div className="card flex h-full flex-col gap-3 p-4!">
-      <PrintTitle />
+      {objects === 'chip' ? (
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[20px] font-bold">headphone_stand</div>
+            <div className="text-[14px] text-ink-2">PLA from Box 1 · 1B</div>
+          </div>
+          <button className="btn h-[44px] gap-2! px-3! text-[15px]!"><Shapes size={18} /> Objects <span className="num text-ink-3">3</span></button>
+          <Spool color="#f2f2f2" size={40} />
+        </div>
+      ) : (
+        <PrintTitle />
+      )}
       <div className="flex gap-4">
-        <ThumbFill src={STAND} frac={128 / 272} size={150} top={0.19} bottom={0.93} />
+        {objects === 'picture' ? (
+          <div className="relative flex-none">
+            {thumb}
+            <div className="absolute right-1.5 bottom-1.5 left-1.5 flex h-[34px] items-center justify-center gap-1.5 rounded-lg bg-[rgba(10,12,16,0.82)] text-[14px] font-semibold shadow-[inset_0_0_0_1px_var(--line-strong)]">
+              <Shapes size={16} /> 3 objects
+            </div>
+          </div>
+        ) : (
+          thumb
+        )}
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
           <div className="flex items-baseline gap-1.5">
             <span className="num text-[52px] leading-none font-bold">47</span>
@@ -267,11 +293,29 @@ export function PrintCard() {
         </div>
       </div>
       <LiveTiles />
-      <div className="mt-auto grid grid-cols-3 gap-3">
-        <button className="btn h-[52px] text-[16px]!"><Pause size={20} /> Pause</button>
-        <button className="btn h-[52px] text-[16px]!"><SlidersHorizontal size={20} /> Tune</button>
-        <button className="btn btn-danger h-[52px] text-[16px]!"><X size={20} /> Cancel</button>
-      </div>
+      {objects === 'button' ? (
+        <div className="mt-auto grid grid-cols-4 gap-2">
+          <button className="btn h-[52px] gap-1.5! px-1! text-[15px]!"><Pause size={18} /> Pause</button>
+          <button className="btn h-[52px] gap-1.5! px-1! text-[15px]!"><SlidersHorizontal size={18} /> Tune</button>
+          <button className="btn h-[52px] gap-1.5! px-1! text-[15px]!"><Shapes size={18} /> Objects</button>
+          <button className="btn btn-danger h-[52px] gap-1.5! px-1! text-[15px]!"><X size={18} /> Cancel</button>
+        </div>
+      ) : (
+        <div className="mt-auto grid grid-cols-3 gap-3">
+          <button className="btn h-[52px] text-[16px]!"><Pause size={20} /> Pause</button>
+          <button className="btn h-[52px] text-[16px]!"><SlidersHorizontal size={20} /> Tune</button>
+          <button className="btn btn-danger h-[52px] text-[16px]!"><X size={20} /> Cancel</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The print card at its size on the panel, for `print-objects`. */
+function CardAt({ objects }: { objects?: ObjectsAt }) {
+  return (
+    <div className="h-[400px] w-[448px]">
+      <PrintCard objects={objects} />
     </div>
   )
 }
@@ -917,6 +961,16 @@ function TabsAccent() {
 
 type Option = { key: string; label: string; el: () => ReactNode }
 export const CHOICES: Record<string, { title: string; cols: number; options: Option[] }> = {
+  'print-objects': {
+    title: 'Printing: Objects on the print card, shown only when the file defines objects',
+    cols: 2,
+    options: [
+      { key: 'Now', label: 'Before, Objects only under Tune', el: () => <CardAt objects="none" /> },
+      { key: 'A', label: 'A fourth button beside Tune', el: () => <CardAt objects="button" /> },
+      { key: 'B', label: 'A button by the title, like VO UI’s Objects chip (chosen)', el: () => <CardAt objects="chip" /> },
+      { key: 'C', label: "On the slicer's picture, tap it to open Objects", el: () => <CardAt objects="picture" /> },
+    ],
+  },
   'print-hero': {
     title: 'Printing: the top of the print card',
     cols: 2,

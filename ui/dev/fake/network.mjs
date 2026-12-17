@@ -1,10 +1,11 @@
 // Settings → Network and Password: Valve Oil's status service at /vo-status/api/wifi, /vo-status/api/wifi-scan,
-// /vo-status/api/wifi-join, and /vo-status/api/password (rust/vo-services/src/status/wifi.rs Wifi, running
+// /vo-status/api/wifi-join, /vo-status/api/wifi-power, and /vo-status/api/password (rust/vo-services/src/status/wifi.rs Wifi, running
 // installer/runtime/wifi_scan.py and wifi_join.py as root, and change_password). Pick the printer's network with `--wifi <scenario>`, or switch at runtime with
 // `VO_WIFI NAME=<scenario>`:
 //
 //   wifi           on Wi-Fi, Ethernet unplugged; a scan finds a few networks, one named with a colon (the default)
 //   ethernet       on Ethernet with a Wi-Fi adapter not connected to any network
+//   off            on Ethernet with Wi-Fi turned off
 //   no-adapter     on Ethernet, without a Wi-Fi adapter
 //   no-ethernet    on Wi-Fi, on a printer with no Ethernet port an operator can reach, like the Smart 5
 //   root-refused   on Wi-Fi; a scan fails because systemd-run can't start it as root
@@ -14,11 +15,14 @@
 // about 5 seconds, and every network's password is `valve-oil-1`. Neighbours turns out to be out of range and
 // ☕ Kitchen never answers, so those joins fail. On Wi-Fi the printer doesn't answer the Wi-Fi requests while it joins,
 // as a page that reaches it over Wi-Fi loses it, and after a join the printer is on the new network. The qidi
-// password starts as QIDI's default, `qiditech`; a change takes about a second, and in `root-refused` it fails.
+// password starts as QIDI's default, `qiditech`; a change takes about a second, and in `root-refused` it fails. Wi-Fi
+// turns off only on Ethernet, as the service refuses it otherwise, and about 3 seconds after it's turned on it's
+// connected to Workshop:2G.
 
-const SCENARIOS = ['wifi', 'ethernet', 'no-adapter', 'no-ethernet', 'root-refused', 'absent']
+const SCENARIOS = ['wifi', 'ethernet', 'off', 'no-adapter', 'no-ethernet', 'root-refused', 'absent']
 const SCAN_MS = 3000
 const JOIN_MS = 5000
+const CONNECT_MS = 3000
 const JOIN_PASSWORD = 'valve-oil-1'
 const JOIN_ERRORS = {
   wrong_password: "The network didn't accept the password.",
@@ -41,6 +45,7 @@ const BLOCKERS = {
   no_wifi_adapter: 'this printer has no Wi-Fi adapter',
   printing: 'a print is running or paused',
 }
+const ETHERNET_ADDRESS = '192.168.1.167'
 
 export function install(fake) {
   let scenario = 'wifi'
@@ -51,12 +56,16 @@ export function install(fake) {
   let joined = null
   // A join on Wi-Fi took the printer off the page's network.
   let away = false
+  // QIDI's Wi-Fi switch, and whether Wi-Fi is connected to a network.
+  let enabled = true
+  let connected = false
 
   const iso = (date = new Date()) => date.toISOString().replace(/\.\d+Z$/, 'Z')
-  const printing = () => ['printing', 'paused'].includes(fake.state.status.print_stats?.state)
+  const { printing } = fake
   // The page reaches the printer over Wi-Fi in these; over Ethernet in the others.
   const startsOnWifi = () => scenario === 'wifi' || scenario === 'root-refused'
-  const onWifi = () => joined != null || startsOnWifi()
+  const onWifi = () => enabled && (joined != null || connected)
+  const ethernetUp = () => scenario !== 'no-ethernet' && !startsOnWifi()
   const adapter = () => scenario !== 'no-adapter'
   const current = () => (joined ? { ...NETWORKS.find((n) => n.ssid === joined) } : onWifi() ? { ...NETWORKS[0] } : null)
 
@@ -68,14 +77,17 @@ export function install(fake) {
     join = { state: 'idle', ssid: null, started_at: null, finished_at: null, outcome: null, error: null, address: null }
     joined = null
     away = false
+    enabled = scenario !== 'off'
+    connected = startsOnWifi()
   }
 
   const body = () => {
-    const codes = [scan.state === 'scanning' ? 'scan_running' : null, join.state === 'joining' ? 'join_running' : null, adapter() ? null : 'no_wifi_adapter', printing() ? 'printing' : null].filter(Boolean)
+    const codes = [scan.state === 'scanning' ? 'scan_running' : null, join.state === 'joining' ? 'join_running' : null, switching ? 'switch_running' : null, adapter() ? null : 'no_wifi_adapter', printing() ? 'printing' : null].filter(Boolean)
     return {
       adapter: adapter(),
+      enabled: adapter() ? enabled : null,
       wifi: adapter() ? { present: true, up: onWifi(), address: joined ? '192.168.7.42' : onWifi() ? '192.168.1.166' : null } : { present: false, up: false, address: null },
-      ethernet: scenario === 'no-ethernet' ? { present: false, up: false, address: null } : { present: true, up: !startsOnWifi(), address: startsOnWifi() ? null : '192.168.1.167' },
+      ethernet: scenario === 'no-ethernet' ? { present: false, up: false, address: null } : { present: true, up: ethernetUp(), address: ethernetUp() ? ETHERNET_ADDRESS : null },
       scan,
       join,
       scan_allowed: codes.length === 0,
@@ -83,7 +95,8 @@ export function install(fake) {
     }
   }
 
-  const send = (res, code, answer) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(answer))
+  let switching = false
+  const send = fake.json
 
   let password = 'qiditech'
   let changing = false
@@ -110,7 +123,7 @@ export function install(fake) {
     if (weak) return send(res, 400, { error: weak, code: 'weak_password' })
     if (changing) return send(res, 409, { error: 'A password change is already running.', code: 'password_change_running' })
     changing = true
-    await new Promise((resolve) => setTimeout(resolve, PASSWORD_MS))
+    await fake.sleep(PASSWORD_MS)
     changing = false
     if (request.current !== password) return send(res, 403, { error: 'The current password is wrong.', code: 'wrong_password' })
     if (scenario === 'root-refused') return send(res, 500, { error: ROOT_REFUSED, code: 'failed' })
@@ -120,12 +133,13 @@ export function install(fake) {
   })
 
   fake.http(async (req, res, path) => {
-    if (path !== '/vo-status/api/wifi' && path !== '/vo-status/api/wifi-scan' && path !== '/vo-status/api/wifi-join') return false
+    if (!['/vo-status/api/wifi', '/vo-status/api/wifi-scan', '/vo-status/api/wifi-join', '/vo-status/api/wifi-power'].includes(path)) return false
     // The core answers for the status service while it's away.
     if (fake.statusServiceDown) return false
     if (away) return res.destroy()
     if (scenario === 'absent') return send(res, 404, { error: 'Not found.' })
     if (path.endsWith('/wifi-join')) return joinRoute(req, res)
+    if (path.endsWith('/wifi-power')) return powerRoute(req, res)
     if (path.endsWith('/wifi')) return req.method === 'GET' ? send(res, 200, body()) : send(res, 405, { error: 'Use GET.' })
     if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
     if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
@@ -187,13 +201,42 @@ export function install(fake) {
     return send(res, 202, answer)
   }
 
-  fake.gcode((C, p) => {
-    if (C !== 'VO_WIFI') return false
-    apply((p.NAME ?? 'wifi').toLowerCase())
-    fake.pushConsole(`// Wi-Fi: ${scenario}`)
-    return true
-  })
-  fake.commands({ VO_WIFI: `Fake: switch the printer's network to a scenario (NAME=${SCENARIOS.join('|')})` })
+  const powerRoute = async (req, res) => {
+    if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
+    if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    let request
+    try {
+      request = JSON.parse(raw || '{}')
+    } catch {
+      request = null
+    }
+    if (typeof request?.enabled !== 'boolean' || Object.keys(request).length !== 1) return send(res, 400, { error: 'Expected {"enabled": true} or {"enabled": false}.' })
+    const on = request.enabled
+    const now = body()
+    const blocked = [...now.blocked_by]
+    if (!on && !now.ethernet.up) blocked.push({ code: 'no_ethernet', message: "the printer isn't connected over Ethernet" })
+    if (blocked.length) return send(res, 409, { error: `Wi-Fi can't be turned ${on ? 'on' : 'off'} now: ${blocked.map((b) => b.message).join('; ')}.`, blocked_by: blocked })
+    switching = true
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    switching = false
+    enabled = on
+    const mine = generation
+    if (on) {
+      setTimeout(() => {
+        if (generation === mine && enabled) connected = true
+      }, CONNECT_MS)
+    } else {
+      connected = false
+      joined = null
+      scan = { state: 'idle', started_at: null, finished_at: null, error: null, current: null, networks: [] }
+    }
+    fake.pushConsole(`// Wi-Fi: turned ${on ? 'on' : 'off'}`)
+    return send(res, 200, body())
+  }
+
+  fake.scenarioCommand('VO_WIFI', `Fake: switch the printer's network to a scenario (NAME=${SCENARIOS.join('|')})`, 'wifi', (name) => (apply(name), `Wi-Fi: ${scenario}`))
 
   apply(fake.args.wifi ?? 'wifi')
 }

@@ -1,18 +1,22 @@
-// Settings → Network: how the printer is connected, the Wi-Fi networks it sees, and joining one, from Valve Oil's status
-// service (GET api/wifi, POST api/wifi-scan, POST api/wifi-join). The scan and the join go through the wpa_supplicant
-// QIDI's firmware runs, so they agree with QIDI's own Wi-Fi page, and are refused during a print. A join keeps the
-// printer on its network until the new one works, and the page may lose the printer meanwhile: it keeps asking, and
-// shows the outcome once the printer answers again. The password stays in the form until it's sent, and is cleared
-// after.
+// Settings → Network: how the printer is connected, turning Wi-Fi on and off, the Wi-Fi networks it sees, and joining
+// one, from Valve Oil's status service (GET api/wifi, POST api/wifi-scan, POST api/wifi-join, POST api/wifi-power). The
+// scan, the join, and the switch go through the wpa_supplicant QIDI's firmware runs and QIDI's own Wi-Fi switch, so they
+// agree with QIDI's Wi-Fi page, and are refused during a print. Wi-Fi is offered off only while the printer is on
+// Ethernet, so the switch can't take it off the network. A join keeps the printer on its network until the new one
+// works, and the page may lose the printer meanwhile. It keeps asking, and shows the outcome once the printer answers
+// again. The password stays in the form until it's sent, and is cleared after.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { EthernetPort, Lock, RefreshCw, Wifi, WifiHigh, WifiLow, WifiOff, WifiZero } from 'lucide-react'
-import { Card, Empty, Loading, Notice, Spinner } from '../ui'
+import { Card, Empty, Loading, Notice, Spinner, Toggle } from '../ui'
+import { usePageVisible } from '../visibility'
 import { statusRequest } from '../../state/valve-oil'
 import { errorText } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
-import { joinable, parseWifi, WIFI_BLOCKERS, WIFI_POLL_MS, wifiBand, wifiBars, wifiPasswordProblem, type NetworkLink, type WifiBlocker, type WifiJoin, type WifiNetwork, type WifiStatus } from './wifi'
-import { Row, SettingsCard } from './common'
+import { joinable, parseWifi, showWifiSwitch, WIFI_BLOCKERS, WIFI_CONNECT_MS, WIFI_POLL_MS, wifiBand, wifiBars, wifiPasswordProblem, type NetworkLink, type WifiBlocker, type WifiJoin, type WifiNetwork, type WifiStatus } from './wifi'
+import { CardFooter, Row, SettingsCard, WaitingCard } from './common'
+import { useStatusRead } from './status-read'
 import { t, type MessageKey } from '../../i18n'
+import { tr } from '../../i18n/rich'
 
 // After this many failed asks in a row while a join runs (two minutes), the printer is asked less often.
 const LOST_SLOW_AFTER = 60
@@ -25,13 +29,7 @@ function blockedText(blockedBy: WifiBlocker[]) {
 }
 
 export function NetworkSettings() {
-  const [wifi, setWifi] = useState<WifiStatus | null>(null)
-  const [loaded, setLoaded] = useState(false)
-  // An older Valve Oil, whose status service doesn't list networks.
-  const [absent, setAbsent] = useState(false)
-  const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
-  const [failures, setFailures] = useState(0)
   // The network whose join form is open.
   const [choosing, setChoosing] = useState<string | null>(null)
   // The page couldn't reach the printer while a join it started was running.
@@ -39,29 +37,16 @@ export function NetworkSettings() {
   // The finished join whose outcome was closed.
   const [dismissed, setDismissed] = useState<string | null>(null)
   const scannedOnOpen = useRef(false)
+  // absent: an older Valve Oil, whose status service doesn't list networks.
+  const { value: wifi, setValue: setWifi, loaded, absent, error, setError, failures, load } = useStatusRead('/wifi', parseWifi, { onAnswer: () => setLost(false) })
+  // Wi-Fi is being turned on or off.
+  const [switching, setSwitching] = useState(false)
+  // When Wi-Fi was turned on, until it connects or WIFI_CONNECT_MS passes.
+  const [connectingSince, setConnectingSince] = useState<number | null>(null)
+  // The printer's Ethernet address, after Wi-Fi was turned off under a page that reached it over Wi-Fi.
+  const [movedTo, setMovedTo] = useState<string | null>(null)
 
   const joining = wifi?.join.state === 'joining'
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const parsed = parseWifi(await statusRequest('/wifi', 'GET', signal))
-      if (signal?.aborted) return
-      setAbsent(false)
-      setLost(false)
-      if (parsed) {
-        setWifi(parsed)
-        setError('')
-      } else setAbsent(true)
-    } catch (e) {
-      if (signal?.aborted) return
-      if (e instanceof VoStatusRequestError && e.status === 404) setAbsent(true)
-      else {
-        setError(errorText(e))
-        setFailures((n) => n + 1)
-      }
-    }
-    setLoaded(true)
-  }, [])
 
   const scan = useCallback(async () => {
     setStarting(true)
@@ -95,31 +80,55 @@ export function NetworkSettings() {
     [load],
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    load(controller.signal)
-    return () => controller.abort()
-  }, [load])
+  /** Turns Wi-Fi on or off; after turning it on, waits for it to connect before scanning. */
+  const power = useCallback(
+    async (enabled: boolean) => {
+      if (!wifi) return
+      setError('')
+      setSwitching(true)
+      // A page that reaches the printer over Wi-Fi loses it when Wi-Fi goes off, maybe before the answer comes.
+      const viaWifi = !enabled && wifi.wifi.address != null && window.location.hostname === wifi.wifi.address ? wifi.ethernet.address : null
+      try {
+        const parsed = parseWifi(await statusRequest('/wifi-power', 'POST', undefined, { enabled }))
+        if (parsed) setWifi(parsed)
+        if (viaWifi) setMovedTo(viaWifi)
+        if (enabled) setConnectingSince(Date.now())
+      } catch (e) {
+        if (viaWifi && e instanceof VoStatusRequestError && e.status === 0) setMovedTo(viaWifi)
+        else setError(errorText(e))
+        if (e instanceof VoStatusRequestError && e.status === 409) load()
+      } finally {
+        setSwitching(false)
+      }
+    },
+    [wifi, load],
+  )
 
-  // The first time the section opens with no list yet, it scans.
+  // The first time the section opens with Wi-Fi on and no list yet, it scans.
   useEffect(() => {
-    if (!wifi || scannedOnOpen.current) return
+    if (!wifi || scannedOnOpen.current || wifi.enabled === false || connectingSince != null) return
     scannedOnOpen.current = true
     if (wifi.scan.state === 'idle' && wifi.scanAllowed) scan()
-  }, [wifi, scan])
+  }, [wifi, scan, connectingSince])
+
+  // Once Wi-Fi turned on has connected, or the wait is over, it scans.
+  useEffect(() => {
+    if (connectingSince == null || !wifi) return
+    const connected = wifi.wifi.up && wifi.wifi.address != null
+    if (!connected && Date.now() - connectingSince < WIFI_CONNECT_MS) return
+    setConnectingSince(null)
+    scannedOnOpen.current = true
+    if (wifi.scanAllowed) scan()
+  }, [wifi, connectingSince, scan])
 
   // While a scan or a join runs, ask again every 2 seconds until it finishes, while the tab is shown. A join may take
   // the printer off the network this page reaches it on, so failures then mean it's away, not that something broke;
   // after two minutes away it's asked every 10 seconds.
   const scanning = wifi?.scan.state === 'scanning'
-  const [shown, setShown] = useState(() => !document.hidden)
+  const shown = usePageVisible()
+  const connecting = connectingSince != null
   useEffect(() => {
-    const on = () => setShown(!document.hidden)
-    document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
-  }, [])
-  useEffect(() => {
-    if (!scanning && !joining) return
+    if (!scanning && !joining && !connecting) return
     if (joining && failures > 0) setLost(true)
     if (!shown) return
     const controller = new AbortController()
@@ -128,13 +137,13 @@ export function NetworkSettings() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [scanning, joining, wifi, failures, load, shown])
+  }, [scanning, joining, connecting, wifi, failures, load, shown])
 
   if (absent)
     return (
-      <Card title={t('settings.network.title')} icon={<Wifi size={14} />}>
-        <p className="m-0 text-ink-2">{t('settings.network.needs_newer')}</p>
-      </Card>
+      <WaitingCard title={t('settings.network.title')} icon={<Wifi size={14} />} waiting={false}>
+        {t('settings.network.needs_newer')}
+      </WaitingCard>
     )
   if (!loaded)
     return (
@@ -144,12 +153,15 @@ export function NetworkSettings() {
     )
 
   const busy = scanning || starting
+  const off = wifi?.enabled === false
   const finished = wifi && (wifi.join.state === 'joined' || wifi.join.state === 'failed') && wifi.join.finished_at !== dismissed ? wifi.join : null
   return (
     <>
       <SettingsCard title={t('settings.network.connection')} icon={<EthernetPort size={14} />}>
-        <Row title={t('settings.network.wifi')} sub={wifi ? wifiLinkText(wifi) : undefined}>
-          {wifi?.scan.current && <SignalIcon signal={wifi.scan.current.signal} />}
+        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('settings.network.connecting') : wifiLinkText(wifi)) : undefined}>
+          {wifi?.scan.current && !off && <SignalIcon signal={wifi.scan.current.signal} />}
+          {switching && <Spinner size={14} />}
+          {wifi && showWifiSwitch(wifi) && <Toggle checked={wifi.enabled === true} disabled={switching || !wifi.scanAllowed} label={t('settings.network.wifi')} onChange={power} />}
         </Row>
         {/* A printer with no Ethernet port an operator can reach, such as the Smart 5, shows no Ethernet. */}
         {wifi?.ethernet.present && <Row title={t('settings.network.ethernet')} sub={linkText(wifi.ethernet)} />}
@@ -159,7 +171,7 @@ export function NetworkSettings() {
         title={t('settings.network.networks')}
         icon={<Wifi size={14} />}
         aside={
-          wifi?.adapter ? (
+          wifi?.adapter && !off ? (
             <button className="btn btn-sm" disabled={busy || !wifi.scanAllowed} onClick={scan}>
               {busy ? <Spinner size={13} /> : <RefreshCw size={13} />} {t('settings.network.scan')}
             </button>
@@ -167,6 +179,11 @@ export function NetworkSettings() {
         }
       >
         <div className="grid gap-2.5">
+          {movedTo && (
+            <Notice tone="info" onClose={() => setMovedTo(null)}>
+              {tr('settings.network.moved', { address: <a href={`${window.location.protocol}//${movedTo}${window.location.pathname}`}>{movedTo}</a> })}
+            </Notice>
+          )}
           {wifi && joining && <JoiningNotice join={wifi.join} lost={lost} />}
           {finished && <JoinOutcome join={finished} onClose={() => setDismissed(finished.finished_at)} />}
           {wifi && !wifi.scanAllowed && !busy && !joining && wifi.blockedBy.length > 0 && <div className="text-[12.5px] text-ink-3">{blockedText(wifi.blockedBy)}</div>}
@@ -175,8 +192,10 @@ export function NetworkSettings() {
               {error}
             </Notice>
           )}
-          {wifi?.scan.state === 'failed' && <Notice tone="warn">{t('settings.network.scan_failed', { error: wifi.scan.error ?? '' })}</Notice>}
-          {wifi && wifi.scan.networks.length > 0 ? (
+          {wifi?.scan.state === 'failed' && !off && <Notice tone="warn">{t('settings.network.scan_failed', { error: wifi.scan.error ?? '' })}</Notice>}
+          {off ? (
+            <Empty>{t('settings.network.wifi_off')}</Empty>
+          ) : wifi && wifi.scan.networks.length > 0 ? (
             <ul className="m-0 grid list-none divide-y divide-line p-0" aria-busy={busy}>
               {wifi.scan.networks.map((network) => (
                 <NetworkRow
@@ -198,7 +217,7 @@ export function NetworkSettings() {
           ) : null}
           {busy && wifi && wifi.scan.networks.length > 0 && <div className="shimmer text-[12px] text-ink-3">{t('settings.network.scanning')}</div>}
         </div>
-        {wifi?.adapter && <div className="mt-3 border-t border-line pt-2.5 text-[12px] text-ink-3">{t('settings.network.join.footer')}</div>}
+        {wifi?.adapter && !off && <CardFooter>{t('settings.network.join.footer')}</CardFooter>}
       </Card>
     </>
   )
@@ -232,6 +251,7 @@ function JoinOutcome({ join, onClose }: { join: WifiJoin; onClose: () => void })
 
 function wifiLinkText(wifi: WifiStatus) {
   if (!wifi.adapter) return t('settings.network.no_adapter')
+  if (wifi.enabled === false) return t('settings.network.off')
   const current = wifi.scan.current
   if (current && wifi.wifi.address) return t('settings.network.connected_to_at', { ssid: current.ssid, address: wifi.wifi.address })
   if (current) return t('settings.network.connected_to', { ssid: current.ssid })
@@ -270,7 +290,7 @@ function NetworkRow({ network, canJoin, choosing, onChoose, onJoin }: NetworkRow
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate font-medium">{network.ssid}</span>
-            {network.current && <span className="pill tone-good py-0.5!">{t('settings.network.current')}</span>}
+            {network.current && <span className="pill tone-good pill-sm">{t('settings.network.current')}</span>}
           </div>
           {details && <div className="text-[12.5px] text-ink-3">{details}</div>}
         </div>

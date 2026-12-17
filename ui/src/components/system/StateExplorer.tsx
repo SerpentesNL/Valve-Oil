@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Search } from 'lucide-react'
-import { Empty } from '../ui'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { Empty, SearchField } from '../ui'
 import { toast } from '../toast'
-import { client, partlySubscribed, usePrinter, type Status } from '../../state/printer'
+import { client, partlySubscribed, useKlippyReady, usePrinter, type Status } from '../../state/printer'
 import { collectorPath } from './collectors'
 import { onPageShown, pageHidden } from '../visibility'
 import './system.css'
@@ -34,10 +34,7 @@ export function StateExplorer({ onPick }: { onPick?: (path: string) => void }) {
     })
   return (
     <div className="grid gap-3">
-      <label className="relative">
-        <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-        <input className="field pl-8" placeholder={t('system.explorer.search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('system.explorer.search')} />
-      </label>
+      <SearchField placeholder={t('system.explorer.search')} value={query} onChange={setQuery} aria-label={t('system.explorer.search')} />
       <p className="m-0 text-[12.5px] text-ink-3">{onPick ? t('system.explorer.pick_hint') : t('system.explorer.copy_hint')}</p>
       {shown.length === 0 ? (
         <Empty>{objects.length ? t('system.explorer.no_match') : t('system.explorer.not_ready')}</Empty>
@@ -55,7 +52,7 @@ export function StateExplorer({ onPick }: { onPick?: (path: string) => void }) {
 /** The open objects this page doesn't subscribe to, read with one query each time. */
 function usePolled(open: Set<string>): Record<string, Status[string]> {
   const names = usePrinter((s) => [...open].filter((o) => ONCE.has(o) || partlySubscribed(o) || s.status[o] == null).sort())
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const [polled, setPolled] = useState<Record<string, Status[string]>>({})
   const once = useRef(new Set<string>())
   // A Klipper restart can change the objects queried once.

@@ -6,12 +6,10 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 
 use serde_json::{json, Map, Value};
-use vo_common::pyjson;
+use vo_common::{files, pyjson};
 
 use super::time_zone;
-use super::util::{
-    host, plain_file, read_json, remove, replace_file, text, unix_time, Object, MAX_BODY, MAX_STATUS_BYTES,
-};
+use super::util::{host, plain_file, read_json, replace_file, text, unix_time, Object, MAX_BODY, MAX_STATUS_BYTES};
 use vo_common::tz;
 
 pub const ENROLLMENT_FILE: &str = "/home/qidi/printer_data/.vo_auto_update_enrolled";
@@ -39,9 +37,9 @@ pub fn auto_update_enabled() -> bool {
 /// Write or remove the enrollment marker, as auto_update.py does; the check reads it at its next run.
 pub fn set_auto_update(enabled: bool) -> io::Result<()> {
     if enabled {
-        replace_file(&host(ENROLLMENT_FILE), "1\n", 0o600, false)
+        replace_file(&host(ENROLLMENT_FILE), "1\n", 0o600)
     } else {
-        remove(&host(ENROLLMENT_FILE))
+        files::remove(&host(ENROLLMENT_FILE))
     }
 }
 
@@ -53,19 +51,18 @@ pub fn set_experimental_updates(enabled: bool) -> io::Result<()> {
     // Separate from checksum state: an older stable installer can rewrite that file.
     let path = host(EXPERIMENTAL_FILE);
     if enabled {
-        OpenOptions::new()
+        let marker = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(false)
             .mode(0o644)
             .open(&path)?;
         let now = std::time::SystemTime::now();
-        fs::File::options()
-            .write(true)
-            .open(&path)?
-            .set_times(fs::FileTimes::new().set_accessed(now).set_modified(now))
+        marker.set_times(fs::FileTimes::new().set_accessed(now).set_modified(now))?;
+        marker.sync_all()?;
+        files::sync_folder(&path)
     } else {
-        remove(&path)
+        files::remove(&path)
     }
 }
 
@@ -160,7 +157,7 @@ impl UpdateSettings {
     /// Save the window for the update check, sorted and indented as update_window.py writes the file.
     pub fn save(&self) -> io::Result<()> {
         let text = pyjson::dumps_indented(&json!({"window": self.window_value()}), 2, true) + "\n";
-        replace_file(&host(SETTINGS_FILE), &text, 0o644, false)
+        replace_file(&host(SETTINGS_FILE), &text, 0o644)
     }
 
     /// Whether now is inside the window (true without one).

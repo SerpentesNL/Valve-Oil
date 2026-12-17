@@ -1,9 +1,10 @@
-// Settings → Network: the printer's network links, the Wi-Fi networks it sees, and the last join, from Valve Oil's
-// status service (GET api/wifi, POST api/wifi-scan, and POST api/wifi-join in rust/vo-services/src/status/wifi.rs,
-// which ask the wpa_supplicant QIDI's firmware runs). This file reads what the service sends, defensively, as src/qidi/vo-status.ts does: a body it doesn't
+// Settings → Network: the printer's network links, whether its Wi-Fi is on, the Wi-Fi networks it sees, and the last
+// join, from Valve Oil's status service (GET api/wifi, POST api/wifi-scan, POST api/wifi-join, and POST api/wifi-power
+// in rust/vo-services/src/status/wifi.rs, which ask the wpa_supplicant QIDI's firmware runs). This file reads what the service sends, defensively, as src/qidi/vo-status.ts does: a body it doesn't
 // understand is no answer, and a network without a name is left out. Network names are shown as they arrive.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
+import { isRecord, record } from '../../lib/json'
 
 export type WifiScanState = 'idle' | 'scanning' | 'done' | 'failed'
 export type WifiSecurity = 'open' | 'wep' | 'wpa' | 'enterprise'
@@ -29,8 +30,6 @@ export interface WifiNetwork {
 
 export interface WifiScan {
   state: WifiScanState
-  started_at: string | null
-  finished_at: string | null
   error: string | null
   current: Omit<WifiNetwork, 'current'> | null
   networks: WifiNetwork[]
@@ -39,7 +38,6 @@ export interface WifiScan {
 export interface WifiJoin {
   state: WifiJoinState
   ssid: string | null
-  started_at: string | null
   finished_at: string | null
   outcome: WifiJoinOutcome | null
   /** The printer's reason, in English, when the join failed. */
@@ -56,17 +54,21 @@ export interface WifiBlocker {
 export interface WifiStatus {
   /** The printer has a Wi-Fi adapter. */
   adapter: boolean
+  /** QIDI's Wi-Fi switch, which Valve Oil turns on and off too; null when the printer couldn't say, or an older service. */
+  enabled: boolean | null
   wifi: NetworkLink
   ethernet: NetworkLink
   scan: WifiScan
   join: WifiJoin
-  /** Whether a scan or a join would start now. */
+  /** Whether a scan or a join would start now, or Wi-Fi be turned on or off. */
   scanAllowed: boolean
   blockedBy: WifiBlocker[]
 }
 
 /** The reasons for not scanning that the page words itself; another is shown as the printer says it. */
-export const WIFI_BLOCKERS: readonly string[] = ['scan_running', 'join_running', 'no_wifi_adapter', 'printing', 'printer_state_unknown']
+export const WIFI_BLOCKERS: readonly string[] = ['scan_running', 'join_running', 'switch_running', 'no_wifi_adapter', 'printing', 'printer_state_unknown']
+/** How long the section waits for Wi-Fi to connect after turning it on, before it scans anyway. */
+export const WIFI_CONNECT_MS = 45_000
 /** How often the section asks again while a scan or a join runs. */
 export const WIFI_POLL_MS = 2000
 
@@ -75,8 +77,6 @@ const SECURITIES: WifiSecurity[] = ['open', 'wep', 'wpa', 'enterprise']
 const JOIN_STATES: WifiJoinState[] = ['idle', 'joining', 'joined', 'failed']
 const JOIN_OUTCOMES: WifiJoinOutcome[] = ['joined', 'wrong_password', 'not_found', 'timed_out', 'no_address', 'failed']
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const record = (value: unknown) => (isRecord(value) ? value : {})
 const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const integer = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null)
 
@@ -101,7 +101,6 @@ const parseJoin = (value: unknown): WifiJoin => {
   return {
     state: JOIN_STATES.includes(join.state as WifiJoinState) ? (join.state as WifiJoinState) : 'idle',
     ssid: optionalText(join.ssid),
-    started_at: optionalText(join.started_at),
     finished_at: optionalText(join.finished_at),
     outcome: JOIN_OUTCOMES.includes(join.outcome as WifiJoinOutcome) ? (join.outcome as WifiJoinOutcome) : null,
     error: optionalText(join.error),
@@ -116,12 +115,11 @@ export function parseWifi(value: unknown): WifiStatus | null {
   const current = parseNetwork(scan.current)
   return {
     adapter: value.adapter,
+    enabled: value.adapter && typeof value.enabled === 'boolean' ? value.enabled : null,
     wifi: parseLink(value.wifi),
     ethernet: parseLink(value.ethernet),
     scan: {
       state: SCAN_STATES.includes(scan.state as WifiScanState) ? (scan.state as WifiScanState) : 'idle',
-      started_at: optionalText(scan.started_at),
-      finished_at: optionalText(scan.finished_at),
       error: optionalText(scan.error),
       current: current && { ssid: current.ssid, frequency: current.frequency, signal: current.signal, security: current.security },
       networks: Array.isArray(scan.networks) ? scan.networks.map(parseNetwork).filter((n): n is WifiNetwork => n != null) : [],
@@ -133,6 +131,17 @@ export function parseWifi(value: unknown): WifiStatus | null {
       ? value.blocked_by.filter(isRecord).flatMap((b) => (typeof b.code === 'string' && b.code ? [{ code: b.code, message: typeof b.message === 'string' ? b.message : b.code }] : []))
       : [],
   }
+}
+
+/** Whether the printer is on a network over Ethernet. */
+export function ethernetConnected(wifi: WifiStatus): boolean {
+  return wifi.ethernet.present && wifi.ethernet.up && wifi.ethernet.address != null
+}
+
+/** Whether the section offers Wi-Fi's switch: turning Wi-Fi on whenever it's off, and off only while Ethernet keeps the
+ * printer on the network. */
+export function showWifiSwitch(wifi: WifiStatus): boolean {
+  return wifi.adapter && wifi.enabled != null && (!wifi.enabled || ethernetConnected(wifi))
 }
 
 /** Signal bars, 0 to 4, from a signal level in dBm. */

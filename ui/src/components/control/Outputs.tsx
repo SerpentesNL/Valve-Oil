@@ -1,8 +1,10 @@
 import { Fan, Lightbulb, ToggleRight } from 'lucide-react'
 import { Card, Empty, Toggle } from '../ui'
-import { ColorInput, Note, Slider, objectLabel, pickObjects, send } from './common'
+import { ColorInput, Slider, pickObjects, send } from './common'
+import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
-import { usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
+import { polarCoolerOffered } from '../../state/print-choice'
 import { t, type MessageKey } from '../../i18n'
 
 // Fans, output pins, and LEDs, as Fluidd's Outputs card lists them (getOutputs): names starting with `_` are hidden.
@@ -16,23 +18,25 @@ export const nameOf = (obj: string) => (obj.includes(' ') ? obj.slice(obj.indexO
 /** Whether a pin takes a level rather than on or off. The beeper plays notes as a pwm_cycle_time pin, and stays a switch. */
 export const isPwmPin = (obj: string, cfg?: Record<string, unknown>) => nameOf(obj) !== 'beeper' && (cfg?.pwm === true || typeOf(obj) !== 'output_pin')
 
-/** A fan's name as the Fluidd fork shows it: the part fan, and QIDI's chamber_circulation_fan as the exhaust fan. */
+/** A fan's name as the Fluidd fork shows it: the part fan, QIDI's chamber_circulation_fan as the exhaust fan, and the
+ * chamber_fan Klipper runs with the chamber heater as the chamber heater fan. */
 export function fanLabel(obj: string) {
   if (obj === 'fan') return t('control.outputs.fan_names.part_fan')
   const key = QIDI_FAN_NAMES[nameOf(obj)]
-  return key ? t(key) : objectLabel(obj)
+  return key ? t(key) : prettyName(obj)
 }
 
-// QIDI's fan names, as Valve Oil's touchscreen labels them.
+// QIDI's fan names, as Valve Oil's touchscreen labels the ones it shows.
 const QIDI_FAN_NAMES: Record<string, MessageKey> = {
   cooling_fan: 'control.outputs.fan_names.part_fan',
   auxiliary_cooling_fan: 'control.outputs.fan_names.auxiliary_cooling_fan',
   auxiliary_cooling_fan2: 'control.outputs.fan_names.auxiliary_cooling_fan2',
   chamber_circulation_fan: 'control.outputs.fan_names.chamber_circulation_fan',
+  chamber_fan: 'control.outputs.fan_names.chamber_fan',
 }
 export const QIDI_FAN_ORDER = Object.keys(QIDI_FAN_NAMES)
 
-const percentOrOff = (v: number) => (v > 0 ? `${v}%` : t('common.off'))
+export const percentOrOff = (v: number) => (v > 0 ? `${v}%` : t('common.off'))
 
 export function useOutputs(types: string[]) {
   return usePrinter((s) =>
@@ -42,6 +46,13 @@ export function useOutputs(types: string[]) {
         .sort((a, b) => types.indexOf(typeOf(a)) - types.indexOf(typeOf(b)) || a.localeCompare(b)),
     ),
   )
+}
+
+/** The output pins shown, with the polar cooler only where it is offered, as for the print dialog. */
+export function usePins() {
+  const pins = useOutputs(PIN_TYPES)
+  const polar = usePrinter((s) => polarCoolerOffered(s.objects, s.status.save_variables?.variables ?? {}))
+  return polar ? pins : pins.filter((o) => o !== 'output_pin polar_cooler')
 }
 
 export function FansCard() {
@@ -70,9 +81,6 @@ export function FansCard() {
       ) : (
         <Empty>{t('control.outputs.no_fans')}</Empty>
       )}
-      <div className="mt-3">
-        <Note>{t('control.outputs.fans_note')}</Note>
-      </div>
     </Card>
   )
 }
@@ -97,6 +105,7 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
   })
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] ?? {})
   const hasM106Macro = usePrinter((s) => s.objects.includes('gcode_macro M106'))
+  const ready = useKlippyReady()
   const type = typeOf(obj)
   const controllable = type === 'fan' || type === 'fan_generic'
   const value = Math.round((((st.speed as number | undefined) ?? 0) / ((cfg.max_power as number | undefined) || 1)) * 100)
@@ -116,7 +125,7 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
           <span className="block truncate font-semibold">{fanLabel(obj)}</span>
           {hasTach && <span className="num block text-[11px] text-ink-3">{rpm ?? '\u00a0'}</span>}
         </span>
-        <Slider label={fanLabel(obj)} value={value} onCommit={set} format={percentOrOff} presets={FAN_PRESETS} />
+        <Slider label={fanLabel(obj)} value={value} disabled={!ready} onCommit={set} format={percentOrOff} presets={FAN_PRESETS} />
       </div>
     )
   return (
@@ -126,13 +135,13 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
         {hasTach && <span className="num min-w-[8ch] text-right text-[11.5px] text-ink-3">{rpm}</span>}
         {!controllable && <span className={`num font-semibold ${value > 0 ? 'text-accent-ink' : 'text-ink-3'}`}>{value > 0 ? `${value}%` : t('common.off')}</span>}
       </div>
-      {controllable && <Slider label={fanLabel(obj)} value={value} onCommit={set} format={percentOrOff} />}
+      {controllable && <Slider label={fanLabel(obj)} value={value} disabled={!ready} onCommit={set} format={percentOrOff} />}
     </div>
   )
 }
 
 export function PinsCard() {
-  const pins = useOutputs(PIN_TYPES)
+  const pins = usePins()
   if (!pins.length) return null
   return (
     <Card title={t('control.outputs.output_pins')} icon={<ToggleRight size={14} />}>
@@ -151,9 +160,10 @@ export function PinRow({ obj }: { obj: string }) {
   const name = nameOf(obj)
   const scale = (cfg.scale as number | undefined) ?? 1
   const pwm = isPwmPin(obj, cfg)
-  const controllable = !cfg.static_value
+  const ready = useKlippyReady()
+  const controllable = !cfg.static_value && ready
   const set = (v: number) => send(gcode`SET_PIN PIN=${encodeGcodeParamValue(name)} VALUE=${v}`)
-  const label = objectLabel(obj)
+  const label = prettyName(obj)
   if (pwm)
     return (
       <div className="grid gap-0.5">
@@ -220,6 +230,21 @@ export function setLedGcode(name: string, channels: string, c: Rgbw) {
   return `SET_LED LED=${encodeGcodeParamValue(name)}${parts}`
 }
 
+/** A light's color swatches and a custom color. `picked` says which swatch the light shows now. */
+export function LedSwatches({ name, value, picked, onPick, disabled }: { name: string; value: string; picked: (swatch: string) => boolean; onPick: (hex: string) => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {SWATCHES.map((s) => (
+        <button key={s} type="button" className={`led-swatch ${picked(s) ? 'on' : ''}`} style={{ background: s }} disabled={disabled} onClick={() => onPick(s)} aria-label={t('control.outputs.set_color', { name, color: s })} title={s} />
+      ))}
+      <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
+        {t('control.outputs.custom')}
+        <ColorInput value={value} onPick={onPick} label={t('control.outputs.pick_color')} disabled={disabled} />
+      </label>
+    </div>
+  )
+}
+
 export function LedRow({ obj }: { obj: string }) {
   const data = usePrinter((s) => (s.status[obj]?.color_data?.[0] as number[] | undefined) ?? [0, 0, 0, 0])
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()])
@@ -231,6 +256,7 @@ export function LedRow({ obj }: { obj: string }) {
   const brightness = Math.max(r, g, b)
   const hex = '#' + [r, g, b].map((v) => Math.round((brightness ? v / brightness : 1) * 255).toString(16).padStart(2, '0')).join('')
   const name = nameOf(obj)
+  const ready = useKlippyReady()
   const sendColor = (c: Rgbw) => send(setLedGcode(name, channels, c))
   // A picked color sets the hue; brightness stays as it was (full when the light was off).
   const pick = (h: string) => {
@@ -247,32 +273,24 @@ export function LedRow({ obj }: { obj: string }) {
     <div className="grid gap-2">
       <div className="flex items-center gap-2">
         <span className="h-4 w-4 flex-none rounded-full shadow-[0_0_0_1px_var(--line-strong)]" style={{ background: on ? `rgb(${r * 255} ${g * 255} ${b * 255})` : 'transparent' }} />
-        <span className="min-w-0 flex-1 truncate font-semibold">{objectLabel(obj)}</span>
-        <button className="btn btn-sm" disabled={!on} onClick={() => sendColor({ r: 0, g: 0, b: 0, w: 0 })}>
+        <span className="min-w-0 flex-1 truncate font-semibold">{prettyName(obj)}</span>
+        <button className="btn btn-sm" disabled={!ready || !on} onClick={() => sendColor({ r: 0, g: 0, b: 0, w: 0 })}>
           {t('common.off')}
         </button>
       </div>
       {hasRgb && (
         <>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {SWATCHES.map((s) => (
-              <button key={s} type="button" className={`led-swatch ${on && hex === hueHex(s) ? 'on' : ''}`} style={{ background: s }} onClick={() => pick(s)} aria-label={t('control.outputs.set_color', { name: objectLabel(obj), color: s })} title={s} />
-            ))}
-            <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
-              {t('control.outputs.custom')}
-              <ColorInput value={hex} onPick={pick} label={t('control.outputs.pick_color')} />
-            </label>
-          </div>
+          <LedSwatches name={prettyName(obj)} value={hex} picked={(s) => on && hex === hueHex(s)} onPick={pick} disabled={!ready} />
           <div className="grid gap-0.5">
             <span className="section-label">{t('control.outputs.brightness')}</span>
-            <Slider label={t('control.outputs.brightness_named', { name: objectLabel(obj) })} value={Math.round(brightness * 100)} onCommit={setBrightness} format={percentOrOff} />
+            <Slider label={t('control.outputs.brightness_named', { name: prettyName(obj) })} value={Math.round(brightness * 100)} disabled={!ready} onCommit={setBrightness} format={percentOrOff} />
           </div>
         </>
       )}
       {hasW && (
         <div className="grid gap-0.5">
           <span className="section-label">{t('control.outputs.white')}</span>
-          <Slider label={t('control.outputs.white_named', { name: objectLabel(obj) })} value={Math.round(w * 100)} onCommit={(pct) => sendColor({ ...color, w: pct / 100 })} format={percentOrOff} />
+          <Slider label={t('control.outputs.white_named', { name: prettyName(obj) })} value={Math.round(w * 100)} disabled={!ready} onCommit={(pct) => sendColor({ ...color, w: pct / 100 })} format={percentOrOff} />
         </div>
       )}
     </div>

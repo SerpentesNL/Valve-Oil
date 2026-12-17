@@ -1,7 +1,7 @@
 // Each Box: its air and heater on the header line, then a tile per slot with the spool in its real color, the material
 // and brand, and a tag mark when the Box read the spool's RFID tag. The spool says whether the slot holds filament (drawn
 // or dashed) and whether it's loaded to the toolhead (a ring, and its tool badge filled); words appear only for the
-// states it can't show, at the hub and reading a tag.
+// states it can't show: marked Tangled, at the hub, and reading a tag.
 import { Droplet, Flame, Tag, Thermometer } from 'lucide-react'
 import { Spool } from '../Spool'
 import { fmtDuration } from '../../lib/format'
@@ -11,6 +11,7 @@ import { t, type MessageKey } from '../../i18n'
 type Handlers = { selected: number | null; onSelect: (slot: number) => void; onTool: (tool: number, slot: number) => void; onHeater: (box: number) => void }
 
 const STATUS: Partial<Record<ReturnType<typeof slotStatus>, { textKey: MessageKey; cls: string }>> = {
+  tangled: { textKey: 'box.units.status.tangled', cls: 'text-warn' },
   hub: { textKey: 'box.units.status.hub', cls: 'text-warn' },
   reading: { textKey: 'box.units.status.reading', cls: 'text-accent-ink' },
 }
@@ -104,7 +105,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
         </span>
         {slot.present && (
           <>
-            <span className="w-full truncate px-0.5 text-[14px] leading-tight font-bold">{slot.type ?? t('box.units.unknown_type')}</span>
+            <span className="w-full truncate px-0.5 text-[14px] leading-tight font-bold">{slot.type ?? t('common.unknown')}</span>
             <span className="w-full truncate px-0.5 text-[11.5px] leading-tight text-ink-2">{slot.vendor ?? '—'}</span>
           </>
         )}

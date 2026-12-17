@@ -2,12 +2,12 @@
 // accelerometer on Live and while a tool runs, and otherwise the picked tool's opened run. Tune's Motion tab renders it.
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Trash2, X } from 'lucide-react'
-import { confirm, Loading, Spinner } from '../../ui'
+import { confirm, Loading, Spinner, Notice, confirmDelete } from '../../ui'
 import { attempt } from '../../toast'
 import { send } from '../../control/common'
 import { useObject, usePrinter } from '../../../state/printer'
 import { fmtDateTime } from '../bed-soak-format'
-import { Banner, usePrinterFlags } from '../common'
+import { usePrinterFlags } from '../common'
 import { ShakeTuneResultView } from '../ShakeTuneResults'
 import { holdCommand, parseResultFilename, resultRuns, resultTool, shakeTuneStatus, type ShakeTuneTool } from '../shaketune'
 import { phaseStatus } from '../phase-correction'
@@ -15,7 +15,7 @@ import { useLiveAccel } from './useLiveAccel'
 import { FrameLoop } from './frame-loop'
 import { Scope, type HudSource } from './Scope'
 import { TOOL_ICONS, ToolRail, toolName } from './ToolRail'
-import { defaultOptions, LiveInspector, ToolInspector, type HoldControl, type ToolOptions } from './Inspector'
+import { defaultOptions, LiveInspector, MovesBody, ToolInspector, type HoldControl, type ToolOptions } from './Inspector'
 import { holdBlock, holdRange, isMotionTool, sweeps, type MotionPick } from './motion-tools'
 import { measurementText, useRunProgress, type RunPlan } from './run-progress'
 import { deleteResult, resultUrl, useResult, useResults } from './results'
@@ -108,10 +108,9 @@ export function MotionPanel({ phase = false }: { phase?: boolean }) {
       const ok = await confirm({
         title: t('motion.live.hold_title', { axis }),
         body: (
-          <div className="grid gap-2">
-            <p className="m-0 font-semibold text-ink">{t('motion.tool_options.confirm_empty')}</p>
+          <MovesBody>
             <p className="m-0">{t('motion.live.hold_body', { axis, freq: holdFreq.toFixed(1) })}</p>
-          </div>
+          </MovesBody>
         ),
         confirm: t('motion.live.hold'),
       })
@@ -290,7 +289,7 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
   const filename = path.split('/').pop() ?? path
   const { time, label } = parseResultFilename(filename)
   const remove = async () => {
-    if (await confirm({ title: t('tune.shaketune.delete_title'), body: t('tune.shaketune.delete_body', { name: filename }), confirm: t('common.delete'), danger: true })) {
+    if (await confirmDelete(t('tune.shaketune.delete_title'), t('tune.shaketune.delete_body', { name: filename }))) {
       await attempt(() => deleteResult(path))
       onClose()
     }
@@ -303,10 +302,10 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
         {label ? t('motion.result.title', { tool: title, label }) : title}
         <span className="aside flex items-center gap-1">
           {time != null && <span className="mr-1">{fmtDateTime(time / 1000)}</span>}
-          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('tune.shared.download')} aria-label={t('tune.shaketune.download_named', { name: filename })}>
+          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('common.download')} aria-label={t('tune.shaketune.download_named', { name: filename })}>
             <Download size={16} />
           </a>
-          <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('tune.shaketune.delete_named', { name: filename })} onClick={remove}>
+          <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: filename })} onClick={remove}>
             <Trash2 size={16} />
           </button>
           <button type="button" className="iconbtn" title={t('common.close')} aria-label={t('common.close')} onClick={onClose}>
@@ -314,7 +313,7 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
           </button>
         </span>
       </div>
-      {!state ? <Spinner /> : state.error ? <Banner>{state.error}</Banner> : state.result ? <ShakeTuneResultView result={state.result} /> : null}
+      {!state ? <Spinner /> : state.error ? <Notice tone="warn" className="mt-3">{state.error}</Notice> : state.result ? <ShakeTuneResultView result={state.result} /> : null}
     </section>
   )
 })

@@ -56,13 +56,15 @@ The choice applies to that one print and changes no setting. Later prints, and p
 
 ## Polar cooler
 
-The Max 4 and Plus 5 take QIDI's polar cooler, but the printer can't tell whether one is plugged in. Once one is, turn on **Polar cooler attached** in Valve Oil UI's Settings → Printer, or:
+The Max 4 and Plus 5 take QIDI's polar cooler, but the printer can't tell whether one is plugged in, so Valve Oil offers it unless you say there's none. If no polar cooler is plugged in, turn off **Polar cooler attached** in Settings → Printer in Valve Oil UI or on the VO screen, or:
 
 ```gcode
-SAVE_VARIABLE VARIABLE=vo_polar_cooler_attached VALUE=1
+SAVE_VARIABLE VARIABLE=vo_polar_cooler_attached VALUE=0
 ```
 
-The print dialog then offers the polar cooler for each print. It opens on the touchscreen's polar cooler setting, which Valve Oil's OrcaSlicer and QIDI Studio start G-code also follow when no choice is made. Turned off, the cooler stays off for that whole print, even where the file turns it on.
+Turned off, the print dialog doesn't offer the polar cooler, and its switch is gone from Valve Oil UI's Fans and lights and the VO screen's **Tune** and **Control → Fans**.
+
+The print dialog offers the polar cooler for each print. It opens on the touchscreen's polar cooler setting, which Valve Oil's OrcaSlicer and QIDI Studio start G-code also follow when no choice is made. Turned off, the cooler stays off for that whole print, even where the file turns it on.
 
 During a print, **Polar cooler** on the VO screen's **Tune** and **Control → Fans** switches the cooler on or off at once, as the switch on Valve Oil UI's Fans and lights card does. The end of the print, or a cancel, turns it off.
 
@@ -77,6 +79,20 @@ SAVE_VARIABLE VARIABLE=vo_bed_mesh_fade_end VALUE=0
 ```
 
 Heights between `0` and `5` count as `5`. Klipper refuses a mesh with a point further from Z0 than the fade distance, so a print start's mesh would fail. A `fade_start`, `fade_end`, or `fade_target` in `printer.cfg`'s `[bed_mesh]` takes precedence, and the setting isn't used.
+
+## Bed mesh area and probe points
+
+The bed mesh probes the area and number of points in `printer.cfg`'s `[bed_mesh]`. A warped bed can need more points for a good first layer. Set them in **Bed mesh minimum**, **Bed mesh maximum**, and **Bed mesh probe points** in Settings → Printer in Valve Oil UI or on the VO screen, or:
+
+```gcode
+SAVE_VARIABLE VARIABLE=vo_bed_mesh_probe_count VALUE=[11,11]
+SAVE_VARIABLE VARIABLE=vo_bed_mesh_min VALUE=[30,30]
+SAVE_VARIABLE VARIABLE=vo_bed_mesh_max VALUE=[290,290]
+```
+
+They take effect when Klipper next restarts, and Valve Oil and QIDI firmware updates keep them. The adaptive mesh at print start scales its points from these too. **Reset to** in the settings, or `VALUE=None`, goes back to `printer.cfg`'s value.
+
+The area stays inside `printer.cfg`'s `mesh_min` and `mesh_max`, which keep every point on the plate, and is at least 20 mm a side. Probe points can be 4 to 11 along each side, or 3 to 6 on printers whose mesh uses `lagrange` (the Smart 5, Q2, and Q2C, unless `printer.cfg` changes it). A value outside these isn't used, and `printer.cfg`'s is. A `zero_reference_position`, `relative_reference_index`, or `faulty_region` in `[bed_mesh]` leaves the mesh as `printer.cfg` sets it, and the settings aren't shown.
 
 ## Minimum chamber temperature
 
@@ -200,6 +216,20 @@ SAVE_VARIABLE VARIABLE=vo_pause_timeout_hours VALUE=24
 It applies from the next pause.
 
 When the printer has sat idle for 12 hours with no print paused, QIDI's idle timeout turns the heaters and the part fan off, and the console says so.
+
+## Homing and leveling during a print
+
+While a print runs or is paused, the printer refuses homing, probing, and leveling sent from the touchscreen, Fluidd, or the console, and the console says `G28 can't run while a print is running or paused. Cancel the print first.` This covers `G28`, `G29`, `BED_MESH_CALIBRATE`, `Z_TILT_ADJUST`, probing, QIDI's bed screw moves (`MOVE_SCREW1` to `MOVE_SCREW4`), QIDI's calibrations `M4029` to `M4032` and `M901`, and the calibrations and nozzle tools that home first. Each would move the toolhead the print is using, or home Z onto the part. The print's own start G-code still homes, levels, and meshes.
+
+While the print runs, `PARK`, `G27`, QIDI's `CLEAR_NOZZLE` and `CUT_FILAMENT_1`, `G91`, and a `G92` that sets X, Y, or Z are refused too, since they would move the toolhead off the print or send its next moves somewhere else. While it's paused, you can park, clean the nozzle, cut filament, or move the toolhead aside, and the print resumes where it paused.
+
+Also refused while a print runs or is paused:
+
+- `M23`, `SDCARD_PRINT_FILE`, QIDI's power-loss resume `SDCARD_POWER_OFF_CONTINUES_PINT_FILE`, and `SDCARD_RESET_FILE`, from anything that sends them. Each would end a paused print without the cancel and leave the heaters on, and a print started over a paused one ignored its own pauses. A print start from a client is refused before it deletes the print's cached copy, which a power-loss resume prints from. Cancel the print first. **Done** after a print still clears it.
+- QIDI's `TRY_INTO_EXTRUDER` and `FILAMENT_IN_OUT_HOTEND`, which push filament out where the toolhead is, over the part.
+- QIDI's `TOOL_CHANGE_START`, which the print file sends to start a filament change. Sent from the console, the printer skipped the print's moves after it.
+- A tool change to a tool whose slot is on no connected QIDI Box, such as `T4` with one Box. The console says `T4 not run: it uses 2A, which is on no connected QIDI Box.`
+- `RESUME_PRINT` while the toolhead's filament sensor sees no filament, as **Resume** does. The console says `Load filament before resuming the print. The toolhead's filament sensor sees none.`
 
 ## Motors off between prints
 

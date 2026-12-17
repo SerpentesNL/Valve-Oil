@@ -30,7 +30,7 @@ Switching isn't possible while a print is running, paused, or starting, while Va
 
 Drag **Settings → Screen** up to reach the printer name and accent color.
 
-Set the VO screen's brightness, from 50% to 100%, **Sleep when idle**, **Sleep during prints**, and **Turn off case light on sleep** in Valve Oil UI's **Settings → Touchscreen**. On the VO screen, **Settings → Screen** also selects **Language** (English or Russian); its other controls match Valve Oil UI, while the case-light setting is on **Control → Lights**. They don't change QIDI's app.
+Set the VO screen's brightness, from 50% to 100%, **Sleep when idle**, **Sleep during prints**, and **Turn off case light on sleep** in Valve Oil UI's **Settings → Touchscreen**. On the VO screen, **Settings → Screen** also selects **Language** (English, Magyar, or Русский); its other controls match Valve Oil UI, while the case-light setting is on **Control → Lights**. They don't change QIDI's app.
 
 After the time chosen in **Sleep when idle** without a touch (10 minutes unless you change it), the VO screen shows its screensaver. It only sleeps between prints unless **Sleep during prints** is on, and a paused print wakes it either way. A touch wakes it and does nothing else, so the touch that wakes it can't press a button. **Never** keeps it awake.
 
@@ -70,13 +70,15 @@ A step that's already done shows **Done**, with **Calibrate again** or **Mesh ag
 
 The screen stays awake while a step runs, even if you leave the tab. If Klipper restarts or the connection drops during a step, the screen won't repeat it. For the bed mesh, check the saved mesh in Valve Oil UI under **Tune → Bed**, then choose **I checked the saved mesh**.
 
+**Bed screws**, at the foot of the page, checks the bed screws and shows how far to turn each one, or levels them by hand with a sheet of paper. See [Bed screws](tools.md#bed-screws).
+
 ## Time zone
 
 The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **Settings → About** shows it with the printer's time, and tapping it lists the zones by region, each with its time now. Tapping one sets the printer's zone, and the clock follows. Under it, **Clock** picks the printer's [clock](settings.md#clock), 12-hour or 24-hour, or the one the time zone gives, for the VO screen, Valve Oil UI, and Fluidd.
 
 ## Printer settings
 
-The VO screen's **Settings → Printer** has **Motors off when idle**, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, the [finished print light](print-start.md#finished-print-light), and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in three tabs: **Capture**, **Parking**, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
+The VO screen's **Settings → Printer** has **Motors off when idle**, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, the [bed mesh area and probe points](print-start.md#bed-mesh-area-and-probe-points), [**Polar cooler attached**](print-start.md#polar-cooler) on the Max 4 and Plus 5, [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, the [finished print light](print-start.md#finished-print-light), and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in tabs: **Capture**, **Parking** while **Park Head** is on, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
 
 ## A Box slot's filament
 
@@ -94,6 +96,12 @@ Between prints, **Dry** under Preheat on Home [dries spools on the bed](tools.md
 
 While the bed dries, Home shows the temperature, the time left, and **Stop** in place of the last print. Dry, Preheat, print starts, and Control's **Move** are hidden until it ends. Valve Oil UI's Home does the same, and a dry started from either shows on both.
 
+## Tuning a print
+
+During a print, **Tune** sets the speed, flow, pressure advance, Z offset, and fans, as Valve Oil UI's **Tune** does. **Z step** under Z offset sets how far each tap moves it. Pressure advance changes by 0.001 a tap. If your filament profile in the slicer sets pressure advance, the print sets it again from the G-code, so turn it off there to tune it from the printer.
+
+Set the heater targets from the print screen. Tap a heater to open the temperature chart, then use − and + or tap the target to type one. In Valve Oil UI they're on Home's **Temperatures** card.
+
 ## Resuming after a power cut
 
 After a power cut, or a Klipper stop while a print is paused, Home offers to resume the print as Valve Oil UI does. See [Resuming after a power cut](valve-oil-ui.md#resuming-after-a-power-cut).
@@ -110,7 +118,7 @@ Plug in a drive with the [USB installer](install.md#install-from-a-usb-drive) on
 
 The VO screen starts a drive with the installed release or a newer one. An older release says so instead. A drive that says it mixes Valve Oil releases has an older `QD_Update` zip beside a newer download. Empty its `QD_Update` folder and extract the download again. The button doesn't show while a print is running or another update is under way, and the screen says why.
 
-QIDI's own firmware packages still install only from QIDI's **Firmware → Offline Update**. Switch to QIDI's app in **Settings → Screen** first.
+The drive, like every Valve Oil update, also brings the printer to the QIDI firmware this release supports, so QIDI's own firmware packages aren't needed. See [QIDI firmware updates](install.md#qidi-firmware-updates).
 
 ## Uninstalling
 

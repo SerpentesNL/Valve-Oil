@@ -294,3 +294,42 @@ class AnotherPrintersValuesTests(unittest.TestCase):
                 edits = config_carry.valve_oil_edits(MANIFEST, None, printer)
                 self.assertTrue(edits.sets("printer.cfg", "printer", "max_velocity", own))
                 self.assertFalse(edits.sets("printer.cfg", "printer", "max_velocity", other))
+
+
+class BedMeshSettingsTests(unittest.TestCase):
+    """The bed mesh area and probe count Valve Oil UI and the VO screen save (issue #744) are saved variables, which
+    QIDI's package keeps and Valve Oil's install leaves, so they outlast both updates."""
+
+    def test_they_survive_a_qidi_update_and_valve_oils_install_after_it(self):
+        printer = MANIFEST.printer_for_firmware("01.01.02.01")
+        root = stock_printer_data(MANIFEST, "01.01.02.01", homing=homing_sync_reset_fixture_bytes())
+        paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=build_env(
+            root, moonraker_url="http://moonraker.invalid/printer/objects/query?print_stats"))
+        config = paths.config_root
+
+        def install():
+            run_install(paths, MANIFEST, PlainReporter(io.StringIO()),
+                        urlopen=moonraker_urlopen(saved_variables_path=config / "saved_variables.cfg"))
+
+        def saved():
+            variables = configparser.RawConfigParser()
+            variables.read(config / "saved_variables.cfg", encoding="utf-8")
+            return {name: variables.get("Variables", name) for name in variables.options("Variables")
+                    if name.startswith("vo_bed_mesh_")}
+
+        install()
+        with (config / "saved_variables.cfg").open("a", encoding="utf-8") as handle:
+            handle.write("vo_bed_mesh_min = [30, 30]\nvo_bed_mesh_max = [290, 290]\n"
+                         "vo_bed_mesh_probe_count = [11, 11]\n")
+        expected = {"vo_bed_mesh_min": "[30, 30]", "vo_bed_mesh_max": "[290, 290]",
+                    "vo_bed_mesh_probe_count": "[11, 11]"}
+        install()
+        self.assertEqual(saved(), expected)
+        backup = create_config_backup(printer_data_root=root, source_directory="config",
+                                      backup_label="vo-before-install-carry-test")
+        qidi_package(config, "01.01.02.02", printer)
+        config_carry.carry(config_root=config, printer_data_root=root, backup_zip=backup,
+                           stock_root=stock_config(printer, "01.01.02.01"), manifest=MANIFEST, printer=printer,
+                           firmware="01.01.02.02")
+        install()
+        self.assertEqual(saved(), expected)

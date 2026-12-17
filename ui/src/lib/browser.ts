@@ -66,6 +66,16 @@ export function useStored<T extends string>(key: string, initial: T) {
   return [value, set] as const
 }
 
+/** Renders again every `ms` while `on`, for what's worked out from the clock at each render, such as a countdown. */
+export function useTicking(on: boolean, ms: number) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!on) return
+    const t = setInterval(() => tick((n) => n + 1), ms)
+    return () => clearInterval(t)
+  }, [on, ms])
+}
+
 /** Whether a CSS media query matches, following changes. */
 export function useMedia(query: string) {
   const [match, setMatch] = useState(() => window.matchMedia(query).matches)
@@ -77,6 +87,9 @@ export function useMedia(query: string) {
   }, [query])
   return match
 }
+
+/** Whether the page is 768px or wider, where screens leave their phone layout. */
+export const useWide = () => useMedia('(min-width: 768px)')
 
 /** A popup's open state, closed by a press outside `ref` or by Escape. */
 export function usePopup<T extends HTMLElement = HTMLDivElement>() {

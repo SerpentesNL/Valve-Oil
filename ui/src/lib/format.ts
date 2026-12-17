@@ -1,4 +1,4 @@
-import { dateTimeFormat, t } from '../i18n'
+import { dateTimeFormat, locale, t } from '../i18n'
 
 export function fmtDuration(seconds: number | null | undefined): string {
   if (seconds == null || !isFinite(seconds) || seconds < 0) return '—'
@@ -15,10 +15,35 @@ export function fmtEta(remainingSeconds: number | null | undefined): string {
   return dateTimeFormat({ hour: 'numeric', minute: '2-digit' }).format(Date.now() + remainingSeconds * 1000)
 }
 
-export function fmtBytes(n: number): string {
-  if (n < 1024) return t('common.bytes.b', { n })
-  if (n < 1024 ** 2) return t('common.bytes.kb', { n: (n / 1024).toFixed(0) })
-  return t('common.bytes.mb', { n: (n / 1024 ** 2).toFixed(1) })
+/** A date and time from epoch milliseconds, in the locale's medium date and short time. */
+export const fmtDateTime = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
+/** A time from epoch milliseconds, in the locale's short time. */
+export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { timeStyle: 'short' })
+
+/** A file or disk size: bytes, whole KB, then MB and GB to one decimal. */
+export function fmtSize(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+}
+
+const trim = (n: number, digits: number) => String(Number(n.toFixed(digits)))
+
+/** Millimetres, as Fluidd's getReadableLengthString: mm, then m, then km when asked. */
+export function fmtLength(mm: number | null | undefined, km = false): string {
+  if (mm == null || !isFinite(mm)) return '—'
+  if (km && Math.abs(mm) >= 1e6) return `${trim(mm / 1e6, 2)} km`
+  if (Math.abs(mm) >= 1000) return `${trim(mm / 1000, 2)} m`
+  return `${trim(mm, 1)} mm`
+}
+
+/** Grams, then kilograms. */
+export function fmtWeight(g: number | null | undefined): string {
+  if (g == null || !isFinite(g)) return '—'
+  if (Math.abs(g) >= 1000) return `${trim(g / 1000, 2)} kg`
+  return `${trim(g, 1)} g`
 }
 
 export function fmtAgo(epochSeconds: number): string {
@@ -36,10 +61,23 @@ export function displayName(path: string): string {
   return base.replace(/\.gcode(\.3mf)?$/i, '')
 }
 
-/** Sensible title case for Klipper object names: "heater_generic chamber" -> "Chamber". */
+/** A Klipper object's name in sentence case, keeping words in capitals: "heater_generic chamber" -> "Chamber". */
 export function prettyName(obj: string): string {
   const name = obj.includes(' ') ? obj.slice(obj.indexOf(' ') + 1) : obj
   // QIDI's chamber heater and sensor, named in the language shown like the nozzle and bed.
   if (name.toLowerCase() === 'chamber') return t('common.chamber')
-  return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return name
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w, i) => (w.length > 1 && w === w.toUpperCase() ? w : i === 0 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()))
+    .join(' ')
+}
+
+/** A Klipper mcu object's name for people: mcu → Mainboard, mcu THR → THR, mcu mcu_box1 → Box 1. */
+export function mcuLabel(obj: string) {
+  if (obj === 'mcu') return t('app.health.mainboard')
+  const n = obj.slice(4)
+  const box = /^mcu_box(\d+)$/i.exec(n)
+  if (box) return t('app.heaters.box', { n: box[1] })
+  return n.toUpperCase() === n ? n : prettyName(obj)
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, Notice, Spinner } from '../ui'
 import { errorText } from '../../lib/browser'
+import { useResize } from '../../lib/resize'
 import { clampCenter, cropRect, cropScale, IMAGE_HEIGHT, IMAGE_WIDTH, MAX_ZOOM, renderCrop, saveScreensaverImage, type Point } from '../../state/screensaver-image'
 import { t } from '../../i18n'
 
@@ -36,18 +37,9 @@ function Cropper({ file, onSaved, onClose }: { file: File; onSaved: () => void; 
   const [center, setCenter] = useState<Point | null>(null)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const frame = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  const frame = useResize<HTMLDivElement>((el) => setWidth(el.clientWidth), [picture], true)
   const drag = useRef<{ id: number; x: number; y: number; from: Point } | null>(null)
-
-  useEffect(() => {
-    const el = frame.current
-    if (!el) return
-    const watch = new ResizeObserver(() => setWidth(el.clientWidth))
-    watch.observe(el)
-    setWidth(el.clientWidth)
-    return () => watch.disconnect()
-  }, [picture])
 
   const at: Point | null = picture && (center ?? { x: picture.width / 2, y: picture.height / 2 })
   const shown = { width, height: (width * IMAGE_HEIGHT) / IMAGE_WIDTH }

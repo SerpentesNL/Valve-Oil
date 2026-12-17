@@ -175,7 +175,7 @@ While a print start runs, Home's print card SHALL list the start's stages as the
 - **THEN** the card shows no stages
 
 ### Requirement: Box slot actions fit where the filament is
-VO UI's Box card SHALL show a Box slot's Unload and Eject while its filament is at the toolhead, its Load and Eject while its filament is at the slot, Cut only for the filament at the toolhead, and none of them for an empty slot. With no Box, the external spool SHALL show Load or Unload as the toolhead's filament sensor reads, and both when the sensor reads nothing.
+VO UI's Box card SHALL show a Box slot's Unload and Eject while its filament is at the toolhead, its Load and Eject while its filament is at the slot, Cut only for the filament at the toolhead, and none of them for an empty slot. A Tangled slot SHALL show that it's Tangled, what to do, and Clear Tangled, and SHALL NOT show Load. With no Box, the external spool SHALL show Load or Unload as the toolhead's filament sensor reads, and both when the sensor reads nothing.
 
 #### Scenario: Filament waiting at its slot
 - **WHEN** an operator selects a slot whose filament is at the slot and not loaded
@@ -184,6 +184,11 @@ VO UI's Box card SHALL show a Box slot's Unload and Eject while its filament is 
 #### Scenario: Filament at the toolhead
 - **WHEN** an operator selects the slot whose filament is loaded to the toolhead
 - **THEN** the card shows Unload, Eject, and Cut, and no Load
+
+#### Scenario: A Tangled slot
+- **WHEN** an operator selects a Tangled slot whose filament is at the slot
+- **THEN** the card shows Tangled, Eject, and Clear Tangled, and no Load
+- **AND** Clear Tangled clears the mark, and Load shows again
 
 ### Requirement: The external spool shows as not loaded away from the toolhead
 VO UI's Box card and External spool card, and the VO screen's Box tab, SHALL show the external spool as not loaded, with an empty spool and its saved filament dimmed, while the printer reports that the external spool's filament isn't at the toolhead. They SHALL show it as before while it is loaded, and while the toolhead's filament sensor reads nothing.
@@ -289,6 +294,17 @@ While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_c
 #### Scenario: The operator's own pause
 - **WHEN** no reason is reported
 - **THEN** no card shows
+
+### Requirement: Home marks a print the step-loss monitor cancelled
+Between prints, Valve Oil UI's Home SHALL say the last print was auto-cancelled when the step-loss monitor cancelled it at its start, as the VO screen's Home does, until another print starts.
+
+#### Scenario: Last print cancelled for lost steps
+- **WHEN** a motor loses steps during preparation, the printer cancels the job, and Valve Oil UI's Home shows it as the last print
+- **THEN** Home says the last print was auto-cancelled
+
+#### Scenario: Operator's cancel
+- **WHEN** the last print was cancelled by the operator
+- **THEN** Home says it was cancelled
 
 ### Requirement: Runout choices on Home
 Valve Oil UI's Home SHALL list the sources a runout can continue from, as `VO_RUNOUT_CONTINUE` accepts them: the matching Box slots, the one the runout setting would pick first and marked Suggested, and the external spool after a Box slot runout. It SHALL show for an external spool runout when a Box is connected, and say before a Box slot is chosen that it loads through the hub.
@@ -670,3 +686,41 @@ Between prints, VO UI's Home and the VO screen's Home SHALL offer Dry. Dry SHALL
 #### Scenario: During a print
 - **WHEN** a print is printing or paused
 - **THEN** neither Home offers Dry
+
+### Requirement: A tangled spool on Home
+After QIDI's Box code pauses a print for a tangled spool, Valve Oil UI's runout choices SHALL say the Box couldn't feed the slot and that continuing unloads it first. The job card's Resume SHALL name the slot the print resumes from: the tangled slot once its filament is freed, or a slot loaded during the pause.
+
+#### Scenario: A tangled spool
+- **WHEN** QIDI's Box code pauses the print because 1A's spool won't turn
+- **THEN** the runout screen says the Box couldn't feed 1A, lists the matching slots without 1A or the external spool, and says continuing unloads 1A first
+- **AND** Resume says to free 1A's filament and that the print then carries on from it
+
+#### Scenario: Another slot loaded during the pause
+- **WHEN** the operator loads 1B from the Box card during the pause
+- **THEN** Resume says the print carries on from 1B
+
+### Requirement: Operators add their own macros
+Valve Oil UI SHALL let the operator add, edit, and delete their own Klipper macros, built from steps that show the G-code they send, or written as G-code with Jinja as in a `[gcode_macro]` section. A pasted `[gcode_macro]` section SHALL become the macro with its name, description, variables, and G-code. Leaving the editor with unsaved changes SHALL ask first.
+
+#### Scenario: A macro built from steps
+- **WHEN** an operator builds a macro from steps that runs each axis end to end and saves it
+- **THEN** it can be run from Control and Home at once, and opening it again shows the same steps
+
+#### Scenario: A macro the operator already has
+- **WHEN** an operator pastes a `[gcode_macro]` section with variables and parameters into a new macro and saves it
+- **THEN** it runs as it did in printer.cfg, and its parameters are offered on its button
+
+#### Scenario: Leaving with unsaved changes
+- **WHEN** an operator leaves the editor with changes not saved
+- **THEN** Valve Oil UI asks first, and staying keeps the changes
+
+### Requirement: The operator's macros load live and stay out of prints
+The operator's macros SHALL be kept in `vo-user-macros.cfg` in the config folder, in Klipper config syntax, which installs and updates keep, and SHALL load without a Klipper restart. A macro Klipper can't load SHALL be left out with its error shown, and SHALL NOT stop Klipper or the other macros from loading. A name that is already a printer command SHALL NOT be taken. The macros SHALL be left out of Control and Home while a print runs or is paused.
+
+#### Scenario: A macro with an error
+- **WHEN** an operator saves a macro whose Jinja doesn't compile, or Klipper restarts with one in the file
+- **THEN** Klipper starts and loads the other macros, and Control and the editor show the macro's error until it's fixed
+
+#### Scenario: During a print
+- **WHEN** a print is running or paused
+- **THEN** the operator's macros, New macro, and saving are not offered

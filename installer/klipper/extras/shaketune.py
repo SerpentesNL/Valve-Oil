@@ -51,7 +51,6 @@
 # Results are JSON files in the config folder's vo_shaketune/<tool> folder,
 # which Valve Oil UI reads. See docs/tools.md.
 
-import array
 import bisect
 import importlib.util
 import json
@@ -63,6 +62,12 @@ import struct
 import subprocess
 import sys
 import time
+
+try:
+    # Valve Oil's Klipper's Rust library, which makes the test sequences
+    import vo_klippy
+except ImportError:
+    vo_klippy = None
 
 
 def _shared(name):
@@ -266,7 +271,7 @@ def _queue_time(toolhead):
 class Phase:
     """A stretch of print time the live stream tags with a measurement's name
     and a frequency: a fixed one, or the test sequence's from its start."""
-    __slots__ = ("name", "start", "end", "freq", "seq", "offset", "times")
+    __slots__ = ("name", "start", "end", "freq", "seq", "offset")
 
     def __init__(self, name, start, freq=None, seq=None, offset=0.):
         self.name = name
@@ -275,19 +280,19 @@ class Phase:
         self.freq = freq
         self.seq = seq
         self.offset = offset
-        self.times = None
 
     def freq_at(self, t):
         if self.freq is not None:
             return self.freq
         if not self.seq:
             return float("nan")
-        if self.times is None:
-            self.times = array.array("d", (entry[0] for entry in self.seq))
         tau = t - self.start - self.offset
-        if tau < 0. or tau > self.times[-1]:
+        if tau < 0. or tau > self.seq[-1][0]:
             return float("nan")
-        return float(self.seq[bisect.bisect_left(self.times, tau)][2])
+        # The first entry ending at tau or later: (tau,) sorts before every
+        # (time, accel, freq) entry with time tau, and after every earlier
+        # one. A list of the times would take 50 ms on the Max 4 to build.
+        return float(self.seq[bisect.bisect_left(self.seq, (tau,))][2])
 
 
 def _u32(value):
@@ -298,18 +303,28 @@ def _u32(value):
     return min(max(value, 0), U32)
 
 
-def live_datagram(sequence, freq, errors, overflows, phase, data):
+def live_datagram(sequence, freq, errors, overflows, phase, data,
+                  samples=None):
     """One batch as vo-status reads it, little-endian: magic, sequence, the
     excitation frequency (NaN when none), read errors, overflows, the phase
-    name, then each sample's print time and x, y and z."""
+    name, then each sample's print time and x, y and z. The samples are
+    data's tuples, or samples, an array('d') of time, x, y, z."""
+    count = len(samples) // 4 if samples else len(data)
     name = phase.encode("utf-8")[:0xffff]
     offset = LIVE_HEADER.size + len(name)
-    buf = bytearray(offset + LIVE_COUNT.size + LIVE_SAMPLE.size * len(data))
+    buf = bytearray(offset + LIVE_COUNT.size + LIVE_SAMPLE.size * count)
     LIVE_HEADER.pack_into(buf, 0, LIVE_MAGIC, sequence & U32, freq,
                           _u32(errors), _u32(overflows), len(name))
     buf[LIVE_HEADER.size:offset] = name
-    LIVE_COUNT.pack_into(buf, offset, len(data))
+    LIVE_COUNT.pack_into(buf, offset, count)
     offset += LIVE_COUNT.size
+    if samples:
+        # Valve Oil's Klipper packs them in vo_klippy.so.
+        if vo_klippy is not None and vo_klippy.pack_live(samples, buf,
+                                                         offset):
+            return buf
+        data = zip(samples[0::4], samples[1::4], samples[2::4],
+                   samples[3::4])
     pack, size = LIVE_SAMPLE.pack_into, LIVE_SAMPLE.size
     for sample in data:
         pack(buf, offset, sample[0], sample[1], sample[2], sample[3])
@@ -373,16 +388,22 @@ class LiveStream:
             return self.reactor.NEVER
         return eventtime + LIVE_POLL
     def _send(self, msg):
-        data = msg.get('data') if isinstance(msg, dict) else None
-        if not data:
+        if not isinstance(msg, dict):
+            return
+        # An LIS2DW's batch on Valve Oil's Klipper is also one array('d'),
+        # and its 'data' is made only for a client that reads it.
+        samples = msg.get('samples')
+        data = None if samples else msg.get('data')
+        if not samples and not data:
             return
         sequence = self.sequence
         self.sequence = (sequence + 1) & U32
         try:
-            phase, freq = self.module._tag(data[-1][0])
+            last = samples[-4] if samples else data[-1][0]
+            phase, freq = self.module._tag(last)
             self.sock.sendto(live_datagram(
                 sequence, freq, msg.get('errors', 0), msg.get('overflows', 0),
-                phase, data), self.path)
+                phase, data, samples), self.path)
         except Exception:
             # A full or missing socket, or anything else: drop the batch.
             self.dropped += 1
@@ -1095,9 +1116,17 @@ class ShakeTune:
             "sweeping_accel": sweeping_accel if sweeping_period else None,
             "sweeping_period": sweeping_period if sweeping_period else None,
         }
-        seq = sweeping_test(
-            pulse_test(min_freq, max_freq, accel_per_hz, hz_per_sec),
-            sweeping_accel, sweeping_period)
+        # The same entries, made by Valve Oil's Klipper's Rust library as
+        # one array of doubles when it has it
+        seq = None
+        if vo_klippy is not None:
+            seq = vo_klippy.generate_test(min_freq, max_freq, accel_per_hz,
+                                          hz_per_sec, sweeping_accel,
+                                          sweeping_period)
+        if seq is None:
+            seq = sweeping_test(
+                pulse_test(min_freq, max_freq, accel_per_hz, hz_per_sec),
+                sweeping_accel, sweeping_period)
         return test_params, seq, points
 
     def _limits(self, disable_shaping):
@@ -1161,53 +1190,64 @@ class ShakeTune:
         return path
 
     def _run_analyzer(self, gcmd, capture_path, result_path):
+        """The result's head: its summary, warnings, and the few data fields
+        Klipper keeps. The analyzer prints it, so Klipper never parses the
+        charts' data, about 200 KB for an axis."""
         folder = os.path.dirname(result_path)
         err_path = os.path.join(
             folder, "." + os.path.basename(result_path) + ".err")
+        out_path = os.path.join(
+            folder, "." + os.path.basename(result_path) + ".out")
         argv = [self.analyzer, "shaketune", "analyze", capture_path,
                 result_path]
         try:
-            with open(err_path, "wb") as err:
+            with open(err_path, "wb") as err, open(out_path, "wb") as out:
                 proc = self.popen(argv, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.DEVNULL, stderr=err,
-                                  close_fds=True)
+                                  stdout=out, stderr=err, close_fds=True)
         except OSError as e:
             _remove(err_path)
+            _remove(out_path)
             raise gcmd.error("Valve Oil's analysis program couldn't start"
                              " (%s)." % (e,))
-        timeout = self.settings['timeout']
-        deadline = self.reactor.monotonic() + timeout
         try:
-            while proc.poll() is None:
-                now = self.reactor.monotonic()
-                if now >= deadline:
-                    proc.kill()
-                    proc.wait()
-                    _remove(result_path)
-                    raise gcmd.error("The analysis didn't finish within %.0f"
-                                     " s." % (timeout,))
-                self.reactor.pause(now + POLL_SECONDS)
-            message = ""
+            timeout = self.settings['timeout']
+            deadline = self.reactor.monotonic() + timeout
             try:
-                with open(err_path, "rb") as err:
-                    lines = [line.strip() for line in err.read().decode(
-                        "utf-8", "replace").splitlines() if line.strip()]
-                message = lines[-1] if lines else ""
-            except OSError:
-                pass
+                while proc.poll() is None:
+                    now = self.reactor.monotonic()
+                    if now >= deadline:
+                        proc.kill()
+                        proc.wait()
+                        _remove(result_path)
+                        raise gcmd.error("The analysis didn't finish within"
+                                         " %.0f s." % (timeout,))
+                    self.reactor.pause(now + POLL_SECONDS)
+                message = ""
+                try:
+                    with open(err_path, "rb") as err:
+                        lines = [line.strip() for line in err.read().decode(
+                            "utf-8", "replace").splitlines() if line.strip()]
+                    message = lines[-1] if lines else ""
+                except OSError:
+                    pass
+            finally:
+                _remove(err_path)
+            if proc.returncode != 0 or not os.path.isfile(result_path):
+                _remove(result_path)
+                raise gcmd.error("The analysis failed%s" % (
+                    ". " + message if message else "."))
+            try:
+                with open(out_path, "r", encoding="utf-8") as f:
+                    head = json.loads(f.read())
+                if not isinstance(head, dict):
+                    raise ValueError("no summary")
+            except (OSError, ValueError) as e:
+                _remove(result_path)
+                raise gcmd.error("The analysis wrote an unreadable result"
+                                 " (%s)." % (e,))
+            return head
         finally:
-            _remove(err_path)
-        if proc.returncode != 0 or not os.path.isfile(result_path):
-            _remove(result_path)
-            raise gcmd.error("The analysis failed%s" % (
-                ". " + message if message else "."))
-        try:
-            with open(result_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError) as e:
-            _remove(result_path)
-            raise gcmd.error("The analysis wrote an unreadable result (%s)."
-                             % (e,))
+            _remove(out_path)
 
     def _prune(self, folder):
         keep = max(1, self.settings['number_of_results_to_keep'])
@@ -1278,6 +1318,11 @@ class ShakeTune:
         for phase in self.timeline:
             if phase.end is None:
                 phase.end = phase.start
+        # Only the live view reads the phases, and a test's sequence is the
+        # largest thing Klipper keeps, so they go when no stream needs them.
+        live = self.live
+        if live is None or not live.active(self.reactor.monotonic()):
+            self.timeline = []
 
     def _tag(self, print_time):
         """The measurement name and the frequency at a print time."""

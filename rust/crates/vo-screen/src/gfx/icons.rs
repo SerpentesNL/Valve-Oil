@@ -10,6 +10,7 @@ use std::rc::Rc;
 /// The icons the VO screen draws, named as lucide-react names them.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Icon {
+    Anchor,
     ArrowBigUp,
     ArrowBigUpDash,
     ArrowDown,
@@ -37,6 +38,7 @@ pub enum Icon {
     Fan,
     Flame,
     Folder,
+    Hand,
     HardDrive,
     House,
     Info,
@@ -61,8 +63,10 @@ pub enum Icon {
     RefreshCw,
     RotateCcw,
     Router,
+    Scale,
     Scissors,
     Search,
+    Shapes,
     SlidersHorizontal,
     Snowflake,
     Square,
@@ -79,6 +83,10 @@ pub enum Icon {
 }
 
 const DATA: &[(Icon, &str)] = &[
+    (
+        Icon::Anchor,
+        r#"<path d="M12 6v16"/><path d="m19 13 2-1a9 9 0 0 1-18 0l2 1"/><path d="M9 11h6"/><circle cx="12" cy="4" r="2"/>"#,
+    ),
     (
         Icon::ArrowBigUp,
         r#"<path d="M9 19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-7.086-7.086a1 1 0 0 0-1.414 0l-7.086 7.086a.707.707 0 0 0 .5 1.207H8a1 1 0 0 1 1 1z"/>"#,
@@ -105,6 +113,14 @@ const DATA: &[(Icon, &str)] = &[
     (
         Icon::Box,
         r#"<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>"#,
+    ),
+    (
+        Icon::Hand,
+        r#"<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>"#,
+    ),
+    (
+        Icon::Scale,
+        r#"<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>"#,
     ),
     (Icon::Check, r#"<path d="M20 6 9 17l-5-5"/>"#),
     (Icon::ChevronDown, r#"<path d="m6 9 6 6 6-6"/>"#),
@@ -220,6 +236,10 @@ const DATA: &[(Icon, &str)] = &[
         r#"<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>"#,
     ),
     (Icon::Search, r#"<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>"#),
+    (
+        Icon::Shapes,
+        r#"<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>"#,
+    ),
     (
         Icon::SlidersHorizontal,
         r#"<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>"#,

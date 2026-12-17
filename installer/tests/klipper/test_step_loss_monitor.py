@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import logging
+import sys
 import types
 import unittest
+from unittest import mock
 
 from installer.tests.klipper_fakes import CommandError, Reactor, load_extra
 
@@ -46,6 +49,10 @@ class PrintStats(Status):
     @property
     def state(self):
         return self.status["state"]
+
+    @property
+    def filename(self):
+        return self.status.get("filename", "")
 
 
 class SaveVariables(Status):
@@ -154,16 +161,20 @@ class HomingState:
 
 
 class SdCard:
-    def __init__(self, print_stats):
-        self.print_stats = print_stats
+    """QIDI's virtual_sdcard: do_cancel ends the print as cancelled and
+    leaves the file loaded."""
+
+    def __init__(self, printer):
+        self.printer = printer
         self.cancelled = False
+        self.active = True
 
     def is_active(self):
-        return not self.cancelled
+        return self.active and not self.cancelled
 
     def do_cancel(self):
         self.cancelled = True
-        self.print_stats.status["state"] = "cancelled"
+        self.printer.set_state("cancelled")
 
 
 class Printer:
@@ -178,7 +189,7 @@ class Printer:
         self.toolhead = Toolhead(homed_axes="xyz")
         self.print_stats = PrintStats(state="printing")
         self.status_manager = Status(main_status="printing")
-        self.sdcard = SdCard(self.print_stats)
+        self.sdcard = SdCard(self)
         self.handlers = {}
         self.objects = {
             "gcode": self.gcode,
@@ -231,6 +242,15 @@ class Printer:
 
     def is_shutdown(self):
         return False
+
+    def set_state(self, state):
+        """print_stats changing state, with its event."""
+        old = self.print_stats.status["state"]
+        self.print_stats.status["state"] = state
+        self.send_event("print_stats:printer_stats_changed", old, state)
+
+    def cancellation(self):
+        return self.monitor.get_status()["cancellation"]
 
     # Test drivers.
     def read(self, errors):
@@ -441,6 +461,67 @@ class StepLossMonitorTest(unittest.TestCase):
             self.assertNotIn("_VO_STEP_LOSS_RECOVER", printer.gcode.scripts)
             self.assertIn("cancelled", printer.gcode.console[0])
 
+    def slip_at_start(self, printer):
+        printer.print_stats.status["filename"] = "part.gcode"
+        printer.status_manager.status["main_status"] = "print_start"
+        printer.reads({"x": 0, "y": 0}, 4)
+        printer.reads({"x": 9 * 1024, "y": 0}, 4)
+
+    def test_a_cancel_at_start_is_reported_until_the_next_print(self) -> None:
+        printer = Printer()
+        # CANCEL_PRINT's SD reset clears the file and goes to standby.
+        printer.gcode.macros["CANCEL_PRINT"] = \
+            lambda: printer.set_state("standby")
+        self.slip_at_start(printer)
+        report = printer.cancellation()
+        self.assertEqual((report["filename"], report["motor"],
+                          report["cycles"]), ("part.gcode", "x", 9))
+        self.assertAlmostEqual(report["belt_mm"], 7.0, places=1)
+        self.assertGreaterEqual(report["cancelled"], report["slipped"])
+        # The same file printed again starts a new run.
+        printer.set_state("printing")
+        self.assertIsNone(printer.cancellation())
+
+    def test_a_cancel_without_qidis_cancelled_state_is_reported(self) -> None:
+        # With no file loaded, do_cancel isn't run, and print_stats goes
+        # from printing to standby.
+        printer = Printer()
+        printer.sdcard.active = False
+        printer.gcode.macros["CANCEL_PRINT"] = \
+            lambda: printer.set_state("standby")
+        self.slip_at_start(printer)
+        self.assertFalse(printer.sdcard.cancelled)
+        self.assertIn("cancelled", printer.cancellation())
+
+        # A print state that changes without an event still counts.
+        printer = Printer()
+        printer.sdcard.active = False
+        printer.gcode.macros["CANCEL_PRINT"] = \
+            lambda: printer.print_stats.status.update(state="standby")
+        self.slip_at_start(printer)
+        self.assertIn("cancelled", printer.cancellation())
+
+    def test_a_cancel_that_leaves_the_print_running_reports_nothing(
+            self) -> None:
+        printer = Printer()
+        printer.sdcard.active = False
+        self.slip_at_start(printer)
+        self.assertEqual(printer.gcode.scripts[-1], "CANCEL_PRINT")
+        self.assertIsNone(printer.cancellation())
+
+    def test_other_outcomes_report_no_cancellation(self) -> None:
+        # A slip mid-print pauses it.
+        printer = Printer()
+        printer.reads({"x": 0, "y": 0}, 4)
+        printer.reads({"x": 9 * 1024, "y": 0}, 4)
+        self.assertEqual(printer.gcode.scripts, ["PAUSE"])
+        self.assertIsNone(printer.cancellation())
+        # The operator cancels, and a print finishes.
+        for end in ("cancelled", "standby", "complete"):
+            printer = Printer()
+            printer.set_state(end)
+            self.assertIsNone(printer.cancellation())
+
     def test_on_when_its_saved_variable_is_unset(self) -> None:
         printer = Printer(enabled=None)
         printer.reads({"x": 0, "y": 0}, 4)
@@ -457,6 +538,95 @@ class StepLossMonitorTest(unittest.TestCase):
         self.assertEqual((disabled.cl.sent, unhomed.cl.sent), ([], []))
         open_loop = Printer(closed_loop=False)
         self.assertEqual(open_loop.reactor.timers, [])
+
+    def test_recovery_keeps_the_monitor_on(self) -> None:
+        printer = Printer(enabled=False, recovery=True)
+        printer.reads({"x": 0, "y": 0}, 4)
+        self.assertNotEqual(printer.cl.sent, [])
+
+
+def closed_loop_module():
+    """QIDI's compiled closed_loop module as Klipper imports it: its handler
+    for each driver reply calls `logging.info("$0x%02x" % function)` through
+    the module's `logging` global (closed_loop.so in QIDI's Max 4 firmware
+    01.01.06.05 and 01.01.07.01, run on arm64 Python 3.9)."""
+    module = types.ModuleType("extras.closed_loop")
+    module.logging = logging
+
+    def handle_rx_data(data):
+        module.logging.info("$0x%02x" % (bytes(data)[2],))
+
+    module.handle_rx_data = handle_rx_data
+    return module
+
+
+def driver_reply(addr, func, data=b""):
+    frame = [0xfb, addr, func] + list(data)
+    return bytes(frame + [sum(frame) & 0xff])
+
+
+class ClosedLoopLogTest(unittest.TestCase):
+    """QIDI's line for each position-error reply stays out of klippy.log."""
+
+    def printer(self, module, **kwargs):
+        with mock.patch.dict(sys.modules, {"extras.closed_loop": module}):
+            printer = Printer(**kwargs)
+        for name in ("x", "y"):
+            printer.register_event_handler("cl:" + name, module.handle_rx_data)
+        return printer
+
+    def test_position_error_replies_are_not_logged_and_still_reach_the_monitor(self) -> None:
+        module = closed_loop_module()
+        with self.assertLogs(level="INFO") as logs:
+            printer = self.printer(module)
+            printer.reads({"x": 0, "y": 0}, 4)
+            printer.reads({"x": 14 * 1024, "y": 0}, 4)
+        messages = [record.getMessage() for record in logs.records]
+        self.assertNotIn("$0x39", messages)
+        self.assertEqual(printer.monitor.baseline, {"x": 14 * 1024, "y": 0})
+        self.assertEqual(printer.gcode.scripts, ["PAUSE"])
+        self.assertIn("vo_step_loss_monitor: QIDI's closed_loop position error reply lines ($0x39) are left out of"
+                      " klippy.log", messages)
+
+    def test_other_closed_loop_lines_are_still_logged(self) -> None:
+        module = closed_loop_module()
+        printer = self.printer(module)
+        replies = [driver_reply(1, 0x37, b"\x00"), driver_reply(3, 0x40, bytes(16)), driver_reply(1, 0x31, bytes(6)),
+                   driver_reply(1, 0x55, b"\x01"), driver_reply(3, 0x56, b"\x01"), driver_reply(3, 0x3b, b"\x0b\x90")]
+        with self.assertLogs(level="DEBUG") as logs:
+            for frame in replies:
+                printer.send_event("cl:x", frame)
+            module.logging.info("stepper %s version %s", "x", "03.01.10.15")
+            module.logging.warning("No response from stepper")
+            module.logging.error("upgrade failed: no status response in 10s")
+        self.assertEqual([record.getMessage() for record in logs.records],
+                         ["$0x37", "$0x40", "$0x31", "$0x55", "$0x56", "$0x3b", "stepper x version 03.01.10.15",
+                          "No response from stepper", "upgrade failed: no status response in 10s"])
+
+    def test_a_klipper_restart_leaves_one_quiet_logging(self) -> None:
+        module = closed_loop_module()
+        self.printer(module)
+        quiet = module.logging
+        self.printer(module)
+        self.assertIs(module.logging, quiet)
+        self.assertIs(quiet.module, logging)
+
+    def test_printers_without_closed_loop_drivers_are_left_alone(self) -> None:
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop("extras.closed_loop", None)
+            printer = Printer(closed_loop=False)
+        self.assertEqual(printer.reactor.timers, [])
+        # A closed_loop module without QIDI's cl_interface drivers keeps its logging.
+        module = closed_loop_module()
+        self.printer(module, closed_loop=False)
+        self.assertIs(module.logging, logging)
+
+    def test_a_closed_loop_module_with_its_own_logging_is_left_alone(self) -> None:
+        module = closed_loop_module()
+        own = types.SimpleNamespace(info=lambda *args: None)
+        module.logging = own
+        self.printer(module)
+        self.assertIs(module.logging, own)
 
 
 

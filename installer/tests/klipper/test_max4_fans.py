@@ -95,8 +95,10 @@ class Printer:
         self.reactor = Reactor()
         self.handlers = {}
         self.save_variables = types.SimpleNamespace(allVariables=dict(variables or {}))
+        self.scripts = []
         self.objects = {"stepper_enable": Steppers(),
-                        "heaters": types.SimpleNamespace(lookup_heater=lambda name: Heater())}
+                        "heaters": types.SimpleNamespace(lookup_heater=lambda name: Heater()),
+                        "gcode": types.SimpleNamespace(run_script=self.scripts.append)}
 
     def get_reactor(self):
         return self.reactor
@@ -208,6 +210,18 @@ class HotendFanPinTests(unittest.TestCase):
         self.assertEqual(self.pin({}), ("THR:PA15", "THR:PA15"))
         edited = STOCK.replace("pin:THR:PA15", "pin:THR:PB10")
         self.assertEqual(self.pin({}, edited), ("THR:PB10", "THR:PB10"))
+
+    def test_a_hand_edited_pb10_is_saved_once_ready(self):
+        # QIDI's next package puts printer.cfg back to PA15, so the edit is saved where the package can't reach it.
+        edited = STOCK.replace("pin:THR:PA15", "pin: thr:pb10")
+        printer, _, _, _ = start({}, edited)
+        for callback in printer.reactor.callbacks:
+            callback(printer.reactor.now)
+        self.assertEqual(printer.scripts, ["SAVE_VARIABLE VARIABLE=vo_hotend_fan_pin VALUE='\"thr:pb10\"'"])
+        for variables, text in (({}, STOCK), ({"vo_hotend_fan_pin": "thr:pa15"}, edited), ({"vo_hotend_fan_pin": "x"}, edited)):
+            with self.subTest(variables=variables, pb10=text is edited):
+                printer, _, _, _ = start(variables, text)
+                self.assertEqual(printer.reactor.callbacks, [])
 
     def test_other_values_are_ignored_and_logged(self):
         for value in ("thr:pa0", "PB10", "thr:pb10!", 1, None, ["thr:pb10"]):

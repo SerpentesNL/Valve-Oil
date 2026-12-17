@@ -1,4 +1,5 @@
 import { createStore, useStore } from './store'
+import { readLocal, saveLocal } from './browser'
 
 export type Theme = 'light' | 'dark'
 export type ThemePreference = Theme | 'system'
@@ -7,12 +8,8 @@ const KEY = 'vo-theme'
 const system = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: dark)') : undefined
 const preference = (value: string | null): ThemePreference => value === 'light' || value === 'dark' ? value : 'system'
 const resolve = (choice: ThemePreference): Theme => choice === 'system' ? system?.matches ? 'dark' : 'light' : choice
-let initial: ThemePreference = 'system'
-try {
-  initial = preference(localStorage.getItem(KEY))
-} catch {
-  // Storage can be unavailable; follow the device until a choice is made on this page.
-}
+// Without storage, the device is followed until a choice is made on this page.
+const initial = preference(readLocal(KEY))
 const theme = createStore({ preference: initial, resolved: resolve(initial) })
 
 function apply(choice: ThemePreference) {
@@ -24,11 +21,7 @@ function apply(choice: ThemePreference) {
 
 export function setTheme(choice: ThemePreference) {
   apply(choice)
-  try {
-    localStorage.setItem(KEY, choice)
-  } catch {
-    // Private browsing can refuse storage; the choice still holds for this page.
-  }
+  saveLocal(KEY, choice)
 }
 
 if (typeof document !== 'undefined') apply(initial)

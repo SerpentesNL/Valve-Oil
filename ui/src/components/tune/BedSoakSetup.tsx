@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
-import { Choices, MenuButton, Spinner, Stepper, Toggle } from '../ui'
-import { attempt } from '../toast'
-import { runGcode, usePrinter } from '../../state/printer'
+import { Choices, MenuButton, Spinner, Stepper, Toggle, Notice } from '../ui'
+import { usePrinter, useKlippyReady } from '../../state/printer'
 import { usePresets } from '../../state/presets'
 import { BED_SOAK_SETTLED_MESHES, bedSoakMilestones, bedSoakStartCommand, type BedSoakRun, type VoBedSoakState } from '../../qidi/vo-bed-soak'
 import { bedSoakDuration, fmtDate } from './bed-soak-format'
 import { chamberTemp } from './BedSoakRun'
-import { Banner, usePrinterFlags } from './common'
+import { usePrinterFlags } from './common'
 import { t } from '../../i18n'
+import { send } from '../control/common'
 
 /** Above this, the bed or chamber is still warm and the cold mesh won't be cold */
 const WARM = 35
@@ -19,7 +19,7 @@ const warm = (v: number | undefined) => (v != null && v > WARM ? Math.round(v) :
 /** The fork's bed soak setup: targets, mesh size, time limit, and how the test ends. */
 export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: { started: number; run: BedSoakRun }[] }) {
   const settings = usePrinter((s) => s.settings)
-  const ready = usePrinter((s) => s.klippy === 'ready')
+  const ready = useKlippyReady()
   const bedWarmAt = usePrinter((s) => warm(s.status.heater_bed?.temperature as number | undefined))
   const chamberWarmAt = usePrinter((s) => warm(chamberTemp(s)))
   const { busy } = usePrinterFlags()
@@ -77,7 +77,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
   const start = async () => {
     if (!idle || starting) return
     setStarting(true)
-    await attempt(() => runGcode(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating })))
+    await send(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating }))
     setStarting(false)
   }
 
@@ -85,15 +85,15 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
     <div className="grid gap-3.5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <label className="grid gap-1.5">
-          <span className="section-label">{t('tune.soak.bed')}</span>
-          <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('tune.soak.bed')} />
+          <span className="section-label">{t('common.bed')}</span>
+          <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('common.bed')} />
         </label>
         {chamberAvailable && (
           <label className="grid gap-1.5">
             <span className="section-label">
-              {t('tune.soak.chamber')} {chamber === 0 && <span className="font-semibold tracking-normal normal-case">· {t('tune.soak.off')}</span>}
+              {t('common.chamber')} {chamber === 0 && <span className="font-semibold tracking-normal normal-case">· {t('tune.soak.off')}</span>}
             </span>
-            <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('tune.soak.chamber')} />
+            <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('common.chamber')} />
           </label>
         )}
         <div className="grid gap-1.5">
@@ -146,7 +146,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
       <p className="m-0 text-[12.5px] text-ink-3">
         {stopWhenSettled ? t('tune.soak.ends_settled', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES }) : t('tune.soak.runs_to_limit')}
       </p>
-      {warning && <Banner className="">{warning}</Banner>}
+      {warning && <Notice tone="warn">{warning}</Notice>}
       {lastRun && <div className="text-ink-2">{lastRun}</div>}
     </div>
   )

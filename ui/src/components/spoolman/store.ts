@@ -1,8 +1,9 @@
-import { createStore, useStore } from '../../lib/store'
+import { createStore, patcher, useStore } from '../../lib/store'
 import { client, printer, runGcode } from '../../state/printer'
 import { RpcError } from '../../moonraker/client'
 import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
+import { onPageShown } from '../visibility'
 import { isSpool, slotSpools, isSpoolId, spoolChange, spoolmanUrl, unwrapProxy, type RawSpool } from './spoolman'
 
 type SpoolmanState = {
@@ -23,7 +24,7 @@ export const getSpoolman = store.get
 export function useSpoolman<S>(selector: (s: SpoolmanState) => S): S {
   return useStore(store, selector)
 }
-const patch = (p: Partial<SpoolmanState>) => store.set((s) => ({ ...s, ...p }))
+const patch = patcher(store)
 
 // Only for a Moonraker that doesn't forward Spoolman's spool changes.
 const REFRESH_MS = 30_000
@@ -230,10 +231,8 @@ let cards = 0
 let unsubscribe: () => void
 export function startSpoolman() {
   if (++cards === 1) {
-    const visibility = () => {
-      if (!document.hidden) session?.visible()
-    }
     const off = [
+      onPageShown(() => session?.visible()),
       client.onState((state) => connect(state === 'open')),
       client.on('notify_active_spool_set', ([data]) => {
         if (data && typeof data === 'object' && 'spool_id' in data) session?.setActive(data.spool_id)
@@ -245,9 +244,7 @@ export function startSpoolman() {
         }
       }),
     ]
-    document.addEventListener('visibilitychange', visibility)
     unsubscribe = () => {
-      document.removeEventListener('visibilitychange', visibility)
       for (const stop of off) stop()
       connect(false)
     }
@@ -275,7 +272,10 @@ export async function setSpoolWeight(id: number, grams: number) {
   else if (isSpool(spool) && spool.id === id) session?.changed({ resource: 'spool', type: 'updated', payload: spool })
 }
 
-/** Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. */
-export async function setSlotSpool(slot: number, id: number | null) {
-  await runGcode(`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`)
+/**
+ * Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. `filament`
+ * holds any lines that set the slot's filament from the spool, sent in the same script.
+ */
+export async function setSlotSpool(slot: number, id: number | null, filament: readonly string[] = []) {
+  await runGcode([`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`, ...filament].join('\n'))
 }

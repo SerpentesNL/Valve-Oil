@@ -34,6 +34,8 @@ class FakeWpaSupplicant:
         self.received: list[str] = []
         self.attached: list = []
         self.reconfigured = 0
+        # DISCONNECT holds wlan0 off; nothing connects until REASSOCIATE or SELECT_NETWORK.
+        self.disconnected = False
         self.load()
         self.stopped = threading.Event()
         self.thread = threading.Thread(target=self._serve, daemon=True)
@@ -43,6 +45,7 @@ class FakeWpaSupplicant:
         """Reads the saved configuration and connects, as wpa_supplicant does when it starts."""
         self.networks = {str(i): {**network, "disabled": False} for i, network in enumerate(self.saved)}
         self.current = None
+        self.disconnected = False
         self.reassociate()
 
     def reconfigure(self) -> None:
@@ -115,14 +118,23 @@ class FakeWpaSupplicant:
             if rest not in self.networks:
                 return "FAIL\n"
             self.leave()
+            self.disconnected = False
             for network, entry in self.networks.items():
                 entry["disabled"] = network != rest
             self.try_network(rest)
             return "OK\n"
-        if verb == "ENABLE_NETWORK":
-            if rest not in self.networks:
+        if verb in ("ENABLE_NETWORK", "DISABLE_NETWORK"):
+            chosen = list(self.networks) if rest == "all" else [rest] if rest in self.networks else []
+            if not chosen:
                 return "FAIL\n"
-            self.networks[rest]["disabled"] = False
+            for network in chosen:
+                self.networks[network]["disabled"] = verb == "DISABLE_NETWORK"
+            if verb == "DISABLE_NETWORK" and self.current in chosen:
+                self.leave()
+            return "OK\n"
+        if verb == "DISCONNECT":
+            self.leave()
+            self.disconnected = True
             return "OK\n"
         if verb == "REMOVE_NETWORK":
             removed = list(self.networks) if rest == "all" else [rest] if rest in self.networks else []
@@ -135,6 +147,7 @@ class FakeWpaSupplicant:
             return "OK\n"
         if verb == "REASSOCIATE":
             self.leave()
+            self.disconnected = False
             self.reassociate()
             return "OK\n"
         if verb == "RECONFIGURE":

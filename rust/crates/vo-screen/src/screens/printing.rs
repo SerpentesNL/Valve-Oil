@@ -1,10 +1,11 @@
-//! Printing (mockup `printing`, approved 2026-12-06): the slicer's picture filling up as the print rises beside the
-//! percentage, layer, and time left; tiles for speed, flow, filament used, and fans; Pause, Tune, and Cancel; and a
+//! Printing (mockup `printing`, approved 2026-12-06, with Objects from `print-objects` B, chosen 2026-12-16): the print's
+//! title with Objects beside it when the file defines objects; the slicer's picture filling up as the print rises beside
+//! the percentage, layer, and time left; tiles for speed, flow, filament used, and fans; Pause, Tune, and Cancel; and a
 //! column with each heater's reading, power, and last ten minutes. Touching a heater opens the chart of all of them.
 //! While the print is paused on its own, a card in place of the tiles says why and what to do.
 
 use super::frame::CONTENT;
-use super::print_flow::PrintView;
+use super::print_flow::{objects, PrintAction, PrintView};
 use super::Action;
 use crate::data::box_model;
 use crate::data::format;
@@ -12,12 +13,13 @@ use crate::data::job::{FileMeta, Job, JobState};
 use crate::data::printer::{trend, Heater, Trend};
 use crate::data::qbox::{self, EXTERNAL_SLOT};
 use crate::data::state::State;
+use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::{baseline, TextStyle};
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
-use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, SEMIBOLD};
+use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, SEMIBOLD};
 use serde_json::Value;
 
 const GAP: f32 = 12.0;
@@ -35,12 +37,18 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, view: &PrintView) {
 /// The mockups' `PrintTitle` at the top of `inner`, 51 tall: the file, what it prints with, and the feeding spool
 /// (`right` keeps that much room at the right for something else instead of the spool).
 pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>) {
+    title_beside(ui, inner, s, job, right, 0.0);
+}
+
+/// [`title`], keeping `beside` wide left of the spool for something else. Gives where that ends on the right.
+fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>, beside: f32) -> f32 {
     let t = ui.theme;
     let (ink, ink_2) = (t.ink, t.ink_2);
     let meta = s.meta.get(&job.filename);
     let b = qbox::derive(&s.printer);
     let slot = b.loaded.and_then(|i| b.slot(i));
-    let text_w = inner.w - 12.0 - right.unwrap_or(46.0);
+    let beside = if beside > 0.0 { beside + 12.0 } else { 0.0 };
+    let text_w = inner.w - 12.0 - right.unwrap_or(46.0) - beside;
     widgets::text_fit(
         ui,
         inner.x,
@@ -61,20 +69,60 @@ pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Opti
     });
     let sub = match (kind, from) {
         (Some(k), Some(f)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{k} · {f}"),
             crate::data::i18n::Language::English => format!("{k} from {f}"),
             crate::data::i18n::Language::Russian => format!("{k}, источник: {f}"),
         },
         (Some(k), None) => k,
         (None, Some(f)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Forrás · {f}"),
             crate::data::i18n::Language::English => format!("From {f}"),
             crate::data::i18n::Language::Russian => format!("Источник: {f}"),
         },
         (None, None) => String::new(),
     };
     widgets::text_fit(ui, inner.x, inner.y + lh(20.0), lh(14.0), &sub, TextStyle::new(14.0, 400), ink_2, text_w);
-    if let Some(sl) = slot.filter(|_| right.is_none()) {
-        widgets::spool(ui, inner.right() - 23.0, inner.y + 23.0, 40.0, sl.color, sl.present, false);
+    match slot.filter(|_| right.is_none()) {
+        Some(sl) => {
+            widgets::spool(ui, inner.right() - 23.0, inner.y + 23.0, 40.0, sl.color, sl.present, false);
+            inner.right() - 46.0 - 12.0
+        }
+        None => inner.right(),
     }
+}
+
+/// Objects by the title (mockup `print-objects` B, VO UI's Objects chip on its print card), when the file defines
+/// objects: how many, or how many are left of them once some are left out. Gives its width, for [`title_beside`].
+fn objects_width(ui: &Ui<Action>, s: &State) -> Option<(f32, String)> {
+    let (count, left_out) = objects::count(&s.printer);
+    if count == 0 {
+        return None;
+    }
+    let n = match (s.language(), left_out) {
+        (_, 0) => count.to_string(),
+        (crate::data::i18n::Language::Hungarian, n) => format!("{} / {count}", count - n),
+        (crate::data::i18n::Language::English, n) => format!("{} of {count}", count - n),
+        (crate::data::i18n::Language::Russian, n) => format!("{} из {count}", count - n),
+    };
+    let runs = objects_runs(ui, &n);
+    Some((12.0 + 18.0 + 8.0 + widgets::runs_width(ui, &runs) + 12.0, n))
+}
+
+/// "Objects" and the count after it, as [`objects_button`] sets them.
+fn objects_runs<'a>(ui: &Ui<Action>, n: &'a str) -> [(&'a str, TextStyle, Color, f32); 2] {
+    let style = TextStyle::new(15.0, CONTROL);
+    [(ui.tr("Objects"), style, ui.theme.ink, 0.0), (n, style, ui.theme.ink_3, 6.0)]
+}
+
+/// The Objects button, `w` wide and ending at `right`, level with the spool.
+fn objects_button(ui: &mut Ui<Action>, inner: Rect, right: f32, w: f32, n: &str) {
+    let r = Rect::new(right - w, inner.y + 1.0, w, 44.0);
+    let action = Action::Print(PrintAction::Objects);
+    widgets::button(ui, r, ButtonKind::Plain, Label::new("", 15.0), action, true);
+    let ink = ui.theme.ink;
+    ui.push(Step::Icon { icon: Icon::Shapes, x: r.x + 12.0, y: r.center_y() - 9.0, size: 18.0, color: ink });
+    let runs = objects_runs(ui, n);
+    widgets::text_runs(ui, r.x + 12.0 + 18.0 + 8.0, baseline(r.y, r.h, 15.0), &runs);
 }
 
 /// The mockups' `PrintCard`.
@@ -84,7 +132,13 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let meta = s.meta.get(&job.filename);
-    title(ui, inner, s, job, None);
+    match objects_width(ui, s) {
+        Some((w, n)) => {
+            let right = title_beside(ui, inner, s, job, None, w);
+            objects_button(ui, inner, right, w, &n);
+        }
+        None => title(ui, inner, s, job, None),
+    }
 
     // The picture filling up, and the numbers beside it.
     // The title block is 51 tall: a 30 px line of 20 px text and a 21 px line of 14 px text.
@@ -109,6 +163,7 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     match (job.current_layer, job.total_layers) {
         (Some(c), Some(total)) if total > 0 => {
             let now = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{c}. réteg"),
                 crate::data::i18n::Language::English => format!("Layer {c}"),
                 crate::data::i18n::Language::Russian => format!("Слой {c}"),
             };
@@ -159,7 +214,7 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
 
     // Pause or Resume, Tune, Cancel.
     let row = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     let pause = pause_control(ui, s, job, view);
     widgets::button_row(
         ui,
@@ -173,7 +228,12 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
                 Action::Tune,
                 ready,
             ),
-            (ButtonKind::Danger, Label::new(ui.tr("Cancel"), 16.0).icon(Icon::X, 20.0), Action::Cancel, ready),
+            (
+                ButtonKind::Danger,
+                Label::new(crate::data::i18n::cancel_print(s.language()), 16.0).icon(Icon::X, 20.0),
+                Action::Cancel,
+                ready,
+            ),
         ],
     );
 }
@@ -215,7 +275,7 @@ fn pause_control(
     job: &Job,
     view: &PrintView,
 ) -> (ButtonKind, Label<'static>, Action, bool) {
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     let paused = job.state == JobState::Paused;
     let resuming =
         paused && (s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true) || view.resume_sent.is_some());
@@ -231,7 +291,7 @@ fn pause_control(
 
 /// Tune and Cancel side by side in `r`, 12 apart. Holding Cancel cancels at once; a tap asks first.
 pub fn tune_cancel(ui: &mut Ui<Action>, r: Rect, s: &State) {
-    let ready = s.printer.klippy == crate::data::printer::Klippy::Ready;
+    let ready = s.printer.ready();
     widgets::button_row(
         ui,
         r,
@@ -243,7 +303,12 @@ pub fn tune_cancel(ui: &mut Ui<Action>, r: Rect, s: &State) {
                 Action::Tune,
                 ready,
             ),
-            (ButtonKind::Danger, Label::new(ui.tr("Cancel"), 16.0).icon(Icon::X, 20.0), Action::Cancel, ready),
+            (
+                ButtonKind::Danger,
+                Label::new(crate::data::i18n::cancel_print(s.language()), 16.0).icon(Icon::X, 20.0),
+                Action::Cancel,
+                ready,
+            ),
         ],
     );
 }
@@ -296,6 +361,7 @@ pub fn pause_reason(s: &State) -> Option<PauseReason> {
             let step = box_model::failed_step_text(&s.printer, step, s.language());
             let error = box_model::last_error_text(&s.console);
             let body = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{step}. Javítsd a Box kártyán, majd folytasd."),
                 crate::data::i18n::Language::English => format!("{step}. Fix it on the Box card, then resume."),
                 crate::data::i18n::Language::Russian => {
                     format!("{step}. Устраните проблему на карточке Box и продолжите печать.")
@@ -362,6 +428,7 @@ fn live_tiles(s: &State, job: &Job, meta: Option<&FileMeta>) -> [(String, String
     let flow = p.num("motion_report", "live_extruder_velocity").unwrap_or(0.0).max(0.0) * area;
     let used = format!("{:.1}", job.filament_used / 1000.0);
     let of = meta.and_then(|m| m.filament_total).map_or(String::new(), |total| match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("/ {:.0} m", total / 1000.0),
         crate::data::i18n::Language::English => format!("of {:.0} m", total / 1000.0),
         crate::data::i18n::Language::Russian => format!("из {:.0} м", total / 1000.0),
     });
@@ -505,7 +572,7 @@ mod tests {
         let mut s = State::default();
         s.printer.merge(&json!({"vo_load_alert": {"waiting": false, "pause": null}}));
         assert_eq!(pause_reason(&s), None, "the operator's own pause");
-        for screen in ["box_runout", "spool_choice"] {
+        for screen in ["box_runout", "tangled", "spool_choice"] {
             s.printer.merge(&json!({"vo_load_alert": {"pause": {"reason": screen, "step": "", "since": 1.0}}}));
             assert_eq!(pause_reason(&s), None, "{screen} has a screen of its own");
         }

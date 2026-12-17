@@ -11,7 +11,7 @@ use crate::data::commands::{self, Call};
 use crate::data::job::Job;
 use crate::data::printer::Klippy;
 use crate::screens::print_flow::{
-    self as pf, objects, pause_layer, runout, tune, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST,
+    self as pf, chart, objects, pause_layer, runout, Knob, Overlay, Page, PrintAction, Screen, BUSY_AT_MOST,
     CANCEL_HOLD, SHOW_SENT,
 };
 use crate::screens::Action;
@@ -180,7 +180,7 @@ impl App {
         };
         let v = &mut self.view.print;
         if !self.state.connected
-            || p.klippy != Klippy::Ready
+            || !p.ready()
             || v.resume_sent.is_some()
             || v.recovery.blocked()
             || r.working(p).is_some()
@@ -188,8 +188,12 @@ impl App {
         {
             return;
         }
-        v.recovery.pending =
-            Some(runout::Request { slot: choice.unwrap_or(r.slot), load: choice.is_some(), at: now, answered: None });
+        v.recovery.pending = Some(runout::Request {
+            slot: choice.unwrap_or(r.resume_slot),
+            load: choice.is_some(),
+            at: now,
+            answered: None,
+        });
         v.recovery.refused = None;
         v.recovery.unconfirmed = None;
         let call = match choice {
@@ -244,6 +248,14 @@ impl App {
             PrintAction::Continue(slot) => self.recover_print(Some(slot), now),
             PrintAction::RetryRunout => self.recover_print(None, now),
             PrintAction::SpoolPage(page) => self.view.print.recovery.page = page,
+            PrintAction::Slip(at, page) => {
+                self.view.print.slip = Some((at, page));
+                // Home stands in for Done, so QIDI's cancel doesn't leave the file loaded behind it.
+                if page == pf::SlipPage::Home && pf::file_loaded(&Job::read(&self.state.printer)) {
+                    self.view.print.leave();
+                    self.send(Call::gcode(cmd::RESET_FILE.to_string()));
+                }
+            }
             PrintAction::Done => {
                 self.view.print.leave();
                 self.send(Call::gcode(cmd::RESET_FILE.to_string()));
@@ -267,7 +279,8 @@ impl App {
         }
     }
 
-    /// A key on a heater's keypad: Off and Set send at once, as VO UI's target field does on Enter.
+    /// A key on a heater's keypad: Off and Set send at once, as VO UI's target field does on Enter. Cancel, Off, and Set
+    /// go back to the chart the keypad opened from.
     fn keypad_key(&mut self, key: Key, now: Instant) {
         let Some(Overlay::Keypad { heater, entry, .. }) = self.view.print.overlay.clone() else { return };
         let set = |app: &mut App, target: f64| {
@@ -276,13 +289,13 @@ impl App {
             if let Some(e) = app.view.print.pending.iter_mut().find(|e| e.knob == knob) {
                 e.due = Some(now);
             }
-            app.view.print.overlay = None;
+            app.view.print.overlay = Some(Overlay::Temps);
         };
         match key {
-            Key::Cancel => self.view.print.overlay = None,
+            Key::Cancel => self.view.print.overlay = Some(Overlay::Temps),
             Key::Off => set(self, 0.0),
             Key::Set => {
-                let (_, _, _, can_set) = tune::keypad_state(&self.state, &heater, &entry);
+                let (_, _, _, can_set) = chart::keypad_state(&self.state, &heater, &entry);
                 match entry.parse::<f64>() {
                     Ok(v) if can_set => set(self, v.round()),
                     _ if entry.is_empty() => {}

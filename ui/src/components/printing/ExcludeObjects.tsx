@@ -3,7 +3,8 @@ import { Ban, Shapes } from 'lucide-react'
 import { Dialog, confirm } from '../ui'
 import { send } from '../control/common'
 import { excludeObjectGcode } from '../control/gcode'
-import { usePrinter } from '../../state/printer'
+import { printer, useKlippyReady, usePrinter } from '../../state/printer'
+import { printIdentity, samePrint } from '../../state/job'
 import { t } from '../../i18n'
 
 type Part = { name: string; center?: [number, number]; polygon?: [number, number][] }
@@ -25,20 +26,30 @@ export const partLabel = (name: string) => name.replace(/_/g, ' ')
 
 const partColor = (out: boolean, now: boolean) => (out ? 'var(--red)' : now ? 'var(--accent)' : 'var(--green)')
 
-async function exclude(name: string) {
-  if (!(await confirm({ title: t('home.exclude.confirm_title', { name: partLabel(name) }), body: t('home.exclude.confirm_body'), confirm: t('home.exclude.confirm'), danger: true }))) return
+/**
+ * Excludes an object once `ask` confirms it, from the print running when it was asked. A confirm left open while that
+ * print ended and another of the same file started sends nothing, since the object would come out of the new print.
+ */
+export async function confirmExclude(name: string, ask: () => Promise<boolean>) {
+  const print = printIdentity(printer.get())
+  if (!(await ask())) return
+  if (!samePrint(print, printIdentity(printer.get()))) return
   send(excludeObjectGcode(name))
 }
+
+const exclude = (name: string) =>
+  confirmExclude(name, () => confirm({ title: t('home.exclude.confirm_title', { name: partLabel(name) }), body: t('home.exclude.confirm_body'), confirm: t('home.exclude.confirm'), danger: true }))
 
 /** A button for the print card that opens the object list, when the file defines objects. */
 export function ExcludeObjectsButton({ className = 'btn btn-sm' }: { className?: string }) {
   const eo = useExcludeObject()
+  const ready = useKlippyReady()
   const [open, setOpen] = useState(false)
   if (!eo.objects.length) return null
   const excluded = eo.excluded_objects.length
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)} title={t('home.exclude.title')}>
+      <button className={className} disabled={!ready} onClick={() => setOpen(true)} title={t('home.exclude.title')}>
         <Shapes size={13} /> {t('home.exclude.objects')} <span className="text-ink-3">{excluded ? t('home.exclude.count', { left: eo.objects.length - excluded, total: eo.objects.length }) : eo.objects.length}</span>
       </button>
       {open && <ExcludeObjectsDialog onClose={() => setOpen(false)} />}
@@ -61,7 +72,7 @@ export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
               <div key={o.name} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${hover === o.name ? 'bg-hover' : ''}`} onPointerEnter={() => setHover(o.name)} onPointerLeave={() => setHover(null)}>
                 <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: partColor(out, now) }} />
                 <span className={`min-w-0 flex-1 text-[12.5px] break-all ${out ? 'text-ink-3 line-through' : ''}`}>{partLabel(o.name)}</span>
-                {now && <span className="pill tone-accent px-2! py-0.5! text-[11px]!">{t('home.exclude.printing')}</span>}
+                {now && <span className="pill tone-accent pill-xs">{t('home.exclude.printing')}</span>}
                 {!out && (
                   <button className="btn btn-sm btn-danger px-2!" onClick={() => exclude(o.name)} aria-label={t('home.exclude.exclude_named', { name: partLabel(o.name) })} title={t('home.exclude.exclude')}>
                     <Ban size={13} />

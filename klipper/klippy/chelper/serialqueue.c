@@ -246,6 +246,29 @@ update_receive_seq(struct serialqueue *sq, double eventtime, uint64_t rseq)
     }
 }
 
+
+// Does a fast reader take the message in the input buffer
+static int
+fastreader_matches(struct serialqueue *sq, struct fastreader *fr, int len)
+{
+    return (len >= fr->prefix_len + MESSAGE_MIN
+            && memcmp(&sq->input_buf[MESSAGE_HEADER_SIZE]
+                      , fr->prefix, fr->prefix_len) == 0);
+}
+
+// Valve Oil: is the message in the input buffer for a fast reader that
+// keeps it from the receive queue
+static int
+fastreader_consumes(struct serialqueue *sq, int len)
+{
+    struct fastreader *fr;
+    list_for_each_entry(fr, &sq->fast_readers, node) {
+        if (fr->consume && fastreader_matches(sq, fr, len))
+            return 1;
+    }
+    return 0;
+}
+
 // Process a well formed input message
 static void
 handle_message(struct serialqueue *sq, double eventtime, int len)
@@ -293,7 +316,7 @@ handle_message(struct serialqueue *sq, double eventtime, int len)
         else if (rseq > sq->ignore_nak_seq && !list_empty(&sq->sent_queue))
             // Duplicate Ack is a Nak - do fast retransmit
             pollreactor_update_timer(sq->pr, SQPT_RETRANSMIT, PR_NOW);
-    } else {
+    } else if (!fastreader_consumes(sq, len)) {
         // Data message - add to receive queue
         struct queue_message *qm = message_fill(sq->input_buf, len);
         qm->sent_time = (rseq > sq->retransmit_seq
@@ -309,9 +332,7 @@ handle_message(struct serialqueue *sq, double eventtime, int len)
     // Check fast readers
     struct fastreader *fr;
     list_for_each_entry(fr, &sq->fast_readers, node) {
-        if (len < fr->prefix_len + MESSAGE_MIN
-            || memcmp(&sq->input_buf[MESSAGE_HEADER_SIZE]
-                      , fr->prefix, fr->prefix_len) != 0)
+        if (!fastreader_matches(sq, fr, len))
             continue;
         // Release main lock and invoke callback
         pthread_mutex_lock(&sq->fast_reader_dispatch_lock);
@@ -877,6 +898,53 @@ serialqueue_rm_fastreader(struct serialqueue *sq, struct fastreader *fr)
 
     pthread_mutex_lock(&sq->fast_reader_dispatch_lock); // XXX - goofy locking
     pthread_mutex_unlock(&sq->fast_reader_dispatch_lock);
+}
+
+// Valve Oil: a consuming fast reader that hands each message it matches to
+// cb(ctx, ...) on the serial thread instead of the receive queue
+struct fastsink {
+    struct fastreader fr;
+    fastsink_cb cb;
+    void *ctx;
+};
+
+static void
+fastsink_dispatch(struct fastreader *fr, double eventtime
+                  , uint8_t *data, int len)
+{
+    struct fastsink *fs = container_of(fr, struct fastsink, fr);
+    fs->cb(fs->ctx, eventtime, data, len);
+}
+
+struct fastsink * __visible
+serialqueue_add_fastsink(struct serialqueue *sq, uint8_t *prefix
+                         , int prefix_len, fastsink_cb cb, void *ctx)
+{
+    if (!cb || prefix_len <= 0 || prefix_len > MESSAGE_PAYLOAD_MAX)
+        return NULL;
+    struct fastsink *fs = malloc(sizeof(*fs));
+    if (!fs)
+        return NULL;
+    memset(fs, 0, sizeof(*fs));
+    memcpy(fs->fr.prefix, prefix, prefix_len);
+    fs->fr.prefix_len = prefix_len;
+    fs->fr.func = fastsink_dispatch;
+    fs->fr.consume = 1;
+    fs->cb = cb;
+    fs->ctx = ctx;
+    serialqueue_add_fastreader(sq, &fs->fr);
+    return fs;
+}
+
+// Removes and frees a fast sink. Once it returns, cb isn't running and
+// won't be called again.
+void __visible
+serialqueue_free_fastsink(struct serialqueue *sq, struct fastsink *fs)
+{
+    if (!fs)
+        return;
+    serialqueue_rm_fastreader(sq, &fs->fr);
+    free(fs);
 }
 
 // Add a batch of messages to the given command_queue

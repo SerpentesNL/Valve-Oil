@@ -2,11 +2,17 @@
 //! `SAVE_VARIABLE` as VO UI saves them, and a way to the timelapse's settings (VO UI's Settings → Timelapse). Motors off
 //! when idle, and the auxiliary fan's speed while the chamber heats, are rows of choices, drawn as Screen's Sleep when
 //! idle, as is what a Box slot runout does, with a Box. The load alert's tune opens a list, as VO UI's `<select>`, with
-//! Play beside it, and its light is a switch, as is the light when a print finishes.
+//! Play beside it, and its light is a switch, as is the light when a print finishes. The bed mesh's area and probe
+//! points (`vo_bed_mesh_grid`) are a card of their own, each X and Y a value that opens the number keypad. Polar cooler
+//! attached is a switch on printers with the cooler's pin.
 
-use super::{open_button, row, Act, Choose};
+use super::{open_button, row, Act, Choose, MeshKeypad};
 use crate::data::box_model::{runout_mode, RunoutMode};
-use crate::data::printer::{Klippy, Printer};
+use crate::data::files;
+use crate::data::gcode;
+use crate::data::i18n::Language;
+use crate::data::mesh_grid::{self, Field, Grid};
+use crate::data::printer::Printer;
 use crate::data::qbox;
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
@@ -16,7 +22,9 @@ use crate::screens::frame::{CONTENT, RAIL};
 use crate::screens::scroll;
 use crate::screens::Action;
 use crate::ui::frame::Ui;
+use crate::ui::keypad::{self, KeypadLook};
 use crate::ui::picker::{self, Choice};
+use crate::ui::step::Step;
 use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, CONTROL, SEMIBOLD};
 
@@ -95,6 +103,13 @@ fn finish_light_row(p: &Printer) -> bool {
 
 const FINISH_LIGHT_TITLE: &str = "Breathe the RGB light when a print finishes";
 
+/// Polar cooler attached shows on printers with the cooler's pin (VO UI's `when`).
+fn polar_cooler_row(p: &Printer) -> bool {
+    p.has(crate::data::control::POLAR_COOLER)
+}
+
+const POLAR_COOLER_TITLE: &str = "Polar cooler attached";
+
 /// The runout row shows with `vo_box_runout_continue` and a Box (VO UI's `when`).
 fn runout_row(p: &Printer) -> bool {
     p.has("vo_box_runout_continue") && qbox::box_count(p) > 0
@@ -110,6 +125,134 @@ fn alert_rows(p: &Printer) -> (bool, bool) {
 
 const ROW: f32 = 61.0;
 const GAP: f32 = 12.0;
+
+/// The bed mesh card's rows, by [`Field`].
+const MESH_TITLES: [&str; 3] = ["Bed mesh minimum", "Bed mesh maximum", "Bed mesh probe points"];
+const MESH_RESTART: &str = "Takes effect when Klipper next restarts.";
+/// A value button's width, the X or Y before it and its gap, and the room under a row for its Reset.
+const MESH_VALUE_W: f32 = 104.0;
+const MESH_AXIS_GAP: f32 = 8.0;
+const MESH_RESET_H: f32 = 48.0;
+
+fn mesh_title(f: Field) -> &'static str {
+    MESH_TITLES[f as usize]
+}
+
+/// A value as the card shows it: "15 mm", or a count, "7".
+fn mesh_value(f: Field, v: f64) -> String {
+    match f {
+        Field::Count => gcode::number(v),
+        _ => format!("{} mm", gcode::number(v)),
+    }
+}
+
+/// Reset's label: printer.cfg's value, "15, 15 mm" or "7 × 7".
+fn mesh_reset_label(language: Language, f: Field, [x, y]: [f64; 2]) -> String {
+    let value = match f {
+        Field::Count => format!("{} × {}", gcode::number(x), gcode::number(y)),
+        _ => format!("{}, {} mm", gcode::number(x), gcode::number(y)),
+    };
+    match language {
+        Language::Hungarian => format!("Vissza: {value}"),
+        Language::English => format!("Reset to {value}"),
+        Language::Russian => format!("Сбросить: {value}"),
+    }
+}
+
+/// The keypad's entry as the value Set saves: a whole number in the range.
+pub fn mesh_entry(grid: &Grid, k: &MeshKeypad) -> Option<f64> {
+    let (low, high) = grid.range(k.field, k.axis);
+    k.entry.parse::<u32>().ok().map(f64::from).filter(|v| (low..=high).contains(v))
+}
+
+/// The width of a row's X and Y values, with their letters and the gap between them.
+fn mesh_controls_w(ui: &Ui<Action>) -> f32 {
+    let letter = |l| ui.measure(l, &TextStyle::new(15.0, SEMIBOLD));
+    letter("X") + letter("Y") + 2.0 * (MESH_AXIS_GAP + MESH_VALUE_W) + GAP
+}
+
+/// A field's row height: room under it for Reset while its value isn't printer.cfg's.
+fn mesh_row_height(ui: &Ui<Action>, grid: &Grid, f: Field) -> f32 {
+    control_row_height(ui, viewport().w, mesh_title(f), mesh_controls_w(ui))
+        + if grid.differs(f) { MESH_RESET_H } else { 0.0 }
+}
+
+fn mesh_note_height() -> f32 {
+    lh(13.0) + 24.0
+}
+
+fn mesh_card_height(ui: &Ui<Action>, grid: &Grid) -> f32 {
+    Field::ALL.iter().map(|f| mesh_row_height(ui, grid, *f)).sum::<f32>() + mesh_note_height()
+}
+
+/// The bed mesh card at `y`, its rows' values opening the keypad and Reset where a value isn't printer.cfg's, then
+/// when the values take effect. Returns its bottom.
+fn mesh_card(ui: &mut Ui<Action>, grid: &Grid, y: f32, enabled: bool) -> f32 {
+    let c = viewport();
+    let card = Rect::new(c.x, y, c.w, mesh_card_height(ui, grid));
+    widgets::card(ui, card);
+    let t = ui.theme;
+    let (ink_3, line) = (t.ink_3, t.line);
+    let letter_style = TextStyle::new(15.0, SEMIBOLD);
+    let mut top = y;
+    for (i, f) in Field::ALL.into_iter().enumerate() {
+        let h = mesh_row_height(ui, grid, f);
+        let reset = grid.differs(f);
+        let upper = Rect::new(c.x, top, c.w, h - if reset { MESH_RESET_H } else { 0.0 });
+        let r = control_row(ui, upper, mesh_title(f));
+        if i > 0 {
+            ui.push(Step::Box { r: Rect::new(c.x, top, c.w, 1.0), radius: 0.0, fill: line, ring: None });
+        }
+        let mut x = r.right() - mesh_controls_w(ui);
+        for (axis, letter) in ["X", "Y"].into_iter().enumerate() {
+            let lw = ui.measure(letter, &letter_style);
+            widgets::text(ui, x, r.center_y() - lh(15.0) / 2.0, lh(15.0), letter, letter_style, ink_3);
+            x += lw + MESH_AXIS_GAP;
+            let value = mesh_value(f, grid.value(f)[axis]);
+            let b = Rect::new(x, r.center_y() - 22.0, MESH_VALUE_W, 44.0);
+            let action = Action::Settings(Act::MeshOpen(f, axis));
+            widgets::button(ui, b, ButtonKind::Plain, Label::new(&value, 16.0), action, enabled);
+            x += MESH_VALUE_W + GAP;
+        }
+        if reset {
+            let label = mesh_reset_label(ui.locale(), f, grid.configured(f));
+            let label = Label::new(&label, 15.0).icon(Icon::RotateCcw, 16.0);
+            let w = label.width(ui) + 32.0;
+            let b = Rect::new(c.x + 16.0, upper.bottom() - 2.0, w, 40.0);
+            widgets::button(ui, b, ButtonKind::Plain, label, Action::Settings(Act::MeshReset(f)), enabled);
+        }
+        top += h;
+    }
+    ui.push(Step::Box { r: Rect::new(c.x, top, c.w, 1.0), radius: 0.0, fill: line, ring: None });
+    let note = ui.tr(MESH_RESTART);
+    widgets::text_fit(ui, c.x + 16.0, top + 12.0, lh(13.0), note, TextStyle::new(13.0, 400), ink_3, c.w - 32.0);
+    card.bottom()
+}
+
+/// The bed mesh keypad, over the pane.
+pub fn mesh_keypad(ui: &mut Ui<Action>, s: &State, k: Option<&MeshKeypad>) {
+    let (Some(k), Some(grid)) = (k, mesh_grid::read(&s.printer)) else { return };
+    let (low, high) = grid.range(k.field, k.axis);
+    let unit = if k.field == Field::Count { "" } else { " mm" };
+    let range = match s.language() {
+        Language::Hungarian => format!("{low}–{high}{unit}"),
+        Language::English => format!("{low} to {high}{unit}"),
+        Language::Russian => format!("{low}–{high}{unit}"),
+    };
+    let title = format!("{} {}", ui.tr(mesh_title(k.field)), ["X", "Y"][k.axis]);
+    let value = k.entry.parse::<u32>().ok();
+    let look = KeypadLook {
+        title: &title,
+        range: &range,
+        entry: &k.entry,
+        selected: k.fresh,
+        error: !k.fresh && value.is_some() && mesh_entry(&grid, k).is_none(),
+        can_set: mesh_entry(&grid, k).is_some(),
+        off: false,
+    };
+    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    keypad::keypad(ui, screen, &look, |key| Action::Settings(Act::MeshKey(key)));
+}
 
 fn control_row_height(ui: &Ui<Action>, width: f32, title: &'static str, controls: f32) -> f32 {
     let needed = ui.measure(ui.tr(title), &TextStyle::new(16.0, SEMIBOLD)) + controls + GAP;
@@ -171,6 +314,7 @@ fn motors_off_choices(ui: &Ui<Action>, s: &State) -> Vec<(u32, String)> {
         .map(|m| {
             let label = match (s.language(), *m) {
                 (_, 0) => ui.tr("Never").to_string(),
+                (crate::data::i18n::Language::Hungarian, _) => format!("{m} p"),
                 (crate::data::i18n::Language::English, _) => format!("{m} m"),
                 (crate::data::i18n::Language::Russian, _) => format!("{m} мин"),
             };
@@ -220,6 +364,12 @@ fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
     if chamber_aux_fan_row(&s.printer) {
         cards.push(choice_row_height(ui, CHAMBER_AUX_FAN_TITLE, &chamber_aux_fan_choices(ui)));
     }
+    if let Some(grid) = mesh_grid::read(&s.printer) {
+        cards.push(mesh_card_height(ui, &grid));
+    }
+    if polar_cooler_row(&s.printer) {
+        cards.push(ROW);
+    }
     if runout_row(&s.printer) {
         cards.push(choice_row_height(ui, RUNOUT_TITLE, &runout_choices(ui)));
     }
@@ -258,7 +408,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, scroll: f32) {
 
 fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
     let c = viewport();
-    let ready = s.printer.klippy == Klippy::Ready;
+    let ready = s.printer.ready();
     let minutes = motors_off_choices(ui, s);
     let chosen = motors_off_minutes(&s.printer);
     let enabled = ready && s.printer.has("vo_motors_off");
@@ -268,6 +418,20 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
         let speeds = chamber_aux_fan_choices(ui);
         let chosen = chamber_aux_fan(&s.printer);
         y = choice_row(ui, y, CHAMBER_AUX_FAN_TITLE, &speeds, chosen, Act::ChamberAuxFan, ready) + GAP;
+    }
+
+    if let Some(grid) = mesh_grid::read(&s.printer) {
+        y = mesh_card(ui, &grid, y, ready) + GAP;
+    }
+
+    if polar_cooler_row(&s.printer) {
+        let card = Rect::new(c.x, y, c.w, ROW);
+        widgets::card(ui, card);
+        let r = row(ui, card, POLAR_COOLER_TITLE, None, true);
+        let on = files::polar_cooler_attached(&s.printer);
+        let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
+        toggle::toggle(ui, tx, ty, on, card, Action::Settings(Act::PolarCoolerAttached(!on)), ready);
+        y = card.bottom() + GAP;
     }
 
     if runout_row(&s.printer) {
@@ -376,11 +540,16 @@ mod tests {
     #[test]
     fn printer_scroll_keeps_every_control_reachable_and_clipped() {
         use crate::data::i18n::Language;
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let (top, bottom) = (frame(language, 0.0), frame(language, f32::MAX));
             let mut expected: Vec<Action> =
                 MOTORS_OFF_CHOICES.iter().map(|m| Action::Settings(Act::MotorsOff(*m))).collect();
             expected.extend(CHAMBER_AUX_FAN_CHOICES.iter().map(|p| Action::Settings(Act::ChamberAuxFan(*p))));
+            for f in Field::ALL {
+                expected.extend([0, 1].map(|axis| Action::Settings(Act::MeshOpen(f, axis))));
+            }
+            expected.push(Action::Settings(Act::MeshReset(Field::Count)));
+            expected.push(Action::Settings(Act::PolarCoolerAttached(false)));
             expected.extend(RunoutMode::ALL.map(|m| Action::Settings(Act::BoxRunout(m))));
             expected.extend([
                 Action::Settings(Act::PlayTune),
@@ -404,6 +573,38 @@ mod tests {
                 }));
             }
         }
+    }
+
+    #[test]
+    fn the_bed_mesh_offers_reset_only_where_a_value_isnt_printer_cfgs() {
+        for language in [crate::data::i18n::Language::English, crate::data::i18n::Language::Russian] {
+            let (top, bottom) = (frame(language, 0.0), frame(language, f32::MAX));
+            let hits: Vec<_> = top.hits.iter().chain(&bottom.hits).collect();
+            let resets: Vec<_> = Field::ALL
+                .into_iter()
+                .filter(|f| hits.iter().any(|(_, a)| *a == Action::Settings(Act::MeshReset(*f))))
+                .collect();
+            assert_eq!(resets, [Field::Count], "{language:?}");
+        }
+        assert_eq!(mesh_reset_label(Language::English, Field::Count, [9.0, 9.0]), "Reset to 9 × 9");
+        assert_eq!(mesh_reset_label(Language::English, Field::Min, [15.0, 15.5]), "Reset to 15, 15.5 mm");
+        assert_eq!(mesh_reset_label(Language::Russian, Field::Max, [375.0, 375.0]), "Сбросить: 375, 375 mm");
+    }
+
+    #[test]
+    fn the_bed_mesh_keypad_takes_whole_numbers_in_range() {
+        let mut p = Printer::default();
+        p.set_objects(&json!({"objects": ["save_variables", mesh_grid::OBJECT]}));
+        p.merge(&json!({mesh_grid::OBJECT: {"mesh_min": [15, 15], "mesh_max": [375, 375], "probe_count": [9, 9],
+                                            "probe_count_limits": [4, 11], "min_span": 20.0}}));
+        let grid = mesh_grid::read(&p).unwrap();
+        let k = |field, entry: &str| MeshKeypad { field, axis: 0, entry: entry.into(), fresh: false };
+        assert_eq!(mesh_entry(&grid, &k(Field::Min, "355")), Some(355.0));
+        assert_eq!(mesh_entry(&grid, &k(Field::Min, "356")), None, "under 20 mm from the maximum");
+        assert_eq!(mesh_entry(&grid, &k(Field::Min, "14")), None, "off printer.cfg's area");
+        assert_eq!(mesh_entry(&grid, &k(Field::Count, "11")), Some(11.0));
+        assert_eq!(mesh_entry(&grid, &k(Field::Count, "3")), None);
+        assert_eq!(mesh_entry(&grid, &k(Field::Count, "")), None);
     }
 
     #[test]

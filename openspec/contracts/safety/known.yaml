@@ -1,0 +1,34 @@
+# Counterexamples whose fixes aren't in yet. check_safety.py warns on each and fails when one stops happening.
+# Fields: id (replay id), property, issue (URL), summary, and for a crash entry found. The code owner reviews every
+# addition.
+# Ordering: an id may be a pattern (fnmatch, where * also matches /). A pattern is held to a whole run, as part of a
+# run can miss it only because that part didn't run.
+# Crash (ids crash/<scenario>/...): the id is the replay id it was found at, and found is a regular expression. A
+# failure of that property in the id's scenario whose finding it matches is the counterexample. An entry must show at
+# PR depth, or a PR-depth run fails it as gone.
+known:
+  - id: "*/*/*/*/command:TRY_INTO_EXTRUDER"
+    property: S2.3
+    issue: TBD
+    summary: >-
+      QIDI's stock TRY_INTO_EXTRUDER, sent on an idle printer, pushes filament out over the bed, away from the chute.
+      During a print the operator's is refused.
+  - id: "*/*/*/*/command:FILAMENT_IN_OUT_HOTEND"
+    property: S2.3
+    issue: TBD
+    summary: >-
+      QIDI's stock FILAMENT_IN_OUT_HOTEND, sent on an idle printer, extrudes where the toolhead is, away from the
+      chute. During a print the operator's is refused.
+  - id: "q2/q2_load/*/*/error:*"
+    property: S2.4
+    issue: TBD
+    summary: >-
+      A Klipper error during the Q2's M604 T0 leaves the nozzle at its load temperature, as the touchscreen sends no
+      later step that turns it off.
+  - id: "smart5/*/*/*/command:CLEAR_NOZZLE"
+    property: S2.9
+    issue: TBD
+    summary: >-
+      The Smart 5's stock CLEAR_NOZZLE touches the nozzle down once on the wiper pad at X79 Y187, behind the 180 mm
+      bed, to find the pad's height. S2.9 counts any Z probe, wherever it is. Whether the touch can reach a part is
+      for the maintainer to test on the printer.

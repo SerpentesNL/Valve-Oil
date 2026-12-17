@@ -11,13 +11,12 @@ import { client, printer, usePrinter, type KlippyState } from './printer'
 import type { HistoryJob } from './files'
 import { historyChanged } from './history'
 import { createStore, useStore } from '../lib/store'
+import { isRecord } from '../lib/json'
 
 export const RECORDED_LAYER_SECTION = 'print_state'
 export const RECORDED_LAYER_KEY = 'current_layer'
 
 export type PowerLossOffer = { jobId: string; filename: string; layer: number }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** The layer QIDI's Moonraker recorded for the print, from its settings table's answer, or null without one. */
 export function recordedLayer(response: unknown): number | null {

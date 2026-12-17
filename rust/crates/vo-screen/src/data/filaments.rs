@@ -8,12 +8,36 @@
 
 use super::i18n::{self, Language};
 use super::qbox::Slot;
+use super::spoolman::Spool;
 use crate::gfx::color::Color;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
 use std::fmt;
 
 /// The filament library's copy in QIDI's format, which `vo-services filaments` writes whenever the library changes.
 pub const DATABASE_PATH: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
+
+/// What a read of the library's copy found.
+#[derive(Debug, PartialEq)]
+pub enum LibraryRead {
+    /// Its filaments, none when the copy lists none.
+    Filaments(Vec<Filament>),
+    /// No copy: the printer has no filament library.
+    Missing,
+    /// A copy that couldn't be read or isn't JSON. The filaments read before stay, as on VO UI.
+    Failed,
+}
+
+/// Reads the library's copy at `path`, and its modified time.
+pub fn read_library(path: &std::path::Path) -> (LibraryRead, Option<std::time::SystemTime>) {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (LibraryRead::Missing, None),
+        Err(_) => return (LibraryRead::Failed, None),
+    };
+    let modified = file.metadata().ok().and_then(|m| m.modified().ok());
+    let read = read_database(file).map_or(LibraryRead::Failed, LibraryRead::Filaments);
+    (read, modified)
+}
 
 /// An entry of the filament library, keyed by its QF filament ID.
 #[derive(Clone, Debug, PartialEq)]
@@ -313,6 +337,7 @@ pub fn type_label(db: &[Filament], kind: &str, language: Language) -> String {
         let supports = types(db, family).iter().filter(|t| is_support(t)).count();
         return match (supports > 1 && prefix != family, language) {
             (false, _) => i18n::text(language, "Support").to_string(),
+            (true, Language::Hungarian) => format!("{prefix} támasz"),
             (true, Language::English) => format!("{prefix} Support"),
             (true, Language::Russian) => format!("Поддержка {prefix}"),
         };
@@ -416,6 +441,35 @@ pub fn save_script(slot: &Slot, picked: &Picked) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
+/// What a slot given a Spoolman spool holds (`filament-choices.ts` `spoolFilament`), from the filaments `db` offers:
+/// a filament of the spool's material, and the spool's color. The filament is the one the spool's vendor and name
+/// make, else the slot's own when it's that material from that vendor, else the vendor's first of that material,
+/// else the material's as a type choice lands on it. None when the spool has no material or none in `db` is it, so
+/// the slot keeps what it has. Names compare whatever their case.
+pub fn spool_filament(db: &[Filament], slot: &Slot, spool: &Spool) -> Option<Picked> {
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let material = spool.material.as_deref()?;
+    let of_material: Vec<&Filament> = db.iter().filter(|f| same(&f.kind, material)).collect();
+    let first = of_material.first()?;
+    let by_vendor = |f: &&&Filament| spool.vendor.as_deref().is_some_and(|v| same(&f.vendor, v));
+    let named = spool.filament.as_deref().and_then(|name| {
+        of_material
+            .iter()
+            .filter(by_vendor)
+            .find(|f| [f.name.as_str(), short_name(f), product_label(f)].iter().any(|n| same(n, name)))
+    });
+    let own = of_material
+        .iter()
+        .filter(|f| spool.vendor.is_none() || by_vendor(f))
+        .find(|f| slot.filament_id.as_deref() == Some(f.id.as_str()));
+    let filament = named
+        .or(own)
+        .or_else(|| of_material.iter().find(by_vendor))
+        .copied()
+        .or_else(|| pick_type(db, &first.kind, None))?;
+    Some(Picked { filament: Some(filament.id.clone()), color: spool.color })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -490,6 +544,33 @@ mod tests {
         .unwrap();
         let values: Vec<(Option<f64>, Option<f64>)> = d.iter().map(|f| (f.bed_dry, f.bed_dry_hours)).collect();
         assert_eq!(values, [(Some(70.0), Some(12.0)), (Some(80.0), Some(8.5)), (None, None), (None, None)]);
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_library_and_a_missing_copy_clears_it() {
+        let dir = std::env::temp_dir().join(format!("vo-screen-library-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("qidi-filaments.json");
+        let read = || read_library(&path).0;
+        assert_eq!(read(), LibraryRead::Missing);
+        std::fs::write(&path, r#"{"QIDI PLA Basic": {"filament_id": "QFA00", "type": "PLA"}}"#).unwrap();
+        let LibraryRead::Filaments(list) = read() else { panic!("not read") };
+        assert_eq!(list.len(), 1);
+        std::fs::write(&path, r#"{"QIDI PLA Basic": {"filament_id": "QFA00", "#).unwrap();
+        assert_eq!(read(), LibraryRead::Failed, "cut short");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+
+        let mut s = crate::data::state::State::default();
+        s.filament_library_read(LibraryRead::Filaments(db()));
+        assert!(!s.filament_db_error);
+        s.filament_library_read(LibraryRead::Failed);
+        assert_eq!(s.filament_db.as_deref(), Some(&db()[..]), "the filaments read before stay");
+        assert!(s.filament_db_error);
+        s.filament_library_read(LibraryRead::Filaments(db()));
+        assert!(!s.filament_db_error);
+        s.filament_library_read(LibraryRead::Missing);
+        assert!(s.filament_db.is_none() && s.filament_db_error, "no library on the printer");
     }
 
     #[test]
@@ -656,6 +737,37 @@ mod tests {
         old.filament_id = Some("2".into());
         let picked = Picked { filament: Some("QFA02".into()), color: old.color };
         assert_eq!(save_script(&old, &picked).unwrap(), "SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='\"QFA02\"'");
+    }
+
+    #[test]
+    fn a_spool_gives_the_slot_its_material_from_the_library() {
+        let d = db();
+        let s = slot();
+        let spool = |material: Option<&str>, vendor: Option<&str>, name: Option<&str>| Spool {
+            material: material.map(String::from),
+            vendor: vendor.map(String::from),
+            filament: name.map(String::from),
+            color: Some(Color::hex(0x1e88e5)),
+            ..Spool::default()
+        };
+        let id = |sp: Spool| spool_filament(&d, &s, &sp).and_then(|p| p.filament);
+        // The vendor's filament of that name, whatever the case.
+        assert_eq!(id(spool(Some("petg"), Some("polymaker"), Some("PETG"))).as_deref(), Some("QFB12"));
+        assert_eq!(id(spool(Some("PLA"), Some("QIDI"), Some("pla matte"))).as_deref(), Some("QFA02"));
+        // The slot's own filament stays when it's that material from that vendor, or the spool names no vendor.
+        assert_eq!(id(spool(Some("PLA"), Some("QIDI"), Some("Galaxy"))).as_deref(), Some("QFA01"));
+        assert_eq!(id(spool(Some("PLA"), None, None)).as_deref(), Some("QFA01"));
+        // Else the vendor's first of the material, else the material's as a type choice lands on it.
+        assert_eq!(id(spool(Some("PLA"), Some("Bambu"), None)).as_deref(), Some("QFA30"));
+        assert_eq!(id(spool(Some("PETG"), Some("Overture"), None)).as_deref(), Some("QFB01"));
+        // A material the library doesn't have, or none, leaves the slot as it is.
+        assert_eq!(spool_filament(&d, &s, &spool(Some("PLA+"), Some("QIDI"), None)), None);
+        assert_eq!(spool_filament(&d, &s, &spool(None, Some("QIDI"), None)), None);
+        let picked = spool_filament(&d, &s, &spool(Some("PETG"), Some("Polymaker"), None)).unwrap();
+        assert_eq!(
+            save_script(&s, &picked).unwrap(),
+            "SAVE_VARIABLE VARIABLE=filament_slot1 VALUE='\"QFB12\"'\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\""
+        );
     }
 
     /// The `(hex, key)` pairs of VO UI's palette, in order.

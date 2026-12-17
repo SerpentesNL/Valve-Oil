@@ -1,0 +1,20 @@
+# 26.11.18.2 stranding 2 (PR #345, 6670ec74): an uninstall a power cut stopped after it removed vo-macros/ refused to
+# run again with "Cannot continue because you're missing these things."
+# Property: S1.5
+# Run: uninstall-max4-installed
+# Cuts: in remove_tree$
+diff --git a/installer/runtime/preflight.py b/installer/runtime/preflight.py
+--- a/installer/runtime/preflight.py
++++ b/installer/runtime/preflight.py
+@@ -214,8 +214,9 @@ def build_uninstall_preflight_report(
+     include_line_path = paths.printer_data_root / include_line_file
+     if not include_line_path.exists():
+         missing_files.append(include_line_file)
+-    # The managed tree may already be gone: an uninstall that stopped after removing it still has its state, and
+-    # finishing it is the only way forward.
++    managed_tree_root = paths.printer_data_root / state.managed_tree.root
++    if not managed_tree_root.exists():
++        missing_files.append(state.managed_tree.root)
+     patch_target_issues = _patch_target_issues(paths=paths, patch_entries=state.patch_ledger)
+     return PreflightReport(
+         missing_files=tuple(missing_files),

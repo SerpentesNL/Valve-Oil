@@ -3,6 +3,7 @@
 // reads what the service sends, defensively, as src/qidi/vo-status.ts does: a body it doesn't understand is no answer.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
+import { isRecord } from '../../lib/json'
 
 export interface PrinterClock {
   hours: 12 | 24
@@ -17,7 +18,6 @@ export interface PrinterClock {
 /** A pick in Settings → General: follow the time zone, or a fixed clock. */
 export type ClockPick = 'zone' | '12' | '24'
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const hours = (value: unknown): 12 | 24 | null => (value === 12 || value === 24 ? value : null)
 
 /** The `clock` block of the service's answer, or null when it isn't one. */

@@ -22,6 +22,7 @@ mod vibrations;
 mod reference;
 
 use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 
 use serde_json::Value;
@@ -95,7 +96,10 @@ fn analyze(input: &Path, output: &Path) -> Result<(), String> {
     let found = run(&mut capture)?;
     let name = output.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
     let result = result::document(&capture, &name, found);
-    result::write(output, &result)
+    result::write(output, &result)?;
+    // Klipper's module reads this line instead of parsing the whole result. The result is written either way.
+    let _ = writeln!(std::io::stdout().lock(), "{}", result::head(&result));
+    Ok(())
 }
 
 pub fn main(args: &[String]) -> u8 {

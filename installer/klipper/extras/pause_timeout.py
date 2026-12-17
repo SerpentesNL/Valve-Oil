@@ -134,6 +134,8 @@ class PauseTimeout:
 
     def _idle(self, print_time):
         if self.pause_resume is not None and self.pause_resume.is_paused:
+            # vo-actor: idle_timeout going idle while paused; cancels only a
+            # print that is still paused.
             self.reactor.register_callback(self._cancel)
 
     def _cancel(self, eventtime):

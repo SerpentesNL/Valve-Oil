@@ -1,14 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-
-function fakeStorage(entries: Record<string, string>) {
-  const values = new Map(Object.entries(entries))
-  return {
-    values,
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, String(value)),
-    removeItem: (key: string) => void values.delete(key),
-  }
-}
+import { fakeStorage } from './test-moonraker'
 
 async function load(local: ReturnType<typeof fakeStorage>, session: ReturnType<typeof fakeStorage>) {
   vi.resetModules()

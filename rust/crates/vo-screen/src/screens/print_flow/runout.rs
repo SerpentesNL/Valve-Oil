@@ -3,6 +3,7 @@ use super::super::frame::CONTENT;
 use super::super::printing;
 use super::super::Action;
 use super::{PrintAction, PrintView, Runout};
+use crate::data::i18n::Language;
 use crate::data::state::State;
 use crate::data::{
     box_model,
@@ -111,13 +112,36 @@ impl Recovery {
 impl Runout {
     /// Whether the print's Resume can still help, as VO UI's `retryOffered`. It reloads the slot that ran out, so after
     /// a Box slot runout it needs filament at that slot's inlet, and it shows only when the slot isn't already offered
-    /// as a new spool. After an external spool runout Resume is how the print carries on.
-    pub fn retry_offered(&self, present: bool) -> bool {
-        self.external() || (present && !self.choices.contains(&self.slot))
+    /// as a new spool. After an external spool runout Resume is how the print carries on. It also shows when the
+    /// running tool now prints from another slot that's loaded at the toolhead (`loaded`), as after a Box load during
+    /// the pause.
+    pub fn retry_offered(&self, present: bool, loaded: Option<usize>) -> bool {
+        self.external()
+            || (present && !self.choices.contains(&self.slot))
+            || (self.resume_slot != self.slot && loaded == Some(self.resume_slot))
     }
 
     pub fn working(&self, p: &Printer) -> Option<usize> {
-        self.continuing.or_else(|| (p.get("vo_pause_timeout", "resuming").as_bool() == Some(true)).then_some(self.slot))
+        self.continuing
+            .or_else(|| (p.get("vo_pause_timeout", "resuming").as_bool() == Some(true)).then_some(self.resume_slot))
+    }
+
+    /// What Resume does when it needs saying beside its button: it carries on from another slot than the one that ran
+    /// out, or from a tangled slot once its filament is freed. None when the button says it.
+    fn resume_note(&self, language: Language) -> Option<String> {
+        let slot = qbox::slot_label(self.resume_slot);
+        if self.resume_slot != self.slot {
+            return Some(match language {
+                Language::Hungarian => format!("Folytatás innen: {slot}."),
+                Language::English => format!("Resume carries on from {slot}."),
+                Language::Russian => format!("«Продолжить» продолжит печать с {slot}."),
+            });
+        }
+        self.tangled.then(|| match language {
+            Language::Hungarian => format!("Szabadítsd ki a szálat ({slot}), majd folytasd."),
+            Language::English => format!("Free {slot}'s filament, then Resume carries on from it."),
+            Language::Russian => format!("Освободите филамент {slot}, и «Продолжить» продолжит печать с него."),
+        })
     }
 
     pub fn task(&self, p: &Printer) -> Option<box_model::Task> {
@@ -131,6 +155,12 @@ fn none_offered(r: &Runout, language: crate::data::i18n::Language) -> String {
     // After a Box slot runout the external spool may still be offered below.
     if !r.external() && r.choices.contains(&EXTERNAL_SLOT) {
         return match (language, r.family.as_str()) {
+            (crate::data::i18n::Language::Hungarian, "") => {
+                "Egyik Box-helyen sincs szál. Tölts be egy tekercset a Boxba, vagy folytasd a külső tekercsről.".into()
+            }
+            (crate::data::i18n::Language::Hungarian, family) => {
+                format!("Egyik betöltött helyen sincs {family}. Tölts be egy tekercset a Boxba, vagy folytasd a külső tekercsről.")
+            }
             (crate::data::i18n::Language::Russian, "") => {
                 "Ни в одном слоте Box нет филамента. Вставьте катушку в Box или продолжите с внешней катушки.".into()
             }
@@ -148,6 +178,18 @@ fn none_offered(r: &Runout, language: crate::data::i18n::Language) -> String {
         };
     }
     match (language, r.external(), r.family.as_str()) {
+        (crate::data::i18n::Language::Hungarian, true, "") => {
+            "Egyik Box-helyen sincs szál. Töltsd be a külső tekercset, majd folytasd.".into()
+        }
+        (crate::data::i18n::Language::Hungarian, true, family) => {
+            format!("Egyik Box-helyen sincs {family}. Töltsd be a külső tekercset, majd folytasd.")
+        }
+        (crate::data::i18n::Language::Hungarian, false, "") => {
+            "Egyik Box-helyen sincs szál. A folytatáshoz tölts be egy tekercset.".into()
+        }
+        (crate::data::i18n::Language::Hungarian, false, family) => {
+            format!("Egyik betöltött helyen sincs {family}. A folytatáshoz tölts be egy tekercset.")
+        }
         (crate::data::i18n::Language::Russian, true, "") => {
             "Ни в одном слоте Box нет филамента. Загрузите внешнюю катушку и продолжите.".into()
         }
@@ -243,26 +285,43 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         return;
     }
     let t = ui.theme;
-    let area = if r.retry_offered(b.slot(r.slot).is_some_and(|sl| sl.present)) {
-        let (area, retry) = inner.split_bottom(47.0, 9.0);
-        let label = if r.external() {
+    let area = if r.retry_offered(b.slot(r.slot).is_some_and(|sl| sl.present), b.loaded) {
+        let note = r.resume_note(s.language());
+        let label = if r.external() || note.is_some() {
             ui.tr("Resume print").to_string()
         } else {
             let slot = qbox::slot_label(r.slot);
             match s.language() {
-                crate::data::i18n::Language::English => format!("Try {slot} again"),
-                crate::data::i18n::Language::Russian => format!("Повторить попытку с {slot}"),
+                Language::Hungarian => format!("{slot} újra"),
+                Language::English => format!("Try {slot} again"),
+                Language::Russian => format!("Повторить попытку с {slot}"),
             }
         };
-        widgets::button(
-            ui,
-            retry,
-            ButtonKind::Plain,
-            Label::new(&label, 15.0).icon(Icon::RotateCcw, 19.0),
-            Action::Print(PrintAction::RetryRunout),
-            true,
-        );
-        area
+        let label = Label::new(&label, 15.0).icon(Icon::RotateCcw, 19.0);
+        let action = Action::Print(PrintAction::RetryRunout);
+        match note {
+            None => {
+                let (area, retry) = inner.split_bottom(47.0, 9.0);
+                widgets::button(ui, retry, ButtonKind::Plain, label, action, true);
+                area
+            }
+            // Where Resume carries on from, beside the button and as tall as it needs.
+            Some(note) => {
+                let style = TextStyle::new(14.0, CONTROL);
+                let button_w = (label.width(ui) + 24.0).min(inner.w / 2.0).round();
+                let text_w = inner.w - button_w - GAP;
+                let lines = widgets::wrap(ui, &note, &style, text_w, 3);
+                let h = (lines.len() as f32 * 18.0).max(47.0);
+                let (area, row) = inner.split_bottom(h, 9.0);
+                let top = row.center_y() - lines.len() as f32 * 9.0;
+                for (i, line) in lines.iter().enumerate() {
+                    widgets::text(ui, row.x, top + i as f32 * 18.0, 18.0, line, style, t.ink_2);
+                }
+                let button = Rect::new(row.right() - button_w, row.center_y() - 23.5, button_w, 47.0);
+                widgets::button(ui, button, ButtonKind::Plain, label, action, true);
+                area
+            }
+        }
     } else {
         inner
     };
@@ -278,7 +337,48 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let slots: Vec<_> = r.choices.iter().filter(|i| **i != EXTERNAL_SLOT).filter_map(|i| b.slot(*i)).collect();
     let pages = slots.len().div_ceil(PER_PAGE);
     let page = v.page.min(pages.saturating_sub(1));
-    let (header, grid) = area.split_top(54.0, 8.0);
+    // After a tangle, picking a slot unloads the tangled one first.
+    let area = if r.tangled && !slots.is_empty() {
+        let (area, note) = area.split_bottom(lh(14.0), 6.0);
+        let text = match s.language() {
+            Language::Hungarian => format!("Folytatás előtt visszahúzza a szálat innen: {}.", qbox::slot_label(r.slot)),
+            Language::English => format!("Continuing unloads {} first.", qbox::slot_label(r.slot)),
+            Language::Russian => format!("Перед продолжением {} будет выгружен.", qbox::slot_label(r.slot)),
+        };
+        widgets::text_fit(ui, note.x, note.y, note.h, &text, TextStyle::new(14.0, CONTROL), t.ink_2, note.w);
+        area
+    } else {
+        area
+    };
+    let error = v.refused.as_deref().unwrap_or(&r.error);
+    let (message, color) = if !error.is_empty() {
+        (error, t.bad)
+    } else if v.unconfirmed.is_some() {
+        (ui.tr("The printer hasn't confirmed the request"), t.warn)
+    } else {
+        ("", t.ink)
+    };
+    let width = if pages > 1 { area.w - 146.0 } else { area.w };
+    // A tangle's hint says what happened and how to go on, in as many lines as it takes.
+    let tangle_hint = (r.tangled && !r.family.is_empty() && message.is_empty() && !slots.is_empty()).then(|| {
+        let text = match s.language() {
+            Language::Hungarian => {
+                format!(
+                    "A tekercs elakadhatott vagy összegabalyodhatott. Folytasd bármilyen színű {} szállal.",
+                    r.family
+                )
+            }
+            Language::English => {
+                format!("Its spool may be tangled or stuck. Continue from a {} slot in any color.", r.family)
+            }
+            Language::Russian => {
+                format!("Возможно, катушка запуталась или застряла. Продолжите со слота с {} любого цвета.", r.family)
+            }
+        };
+        widgets::wrap(ui, &text, &TextStyle::new(14.0, CONTROL), width, 3)
+    });
+    let header_h = tangle_hint.as_ref().map_or(54.0, |lines| (29.0 + lines.len() as f32 * 18.0).max(54.0));
+    let (header, grid) = area.split_top(header_h, 8.0);
     if pages > 1 {
         let (x, y) = (header.right() - 138.0, header.y);
         for (offset, icon, to) in [
@@ -305,19 +405,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
             t.ink,
         );
     }
-    let error = v.refused.as_deref().unwrap_or(&r.error);
-    let (message, color) = if !error.is_empty() {
-        (error, t.bad)
-    } else if v.unconfirmed.is_some() {
-        (ui.tr("The printer hasn't confirmed the request"), t.warn)
-    } else {
-        ("", t.ink)
-    };
     // An external spool's replacement loads through the hub, which the operator needs to know before picking a slot,
     // with or without a message above.
     let hub = r.external() && !slots.is_empty();
 
-    let width = if pages > 1 { header.w - 146.0 } else { header.w };
     if message.is_empty() {
         widgets::text_fit(
             ui,
@@ -354,7 +445,12 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     } else {
         ui.tr("Load and resume")
     };
-    if message.is_empty() {
+    if let Some(lines) = &tangle_hint {
+        let style = TextStyle::new(14.0, CONTROL);
+        for (i, line) in lines.iter().enumerate() {
+            widgets::text(ui, header.x, header.y + 29.0 + i as f32 * 18.0, 18.0, line, style, t.ink_2);
+        }
+    } else if message.is_empty() {
         widgets::text_fit(ui, header.x, header.y + 29.0, 22.0, hint, TextStyle::new(14.0, CONTROL), t.ink_2, width);
     }
     let visible = &slots[page * PER_PAGE..];

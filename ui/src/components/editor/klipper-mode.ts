@@ -57,7 +57,7 @@ function jinja(stream: StringStream, state: State): string | null {
     if (JINJA_KEYWORDS.has(word[0])) return 'controlKeyword'
     if (JINJA_ATOMS.has(word[0])) return 'bool'
     if (JINJA_SPECIAL.has(word[0])) return 'variableName.special'
-    return stream.peek() === '(' ? 'function(variableName)' : 'variableName'
+    return stream.peek() === '(' ? 'variableName.function' : 'variableName'
   }
   if (stream.match(/^[|.,:()[\]]/)) return 'punctuation'
   if (stream.match(/^(==|!=|<=|>=|[-+*/%<>=~])/)) return 'operator'

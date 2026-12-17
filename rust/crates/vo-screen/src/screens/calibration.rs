@@ -8,7 +8,6 @@ pub use motion::Motion;
 use super::frame::CONTENT;
 use super::Action;
 use crate::data::commands::Call;
-use crate::data::printer::Klippy;
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::text::TextStyle;
@@ -177,7 +176,7 @@ pub fn blocked(s: &State, step: Step) -> Option<&'static str> {
     if !s.connected {
         return Some("Moonraker is offline.");
     }
-    if s.printer.klippy != Klippy::Ready {
+    if !s.printer.ready() {
         return Some("Wait for Klipper to be ready.");
     }
     if s.printer.job_active() {
@@ -436,7 +435,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
     }
 
     let (act, button, enabled) = if view.phase == Phase::Interrupted(Step::Bed) {
-        (Act::ConfirmBed, "I checked the saved mesh", s.connected && s.printer.klippy == Klippy::Ready)
+        (Act::ConfirmBed, "I checked the saved mesh", s.connected && s.printer.ready())
     } else if current == Step::ZOffset {
         (Act::OpenPrintTune, "Open Print Tune", s.printer.job_active())
     } else {
@@ -457,11 +456,16 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
             true,
         );
     }
+    // Bed screws, beside the step's button, between prints where the printer has a tool for them.
+    let bed_screws = super::bed_screws::available(s) && !s.printer.job_active() && !busy(view);
+    if bed_screws {
+        super::bed_screws::entry(ui, area.x, area.bottom() - 6.0);
+    }
     if let Some(reason) = blocked(s, current).filter(|_| !busy(view) && current != Step::ZOffset) {
         widgets::text(
             ui,
             area.x,
-            area.bottom() - 28.0,
+            area.bottom() - if bed_screws { 76.0 } else { 28.0 },
             16.0,
             ui.tr(reason),
             TextStyle::new(12.0, CONTROL),

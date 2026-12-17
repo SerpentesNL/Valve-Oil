@@ -16,7 +16,6 @@ export function FilesSettings() {
 
   return (
     <>
-      <p className="m-0 text-[12.5px] text-ink-3">{t('settings.common.shared_with_fluidd')}</p>
       <SettingsCard title={t('settings.files.browser')} icon={<Folder size={14} />}>
         <Row title={t('settings.files.sort_order')} sub={t('settings.files.sort_order_sub')}>
           <Choices

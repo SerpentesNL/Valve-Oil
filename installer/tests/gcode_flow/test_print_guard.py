@@ -6,13 +6,14 @@ from unittest import mock
 from installer.runtime import safety
 from installer.runtime.errors import ActivePrintError, LockAcquisitionError, PrinterStateError
 from installer.runtime.locking import acquire, acquire_shared
+from installer.tests.gcode_flow import checks
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup
 from installer.tests.helpers import MOONRAKER_QUERY_URL, moonraker_urlopen
 from installer.tests.klipper_fakes import load_extra
 
 
-class PrintGuardTests(unittest.TestCase):
+class PrintGuardTests(checks.FlowTestCase):
     def printer(self, printer_id="max4"):
         return FlowPrinter(printer_id, box=BoxSetup())
 

@@ -8,6 +8,7 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Callable
 
 from . import boot_path, messages, printer_disruption, safety, zram_swap
@@ -15,6 +16,7 @@ from .errors import ActivePrintError, InstallerError, KlipperBusyError, KlipperN
 from .fs_atomic import atomic_delete, atomic_write_text
 from .interaction import prompt_yes
 from .models import RuntimePaths
+from .naming import BUNDLE_ROOT_NAME
 from .sudo import root_helper_active, run_as_root
 
 HOST_REBOOT_SCHEMA_VERSION = 1
@@ -310,6 +312,24 @@ def _printer_allows_reboot(paths: RuntimePaths, *, reporter, require_klipper_idl
         return True
 
 
+def _unit_bundle_root(paths: RuntimePaths) -> Path:
+    """The bundle the reboot unit runs: the installed copy in the printer user's home when it holds this release, as it
+    does once an install has settled it there. The folder this run started from, such as a staging folder or a USB
+    drive, can be gone by the time the unit starts."""
+    installed = paths.printer_data_root.parent / BUNDLE_ROOT_NAME
+    try:
+        if (
+            installed.resolve() != paths.bundle_root.resolve()
+            and (installed / "installer/runtime/bootstrap.py").is_file()
+            and (installed / "RELEASE_METADATA.yaml").read_bytes()
+            == (paths.bundle_root / "RELEASE_METADATA.yaml").read_bytes()
+        ):
+            return installed
+    except OSError:
+        pass
+    return paths.bundle_root
+
+
 def _reboot_unit_command(paths: RuntimePaths, *, delay: str, require_klipper_idle: bool,
                          require_ready: bool = True) -> list[str]:
     """The transient unit that runs complete-host-reboot, which checks the printer again before rebooting. It starts as
@@ -324,7 +344,7 @@ def _reboot_unit_command(paths: RuntimePaths, *, delay: str, require_klipper_idl
         sys.executable,
         "-I",
         "-S",
-        str(paths.bundle_root / "installer/runtime/bootstrap.py"),
+        str(_unit_bundle_root(paths) / "installer/runtime/bootstrap.py"),
         "complete-host-reboot",
         "--plain",
         *(["--require-klipper-idle"] if require_klipper_idle else []),

@@ -22,9 +22,15 @@ export type StepBurst = {
   cancel: () => void
 }
 
-export function stepBurst({ send, show, same = (a, b) => a === b, waitMs = STEP_BURST_MS, holdMs = STEP_HOLD_MS }: { send: (v: number) => void; show: (v: number | null) => void; same?: (a: number, b: number) => boolean; waitMs?: number; holdMs?: number }): StepBurst {
+/**
+ * `send` gets the value asked for and the value the clicks stepped from. A `relative` burst is for a command that moves
+ * the value by a difference, such as the Z offset's Z_ADJUST: the printer may not have reported the last change yet, so
+ * the difference is taken from where the clicks started, and clicks back to there send nothing.
+ */
+export function stepBurst({ send, show, same = (a, b) => a === b, relative = false, waitMs = STEP_BURST_MS, holdMs = STEP_HOLD_MS }: { send: (v: number, from: number) => void; show: (v: number | null) => void; same?: (a: number, b: number) => boolean; relative?: boolean; waitMs?: number; holdMs?: number }): StepBurst {
   let pending: number | null = null
   let reported: number | null = null
+  let from: number | null = null
   let wait: ReturnType<typeof setTimeout> | null = null
   let hold: ReturnType<typeof setTimeout> | null = null
   const stop = () => {
@@ -41,9 +47,10 @@ export function stepBurst({ send, show, same = (a, b) => a === b, waitMs = STEP_
     if (!wait || pending == null) return
     clearTimeout(wait)
     wait = null
-    // Clicked back to where the printer is, so there's nothing to send.
-    if (reported != null && same(pending, reported)) return release()
-    send(pending)
+    // Clicked back to where the printer is, or for a relative burst to where the clicks started, so there's nothing to send.
+    const start = relative ? from : reported
+    if (start != null && same(pending, start)) return release()
+    send(pending, from ?? pending)
     hold = setTimeout(release, holdMs)
   }
   return {
@@ -52,6 +59,8 @@ export function stepBurst({ send, show, same = (a, b) => a === b, waitMs = STEP_
       return pending ?? value
     },
     click: (next) => {
+      // The first click of a group steps from the value asked for last, or the printer's.
+      if (!wait) from = pending ?? reported
       stop()
       pending = next
       show(next)
@@ -69,15 +78,16 @@ export function stepBurst({ send, show, same = (a, b) => a === b, waitMs = STEP_
 }
 
 /** A stepper's burst, kept for its life, with the value it shows while one waits. */
-export function useStepBurst(value: number, onChange: (v: number) => void, same?: (a: number, b: number) => boolean) {
+export function useStepBurst(value: number, onChange: (v: number, from: number) => void, same?: (a: number, b: number) => boolean, relative?: boolean) {
   const [pending, setPending] = useState<number | null>(null)
   const [waiting, setWaiting] = useState(false)
   const latest = useRef(onChange)
   latest.current = onChange
   const [burst] = useState(() => stepBurst({
-    send: (v) => { setWaiting(false); latest.current(v) },
+    send: (v, from) => { setWaiting(false); latest.current(v, from) },
     show: (v) => { setPending(v); setWaiting(v !== null) },
     same,
+    relative,
   }))
   useEffect(() => burst.seen(value), [burst, value])
   // Clicks made just before the stepper goes, as when its dialog closes, still reach the printer.

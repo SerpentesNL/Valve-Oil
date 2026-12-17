@@ -18,7 +18,7 @@ import { BED, CHAMBER, ColSpark, NOZZLE, PrintTitle, STAND, Spark, Stat, Swatch,
 
 // ---- Print setup ---------------------------------------------------------------------------------------------------------
 
-function Back({ children }: { children: ReactNode }) {
+export function Back({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
       <button className="btn h-[38px] w-[44px] p-0!"><ArrowLeft size={20} /></button>
@@ -141,12 +141,11 @@ export function PrintStart() {
 
 // ---- Tune ----------------------------------------------------------------------------------------------------------------------
 
-function StepRow({ name, value, sub, first, swatch }: { name: string; value: string; sub?: string; first?: boolean; swatch?: string }) {
+function StepRow({ name, value, sub, first }: { name: string; value: string; sub?: string; first?: boolean }) {
   return (
     <div className={`flex h-[64px] items-center gap-2 px-3 ${first ? '' : 'border-t border-line'}`}>
-      {swatch && <Swatch c={swatch} />}
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate text-[15px] font-semibold">{name}</span>
+        <span className={`${sub ? 'truncate' : 'line-clamp-2'} text-[15px] font-semibold`}>{name}</span>
         {sub && <span className="num text-[13px] text-ink-3">{sub}</span>}
       </span>
       <button className="btn h-[52px] w-[52px] p-0! text-[22px]!">−</button>
@@ -159,14 +158,18 @@ function StepRow({ name, value, sub, first, swatch }: { name: string; value: str
 export function Tune() {
   return (
     <Frame tab="home" title={<Back>Tune · headphone_stand</Back>} progress={47}>
-      <div className="grid h-full grid-cols-2 gap-3">
-        <div className="card p-0!">
-          <StepRow first name="Nozzle" sub="now 250°" value="250°" swatch={NOZZLE.c} />
-          <StepRow name="Bed" sub="now 60°" value="60°" swatch={BED.c} />
-          <StepRow name="Chamber" sub="now 38°" value="Off" swatch={CHAMBER.c} />
-          <StepRow name="Speed" value="100%" />
-          <StepRow name="Flow" value="100%" />
-          <StepRow name="Z offset" sub="step 0.005" value="−0.020" />
+      <div className="grid h-full grid-cols-2 items-start gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="card p-0!">
+            <StepRow first name="Speed" value="100%" />
+            <StepRow name="Flow" value="100%" />
+            <StepRow name="Pressure advance" value="0.032" />
+            <StepRow name="Z offset" sub="step 0.005" value="−0.020" />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="section-label">Z step</span>
+            {['0.005', '0.01', '0.05'].map((v) => <button key={v} className={`btn h-[48px] flex-1 text-[15px]! ${v === '0.005' ? 'tool-on' : ''}`}>{v}</button>)}
+          </div>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <div className="card p-0!">
@@ -181,10 +184,6 @@ export function Tune() {
           <div className="grid grid-cols-2 gap-3">
             <button className="btn h-[56px] flex-col gap-0! text-[15px]!">Objects<span className="text-[12px] text-ink-3">3 on the plate</span></button>
             <button className="btn h-[56px] flex-col gap-0! text-[15px]!">Pause at layer<span className="text-[12px] text-ink-3">Off</span></button>
-          </div>
-          <div className="mt-auto flex items-center gap-2">
-            <span className="section-label">Z step</span>
-            {['0.005', '0.01', '0.05'].map((v) => <button key={v} className={`btn h-[48px] flex-1 text-[15px]! ${v === '0.005' ? 'tool-on' : ''}`}>{v}</button>)}
           </div>
         </div>
       </div>

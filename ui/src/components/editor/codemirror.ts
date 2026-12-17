@@ -104,7 +104,7 @@ const toDoc = (text: string) => Text.of(text.split(/\r\n?|\n/))
  * starts or stops differing from what's saved. CodeMirror compares its own document trees, which share every part an
  * edit didn't touch, so a keystroke doesn't copy or compare the whole file.
  */
-export function createEditor(parent: HTMLElement, opts: { doc: string; saved: string; filename: string; readOnly: boolean; dark: boolean; onDirty: (dirty: boolean) => void; onSave: () => void }): EditorHandle {
+export function createEditor(parent: HTMLElement, opts: { doc: string; saved: string; filename: string; readOnly: boolean; dark: boolean; onDirty: (dirty: boolean) => void; onSave: () => void; onChange?: (text: string) => void; extensions?: Extension[] }): EditorHandle {
   const themeSlot = new Compartment()
   let savedDoc: Text | null = null
   let dirty = false
@@ -154,7 +154,12 @@ export function createEditor(parent: HTMLElement, opts: { doc: string; saved: st
         EditorView.editable.of(!opts.readOnly),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
-        EditorView.updateListener.of((u) => u.docChanged && check(u.state.doc)),
+        EditorView.updateListener.of((u) => {
+          if (!u.docChanged) return
+          check(u.state.doc)
+          opts.onChange?.(u.state.doc.toString())
+        }),
+        opts.extensions ?? [],
       ],
     }),
   })

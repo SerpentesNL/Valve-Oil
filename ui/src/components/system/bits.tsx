@@ -1,9 +1,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { Download, Eye } from 'lucide-react'
+import { Download, Eye, RefreshCw } from 'lucide-react'
 import { KV } from '../ui'
 import { client } from '../../state/printer'
 import { errorText } from '../../lib/browser'
-import { prettyName } from '../../lib/format'
 import { t } from '../../i18n'
 
 /** A label and value row; rows with no value are left out. */
@@ -44,29 +43,20 @@ export function LogButtons({ file, onView, className }: { file: LogFile; onView:
       <button className={className} onClick={onView} aria-label={t('system.logs.view_named', { name: file.filename })} title={t('system.logs.view')}>
         <Eye size={15} />
       </button>
-      <a className={className} href={client.fileUrl('logs', file.filename)} download={file.filename} aria-label={t('system.logs.download_named', { name: file.filename })} title={t('system.logs.download')}>
+      <a className={className} href={client.fileUrl('logs', file.filename)} download={file.filename} aria-label={t('system.logs.download_named', { name: file.filename })} title={t('common.download')}>
         <Download size={15} />
       </a>
     </>
   )
 }
 
-/** A Klipper mcu object's name for people: mcu → Mainboard, mcu THR → THR, mcu mcu_box1 → Box 1. */
-export function mcuLabel(obj: string) {
-  if (obj === 'mcu') return t('system.mcu.mainboard')
-  const n = obj.slice(4)
-  const box = /^mcu_box(\d+)$/i.exec(n)
-  if (box) return `Box ${box[1]}`
-  return n.toUpperCase() === n ? n : prettyName(obj)
-}
-
-export function fmtSize(bytes: number | null | undefined) {
-  if (bytes == null || !Number.isFinite(bytes)) return '—'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let v = bytes
-  let i = 0
-  while (v >= 1024 && i < units.length - 1) (v /= 1024), i++
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+/** An icon button that reads something again, its arrows turning while it does. */
+export function RefreshButton({ onClick, loading, className = 'h-7 w-7' }: { onClick: () => void; loading: boolean; className?: string }) {
+  return (
+    <button className={`iconbtn ${className}`} onClick={onClick} disabled={loading} aria-label={t('common.refresh')} title={t('common.refresh')}>
+      <RefreshCw size={14} className={loading ? 'spin' : ''} />
+    </button>
+  )
 }
 
 export function fmtFreq(hz: number) {

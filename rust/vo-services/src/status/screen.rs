@@ -2,11 +2,11 @@
 //! the switch between them, which runs the installed bundle's `screen` as a job (installer/runtime/screen_switch.py).
 //!
 //! The status's `screen` block: `selected` is the operator's choice ("valve_oil" without one); `installed` says the VO
-//! screen's unit and the program it runs are in place; `running` is the app running now, or null. `fallback`, only
-//! while the VO screen is selected, says it kept failing this boot or can't draw on this panel (`reason` "failed" or
-//! "unsupported_panel"), so QIDI's app has the screen until the next boot, with the VO screen's last line in its
-//! journal as `error`. `switch` says whether POST api/screen would switch to `to`, the app not on the screen (the VO
-//! screen again while it has fallen back), and if not every reason. A heater that is on, or a Klipper stopped on an
+//! screen's unit and the program it runs are in place and the unit is enabled; `running` is the app running now, or
+//! null. `fallback`, only while the VO screen is selected, says it kept failing this boot or can't draw on this panel
+//! (`reason` "failed" or "unsupported_panel"), so QIDI's app has the screen until the next boot, with the VO screen's
+//! last line in its journal as `error`. `switch` says whether POST api/screen would switch to `to`, the app not on the
+//! screen (the VO screen again while it has fallen back), and if not every reason. A heater that is on, or a Klipper stopped on an
 //! error, doesn't stop it, since the switch only changes which app draws the screen.
 
 use serde_json::{json, Value};
@@ -17,7 +17,7 @@ use super::body::{
 };
 use super::live::{self, Live};
 use super::units;
-use super::util::{exists, is_file, read_json, record, text, MAX_BODY};
+use super::util::{exists, host, is_file, read_json, record, text, MAX_BODY};
 
 pub const CHOICES: [&str; 2] = ["valve_oil", "qidi"];
 pub const SOURCES: [&str; 2] = ["ui", "screen"];
@@ -26,6 +26,8 @@ const CHOICE_FILE: &str = "/home/qidi/printer_data/.vo_screen.json";
 const FALLBACK_FILE: &str = "/run/vo-screen-fallback.json";
 const FALLBACK_REASONS: [&str; 2] = ["failed", "unsupported_panel"];
 pub const UNIT_FILE: &str = "/etc/systemd/system/vo-screen.service";
+/// The link `systemctl enable` makes for the unit, which the start check also requires.
+const ENABLED: &str = "/etc/systemd/system/multi-user.target.wants/vo-screen.service";
 /// The program the VO screen runs, `vo-services screen` (installer/runtime/vo_services.py PROGRAM_FILE).
 const PROGRAM: &str = "/usr/local/lib/valve-oil/vo-services";
 const UNITS: [(&str, &str); 2] = [("valve_oil", units::VO_SCREEN), ("qidi", units::QIDI_CLIENT)];
@@ -45,9 +47,9 @@ pub fn choice() -> &'static str {
         .unwrap_or("valve_oil")
 }
 
-/// The VO screen's unit and the program it runs are in place.
+/// The VO screen's unit and the program it runs are in place, and the unit is enabled, as its start check reads them.
 pub fn installed() -> bool {
-    is_file(UNIT_FILE) && is_file(PROGRAM)
+    is_file(UNIT_FILE) && is_file(PROGRAM) && host(ENABLED).symlink_metadata().is_ok()
 }
 
 /// The VO screen's fallback this boot, with the reason and its last line in its journal.
@@ -66,7 +68,7 @@ fn fallback() -> Option<Value> {
 
 /// The touchscreen app running, "valve_oil" or "qidi", from systemd's unit states ([`units`]); None when neither runs.
 /// Without its unit the VO screen can't run, and isn't asked about.
-fn running() -> Option<&'static str> {
+pub fn running() -> Option<&'static str> {
     UNITS.into_iter().find_map(|(app, unit)| {
         matches!(units::active_state(unit).as_deref(), Some("active" | "activating")).then_some(app)
     })

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { ChevronRight, Folder, FolderPlus, House } from 'lucide-react'
-import { CancelButton, Dialog, KV, Loading, prompt } from '../ui'
+import { CancelButton, Dialog, KV, Loading, Swatches, prompt } from '../ui'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { makeDir, thumbnailUrl, useDirectory, useFileMeta, type HistoryJob } from '../../state/files'
 import { alwaysHidden, asList, columnLabel, isVideo, joinPath, validName, type FsEntry } from './fs'
 import { fmtDuration } from '../../lib/format'
-import { fmtDate, fmtSize, outcomeText } from './cells'
+import { fmtDate, outcomeText } from './cells'
+import { fmtSize } from '../../lib/format'
 import { t } from '../../i18n'
 
 /** Asks for a file or folder name; nothing when it's cancelled or left as `same`, or (with a toast) when it's invalid. */
@@ -60,7 +61,7 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
           </span>
         ))}
       </nav>
-      <div className="grid max-h-[50dvh] min-h-[160px] content-start gap-0.5 overflow-auto rounded-xl bg-inset p-1.5 shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="grid max-h-[50dvh] min-h-[160px] content-start gap-0.5 overflow-auto rounded-xl well p-1.5">
         {loading && !dir ? (
           <Loading className="py-6" size={16} />
         ) : dirs.length === 0 ? (
@@ -125,7 +126,7 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
     <Dialog open onClose={onClose} title={entry.name} size="wide">
       <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
         {root === 'gcodes' && (
-          <div className="grid aspect-square place-items-center self-start rounded-xl bg-inset shadow-[inset_0_0_0_1px_var(--line)]">
+          <div className="grid aspect-square place-items-center self-start rounded-xl well">
             {thumb ? <img src={thumb} alt="" className="max-h-[88%] max-w-[88%] object-contain" /> : <Folder size={28} className="text-ink-3" />}
           </div>
         )}
@@ -142,10 +143,8 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
             </KV>
           )}
           {colors.length > 0 && (
-            <KV k={t('files.info.colors')} vClassName="flex justify-end gap-1">
-              {colors.map((c, i) => (
-                <i key={i} className="swatch" style={{ background: c }} title={c} />
-              ))}
+            <KV k={t('files.info.colors')} vClassName="flex justify-end">
+              <Swatches colors={colors} />
             </KV>
           )}
           {known.map((k) => (
@@ -158,12 +157,11 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
       {rest.length > 0 && (
         <details className="mt-4">
           <summary className="section-label cursor-pointer">{t('files.info.all_metadata')}</summary>
-          <div className="mt-2 rounded-xl bg-inset px-3 py-1 shadow-[inset_0_0_0_1px_var(--line)]">
+          <div className="mt-2 rounded-xl well px-3 py-1">
             {rest.map((k) => (
-              <div key={k} className="row-k">
-                <span className="k code">{k}</span>
-                <span className="v code max-w-[60vw] break-all text-[12px] font-normal">{metaText(k, meta?.[k])}</span>
-              </div>
+              <KV key={k} k={k} kClassName="code" vClassName="code max-w-[60vw] break-all text-[12px] font-normal">
+                {metaText(k, meta?.[k])}
+              </KV>
             ))}
           </div>
         </details>

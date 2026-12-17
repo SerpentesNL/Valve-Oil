@@ -1247,6 +1247,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "vo-klippy"
+version = "0.1.0"
+
+[[package]]
 name = "vo-moonraker"
 version = "0.1.0"
 dependencies = [

@@ -225,6 +225,7 @@ pub fn local_day(epoch: f64) -> i64 {
 /// The weekday's letter for a day since 1970-01-01, a Thursday.
 pub fn weekday_letter(day: i64, language: Language) -> &'static str {
     (match language {
+        Language::Hungarian => ["Cs", "P", "Szo", "V", "H", "K", "Sze"],
         Language::English => ["T", "F", "S", "S", "M", "T", "W"],
         Language::Russian => ["Ч", "П", "С", "В", "П", "В", "С"],
     })[day.rem_euclid(7) as usize]
@@ -277,6 +278,20 @@ pub fn month_year(epoch: f64, language: Language) -> String {
     ];
     let (y, m, _, _, _) = format::local_time(epoch);
     let months = match language {
+        Language::Hungarian => [
+            "január",
+            "február",
+            "március",
+            "április",
+            "május",
+            "június",
+            "július",
+            "augusztus",
+            "szeptember",
+            "október",
+            "november",
+            "december",
+        ],
         Language::English => ENGLISH,
         Language::Russian => RUSSIAN,
     };

@@ -5,13 +5,16 @@ import types
 import unittest
 
 from installer.tests.helpers import REPO_ROOT, load_source
+from installer.tests.klipper_fakes import vo_klippy_without_library
 
 
 def _resonance_tester():
     package = types.ModuleType("extras")
     package.__path__ = []
     return load_source("extras.resonance_tester", REPO_ROOT / "klipper/klippy/extras/resonance_tester.py",
-                       stand_ins={"extras": package, "extras.shaper_calibrate": types.ModuleType("shaper_calibrate")})
+                       stand_ins={"extras": package, "extras.shaper_calibrate": types.ModuleType("shaper_calibrate"),
+                                  "chelper": types.ModuleType("chelper"), "toolhead": types.ModuleType("toolhead"),
+                                  "vo_klippy": vo_klippy_without_library()})
 
 
 resonance_tester = _resonance_tester()

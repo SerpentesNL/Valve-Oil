@@ -7,7 +7,7 @@ The checks hold the project's rules, and a failing check says what to fix. Branc
 - `config/` is QIDI's stock config, mapped to `installer/stock/` by `openspec/contracts/stock-config.json`. Don't put Valve Oil's changes there. Change stock values with a guarded `installer/package.yaml` `patches.*`, or with a guarded host-file patch in `installer/runtime/` when QIDI generates the file with varying sections (`config/box.cfg`).
 - Klipper macros and modules: `installer/klipper/` (read its `README.md`). Installer and runtime: `installer/`. Tests: `installer/tests/` (`README.md`).
 - Slicer G-code: `orcaslicer_gcode/<printer>/` and `qidistudio_gcode/<printer>/`.
-- Valve Oil UI at `/valve-oil/`: `ui/` (read `ui/README.md` for translations and the `ui/src/qidi/` port of the Fluidd fork).
+- Valve Oil UI at `/valve-oil/`: `ui/` (read `ui/README.md` for translations and `ui/src/qidi/`, first ported from the Fluidd fork and now Valve Oil UI's own).
 - Valve Oil's Rust programs: `rust/` (read its `README.md`). The VO screen, the touchscreen app, is `rust/crates/vo-screen/` (read its `README.md`).
 - Fluidd: the fork `https://github.com/thelegendtubaguy/fluidd`, branch `qidi`, rebased onto `fluidd-core/fluidd` and pinned by `installer/package.yaml` `system_optimizations.fluidd_build`. `installer/runtime/fluidd_box_filaments.py` patches QIDI's own Fluidd only when the fork can't be served, and takes fixes only. Fluidd's own UI is documented in the fork.
 - Agent skills: `.agents/skills/`, which `.claude/skills` links to. If that link is a plain file (a Windows checkout without symlinks), read the matching `.agents/skills/*/SKILL.md` before OpenSpec work or a new QIDI firmware release.
@@ -24,7 +24,7 @@ The checks hold the project's rules, and a failing check says what to fix. Branc
 
 The maintainer's standing decisions. A change that breaks one says why, and the maintainer decides.
 
-- Safety comes first. Never leave a printer unable to start or recover, and never fail a print. UI problems rank below both.
+- Safety comes first. Never leave a printer unable to start or recover, and never fail a print. UI problems rank below both, and a choice that trades one for another takes the higher. The properties are in `openspec/contracts/safety/README.md`. When a safety check fails, fix the code. Never weaken a property or add an exception or a known counterexample to make it pass, and bring the counterexample to the maintainer instead.
 - Every printer runs the same flows and macros. A printer differs only where its hardware or QIDI's firmware forces it.
 - Valve Oil UI and the VO screen do the same thing for the same action, with the same states and wording, unless a difference makes sense for where each runs, such as a small touchscreen at the printer against a browser with a keyboard. A change to one changes the other, or says why it doesn't.
 - Show only the actions that apply now. Hide one that can't apply rather than showing it disabled.

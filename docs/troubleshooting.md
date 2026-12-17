@@ -153,6 +153,8 @@ Restore refuses while a print is running or paused, or a heater is on. It stops 
 
 A backup made by an update holds the configuration of the release before it. Restore can't put that release's Klipper and programs back, so after restoring such a backup it installs the release the printer has over it, as an update would. Klipper then starts, with your settings from the backup.
 
+A `vo-before-install-...zip` backup puts back the configuration from before Valve Oil, but Valve Oil's changes outside the config folder stay. Run [Uninstall](install.md#uninstall) afterwards to undo them.
+
 If restore completed and the recovery sentinel is still present, clear it with:
 
 ```bash
@@ -262,7 +264,7 @@ Diagnostics lists every error code QIDI's Box code reported, `Code:QDE_004_008; 
 | `QDE_004_005` | Load the slot named first |
 | `QDE_004_006`, `QDE_004_024` | The filament didn't reach, or enter, the extruder |
 | `QDE_004_008`, `QDE_004_009`, `QDE_004_025` | The extruder didn't unload; see [Box unload stopped with filament at the toolhead](#box-unload-stopped-with-filament-at-the-toolhead) |
-| `QDE_004_013` | The Box detected filament wrapping around a spool |
+| `QDE_004_013` | The Box couldn't feed a spool that's tangled or stuck. See [When a spool is tangled](qidi-box.md#when-a-spool-is-tangled) |
 | `QDE_004_016` | A slot ran out |
 | `QDE_004_019` | Check that the PTFE tube isn't bent |
 | `QDE_004_023` | Automatic reload after a runout failed |
@@ -271,7 +273,7 @@ Diagnostics lists every error code QIDI's Box code reported, `Code:QDE_004_008; 
 
 Open a [GitHub issue](https://github.com/thelegendtubaguy/valve-oil/issues/new/choose) and pick the form that fits. Each form asks for the printer details below, and for the logs that show what happened.
 
-The quickest way is **Open an issue** under **Report a problem**, in the **Valve Oil** section of Fluidd's Settings or on Valve Oil UI's [Updates](valve-oil-ui.md#updates) screen. It downloads a support bundle, `valve-oil-support-<printer>-<time>.zip`, then opens the bug report form with the printer details filled in. Drag the zip into the form's **Logs and files**. **Download support bundle** on Valve Oil UI's [Diagnostics](valve-oil-ui.md#diagnostics) tab downloads the same bundle on its own.
+The quickest way is **Open an issue**, under **Report a problem** on Valve Oil UI's [Updates](valve-oil-ui.md#updates) screen or on its [Diagnostics](valve-oil-ui.md#diagnostics) tab. It has you download the support bundle, `valve-oil-support-<printer>-<time>.zip`, before it opens the bug report form with the printer details filled in. Drag the zip into the form's **Logs and files**. **Download support bundle**, beside it, downloads the same bundle on its own.
 
 The bundle holds the printer's logs, the kernel's messages about USB devices and drives, which show a USB drive, Box, or board dropping off the printer's USB, the kernel's warnings and errors and its messages about memory and serial ports, what the toolhead, mainboard, and Box firmware tools printed in their last three runs, the printer's Klipper config files, the last print's record and its slicer settings, how long the printer has been up, its free disk space, and whether its services are running and how often they restarted, the output of the last update, add-on change, and QIDI firmware update, the newest install and uninstall logs, the USB installer's hand-off log, the [memory log](#the-printer-running-low-on-memory) with a list of what holds the printer's memory as the bundle is made, the last [Diagnostics](#diagnostics) report with when it ran and on which release, and the printer details. Logs and config files can show the printer's network addresses, and the last print's name is in it, so look through it before you attach it. It doesn't include what the installer printed over SSH, so paste that in yourself.
 
@@ -345,7 +347,7 @@ It prints the installed Valve Oil version, QIDI's firmware versions for every bo
 
 ### Logs
 
-- **Support bundle:** **Report a problem → Open an issue**, in Valve Oil UI's **Updates** screen or Fluidd's **Settings → Valve Oil**, downloads `valve-oil-support-<printer>-<time>.zip`. It holds most of the logs below. See [Reporting a problem](#reporting-a-problem).
+- **Support bundle:** **Download support bundle**, under **Report a problem** on Valve Oil UI's **Updates** screen, downloads `valve-oil-support-<printer>-<time>.zip`. It holds most of the logs below. See [Reporting a problem](#reporting-a-problem).
 - **`klippy.log`:** in Fluidd, open **Configuration**, switch the file list to **logs**, and download `klippy.log`, or copy `~/printer_data/logs/klippy.log` over SSH. Get it right after the problem, before restarting Klipper again, since each restart starts a new log. If it's too big to attach, zip it.
 - **Installer log:** each install, update, and uninstall saves `valve-oil-<run>-<date>.log` in `~/printer_data/logs`. The USB installer also saves it on the drive as `valve-oil-install.log`.
 - **Installer output:** copy everything the installer printed, from the command to the end. For more detail, run it again with `--debug`, for example `~/valve-oil/install.sh --debug`.

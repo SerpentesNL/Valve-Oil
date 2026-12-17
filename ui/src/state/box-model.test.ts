@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from './printer'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../qidi/qidi-box'
-import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, tagFormat, tagSets, type BoxState, type Lists, type SlotActions } from './box-model'
+import { misreadGcodeNumber } from '../components/control/gcode'
+import { boxCommands, boxHeaterMax, boxSwitch, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus, tagFormat, tagSets, type BoxState, type Lists, type SlotActions } from './box-model'
 
 type Status = PrinterState['status']
 
@@ -91,6 +92,12 @@ describe('Box commands on firmware 01.01.07.01', () => {
     expect(boxCommands.load(b, 0)).toBe('LOAD_FILAMENT_CONTROL SLOT=0')
     expect(boxCommands.load(b, SLOT_2B)).toBe('LOAD_FILAMENT_CONTROL SLOT=5')
     expect(boxCommands.rfid(b, SLOT_2B)).toBe('READ_RFID SLOT=5')
+  })
+
+  it('writes a tag with its colours as hex, which runGcode doesn\'t take for misread numbers', () => {
+    const script = boxCommands.writeTag(5, '1', ['#00e676', '#ff0000'])
+    expect(script).toBe('VO_BOX_RFID_WRITE SLOT=5 FILAMENT=1 COLORS=00E676,FF0000')
+    expect(misreadGcodeNumber(boxCommands.writeTag(5, '1', ['#00e676']))).toBeNull()
   })
 
   it('unloads and ejects with QIDI’s heated flow when Valve Oil’s cold cut is not installed', () => {
@@ -385,6 +392,44 @@ describe('shownButtons', () => {
     expect(shown(noBox(false), QIDI_BOX_EXTERNAL_SLOT)).toMatchObject({ load: true, unload: false, eject: false })
     expect(shown(noBox(true), QIDI_BOX_EXTERNAL_SLOT)).toMatchObject({ load: false, unload: true, eject: false })
     expect(shown(noBox(), QIDI_BOX_EXTERNAL_SLOT)).toMatchObject({ load: true, unload: true })
+  })
+})
+
+describe('a slot marked Tangled', () => {
+  // 2A and 2B hold filament at their inlets, and the Box couldn't feed 2A, so Valve Oil marked it Tangled.
+  const tangled = () => box({ commands: VALVE_OIL_COMMANDS, status: { ...inlets(SLOT_2A, SLOT_2B), vo_box_runout_continue: { tangled: [SLOT_2A] } } })
+  const slot = (b: BoxState, index: number) => slotByIndex(b, index)!
+
+  it('reads the marks Valve Oil reports, and none from an older Valve Oil', () => {
+    expect(tangled().tangled).toEqual([SLOT_2A])
+    expect(box({ status: { vo_box_runout_continue: { mode: 'pause' } } }).tangled).toEqual([])
+  })
+
+  it('hides Load, which Klipper refuses, and keeps Eject', () => {
+    const b = tangled()
+    expect(slotActions(b, slot(b, SLOT_2A))).toMatchObject({ load: false, eject: true, tangled: true })
+    expect(shownButtons(b, slot(b, SLOT_2A))).toEqual({ load: false, unload: false, eject: true, cut: false })
+    // Another slot loads as before.
+    expect(slotActions(b, slot(b, SLOT_2B))).toMatchObject({ load: true, tangled: false })
+    expect(shownButtons(b, slot(b, SLOT_2B)).load).toBe(true)
+  })
+
+  it('keeps Unload for its filament at the toolhead', () => {
+    const at = box({ commands: VALVE_OIL_COMMANDS, variables: { last_load_slot: 'slot4' }, status: { ...inlets(SLOT_2A, SLOT_2B), box_extras: { b_endstop_state: 0 }, vo_box_runout_continue: { tangled: [SLOT_2A] } } })
+    expect(shownButtons(at, slot(at, SLOT_2A))).toEqual({ load: false, unload: true, eject: true, cut: true })
+  })
+
+  it('shows Tangled on its tile, over loaded or at the hub', () => {
+    const b = tangled()
+    expect(slotStatus(b, slot(b, SLOT_2A))).toBe('tangled')
+    expect(slotStatus(b, slot(b, SLOT_2B))).toBe('ready')
+    const at = box({ variables: { last_load_slot: 'slot4' }, status: { ...inlets(SLOT_2A), box_extras: { b_endstop_state: 0 }, vo_box_runout_continue: { tangled: [SLOT_2A] } } })
+    expect(slotStatus(at, slot(at, SLOT_2A))).toBe('tangled')
+  })
+
+  it('clears the mark with VO_BOX_TANGLE_CLEAR', () => {
+    expect(boxCommands.clearTangled(SLOT_2A)).toBe('VO_BOX_TANGLE_CLEAR SLOT=4')
+    expect(boxCommands.clearTangled(0)).toBe('VO_BOX_TANGLE_CLEAR SLOT=0')
   })
 })
 

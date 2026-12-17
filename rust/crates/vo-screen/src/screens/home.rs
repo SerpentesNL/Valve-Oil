@@ -8,6 +8,7 @@ use super::control::{self, Sub};
 use super::dry;
 use super::frame::CONTENT;
 use super::preheat;
+use super::print_flow::finished::Slip;
 use super::qbox::BoxAction;
 use super::Action;
 use crate::data::bed_dry;
@@ -60,7 +61,7 @@ fn heaters(ui: &mut Ui<Action>, r: Rect, s: &State) {
     if list.is_empty() {
         return;
     }
-    let ready = s.printer.klippy == Klippy::Ready;
+    let ready = s.printer.ready();
     let heating = list.iter().any(|h| s.printer.num(&h.object, "target").unwrap_or(0.0) > 0.0);
     let (kind, label, icon, action) = if heating || bed_dry::drying(&s.printer) {
         (ButtonKind::Plain, "Cool down", Icon::Snowflake, Action::Control(control::Act::CoolDown))
@@ -154,6 +155,7 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     let doing = match trend {
         Some(Trend::Holding) => ui.tr("Holding").to_string(),
         Some(Trend::Eta(secs)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Fűtés · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::English => format!("Heating · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::Russian => format!("Нагрев · {}", format::duration(secs, s.language())),
         },
@@ -220,6 +222,7 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     };
     let (status, tone) = match job.status.as_str() {
         "completed" => ("Completed", Tone::Good),
+        "cancelled" if Slip::read(s).is_some_and(|slip| slip.matches(job)) => ("Auto-cancelled", Tone::Bad),
         "cancelled" => ("Cancelled", Tone::Warn),
         "error" | "klippy_shutdown" | "klippy_disconnect" | "server_exit" | "interrupted" => ("Failed", Tone::Bad),
         "in_progress" => ("Printing", Tone::Accent),
@@ -252,6 +255,7 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     }
     if let Some(lh) = job.meta.layer_height {
         facts.push(match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{lh:.2} mm"),
             crate::data::i18n::Language::English => format!("{lh:.2} mm"),
             crate::data::i18n::Language::Russian => format!("{lh:.2} мм"),
         });
@@ -273,10 +277,13 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     }
     // Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's
     // power-loss copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed.
+    // Shown on Moonraker's word that Klipper is ready, and on only once Klipper has answered, so it doesn't come and go
+    // after a reconnect.
     let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active() && !bed_dry::drying(&s.printer);
     if ready && job.exists && !job.filename.starts_with('/') {
         let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
-        widgets::button(ui, button, ButtonKind::Primary, repeat, Action::PrintAgain(job.filename.clone()), true);
+        let action = Action::PrintAgain(job.filename.clone());
+        widgets::button(ui, button, ButtonKind::Primary, repeat, action, s.printer.ready());
     }
 }
 
@@ -304,8 +311,7 @@ fn dry_card(ui: &mut Ui<Action>, r: Rect, s: &State, run: &bed_dry::Running) {
     }
     let stop = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     let label = Label::new(s.language().select("Stop", "Остановить"), 16.0).icon(Icon::Square, 18.0);
-    let ready = s.printer.klippy == Klippy::Ready;
-    widgets::button(ui, stop, ButtonKind::Plain, label, Action::Dry(dry::Act::Stop), ready);
+    widgets::button(ui, stop, ButtonKind::Plain, label, Action::Dry(dry::Act::Stop), s.printer.ready());
 }
 
 /// VO UI's `PowerLossResume`: the interrupted print, the layer it stopped at, and Resume print and Discard, each of
@@ -323,6 +329,7 @@ fn power_loss_card(ui: &mut Ui<Action>, r: Rect, s: &State, offer: &power_loss::
     widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(20.0, BOLD), ink, inner.w);
     y += title_h;
     let stopped = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("Leállt a(z) {}. rétegnél", offer.layer),
         crate::data::i18n::Language::English => format!("Stopped at layer {}", offer.layer),
         crate::data::i18n::Language::Russian => format!("Остановлена на слое {}", offer.layer),
     };
@@ -453,6 +460,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                 y,
                 lh,
                 &match s.language() {
+                    crate::data::i18n::Language::Hungarian => format!("Még {}", format::weight(left, s.language())),
                     crate::data::i18n::Language::English => format!("{} left", format::weight(left, s.language())),
                     crate::data::i18n::Language::Russian => format!("Осталось {}", format::weight(left, s.language())),
                 },
@@ -466,6 +474,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                     y,
                     lh,
                     &match s.language() {
+                        crate::data::i18n::Language::Hungarian => format!("/ {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::English => format!("of {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::Russian => format!("из {}", format::weight(total, s.language())),
                     },
@@ -504,7 +513,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         return;
     }
     let n = buttons.len() as f32;
-    let compact = s.language() == crate::data::i18n::Language::Russian && buttons.len() > 1;
+    let compact = s.language() != crate::data::i18n::Language::English && buttons.len() > 1;
     let available = row.w - 8.0 * (n - 1.0);
     let style = TextStyle::new(15.0, widgets::CONTROL);
     let widths: Vec<f32> = buttons
@@ -552,6 +561,7 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
         let (what, left, second) = if heating.len() == 1 {
             let target = first.target.unwrap_or(0.0);
             let what = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Fűtés {target:.0}°-ra"),
                 crate::data::i18n::Language::English => format!("Heating {target:.0}°"),
                 crate::data::i18n::Language::Russian => format!("Нагрев до {target:.0}°"),
             };
@@ -568,6 +578,7 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
                 .fold(None, |m: Option<f64>, l| Some(m.map_or(l, |m| m.min(l))));
             let names = heating.iter().map(|c| format!("Box {}", c.number)).collect::<Vec<_>>().join(", ");
             let what = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{} Box fűt", heating.len()),
                 crate::data::i18n::Language::English => format!("{} Boxes heating", heating.len()),
                 crate::data::i18n::Language::Russian => format!("Box с нагревом: {}", heating.len()),
             };

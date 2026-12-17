@@ -1,4 +1,5 @@
 import { gcodeMacroParams, getParamNameForRawGcodeCommand } from './gcode'
+import { uuid } from '../../lib/browser'
 
 // Fluidd's macro settings, read and written in the `fluidd` database namespace under `macros` with Fluidd's shapes
 // (src/store/macros in Fluidd), so categories, aliases, colors, and visibility are the same in both UIs.
@@ -17,7 +18,12 @@ export type Macro = {
   order?: number
   description?: string
   gcode?: string
+  /** One of the operator's own macros, which Valve Oil UI edits. */
+  user?: boolean
 }
+
+/** An operator's macro as Klipper loaded it, with its G-code from the file once that's read. */
+export type LoadedUserMacro = { name: string; description?: string; gcode?: string }
 
 export const MACROS_KEY = 'macros'
 export const UNCATEGORIZED = '0'
@@ -34,16 +40,26 @@ export function categoriesOf(db: MacrosDb): MacroCategory[] {
   return typeof c[0] === 'string' ? [] : c
 }
 
-/** Every macro Klipper has that doesn't start with `_`, merged with its stored settings, in Fluidd's order. */
-export function listMacros(objects: string[], settings: Settings, db: MacrosDb): Macro[] {
+/**
+ * Every macro Klipper has that doesn't start with `_`, merged with its stored settings, in Fluidd's order. The
+ * operator's own macros (`user`, when Klipper has vo_user_macros) come from its status, as it loads them after Klipper
+ * listed its objects: a macro there only from an earlier load, with no config section, has since been removed.
+ */
+export function listMacros(objects: string[], settings: Settings, db: MacrosDb, user: LoadedUserMacro[] | null = null): Macro[] {
   const categories = categoriesOf(db)
-  return objects
+  const users = new Map((user ?? []).map((m) => [m.name.toLowerCase(), m]))
+  const settingsRead = !!user && Object.keys(settings).length > 0
+  const names = objects
     .filter((key) => key.startsWith('gcode_macro '))
-    .map((key) => {
-      const name = key.split(/\s+/, 2)[1]
-      const config = settings[key.toLowerCase()]
+    .map((key) => key.split(/\s+/, 2)[1])
+    .filter((name) => !settingsRead || users.has(name.toLowerCase()) || `gcode_macro ${name.toLowerCase()}` in settings)
+  for (const m of user ?? []) if (!names.some((name) => name.toLowerCase() === m.name.toLowerCase())) names.push(m.name)
+  return names
+    .map((name) => {
+      const own = users.get(name.toLowerCase())
+      const config = own ? { description: own.description || undefined, gcode: own.gcode } : settings[`gcode_macro ${name.toLowerCase()}`]
       const stored = db.stored?.find((m) => m.name?.toLowerCase() === name.toLowerCase())
-      const macro: Macro = { ...DEFAULTS, ...stored, name, description: config && config.description !== 'G-Code macro' ? config.description : undefined, gcode: config?.gcode }
+      const macro: Macro = { ...DEFAULTS, ...stored, name, description: config && config.description !== 'G-Code macro' ? config.description : undefined, gcode: config?.gcode, user: !!own }
       if (!categories.some((c) => c.id === macro.categoryId)) macro.categoryId = UNCATEGORIZED
       return macro
     })
@@ -106,13 +122,4 @@ export function macroParams(macro: Pick<Macro, 'name' | 'gcode'>): { name: strin
   const out: { name: string; value: string }[] = []
   for (const p of gcodeMacroParams(macro.gcode)) if (!p.name.startsWith('_') && !out.some((o) => o.name === p.name)) out.push(p)
   return out
-}
-
-// crypto.randomUUID needs a secure context, and the printer is usually reached over plain http.
-function uuid() {
-  const b = crypto.getRandomValues(new Uint8Array(16))
-  b[6] = (b[6] & 0x0f) | 0x40
-  b[8] = (b[8] & 0x3f) | 0x80
-  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }

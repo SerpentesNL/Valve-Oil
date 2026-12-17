@@ -160,6 +160,58 @@ class StatusQueryTests(unittest.TestCase):
                 self.assertEqual(self.query({"box_extras": ["boxes"]})["status"]["box_extras"]["boxes"],
                                  [{"aht20_temp": shown}])
 
+    def test_a_status_that_reads_another_reads_it_with_the_pass(self) -> None:
+        box = CountedThing({"boxes": [{"aht20_temp": 30.0}]})
+        seen = []
+
+        class Reader:
+            """A module whose own status reads box_extras', as Valve Oil's Box runout continue does."""
+
+            def get_status(self, eventtime: float) -> dict:
+                current = webhooks.status_pass
+                self.assertion = current is not None and current[0] == eventtime
+                seen.append(current[1]("box_extras"))
+                return {"read": True}
+
+        reader = Reader()
+        self.printer.objects.update(box_extras=box, vo_reader=reader)
+        ui = Connection()
+        # The reader before box_extras, so it reads box_extras first.
+        self.subscribe({"vo_reader": None, "box_extras": None}, ui)
+        self.status_pass()
+        box.status = {"boxes": [{"aht20_temp": 30.04}]}
+        self.status_pass()
+
+        self.assertTrue(reader.assertion)
+        self.assertEqual(box.calls, 2)
+        self.assertIsNone(webhooks.status_pass)
+        # The reader saw the status the subscriber was sent, held temperature included.
+        self.assertEqual(seen[-1], {"boxes": [{"aht20_temp": 30.0}]})
+        self.assertIs(seen[-1], self.helper.last_query["box_extras"])
+        self.assertEqual(ui.sent[0]["params"]["status"]["box_extras"], {"boxes": [{"aht20_temp": 30.0}]})
+        self.assertEqual(len(ui.sent), 1)
+
+    def test_the_pass_is_ended_when_a_status_fails(self) -> None:
+        class Broken:
+            def get_status(self, eventtime: float) -> dict:
+                raise RuntimeError("broken")
+
+        self.printer.objects["broken"] = Broken()
+        self.subscribe({"broken": None}, Connection())
+        with self.assertRaisesRegex(RuntimeError, "broken"):
+            self.status_pass()
+        self.assertIsNone(webhooks.status_pass)
+
+
+class CountedThing(Thing):
+    def __init__(self, status: dict) -> None:
+        Thing.__init__(self, status)
+        self.calls = 0
+
+    def get_status(self, eventtime: float) -> dict:
+        self.calls += 1
+        return Thing.get_status(self, eventtime)
+
 
 if __name__ == "__main__":
     unittest.main()
