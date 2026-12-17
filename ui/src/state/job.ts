@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTicking } from '../lib/browser'
-import { printerNow, usePrinter } from './printer'
+import { printerNow, usePrinter, type PrinterState } from './printer'
 import { bedDry, bedDryHome, bedDryLeft } from './bed-dry'
 import type { FileMeta, HistoryJob } from './files'
 import { startStages } from './start-stages'
@@ -106,6 +106,19 @@ export function useResuming() {
 export function usePrinting() {
   return usePrinter((s) => s.status.print_stats?.state === 'printing')
 }
+
+/**
+ * The running or paused print, as its file and when it started by this page's clock (print_stats counts total_duration
+ * from the start, pauses included), or null between prints. Two prints of one file start at different times.
+ */
+export function printIdentity(s: PrinterState): { filename: string; start: number } | null {
+  const ps = s.status.print_stats
+  if (!isActive(ps?.state) || !ps?.filename) return null
+  return { filename: ps.filename as string, start: Date.now() / 1000 - ((ps.total_duration as number | undefined) ?? 0) }
+}
+
+/** Whether two printIdentity readings are the same print, allowing for status updates a few seconds apart. */
+export const samePrint = (a: ReturnType<typeof printIdentity>, b: ReturnType<typeof printIdentity>) => !!a && !!b && a.filename === b.filename && Math.abs(a.start - b.start) < 10
 
 /** True while a print is running or paused. */
 export function useJobActive() {

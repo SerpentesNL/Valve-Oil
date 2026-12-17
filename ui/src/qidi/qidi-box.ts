@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/qidi-box.ts at
-// github.com/thelegendtubaguy/fluidd qidi@6405679. Keep behavior in step with the fork.
+// github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source.
 // QIDI Box slots: Box 1 holds slots 0-3 (1A-1D), Box 2 slots 4-7 (2A-2D), and so on; slot 16 is the external spool.
 
 import { t } from '../i18n'

@@ -13,7 +13,7 @@ import { SpoolmanCard } from '../../components/spoolman/LazySpoolmanCard'
 import { webcamStore, type Webcam } from '../../components/camera/webcams'
 import { useBoxPresent } from '../../state/box'
 import type { HistoryJob } from '../../state/files'
-import { usePrinter } from '../../state/printer'
+import { usePrinter, type PrinterState } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { t } from '../../i18n'
 import { WIDGET_IDS, ROW_HEIGHT, type Size, type HomeView, type HomeMeasurements, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
@@ -36,11 +36,14 @@ export type HomeLayoutProps = {
   renderPrint: () => ReactNode
 }
 
+/** Moonraker runs its Spoolman component, so the Spoolman card has something to show. */
+export const hasSpoolman = (s: PrinterState) => !!s.server?.components.includes('spoolman')
+
 export function HomeLayout({ size, jobs, revision, view, resolved: layout, activeView, activeTabs, editor, actions, onWidthChange, onMeasure, renderPrint }: HomeLayoutProps) {
   const root = useRef<HTMLDivElement>(null)
   const boxPresent = useBoxPresent()
   const jobActive = useJobActive()
-  const spoolman = usePrinter((s) => !!s.server?.components.includes('spoolman'))
+  const spoolman = usePrinter(hasSpoolman)
   const cameraPlaced = layout.panels.some((panel) => panel.tabs.includes('camera'))
   const cameras = useSyncExternalStore(cameraPlaced ? webcamStore.subscribe : noSubscription, webcamStore.get, webcamStore.get)
   useLayoutEffect(() => {

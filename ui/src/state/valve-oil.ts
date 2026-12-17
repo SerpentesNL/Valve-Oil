@@ -370,8 +370,12 @@ export function readValveOilOnce() {
 }
 
 // ---- actions ----
+// Each action first stops a status read already on its way, whose answer, from before the action, would undo what
+// the action's answer shows. The action reads the status again or schedules the next read when it ends.
+
 /** Posts to api/auto-update, with `busy` set while it's saving and a failure kept in `error`. */
 async function postAutoUpdate(body: Record<string, unknown>, busy: Partial<ValveOilState>, done: Partial<ValveOilState>, error: 'autoUpdateError' | 'experimentalError' | 'windowError') {
+  stop()
   patch({ ...busy, [error]: '' })
   let answered = false
   try {
@@ -410,6 +414,7 @@ export const clearExperimentalError = () => patch({ experimentalError: '' })
 
 export async function updateNow() {
   if (updateNowDisabled(valveOil.get())) return
+  stop()
   patch({ updateNowPending: true, updateNowError: '', updateNowBlockedBy: [] })
   try {
     const job = parseVoStatusJob(await request('/update-now', 'POST'))
@@ -431,6 +436,7 @@ export async function updateNow() {
  */
 export async function checkNow() {
   if (checkNowDisabled(valveOil.get())) return
+  stop()
   patch({ checkNowPending: true, checkNowError: '', checkNowBlockedBy: [] })
   try {
     const checkNow = parseVoCheckNowAnswer(await request('/check-now', 'POST'))
@@ -492,11 +498,13 @@ export async function downloadSupportBundle() {
  */
 export async function switchKlipper(use: VoKlipperTree) {
   if (klipperSwitchDisabled(valveOil.get())) return
+  stop()
   patch({ klipperRequest: use, klipperError: '', klipperBlockedBy: [] })
   try {
     const klipper = parseVoKlipperAnswer(await request('/klipper', 'POST', undefined, { use }))
     const status = valveOil.get().status
     if (klipper && status) patch({ status: { ...status, klipper } })
+    schedule()
   } catch (e) {
     patch({ klipperError: errorText(e), klipperBlockedBy: blockedBy(e) })
     poll()
@@ -513,6 +521,7 @@ export const clearKlipperError = () => patch({ klipperError: '', klipperBlockedB
  */
 export async function switchScreen(use: VoScreenApp) {
   if (screenSwitchDisabled(valveOil.get())) return
+  stop()
   patch({ screenRequest: use, screenError: '', screenBlockedBy: [] })
   try {
     const job = parseVoStatusJob(await request('/screen', 'POST', undefined, { use }))

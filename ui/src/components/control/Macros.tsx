@@ -8,7 +8,7 @@ import { useUserMacroFile, useUserMacrosAvailable, useUserMacrosStatus } from '.
 import { href } from '../../lib/router'
 import { gcodeCommandBuilder } from './gcode'
 import { addCategory, categoriesOf, listMacros, macroGroups, macroParams, MACROS_KEY, removeCategory, renameCategory, saveMacros, UNCATEGORIZED, type Macro, type MacrosDb } from './macro-settings'
-import { runGcode, usePrinter } from '../../state/printer'
+import { runGcode, useKlippyReady, usePrinter } from '../../state/printer'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { t } from '../../i18n'
 
@@ -108,9 +108,10 @@ export function MacrosActions() {
 /** A macro's button, with its parameters beside it when it has any, and with `editable`, Edit for the operator's own. */
 export function MacroButton({ macro, editable }: { macro: Macro; editable?: boolean }) {
   const printing = usePrinting()
+  const ready = useKlippyReady()
   const [params, setParams] = useState(false)
   const fields = macroParams(macro)
-  const disabled = macro.disabledWhilePrinting && printing
+  const disabled = (macro.disabledWhilePrinting && printing) || !ready
   const style = macro.color ? { boxShadow: `inset 4px 0 0 ${macro.color}, var(--shadow-btn)` } : undefined
   const edit = editable && macro.user
   return (
@@ -134,6 +135,7 @@ export function MacroButton({ macro, editable }: { macro: Macro; editable?: bool
 }
 
 function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void }) {
+  const ready = useKlippyReady()
   const fields = macroParams(macro)
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value])))
   const command = gcodeCommandBuilder(macro.name, values)
@@ -150,7 +152,7 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
       footer={
         <>
           <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" onClick={run}>
+          <button className="btn btn-primary" disabled={!ready} onClick={run}>
             {t('control.macros.send')}
           </button>
         </>

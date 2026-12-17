@@ -6,7 +6,7 @@ import type { BoxState } from '../../state/box-model'
 
 const data = vi.hoisted(() => ({ box: null as unknown as BoxState }))
 vi.mock('../toast', () => ({ attempt: vi.fn() }))
-vi.mock('../../state/printer', () => ({ runGcode: vi.fn() }))
+vi.mock('../../state/printer', () => ({ runGcode: vi.fn(), useKlippyReady: () => true }))
 vi.mock('../../state/box', async () => {
   const model = await vi.importActual<typeof import('../../state/box-model')>('../../state/box-model')
   return { slotByIndex: model.slotByIndex, useBox: () => data.box }

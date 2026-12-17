@@ -3,7 +3,7 @@ import { Layers } from 'lucide-react'
 import { CancelButton, Dialog, Field, Toggle } from '../ui'
 import { send } from '../control/common'
 import { encodeGcodeParamValue, gcode } from '../control/gcode'
-import { registerObjects, usePrinter } from '../../state/printer'
+import { registerObjects, useKlippyReady, usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
 
 // Pause at layer, as Fluidd's PauseAtLayerDialog: it needs the SET_PAUSE_NEXT_LAYER or SET_PAUSE_AT_LAYER macros, and
@@ -44,12 +44,13 @@ function usePauseAtLayer() {
 /** A button that opens the dialog; amber while a pause is set. */
 export function PauseAtLayerButton({ className = 'btn btn-sm' }: { className?: string }) {
   const p = usePauseAtLayer()
+  const ready = useKlippyReady()
   const [open, setOpen] = useState(false)
   if (!p.available) return null
   const armed = p.pauseNext?.enable ? t('home.pause_layer.armed_next') : p.pauseAt?.enable ? t('home.pause_layer.armed_layer', { layer: p.pauseAt.layer }) : null
   return (
     <>
-      <button className={`${className} ${armed ? 'text-accent-ink!' : ''}`} onClick={() => setOpen(true)}>
+      <button className={`${className} ${armed ? 'text-accent-ink!' : ''}`} disabled={!ready} onClick={() => setOpen(true)}>
         <Layers size={13} /> {armed ?? t('home.pause_layer.button')}
       </button>
       {open && <PauseAtLayerDialog onClose={() => setOpen(false)} />}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { stopsPrint, COMMANDS } from './commands'
-import { acceptInput, autoSignIn, commandLine, startedCommand, flaggedLines, ghostText, initialState, mergeHistory, onMessage, onOpen, pasteLines, suggest, trimCopy, waitLeft, type BufferRows, SHELL_LIFE_MS, shouldRetry } from './model'
+import { acceptInput, autoSignIn, commandLine, enteredLine, startedCommand, flaggedLines, ghostText, initialState, mergeHistory, onMessage, onOpen, pasteLines, suggest, trimCopy, waitLeft, type BufferRows, SHELL_LIFE_MS, shouldRetry } from './model'
 
 function rows(lines: [string, boolean?][], cols = 20): BufferRows {
   return { length: lines.length, line: (y) => (lines[y] ? { text: lines[y][0].padEnd(cols, ' '), wrapped: !!lines[y][1] } : undefined) }
@@ -30,6 +30,17 @@ describe('commandLine', () => {
   })
   it('is null with the cursor before the mark', () => {
     expect(commandLine(rows([['$ ']]), { y: 1, x: 2 }, { y: 0, x: 2 })).toBeNull()
+  })
+})
+
+describe('enteredLine', () => {
+  it('reads the whole line wherever the cursor is, as Enter runs it', () => {
+    expect(enteredLine(rows([['$ sudo reboot']]), { y: 0, x: 2 })).toBe('sudo reboot')
+    expect(enteredLine(rows([['$ sudo systemctl res'], ['tart klipper', true], ['']]), { y: 0, x: 2 })).toBe('sudo systemctl restart klipper')
+    expect(enteredLine(rows([['$ ']]), { y: 0, x: 2 })).toBe('')
+  })
+  it('is null where the screen has no row at the mark', () => {
+    expect(enteredLine(rows([['$ ']]), { y: 3, x: 2 })).toBeNull()
   })
 })
 

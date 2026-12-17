@@ -3,7 +3,7 @@ import { ArrowDownToLine, Droplet, Fan, Gauge, Spline } from 'lucide-react'
 import { Choices, Dialog, Stepper } from '../ui'
 import { send, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { fanLabel } from '../control/Outputs'
-import { usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
 import { gcode, zAdjustGcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 
@@ -72,37 +72,41 @@ function Tile({ icon, label, children }: { icon: ReactNode; label: string; child
 }
 
 function PercentTile({ factor, icon, label, command, step, min, max }: { factor: 'speed_factor' | 'extrude_factor'; icon: ReactNode; label: string; command: string; step: number; min: number; max: number }) {
+  const ready = useKlippyReady()
   const v = usePercent(factor)
   return (
     <Tile icon={icon} label={label}>
-      <Stepper label={label} value={v} step={step} min={min} max={max} unit="%" onChange={(x) => send(gcode`${command} S${Math.round(x)}`)} />
+      <Stepper disabled={!ready} label={label} value={v} step={step} min={min} max={max} unit="%" onChange={(x) => send(gcode`${command} S${Math.round(x)}`)} />
     </Tile>
   )
 }
 
 function ZOffsetTile({ step }: { step: number }) {
+  const ready = useKlippyReady()
   const z = useZOffset()
   const zHomed = useHomedAxes().includes('z')
   // Each click moves the offset by one step from where the clicks started, though Klipper may not have reported the last.
   const set = (v: number, from = z) => send(zAdjustGcode(Math.round((v - from) * 1000) / 1000, zHomed))
   return (
     <Tile icon={<ArrowDownToLine size={14} />} label={t('home.tune.z_offset')}>
-      <Stepper label={t('home.tune.z_offset')} value={z} step={step} min={-5} max={5} digits={3} relative onChange={set} />
+      <Stepper disabled={!ready} label={t('home.tune.z_offset')} value={z} step={step} min={-5} max={5} digits={3} relative onChange={set} />
     </Tile>
   )
 }
 
 function PressureAdvanceTile() {
+  const ready = useKlippyReady()
   const pa = usePrinter((s) => s.status.extruder?.pressure_advance as number)
   const label = t('control.extruder.pressure_advance')
   return (
     <Tile icon={<Spline size={14} />} label={label}>
-      <Stepper label={label} value={pa} step={0.001} min={0} max={2} digits={3} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
+      <Stepper disabled={!ready} label={label} value={pa} step={0.001} min={0} max={2} digits={3} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
     </Tile>
   )
 }
 
 function FanTile({ obj, label, p }: { obj: string; label: string; p: number }) {
+  const ready = useKlippyReady()
   const speed = usePrinter((s) => Math.round(((s.status[obj]?.speed as number | undefined) ?? 0) * 100))
   const set = (pct: number) => {
     const s255 = Math.round((Math.min(100, Math.max(0, pct)) / 100) * 255)
@@ -110,7 +114,7 @@ function FanTile({ obj, label, p }: { obj: string; label: string; p: number }) {
   }
   return (
     <Tile icon={<Fan size={14} />} label={label}>
-      <Stepper label={label} value={speed} step={10} min={0} max={100} unit="%" onChange={set} />
+      <Stepper disabled={!ready} label={label} value={speed} step={10} min={0} max={100} unit="%" onChange={set} />
     </Tile>
   )
 }

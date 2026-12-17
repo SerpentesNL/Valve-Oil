@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Minus, Plus, Scan, ScanSearch, Settings2 } from 'lucide-react'
 import { Card, Choices, MenuButton, SectionLabel, Toggle, confirm } from '../ui'
-import { excludeObjectGcode } from '../control/gcode'
 import { PreviewCanvas, type PreviewCanvasHandle } from './PreviewCanvas'
 import { usePreviewModel, usePrintFollow } from './hooks'
 import { fanStops, layerByFilePosition, moveIndexByFilePosition, roleName, speedStops } from './model'
@@ -11,7 +10,7 @@ import type { FileMeta } from '../../state/files'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import './preview.css'
-import { send } from '../control/common'
+import { confirmExclude } from '../printing/ExcludeObjects'
 
 type Props = {
   path: string
@@ -117,10 +116,10 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
     e.preventDefault()
   }
 
-  const exclude = useCallback(async (name: string) => {
-    const ok = await confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('preview.viewer.exclude'), danger: true })
-    if (ok) send(excludeObjectGcode(name))
-  }, [])
+  const exclude = useCallback(
+    (name: string) => confirmExclude(name, () => confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('preview.viewer.exclude'), danger: true })),
+    [],
+  )
 
   // Fluidd hides a lone part's outline when asked to.
   const effective = useMemo(
