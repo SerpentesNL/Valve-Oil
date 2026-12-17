@@ -15,7 +15,7 @@ import { useLiveAccel } from './useLiveAccel'
 import { FrameLoop } from './frame-loop'
 import { Scope, type HudSource } from './Scope'
 import { TOOL_ICONS, ToolRail, toolName } from './ToolRail'
-import { defaultOptions, LiveInspector, ToolInspector, type HoldControl, type ToolOptions } from './Inspector'
+import { defaultOptions, LiveInspector, MovesBody, ToolInspector, type HoldControl, type ToolOptions } from './Inspector'
 import { holdBlock, holdRange, isMotionTool, sweeps, type MotionPick } from './motion-tools'
 import { measurementText, useRunProgress, type RunPlan } from './run-progress'
 import { deleteResult, resultUrl, useResult, useResults } from './results'
@@ -108,10 +108,9 @@ export function MotionPanel({ phase = false }: { phase?: boolean }) {
       const ok = await confirm({
         title: t('motion.live.hold_title', { axis }),
         body: (
-          <div className="grid gap-2">
-            <p className="m-0 font-semibold text-ink">{t('motion.tool_options.confirm_empty')}</p>
+          <MovesBody>
             <p className="m-0">{t('motion.live.hold_body', { axis, freq: holdFreq.toFixed(1) })}</p>
-          </div>
+          </MovesBody>
         ),
         confirm: t('motion.live.hold'),
       })

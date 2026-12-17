@@ -7,7 +7,7 @@ import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
 import { Tip, signed } from './chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { fitCanvas, orbitProject, seg, shape, useWheelZoom, type OrbitView, type Projected } from './orbit'
+import { dragTurn, fitCanvas, orbitProject, seg, shape, useWheelZoom, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
@@ -294,11 +294,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           onPointerMove={(e) => {
             const d = drag.current
             if (d) {
-              const dx = e.clientX - d.x
-              const dy = e.clientY - d.y
-              d.x = e.clientX
-              d.y = e.clientY
-              setView((v) => ({ ...v, az: v.az + dx * 0.45, el: Math.min(89, Math.max(5, v.el + dy * 0.35)) }))
+              dragTurn(d, e, setView)
               return
             }
             if (e.pointerType !== 'mouse') return

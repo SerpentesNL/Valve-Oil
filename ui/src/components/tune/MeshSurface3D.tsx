@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
 import { Tip, signed } from './chart'
-import { fitCanvas, orbitProject, seg, shape, useWheelZoom, type Projected } from './orbit'
+import { dragTurn, fitCanvas, orbitProject, seg, shape, useWheelZoom, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
 
@@ -366,11 +366,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
               d.pinch = dist
               return
             }
-            const dx = e.clientX - d.x
-            const dy = e.clientY - d.y
-            d.x = e.clientX
-            d.y = e.clientY
-            setView((v) => ({ ...v, az: v.az + dx * 0.45, el: Math.min(89, Math.max(5, v.el + dy * 0.35)) }))
+            dragTurn(d, e, setView)
             return
           }
           if (e.pointerType !== 'mouse') return

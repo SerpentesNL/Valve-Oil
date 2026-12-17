@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { SERIES, Tip, beside, fmtValue, niceStep, signed } from './chart'
+import { SERIES, Tip, beside, fmtValue, niceStep, pointerX, signed } from './chart'
 import { useTween } from './phase-anim'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
@@ -342,8 +342,7 @@ export function XYChart({
         role="img"
         aria-label={label}
         onPointerMove={(e) => {
-          const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-          const px = e.clientX - r.left
+          const px = pointerX(e)
           setHover(px >= L - 4 && px <= L + plotW + 4 ? px : null)
         }}
         onPointerLeave={() => setHover(null)}
@@ -497,8 +496,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
   const pos = wipe ?? 1 - 0.5 * intro
   const wx = HL + pos * plotW
   const move = (e: PointerEvent<SVGElement>) => {
-    const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-    setWipe(Math.min(1, Math.max(0, (e.clientX - r.left - HL) / plotW)))
+    setWipe(Math.min(1, Math.max(0, (pointerX(e) - HL) / plotW)))
   }
   const key = (e: KeyboardEvent) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

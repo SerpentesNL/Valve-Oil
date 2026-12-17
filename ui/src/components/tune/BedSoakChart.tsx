@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useWidth } from './common'
-import { Legend, Tip, TipRow, beside, niceStep } from './chart'
+import { Legend, Tip, TipRow, beside, niceStep, pointerX } from './chart'
 import { t } from '../../i18n'
 
 export type BedSoakChartPoint = { x: number; y: number; name?: string }
@@ -114,8 +114,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
           height={chartH}
           className="block"
           onPointerMove={(e) => {
-            const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-            const px = e.clientX - r.left
+            const px = pointerX(e)
             setPointerIn(true)
             onHover(px >= LEFT && px <= LEFT + plotW ? xMin + ((px - LEFT) / plotW) * (xMax - xMin) : null)
           }}

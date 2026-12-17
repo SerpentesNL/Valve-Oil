@@ -12,6 +12,7 @@ import { send } from '../../control/common'
 import { Banner, usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
 import { ResultRow } from './ResultScreen'
+import { MovesBody } from './Inspector'
 import { PhaseReportView } from '../PhaseReport'
 import { HowItWorks } from '../PhaseHowItWorks'
 import { fmtPct, fmtSpeed, fmtUm, seqColor } from '../PhaseCharts'
@@ -259,11 +260,10 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
       await confirm({
         title,
         body: (
-          <div className="grid gap-2">
-            <p className="m-0 font-semibold text-ink">{t('tune.phase.confirm_empty')}</p>
+          <MovesBody>
             <p className="m-0">{homesFirst(moves)}</p>
             <p className="m-0">{after}</p>
-          </div>
+          </MovesBody>
         ),
         confirm: label,
       })

@@ -46,6 +46,15 @@ export function fitCanvas(c: HTMLCanvasElement, width: number, height: number, d
   if (c.height !== H) c.height = H
 }
 
+/** Turns the view by a drag's step from the last point `d` to the pointer, which becomes the last point. */
+export function dragTurn(d: { x: number; y: number }, e: { clientX: number; clientY: number }, setView: Dispatch<SetStateAction<OrbitView>>) {
+  const dx = e.clientX - d.x
+  const dy = e.clientY - d.y
+  d.x = e.clientX
+  d.y = e.clientY
+  setView((v) => ({ ...v, az: v.az + dx * 0.45, el: Math.min(89, Math.max(5, v.el + dy * 0.35)) }))
+}
+
 /** Zoom with the wheel; React's onWheel is passive, so it can't stop the page scrolling. */
 export function useWheelZoom(canvas: RefObject<HTMLCanvasElement | null>, setView: Dispatch<SetStateAction<OrbitView>>) {
   useEffect(() => {

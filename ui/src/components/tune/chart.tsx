@@ -24,6 +24,9 @@ export function fmtValue(v: number) {
 /** A number with its sign: +3.2, −0.4, 0.0. */
 export const signed = (v: number, digits: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`
 
+/** The pointer's x across the chart it moves over. */
+export const pointerX = (e: { clientX: number; currentTarget: Element }) => e.clientX - e.currentTarget.getBoundingClientRect().left
+
 /** A chart's readout under the pointer. `wrap` lets its lines wrap. */
 export function Tip({ style, wrap, children }: { style: CSSProperties; wrap?: boolean; children: ReactNode }) {
   return (

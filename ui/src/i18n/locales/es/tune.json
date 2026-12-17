@@ -553,7 +553,6 @@
   "phase": {
     "title": "Corrección de fase",
     "about": "Mide con el acelerómetro la pequeña ondulación de cada motor X e Y dentro de cada ciclo eléctrico y luego adelanta o retrasa un poco cada paso para anularla.",
-    "confirm_empty": "Vacía la cama primero. Retira cualquier impresión y todo lo suelto.",
     "empty_bed": "Vacía la cama antes de calibrar. El cabezal se mueve rápido y hace ruido durante los recorridos.",
     "not_loaded": "La corrección de fase no está cargada en este Klipper.",
     "unavailable": "La corrección de fase no está disponible en esta impresora.",

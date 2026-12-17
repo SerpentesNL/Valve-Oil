@@ -47,6 +47,16 @@ const Head = ({ tool }: { tool: MotionTool }) => (
 )
 const Sep = () => <div className="sep" />
 
+/** A confirm's body before a tool moves the printer: empty the bed first, then what the tool does. */
+export function MovesBody({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid gap-2">
+      <p className="m-0 font-semibold text-ink">{t('motion.tool_options.confirm_empty')}</p>
+      {children}
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- live
 
 export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { live: LiveAccel; loop: FrameLoop; hold: HoldControl; tapBlock: string | null; opened: string | null; onOpen: (path: string) => void }) {
@@ -280,10 +290,9 @@ export function ToolInspector({
     const ok = await confirm({
       title: t('motion.tool_options.confirm_title', { tool: toolName(tool) }),
       body: (
-        <div className="grid gap-2">
-          <p className="m-0 font-semibold text-ink">{t('motion.tool_options.confirm_empty')}</p>
+        <MovesBody>
           <p className="m-0">{homed ? moves(tool, o) : t('tune.shaketune.homes_first', { moves: moves(tool, o) })}</p>
-        </div>
+        </MovesBody>
       ),
       confirm: tool === 'input_shaper' ? t('motion.tool_options.calibrate') : t('motion.tool_options.run'),
     })

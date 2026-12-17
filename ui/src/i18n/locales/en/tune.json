@@ -553,7 +553,6 @@
   "phase": {
     "title": "Phase correction",
     "about": "Measures each X and Y motor's small ripple within every electrical cycle with the accelerometer, then times each step a little earlier or later to cancel it.",
-    "confirm_empty": "Empty the bed first. Take off any print and anything loose.",
     "empty_bed": "Empty the bed before calibrating. The toolhead moves fast and loud during the strokes.",
     "not_loaded": "Phase correction isn't loaded in this Klipper.",
     "unavailable": "Phase correction isn't available on this printer.",

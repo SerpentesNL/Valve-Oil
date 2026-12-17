@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
-import { Legend, Tip, TipRow, beside, fmtValue, niceStep } from './chart'
+import { Legend, Tip, TipRow, beside, fmtValue, niceStep, pointerX } from './chart'
 import { t } from '../../i18n'
 
 const LEFT = 52
@@ -215,8 +215,7 @@ export function LineChart({
         height={height}
         className="block"
         onPointerMove={(e) => {
-          const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-          const px = e.clientX - r.left
+          const px = pointerX(e)
           setHover(px >= LEFT && px <= LEFT + plotW ? xLo + ((px - LEFT) / plotW) * (xHi - xLo) : null)
         }}
         onPointerLeave={() => setHover(null)}
