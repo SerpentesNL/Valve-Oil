@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { CircleCheck, Download, TriangleAlert } from 'lucide-react'
-import { Spinner } from '../ui'
+import { Spinner, Notice } from '../ui'
 import { client, usePrinter, type PrinterState } from '../../state/printer'
 import {
   BED_SOAK_ROOT,
@@ -18,7 +18,6 @@ import {
 import { BedSoakRunCharts } from './BedSoakRunCharts'
 import { BedSoakHeatmap } from './BedSoakHeatmap'
 import { bedSoakClock, bedSoakDuration, bedSoakPointName, bedSoakStateLabel, bedSoakTargets, fmtDateTime } from './bed-soak-format'
-import { Banner } from './common'
 import { t, type MessageKey } from '../../i18n'
 
 // What the live run is doing, by its step; nozzle and mesh steps name the temperature and the mesh.
@@ -177,8 +176,8 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
       {!isLive && run && (
         <>
           {summary && <div className="mt-2.5 text-[12.5px] text-ink-2">{summary}</div>}
-          {warning && <Banner>{warning}</Banner>}
-          {endNote && <Banner tone="info">{endNote}</Banner>}
+          {warning && <Notice tone="warn" className="mt-3">{warning}</Notice>}
+          {endNote && <Notice tone="note" className="mt-3">{endNote}</Notice>}
         </>
       )}
       {run && run.meshes.length > 0 ? (

@@ -2,6 +2,7 @@
 import { memo, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import { Stat } from './common'
+import { Notice } from '../ui'
 import { ChartFrame, Heatmap, LineChart, PolarEnergy, TraceChart, type ChartMark, type LineSeries } from './ShakeTuneCharts'
 import { SERIES, fmtValue } from './chart'
 import {
@@ -340,7 +341,7 @@ function MotorsTable({ data }: { data: VibrationsData }) {
           ))}
         </tbody>
       </DataTable>
-      {data.motorsDifferences && <div className="tone-warn rounded-lg px-3 py-2 text-[12.5px] text-ink">{t('tune.shaketune.motors_differ', { list: data.motorsDifferences })}</div>}
+      {data.motorsDifferences && <Notice tone="warn" icon={false} className="text-[12.5px]">{t('tune.shaketune.motors_differ', { list: data.motorsDifferences })}</Notice>}
     </div>
   )
 }
@@ -361,9 +362,9 @@ function AxesMapView({ data }: { data: AxesMapData }) {
         {data.noise != null && <Stat label={t('tune.shaketune.noise')} value={fmtValue(data.noise)} unit="mm/s²" />}
       </div>
       {detected && current && (
-        <div className={`${same ? 'tone-good' : 'tone-warn'} rounded-lg px-3 py-2 text-[12.5px] text-ink`}>
+        <Notice tone={same ? 'good' : 'warn'} icon={false} className="text-[12.5px]">
           {same ? t('tune.shaketune.axes_map_matches') : t('tune.shaketune.axes_map_differs', { value: detected })}
-        </div>
+        </Notice>
       )}
       {data.quality && data.quality.messages.length > 0 && (
         <div className={`${tone} grid gap-0.5 rounded-lg px-3 py-2 text-[12.5px]`}>

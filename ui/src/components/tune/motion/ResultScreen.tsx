@@ -2,12 +2,11 @@
 // Input shaper leads with what the printer uses and lets each axis switch between the run's recommended shapers.
 import { memo, useState } from 'react'
 import { Check, CircleCheck, Download, Info, Trash2, TriangleAlert } from 'lucide-react'
-import { confirm, Loading, Segmented, Spinner } from '../../ui'
+import { confirm, Loading, Segmented, Spinner, Notice } from '../../ui'
 import { attempt } from '../../toast'
 import { send } from '../../control/common'
 import { useObject } from '../../../state/printer'
 import { fmtDateTime } from '../bed-soak-format'
-import { Banner } from '../common'
 import { ConsoleSummary, InputShaperDetails, ResultWarnings, ShakeTuneResultView } from '../ShakeTuneResults'
 import { applyShaperCommand, usesShaper, type FittedShaper, type InputShaperData, type ResultRun, type ShakeTuneResult, type ShaperInUse } from '../shaketune'
 import { TOOL_ICONS, toolName } from './ToolRail'
@@ -91,7 +90,7 @@ function Empty({ tool }: { tool: ToolId }) {
 function OneResult({ path }: { path: string }) {
   const state = useRunResults([path])
   if (!state) return <Loading className="py-16" />
-  if (state.error) return <Banner>{state.error}</Banner>
+  if (state.error) return <Notice tone="warn" className="mt-3">{state.error}</Notice>
   return state.results[0] ? <ShakeTuneResultView result={state.results[0]} /> : null
 }
 
@@ -134,12 +133,12 @@ function ShaperRun({ run, busy, shapers }: { run: ResultRun; busy: boolean; shap
   const cf = useObject('configfile')
   const [shown, setShown] = useState<'x' | 'y' | null>(null)
   if (!state) return <Loading className="py-16" />
-  if (state.error) return <Banner>{state.error}</Banner>
+  if (state.error) return <Notice tone="warn" className="mt-3">{state.error}</Notice>
   const axes: AxisResult[] = []
   state.results.forEach((result) => {
     if (result?.tool === 'input_shaper' && (result.data.axis === 'x' || result.data.axis === 'y')) axes.push({ axis: result.data.axis, result, data: result.data })
   })
-  if (!axes.length) return <Banner>{t('tune.shaketune.not_a_result')}</Banner>
+  if (!axes.length) return <Notice tone="warn" className="mt-3">{t('tune.shaketune.not_a_result')}</Notice>
   const current = axes.find((a) => a.axis === shown) ?? axes[0]
   const pending = pendingShaperAxes(cf)
   const used = axes.map((a) => [a.data.lowVibration, a.data.performance].some((s) => usesShaper(shapers[a.axis], s)))
@@ -148,23 +147,25 @@ function ShaperRun({ run, busy, shapers }: { run: ResultRun; busy: boolean; shap
   return (
     <div className="grid gap-4">
       {allUsed && !unsaved ? (
-        <div className="tone-good flex items-start gap-2 rounded-lg px-3 py-2.5">
-          <CircleCheck size={16} className="mt-0.5 flex-none" />
-          <span className="text-ink">{t('motion.shaper.done')}</span>
-        </div>
+        <Notice tone="good" icon={<CircleCheck size={16} />}>
+          {t('motion.shaper.done')}
+        </Notice>
       ) : allUsed ? (
-        <div className="tone-warn flex flex-wrap items-center gap-2 rounded-lg px-3 py-2.5">
-          <TriangleAlert size={16} className="flex-none" />
-          <span className="flex-1 text-ink">{t('motion.shaper.unsaved')}</span>
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => send('SAVE_CONFIG RESTART=0')}>
-            {t('motion.shaper.save')}
-          </button>
-        </div>
+        <Notice
+          tone="warn"
+          icon={<TriangleAlert size={16} />}
+          action={
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => send('SAVE_CONFIG RESTART=0')}>
+              {t('motion.shaper.save')}
+            </button>
+          }
+        >
+          {t('motion.shaper.unsaved')}
+        </Notice>
       ) : (
-        <div className="tone-info flex items-start gap-2 rounded-lg px-3 py-2.5">
-          <Info size={16} className="mt-0.5 flex-none" />
-          <span className="text-ink">{t('motion.shaper.not_used')}</span>
-        </div>
+        <Notice tone="note" icon={<Info size={16} />}>
+          {t('motion.shaper.not_used')}
+        </Notice>
       )}
       <div className={`grid gap-3 ${axes.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {axes.map((a) => (

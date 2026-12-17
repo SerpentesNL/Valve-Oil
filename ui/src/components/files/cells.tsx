@@ -1,4 +1,3 @@
-import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { HistoryJob } from '../../state/files'
 import { fmtBytes, fmtDuration } from '../../lib/format'
 import { asList, columnValue, type FsEntry } from './fs'
@@ -107,17 +106,5 @@ export function Swatches({ colors }: { colors: string[] }) {
         <i key={i} className="swatch" style={{ background: c }} title={c} />
       ))}
     </span>
-  )
-}
-
-/** A table header that sorts by its column, with an arrow on the sorted one. */
-export function SortHeader({ label, on, desc, onSort }: { label: string; on: boolean; desc: boolean; onSort: () => void }) {
-  return (
-    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
-      <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={onSort}>
-        {label}
-        {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
-      </button>
-    </th>
   )
 }

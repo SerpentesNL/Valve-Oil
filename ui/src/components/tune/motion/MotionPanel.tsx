@@ -2,12 +2,12 @@
 // accelerometer on Live and while a tool runs, and otherwise the picked tool's opened run. Tune's Motion tab renders it.
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Trash2, X } from 'lucide-react'
-import { confirm, Loading, Spinner } from '../../ui'
+import { confirm, Loading, Spinner, Notice } from '../../ui'
 import { attempt } from '../../toast'
 import { send } from '../../control/common'
 import { useObject, usePrinter } from '../../../state/printer'
 import { fmtDateTime } from '../bed-soak-format'
-import { Banner, usePrinterFlags } from '../common'
+import { usePrinterFlags } from '../common'
 import { ShakeTuneResultView } from '../ShakeTuneResults'
 import { holdCommand, parseResultFilename, resultRuns, resultTool, shakeTuneStatus, type ShakeTuneTool } from '../shaketune'
 import { phaseStatus } from '../phase-correction'
@@ -313,7 +313,7 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
           </button>
         </span>
       </div>
-      {!state ? <Spinner /> : state.error ? <Banner>{state.error}</Banner> : state.result ? <ShakeTuneResultView result={state.result} /> : null}
+      {!state ? <Spinner /> : state.error ? <Notice tone="warn" className="mt-3">{state.error}</Notice> : state.result ? <ShakeTuneResultView result={state.result} /> : null}
     </section>
   )
 })

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Cog, Play, Power, PowerOff, RotateCw, Square, Zap } from 'lucide-react'
-import { Card, Empty, Spinner, confirm } from '../ui'
+import { Card, Empty, Spinner, confirm, Notice } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, printer, usePrinter } from '../../state/printer'
 import { isActive, useJobActive } from '../../state/job'
@@ -239,7 +239,7 @@ function HostPowerCard({ printing, updating }: { printing: boolean; updating: bo
   return (
     <Card title={t('system.overview.host.title')} icon={<Power size={15} />}>
       <p className="mt-0 mb-3 text-ink-3">{t('system.services.host.about')}</p>
-      {updating && <p className="tone-warn mb-3 rounded-lg px-3 py-2 text-[13px]">{t('system.services.host.update_locked')}</p>}
+      {updating && <Notice tone="warn" icon={false} className="mb-3 text-[13px]">{t('system.services.host.update_locked')}</Notice>}
       <div className="grid gap-2 sm:grid-cols-2">
         <button className="btn btn-danger" disabled={updating} onClick={() => go('reboot')}>
           <RotateCw size={15} /> {t('system.services.host.reboot')}

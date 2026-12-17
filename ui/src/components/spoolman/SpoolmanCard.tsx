@@ -1,7 +1,7 @@
 // Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
-import { Card, SectionLabel } from '../ui'
+import { Card, SectionLabel, Notice } from '../ui'
 import { fmtAgo } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
@@ -71,7 +71,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
-        <Note tone="info">{t('spoolman.inactive')}</Note>
+        <Note tone="note">{t('spoolman.inactive')}</Note>
       ) : (
         <Note tone="warn">
           {t('spoolman.unavailable')}
@@ -206,12 +206,10 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
   )
 }
 
-function Note({ tone, children }: { tone: 'warn' | 'info'; children: ReactNode }) {
-  const Icon = tone === 'warn' ? CircleAlert : Info
+function Note({ tone, children }: { tone: 'warn' | 'note'; children: ReactNode }) {
   return (
-    <div className={`mb-2.5 flex items-start gap-2 rounded-lg px-3 py-2 last:mb-0 ${tone === 'warn' ? 'tone-warn' : 'tone-info'}`}>
-      <Icon size={16} className="mt-px flex-none" />
-      <div className="min-w-0 text-[12.5px] leading-snug">{children}</div>
-    </div>
+    <Notice tone={tone} icon={tone === 'warn' ? <CircleAlert size={16} /> : <Info size={16} />} className="mb-2.5 text-[12.5px] leading-snug last:mb-0">
+      {children}
+    </Notice>
   )
 }

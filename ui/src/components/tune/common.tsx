@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Info, TriangleAlert } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { useHomedAxes } from '../control/common'
@@ -32,16 +31,6 @@ export function useWidth<T extends HTMLElement>(now = true) {
   return [ref, width] as const
 }
 
-/** A warning (or, with tone info, a note) in a Tune card; small ones sit under a control. */
-export function Banner({ tone = 'warn', small, className = 'mt-3', children }: { tone?: 'warn' | 'info'; small?: boolean; className?: string; children: ReactNode }) {
-  const Icon = tone === 'warn' ? TriangleAlert : Info
-  return (
-    <div className={`tone-${tone} ${className} flex items-start gap-2 rounded-lg px-3 ${small ? 'py-2 text-[12.5px]' : 'py-2.5'}`}>
-      <Icon size={small ? 14 : 15} className="mt-0.5 flex-none" />
-      <span className="text-ink">{children}</span>
-    </div>
-  )
-}
 
 /** A measured value in a tile, such as a mesh's range. */
 export function Stat({ label, value, unit, hot }: { label: string; value: string; unit?: string; hot?: boolean }) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Cable, Cpu, Database, HardDrive, RotateCcw, Server, Trash2, TriangleAlert, Usb } from 'lucide-react'
-import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm } from '../ui'
+import { Card, Dialog, Empty, Loading, SectionLabel, Segmented, Spinner, confirm, Notice } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, printer, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -45,20 +45,20 @@ function WarningsCard() {
     <Card title={t('system.overview.warnings.title')} icon={<TriangleAlert size={15} />}>
       <div className="grid gap-2">
         {failed.length > 0 && (
-          <div className="tone-bad rounded-lg px-3 py-2">
+          <Notice tone="bad" icon={false}>
             {tr('system.overview.warnings.failed_plugins', { list: failed.join(', ') }, { b: (c) => <b>{c}</b> })}
-          </div>
+          </Notice>
         )}
-        {missing.length > 0 && <div className="tone-warn rounded-lg px-3 py-2">{t('system.overview.warnings.missing', { list: missing.join(', ') })}</div>}
+        {missing.length > 0 && <Notice tone="warn" icon={false}>{t('system.overview.warnings.missing', { list: missing.join(', ') })}</Notice>}
         {warnings.map((w, i) => (
-          <div key={`m${i}`} className="tone-warn rounded-lg px-3 py-2 break-words">
+          <Notice key={`m${i}`} tone="warn" icon={false}>
             <span className="font-semibold">Moonraker:</span> {w}
-          </div>
+          </Notice>
         ))}
         {klipper.map((w, i) => (
-          <div key={`k${i}`} className="tone-warn rounded-lg px-3 py-2 break-words">
+          <Notice key={`k${i}`} tone="warn" icon={false}>
             <span className="font-semibold">Klipper:</span> {w.message}
-          </div>
+          </Notice>
         ))}
       </div>
     </Card>

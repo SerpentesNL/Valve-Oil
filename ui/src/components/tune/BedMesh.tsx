@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Download, FolderOpen, Grid3x3, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, confirm } from '../ui'
+import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, confirm, Notice } from '../ui'
 import { useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { encodeGcodeParamValue } from '../control/gcode'
@@ -191,13 +191,10 @@ function ProblemChip({ title, children }: { title?: string; children: ReactNode 
 function ProblemPoints({ points, measured }: { points: VoProbeReportPoint[]; measured?: number | null }) {
   const list = points.map((p) => t('tune.mesh.retry_item', { point: bedSoakPointName(p), count: p.tries, um: Math.round(p.spread * 1000) })).join(', ')
   return (
-    <div className="tone-warn mt-3 flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-      <TriangleAlert size={15} className="mt-0.5 flex-none" />
-      <div className="text-ink">
-        {t('tune.mesh.retries', { count: points.length, list })}
-        {measured ? <div className="mt-0.5 text-[12px] text-ink-2">{t('tune.mesh.measured', { time: new Date(measured * 1000).toLocaleString(locale()) })}</div> : null}
-      </div>
-    </div>
+    <Notice tone="warn" className="mt-3">
+      {t('tune.mesh.retries', { count: points.length, list })}
+      {measured ? <div className="mt-0.5 text-[12px] text-ink-2">{t('tune.mesh.measured', { time: new Date(measured * 1000).toLocaleString(locale()) })}</div> : null}
+    </Notice>
   )
 }
 

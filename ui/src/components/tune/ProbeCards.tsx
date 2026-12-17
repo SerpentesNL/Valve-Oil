@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Crosshair, Hand, RefreshCw, Ruler } from 'lucide-react'
-import { Card, Field, Spinner, Stepper, confirm } from '../ui'
+import { Card, Field, Spinner, Stepper, confirm, Notice } from '../ui'
 import { attempt } from '../toast'
 import { client, useHasCommand, useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { useStore } from '../../lib/store'
 import { calibrationLog } from './calibration-log'
 import { lastProbeAccuracy } from './calibrate'
-import { Banner, Stat, usePrinterFlags } from './common'
+import { Stat, usePrinterFlags } from './common'
 import { ProbeSamplesChart } from './ProbeSamplesChart'
 
 import { locale, t, type MessageKey } from '../../i18n'
@@ -169,9 +169,9 @@ export function LoadCellCard() {
         </>
       )}
       {result && !active && (
-        <Banner small className="mt-2.5">
+        <Notice tone="warn" className="mt-2.5 text-[12.5px]">
           {t('tune.load_cell.caution')}
-        </Banner>
+        </Notice>
       )}
     </Card>
   )

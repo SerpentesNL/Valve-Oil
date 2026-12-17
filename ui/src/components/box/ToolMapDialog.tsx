@@ -2,7 +2,7 @@
 // format the print dialog uses.
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { CancelButton, Dialog, MenuButton } from '../ui'
+import { CancelButton, Dialog, MenuButton, Notice } from '../ui'
 import { attempt } from '../toast'
 import { boxCommands, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
 import { runGcode } from '../../state/printer'
@@ -49,7 +49,7 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
       }
     >
       <p className="mt-0 mb-3.5 text-ink-2">{t('box.tool_map.intro')}</p>
-      {box.mappingLocked && <div className="tone-warn mb-3 rounded-lg px-3 py-2 text-ink">{t('box.tool_map.locked')}</div>}
+      {box.mappingLocked && <Notice tone="warn" icon={false} className="mb-3">{t('box.tool_map.locked')}</Notice>}
       <div className="grid gap-2 sm:grid-cols-2">
         {Array.from({ length: count }, (_, tool) => {
           const slot = box.slots.find((s) => s.index === draft[tool])

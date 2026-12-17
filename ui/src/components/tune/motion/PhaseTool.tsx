@@ -2,14 +2,14 @@
 // Restore, the live progress of a running measurement, the reports in config/vo_phase_correction/, and How it works.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, Lightbulb, Play, RotateCcw, ScanLine, Square, Trash2, Waves } from 'lucide-react'
-import { Loading, Spinner, Toggle, confirm } from '../../ui'
+import { Loading, Spinner, Toggle, confirm, Notice } from '../../ui'
 import { attempt } from '../../toast'
 import { client, useObject, usePrinter } from '../../../state/printer'
 import { useHomedAxes } from '../../control/common'
 import { useFolder } from '../tune-dirs'
 import { PathCache } from './results'
 import { send } from '../../control/common'
-import { Banner, usePrinterFlags } from '../common'
+import { usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
 import { ResultRow } from './ResultScreen'
 import { MovesBody } from './Inspector'
@@ -161,7 +161,7 @@ export default function PhaseTool() {
           <span className="flex-1" />
           {shown && <ReportActions entry={shown} onDeleted={() => setPicked(null)} />}
         </div>
-        {!status.active && status.lastError && <Banner>{status.lastError}</Banner>}
+        {!status.active && status.lastError && <Notice tone="warn" className="mt-3">{status.lastError}</Notice>}
         {status.active ? (
           <div className="pt-2">
             <Running status={status} progress={progress} harmonics={profile?.harmonics ?? NO_HARMONICS} />
@@ -180,7 +180,7 @@ export default function PhaseTool() {
         ) : !loaded ? (
           <Loading className="py-16" />
         ) : loaded.error || !loaded.report ? (
-          <Banner>{loaded.error}</Banner>
+          <Notice tone="warn" className="mt-3">{loaded.error}</Notice>
         ) : (
           <div className="pt-2">
             <PhaseReportView report={loaded.report} profile={profile} />
@@ -239,9 +239,9 @@ function useProgress(status: PhaseStatus): Progress | null {
 
 function Unavailable({ status }: { status: PhaseStatus }) {
   return (
-    <Banner tone="info">
+    <Notice tone="note" className="mt-3">
       {status.present ? (status.reason ?? t('tune.phase.unavailable')) : t('tune.phase.not_loaded')}
-    </Banner>
+    </Notice>
   )
 }
 
@@ -297,9 +297,9 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
       </div>
       {status.motors.some((m) => waitsForHome(m, homedAxes)) && <div className="text-[12.5px] text-ink-3">{t('tune.phase.homes_first_note')}</div>}
       {status.motors.some((m) => m.why === 'setup changed') && (
-        <Banner small className="mt-0">
+        <Notice tone="warn" className="text-[12.5px]">
           {t('tune.phase.setup_changed_hint')}
-        </Banner>
+        </Notice>
       )}
       <label className="flex items-center gap-2.5 text-[13px] font-semibold">
         <Toggle checked={status.enabled} disabled={busy || !calibrated} label={t('tune.phase.switch')} onChange={(on) => send(on ? PHASE_COMMANDS.enable : PHASE_COMMANDS.disable)} />

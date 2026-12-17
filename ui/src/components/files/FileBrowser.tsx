@@ -36,13 +36,13 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { Card, Empty, Segmented, Spinner, confirm } from '../ui'
+import { Card, Empty, Segmented, SortHeader, Spinner, confirm } from '../ui'
 import { attempt, toast } from '../toast'
 import { FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
-import { Cell, SortHeader, fmtDate, fmtSize } from './cells'
+import { Cell, fmtDate, fmtSize } from './cells'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,

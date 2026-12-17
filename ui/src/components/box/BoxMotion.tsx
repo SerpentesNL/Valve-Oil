@@ -1,7 +1,7 @@
 // Valve Oil's Box load and unload motion: reads vo_box_feed_motion and edits only through VO_BOX_MOTION, as the
 // fork's QidiBoxMotion does. Each printer publishes its own settings (the Plus 5 has no per-slot overrides).
 import { useState } from 'react'
-import { confirm, SectionLabel } from '../ui'
+import { confirm, SectionLabel, Notice } from '../ui'
 import { qidiBoxSlotLabel, qidiBoxSlotNumber } from '../../qidi/qidi-box'
 import { runGcode, usePrinter } from '../../state/printer'
 import { gcode } from '../control/gcode'
@@ -192,9 +192,9 @@ export function BoxMotion() {
       <div className="text-[12.5px] text-ink-3">{hint}</div>
       {fields(scope)}
       {errors[scope] && (
-        <div className="tone-bad rounded-lg px-3 py-2 text-ink" role="alert">
+        <Notice tone="bad" icon={false} role="alert">
           {errors[scope]}
-        </div>
+        </Notice>
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <button className="btn btn-sm btn-ghost" disabled={locked} onClick={() => run(scope, resetScript, ask)}>
