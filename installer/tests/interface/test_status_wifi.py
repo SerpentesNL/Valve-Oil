@@ -409,7 +409,9 @@ class Network(StatusCase):
         self.vo_screen()
         writes = self.qidi_switch("0")
         self.start()
-        self.wait_until(lambda: self.power_requests(), "Wi-Fi turned off")
+        # The service logs once the script has returned, and lets go of the switch after that.
+        self.wait_until(lambda: self.power_requests() and not any(
+            b["code"] == "switch_running" for b in self.wifi()["blocked_by"]), "Wi-Fi turned off")
         self.assertEqual((self.power_requests(), writes), ([{"enabled": False}], []))
         self.service.stop()
         self.assertIn("Turned Wi-Fi off, as its switch is off", self.service.output)
