@@ -33,13 +33,6 @@ export interface QidiFilament {
   vendor: string;
 }
 
-// A Box's aht20_f humidity and temperature, and its heater_generic target while drying.
-export interface QidiBoxClimate {
-  humidity: number | null;
-  temperature: number | null;
-  target: number | null;
-}
-
 export interface QidiBoxTool {
   tool: number;
   type: string;
