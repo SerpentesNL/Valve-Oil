@@ -5,7 +5,7 @@ import { fmtSize } from '../../lib/format'
 import { useFileMeta, useGcodesFile } from '../../state/files'
 import { usePrinter } from '../../state/printer'
 import { isActive } from '../../state/job'
-import { useAutoLoad, usePreviewFile } from './loader'
+import { askedToLoad, useAutoLoad, usePreviewFile } from './loader'
 import { usePreviewSettings } from './settings'
 import { usePreviewModel, usePrintFollow } from './hooks'
 import { layerByFilePosition, moveIndexByFilePosition } from './model'
@@ -31,7 +31,8 @@ export function LivePreview({ className }: { className: string }) {
   const meta = useFileMeta(path)
   // Without the file in the gcodes root, or its metadata, there's nothing to load: say so rather than wait at 0%.
   const missing = active && (found === null || meta === null)
-  const [asked, setAsked] = useState(false)
+  const [askedFor, setAskedFor] = useState<string | null>(null)
+  const asked = askedToLoad(askedFor, path)
   const big = (meta?.size ?? 0) > AUTO_LOAD_BYTES
   useAutoLoad(path, meta?.size, meta?.modified, !big || asked, asked ? undefined : AUTO_LOAD_BYTES)
   const file = usePreviewFile(path)
@@ -78,7 +79,7 @@ export function LivePreview({ className }: { className: string }) {
           {big && !asked && !file ? (
             <div className="grid justify-items-center gap-2">
               <span className="text-[12.5px] text-ink-3">{t('preview.live.file_size', { size: fmtSize(meta!.size!) })}</span>
-              <button className="btn btn-sm" onClick={() => setAsked(true)}>
+              <button className="btn btn-sm" onClick={() => setAskedFor(path)}>
                 {t('preview.load.load')}
               </button>
             </div>
