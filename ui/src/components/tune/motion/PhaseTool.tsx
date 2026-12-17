@@ -239,7 +239,7 @@ function useProgress(status: PhaseStatus): Progress | null {
 
 function Unavailable({ status }: { status: PhaseStatus }) {
   return (
-    <Notice tone="note" className="mt-3">
+    <Notice tone="tip" className="mt-3">
       {status.present ? (status.reason ?? t('tune.phase.unavailable')) : t('tune.phase.not_loaded')}
     </Notice>
   )

@@ -163,7 +163,7 @@ function ShaperRun({ run, busy, shapers }: { run: ResultRun; busy: boolean; shap
           {t('motion.shaper.unsaved')}
         </Notice>
       ) : (
-        <Notice tone="note" icon={<Info size={16} />}>
+        <Notice tone="tip" icon={<Info size={16} />}>
           {t('motion.shaper.not_used')}
         </Notice>
       )}

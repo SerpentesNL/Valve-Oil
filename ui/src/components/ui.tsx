@@ -227,11 +227,11 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
 
 /**
  * A tinted message with its tone's icon (none with `icon={false}`), an `action` such as a link after the text, and a
- * dismiss button when it can be closed. `note` is the blue of a side note, `info` the accent.
+ * dismiss button when it can be closed. `tip` is the blue of a side note, `info` the accent.
  */
-export function Notice({ tone, icon, action, onClose, role, children, className = '' }: { tone: 'info' | 'note' | 'warn' | 'bad' | 'good'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; role?: 'alert'; children: ReactNode; className?: string }) {
-  const cls = { info: 'tone-accent', note: 'tone-info', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
-  const Icon = { info: Info, note: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
+export function Notice({ tone, icon, action, onClose, role, children, className = '' }: { tone: 'info' | 'tip' | 'warn' | 'bad' | 'good'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; role?: 'alert'; children: ReactNode; className?: string }) {
+  const cls = { info: 'tone-accent', tip: 'tone-info', warn: 'tone-warn', bad: 'tone-bad', good: 'tone-good' }[tone]
+  const Icon = { info: Info, tip: Info, warn: TriangleAlert, bad: CircleAlert, good: CircleCheck }[tone]
   return (
     <div className={`${cls} flex items-start gap-2.5 rounded-lg px-3 py-2 ${className}`} role={role}>
       {icon !== false && <span className="mt-0.5 flex-none">{icon ?? <Icon size={15} />}</span>}

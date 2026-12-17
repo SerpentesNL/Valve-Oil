@@ -71,7 +71,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
       {active ? (
         <ActiveSpool spool={active} url={url} />
       ) : connected ? (
-        <Note tone="note">{t('spoolman.inactive')}</Note>
+        <Note tone="tip">{t('spoolman.inactive')}</Note>
       ) : (
         <Note tone="warn">
           {t('spoolman.unavailable')}
@@ -206,7 +206,7 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
   )
 }
 
-function Note({ tone, children }: { tone: 'warn' | 'note'; children: ReactNode }) {
+function Note({ tone, children }: { tone: 'warn' | 'tip'; children: ReactNode }) {
   return (
     <Notice tone={tone} icon={tone === 'warn' ? <CircleAlert size={16} /> : <Info size={16} />} className="mb-2.5 text-[12.5px] leading-snug last:mb-0">
       {children}

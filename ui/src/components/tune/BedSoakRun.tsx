@@ -177,7 +177,7 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
         <>
           {summary && <div className="mt-2.5 text-[12.5px] text-ink-2">{summary}</div>}
           {warning && <Notice tone="warn" className="mt-3">{warning}</Notice>}
-          {endNote && <Notice tone="note" className="mt-3">{endNote}</Notice>}
+          {endNote && <Notice tone="tip" className="mt-3">{endNote}</Notice>}
         </>
       )}
       {run && run.meshes.length > 0 ? (
