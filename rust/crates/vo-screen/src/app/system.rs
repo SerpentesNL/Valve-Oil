@@ -66,6 +66,8 @@ pub enum Call {
 pub struct Reply {
     pub call: Call,
     pub result: Result<Answer, String>,
+    /// The request's number ([`Local::asked`]), which tells an answer from before a change from one after it.
+    pub read: u64,
 }
 
 /// A Moonraker request for these screens.
@@ -85,6 +87,14 @@ pub struct Local {
     status_busy: bool,
     wifi_busy: bool,
     time_zone_busy: bool,
+    /// How many status-service requests were made, each one's number.
+    asked: u64,
+    /// The first request whose answer to a read of the status, Wi-Fi, or time zone counts. A change asked of the
+    /// service moves it past the reads already on their way, whose answers, from before the change, would undo what
+    /// its answer shows (VO UI's `stop()` before each action).
+    status_from: u64,
+    wifi_from: u64,
+    zone_from: u64,
     next_wifi: Option<Instant>,
     next_klippy: Instant,
     /// Whether the status was wanted at the last tick, to ask at once when it starts being wanted.
@@ -165,6 +175,10 @@ impl Local {
             status_busy: false,
             wifi_busy: false,
             time_zone_busy: false,
+            asked: 0,
+            status_from: 0,
+            wifi_from: 0,
+            zone_from: 0,
             next_wifi: None,
             next_klippy: now,
             status_wanted: false,
@@ -233,7 +247,26 @@ fn refusal(result: &Result<Answer, String>) -> (String, Vec<vo_status::Blocker>)
 
 impl App {
     /// Calls the status service off the drawing thread; the answer comes back as [`Event::Status`].
-    fn status_call(&self, call: Call, route: &'static str, body: Option<Value>) {
+    fn status_call(&mut self, call: Call, route: &'static str, body: Option<Value>) {
+        // A change lets go of the reads of what it changes that are on their way; the next read asks again.
+        match call {
+            Call::CheckNow | Call::UpdateNow | Call::AutoUpdate | Call::Uninstall | Call::Screen | Call::UsbInstall => {
+                self.stop_status_read()
+            }
+            // The status carries the clock's format too.
+            Call::SetClock => self.stop_status_read(),
+            Call::WifiScan | Call::WifiJoin => {
+                self.sys.wifi_from = self.sys.asked + 1;
+                self.sys.wifi_busy = false;
+            }
+            Call::SetTimeZone => {
+                self.sys.zone_from = self.sys.asked + 1;
+                self.sys.time_zone_busy = false;
+            }
+            Call::Status | Call::Wifi | Call::TimeZone => {}
+        }
+        self.sys.asked += 1;
+        let read = self.sys.asked;
         let tx = self.tx.clone();
         std::thread::Builder::new()
             .name("status".into())
@@ -243,9 +276,19 @@ impl App {
                     Some(b) => status_service::post(route, b),
                     None => status_service::get(route),
                 };
-                let _ = tx.send(Event::Status(Reply { call, result }));
+                let _ = tx.send(Event::Status(Reply { call, result, read }));
             })
             .ok();
+    }
+
+    /// Lets go of a status read on its way, whose answer would put back what a change replaces.
+    fn stop_status_read(&mut self) {
+        self.sys.status_from = self.sys.asked + 1;
+        if self.sys.status_busy {
+            // Its answer would have set when to ask next.
+            self.sys.status_busy = false;
+            self.sys.next_status.get_or_insert_with(Instant::now);
+        }
     }
 
     fn poll_status(&mut self) {
@@ -1187,6 +1230,16 @@ impl App {
 
     /// A status-service answer.
     pub(super) fn status_reply(&mut self, r: Reply) {
+        let from = match r.call {
+            Call::Status => self.sys.status_from,
+            Call::Wifi => self.sys.wifi_from,
+            Call::TimeZone => self.sys.zone_from,
+            _ => 0,
+        };
+        if r.read < from {
+            // A read from before a change: the change's answer, or a read after it, says what is now.
+            return;
+        }
         let now = crate::data::format::now();
         let answered = r.result.as_ref().is_ok_and(ok);
         if r.call == Call::Status {
@@ -1647,7 +1700,7 @@ mod tests {
         assert!(app.state.system.updates.usb_pending && app.state.system.updates.usb_disabled());
         let job = json!({"job": {"id": "usb-1", "kind": "usb_install", "state": "running", "started_at": null,
                                  "finished_at": null, "log": [], "message": "", "run_id": null}});
-        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 202, body: job }) });
+        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 202, body: job }), read: 0 });
         let u = &app.state.system.updates;
         assert!(!u.usb_pending);
         assert_eq!(u.usb(crate::data::format::now()).map(|j| j.state), Some("running".into()));
@@ -1667,7 +1720,7 @@ mod tests {
         app.settings_act(Act::Confirm);
         let body = json!({"error": "The USB installer can't start: a print is running, paused, or starting.",
                           "blocked_by": [{"code": "printing", "message": "a print is running, paused, or starting"}]});
-        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 409, body }) });
+        app.status_reply(Reply { call: Call::UsbInstall, result: Ok(Answer { status: 409, body }), read: 0 });
         app
     }
 
@@ -1684,14 +1737,70 @@ mod tests {
                 "started_at": utc(finished - 30.0), "finished_at": utc(finished), "log": [],
                 "message": "could not unpack the bundle", "run_id": null});
             let body = body["vo_status"].clone();
-            app.status_reply(Reply { call: Call::Status, result: Ok(Answer { status: 200, body: body.clone() }) });
+            app.status_reply(Reply {
+                call: Call::Status,
+                result: Ok(Answer { status: 200, body: body.clone() }),
+                read: 0,
+            });
             assert_eq!(app.view.tab == crate::screens::Tab::Settings, shown);
             assert_eq!(app.state.system.updates.usb(now).is_some(), shown);
             // Only the first answer after start opens Updates.
             app.view.tab = crate::screens::Tab::Home;
-            app.status_reply(Reply { call: Call::Status, result: Ok(Answer { status: 200, body }) });
+            app.status_reply(Reply { call: Call::Status, result: Ok(Answer { status: 200, body }), read: 0 });
             assert_eq!(app.view.tab, crate::screens::Tab::Home);
         }
+    }
+
+    #[test]
+    fn a_status_read_from_before_a_change_doesnt_undo_it() {
+        let mut app = app("tests/fixtures/settings-updates.json");
+        let fixture: Value = serde_json::from_str(include_str!("../../tests/fixtures/settings-updates.json")).unwrap();
+        let status = |enabled: bool| {
+            let mut body = fixture["vo_status"].clone();
+            body["auto_update"]["enabled"] = json!(enabled);
+            body["clock"] = json!({"hours": 24, "follows_zone": false, "zone_hours": 24});
+            Ok(Answer { status: 200, body })
+        };
+        let auto = |app: &App| app.state.system.updates.status.as_ref().and_then(|s| s.auto_update);
+        assert_eq!(auto(&app), Some(true));
+        // A read is on its way when automatic updates are turned off; the change answers first, then the read.
+        app.poll_status();
+        let before = app.sys.asked;
+        app.settings_act(Act::AutoUpdate(false));
+        app.status_reply(Reply { call: Call::AutoUpdate, result: status(false), read: app.sys.asked });
+        assert_eq!(auto(&app), Some(false));
+        app.status_reply(Reply { call: Call::Status, result: status(true), read: before });
+        assert_eq!(auto(&app), Some(false), "the older read is let go");
+        // The change's own answer asked again, and that read counts.
+        assert!(app.sys.status_busy && app.sys.asked > before + 1);
+        app.status_reply(Reply { call: Call::Status, result: status(true), read: app.sys.asked });
+        assert_eq!(auto(&app), Some(true));
+
+        // The clock's format, which the status carries too.
+        app.state.twelve_hour = false;
+        app.poll_status();
+        let before = app.sys.asked;
+        app.settings_act(Act::Clock("12".into()));
+        let clock = json!({"clock": {"hours": 12, "follows_zone": false, "zone_hours": 24}});
+        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 200, body: clock }), read: 0 });
+        assert!(app.state.twelve_hour);
+        app.status_reply(Reply { call: Call::Status, result: status(true), read: before });
+        assert!(app.state.twelve_hour, "the older read is let go");
+        assert!(app.sys.next_status.is_some(), "and the next read is due");
+    }
+
+    #[test]
+    fn a_time_zone_read_from_before_setting_one_doesnt_undo_it() {
+        let mut app = app("tests/fixtures/settings-updates.json");
+        let zone = |name: &str| Ok(Answer { status: 200, body: json!({"zone": name, "zones": [name]}) });
+        let shown = |app: &App| app.state.system.time_zone.info.as_ref().map(|i| i.zone.clone());
+        app.load_time_zone();
+        let before = app.sys.asked;
+        app.settings_act(Act::Zone("Europe/Budapest".into()));
+        app.status_reply(Reply { call: Call::SetTimeZone, result: zone("Europe/Budapest"), read: app.sys.asked });
+        app.status_reply(Reply { call: Call::TimeZone, result: zone("America/Chicago"), read: before });
+        assert_eq!(shown(&app).as_deref(), Some("Europe/Budapest"));
+        assert!(!app.sys.time_zone_busy, "a later read asks again");
     }
 
     #[test]
@@ -1732,7 +1841,7 @@ mod tests {
         app.settings_act(Act::Clock("12".into()));
         assert_eq!(app.state.system.time_zone.clock_setting.as_deref(), Some("24"));
         let body = json!({"clock": {"hours": 24, "follows_zone": false, "country": "US", "zone_hours": 12}});
-        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 200, body }) });
+        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 200, body }), read: 0 });
         assert_eq!(app.state.system.time_zone.clock_setting, None);
         assert!(!app.state.twelve_hour);
         let clock = app.state.system.updates.status.as_ref().and_then(|st| st.clock).unwrap();
@@ -1740,7 +1849,7 @@ mod tests {
         // A refusal is said under the row, and the clock stays.
         app.settings_act(Act::Clock("zone".into()));
         let body = json!({"error": "Moonraker didn't answer, so the clock wasn't changed."});
-        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 503, body }) });
+        app.status_reply(Reply { call: Call::SetClock, result: Ok(Answer { status: 503, body }), read: 0 });
         assert_eq!(app.state.system.time_zone.clock_error, "Moonraker didn't answer, so the clock wasn't changed.");
         assert!(!app.state.twelve_hour);
     }
