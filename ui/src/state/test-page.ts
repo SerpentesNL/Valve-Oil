@@ -36,6 +36,7 @@ export function statusResponse(busy: boolean) {
       job: null,
       busy,
       printer_busy: false,
+      // i18n-ignore: the status service's own text
       update_now: { allowed: !busy, blocked_by: busy ? [{ code: 'run_in_progress', message: 'an update is running' }] : [] },
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
