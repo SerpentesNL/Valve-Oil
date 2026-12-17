@@ -469,6 +469,11 @@ impl Printer {
     pub fn job_active(&self) -> bool {
         matches!(self.text("print_stats", "state"), "printing" | "paused")
     }
+
+    /// Whether a print is printing, not paused (VO UI's `usePrinting`).
+    pub fn printing(&self) -> bool {
+        self.text("print_stats", "state") == "printing"
+    }
 }
 
 /// What a heater's temperature is doing (VO UI's `heaterTrend`).

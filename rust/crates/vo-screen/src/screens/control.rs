@@ -4,8 +4,10 @@
 //!
 //! - Move: the toolhead's X, Y, and Z; step sizes; the X and Y pad with Home XY; the bed's Top, Up, Down, and Bottom;
 //!   the extruder; homing, No homing, and Motors off. Up moves the bed toward the nozzle (Z−) and Down away (Z+)
-//!   whatever VO UI's "Invert Z control" says. Moves, homing, and Motors off are refused while a print runs or is
-//!   paused, and a jog or a bed move needs its axis homed, unless VO UI's "Move without homing" is on (No homing,
+//!   whatever VO UI's "Invert Z control" says. Moves are refused while a print runs, and homing and Motors off while
+//!   one runs or is paused, as VO UI does: a paused print's toolhead can be moved aside, but homing or turning the
+//!   motors off would lose the position the print resumes from, and the printer refuses homing during a print. A jog or
+//!   a bed move needs its axis homed, unless VO UI's "Move without homing" is on (No homing,
 //!   offered while an axis isn't homed and Klipper has SET_KINEMATIC_POSITION). It asks first, as VO UI does unless
 //!   Fluidd's FORCE_MOVE warning is off, jogs the unhomed axes with no limits and the motors off after each move, and
 //!   turns off when every axis is homed, a print starts, or the operator leaves Move.
@@ -332,7 +334,7 @@ impl ControlView {
     /// Whether Retract and Extrude work, as VO UI's: no print running, Klipper says the extruder can move, and a
     /// speed above 0. A paused print can extrude.
     pub fn can_extrude(&self, p: &Printer) -> bool {
-        p.text("print_stats", "state") != "printing" && control::can_extrude(p) && self.e_speed > 0.0
+        !p.printing() && control::can_extrude(p) && self.e_speed > 0.0
     }
 
     fn set_draft(&mut self, object: &str, value: f64, due: Option<Instant>, sent: Option<Instant>) {
@@ -394,6 +396,7 @@ fn keypad_value(p: &Printer, k: &Keypad) -> Option<f64> {
 pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call> {
     let p = &s.printer;
     let busy = p.job_active();
+    let printing = p.printing();
     let th = view.toolhead(p);
     let gcode = |g: String| vec![Call::gcode(g)];
     match a {
@@ -407,7 +410,7 @@ pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call>
         }
         Act::Step(i) if i < STEPS.len() => view.step = i,
         Act::Step(_) => {}
-        Act::Jog(axis, dir) if !busy && th.homed(axis) => {
+        Act::Jog(axis, dir) if !printing && th.homed(axis) => {
             let step = STEPS[view.step.min(STEPS.len() - 1)];
             let step = if axis == 'Z' { step.min(Z_STEP_MAX) } else { step };
             if let Some(g) = control::jog(p, axis, dir as f64 * step) {
@@ -429,7 +432,7 @@ pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call>
                 return gcode(g);
             }
         }
-        Act::ZEnd(top) if !busy && th.homed('Z') => {
+        Act::ZEnd(top) if !printing && th.homed('Z') => {
             let (up, down) = control::z_ends(th.max[2]);
             let z = if top { Some(up) } else { down };
             if let Some(z) = z {
@@ -841,6 +844,7 @@ fn draw_move(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
     let p = &s.printer;
     let th = view.toolhead(p);
     let busy = p.job_active();
+    let printing = p.printing();
     let free = view.moving_unhomed(p);
     let show_unhomed = can_move_unhomed(s) && (free || !all_homed(&th));
     // The mockup's area is 412 tall inside the 424 below the bar, so its content ends 12 px above the others'.
@@ -957,7 +961,8 @@ fn draw_move(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
     let g = pad.center(3.0 * cell + 16.0, 3.0 * cell + 16.0);
     let at = |col: f32, row: f32| Rect::new(g.x + col * (cell + 8.0), g.y + row * (cell + 8.0), cell, cell);
     // An unhomed axis that moves without homing is red, as VO UI's `.hot`.
-    let jogs = |axis: char| !busy && (th.homed(axis) || free);
+    // A paused print's toolhead jogs, as on VO UI; homing waits for the print to end.
+    let jogs = |axis: char| !printing && (th.homed(axis) || free);
     let kind = |axis: char| if free && !th.homed(axis) { ButtonKind::Hot } else { ButtonKind::Plain };
     let (xk, yk) = (kind('X'), kind('Y'));
     jog_button(ui, at(1.0, 0.0), yk, Icon::ArrowUp, 26.0, "Y+", 14.0, Act::Jog('Y', 1), jogs('Y'));
@@ -967,7 +972,7 @@ fn draw_move(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
     jog_button(ui, at(1.0, 2.0), yk, Icon::ArrowDown, 26.0, "Y−", 14.0, Act::Jog('Y', -1), jogs('Y'));
 
     // Up brings the bed toward the nozzle (Z−), Down takes it away (Z+). Top and Bottom need Z homed.
-    let z = !busy && th.homed('Z');
+    let z = !printing && th.homed('Z');
     let has_bottom = control::z_ends(th.max[2]).1.is_some();
     let rows = column(ui, bed, "Bed");
     let zk = kind('Z');
@@ -1784,16 +1789,26 @@ mod tests {
     }
 
     #[test]
-    fn no_moves_while_printing_or_paused_or_unhomed() {
+    fn no_moves_while_printing_or_unhomed_and_no_homing_while_paused() {
         let mut s = max4();
         let mut v = ControlView::default();
         let now = Instant::now();
-        for state in ["printing", "paused"] {
-            s.printer.merge(&json!({"print_stats": {"state": state}}));
-            for a in [Act::Jog('X', 1), Act::ZEnd(true), Act::Home("G28"), Act::MotorsOff] {
-                assert!(act(&mut v, &s, a.clone(), now).is_empty(), "{a:?} while {state}");
-            }
+        let homes = [Act::Home("G28"), Act::Home("G28 X Y"), Act::Home("G28 X"), Act::Home("G28 Z")];
+        s.printer.merge(&json!({"print_stats": {"state": "printing"}}));
+        for a in [Act::Jog('X', 1), Act::Jog('Z', 1), Act::ZEnd(true)].into_iter().chain(homes.clone()) {
+            assert!(act(&mut v, &s, a.clone(), now).is_empty(), "{a:?} while printing");
         }
+        assert!(act(&mut v, &s, Act::MotorsOff, now).is_empty(), "Motors off while printing");
+        // Paused, the toolhead and the bed move aside, as on VO UI; homing and Motors off would lose the position
+        // the print resumes from.
+        s.printer.merge(&json!({"print_stats": {"state": "paused"}}));
+        for a in [Act::Jog('X', 1), Act::Jog('Y', -1), Act::Jog('Z', 1), Act::ZEnd(false)] {
+            assert_eq!(act(&mut v, &s, a.clone(), now).len(), 1, "{a:?} while paused");
+        }
+        for a in homes.into_iter().chain([Act::MotorsOff, Act::Unhomed]) {
+            assert!(act(&mut v, &s, a.clone(), now).is_empty(), "{a:?} while paused");
+        }
+        assert!(!v.ask_unhomed && !v.unhomed, "no moves without homing while paused");
         let mut s = max4();
         s.printer.merge(&json!({"toolhead": {"homed_axes": "xy"}}));
         assert!(act(&mut v, &s, Act::Jog('Z', 1), now).is_empty());
@@ -1801,6 +1816,35 @@ mod tests {
         assert_eq!(act(&mut v, &s, Act::Jog('Y', 1), now).len(), 1);
         s.printer.merge(&json!({"stepper_enable": {"steppers": {"stepper_x": false}}}));
         assert!(act(&mut v, &s, Act::MotorsOff, now).is_empty(), "nothing powered");
+    }
+
+    /// The Control actions a fixture's screen offers, after `edit`.
+    fn offered(name: &str, edit: impl Fn(&mut State)) -> Vec<Act> {
+        use crate::gfx::color::Theme;
+        use crate::gfx::text::Fonts;
+        use crate::screens::{build, Look};
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let (mut s, v) = crate::fixture::load(&path).unwrap();
+        edit(&mut s);
+        let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+        let hits = build(&s, &look, &v, &Fonts::new(), None).hits;
+        hits.into_iter().filter_map(|(_, a)| if let Action::Control(a) = a { Some(a) } else { None }).collect()
+    }
+
+    #[test]
+    fn move_offers_jogs_but_not_homing_while_paused() {
+        let paused = offered("control-move.json", |s| s.printer.merge(&json!({"print_stats": {"state": "paused"}})));
+        for a in [Act::Jog('X', 1), Act::Jog('Y', -1), Act::Jog('Z', -1), Act::Jog('Z', 1), Act::ZEnd(true)] {
+            assert!(paused.contains(&a), "{a:?} while paused");
+        }
+        assert!(!paused.iter().any(|a| matches!(a, Act::Home(_) | Act::MotorsOff)), "{paused:?}");
+        let printing =
+            offered("control-move.json", |s| s.printer.merge(&json!({"print_stats": {"state": "printing"}})));
+        assert!(!printing.iter().any(|a| matches!(a, Act::Jog(..) | Act::ZEnd(_) | Act::Home(_) | Act::MotorsOff)));
+        let idle = offered("control-move.json", |_| {});
+        for a in [Act::Jog('X', 1), Act::Home("G28"), Act::Home("G28 X Y"), Act::Home("G28 Z"), Act::MotorsOff] {
+            assert!(idle.contains(&a), "{a:?} between prints");
+        }
     }
 
     #[test]
