@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -101,8 +101,6 @@ import { useMedia } from '../../lib/browser'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 
-const EditorDialog = lazy(() => import('../editor/ConfigEditor').then((m) => ({ default: m.EditorDialog })))
-
 const ROOTS_NAMED = ['gcodes', 'config', 'config_examples', 'docs', 'logs', 'timelapse']
 
 /** A Moonraker root's name for people: "config" -> "Configuration"; a root without one shows as itself. */
@@ -110,26 +108,23 @@ export const rootLabel = (root: string) => (ROOTS_NAMED.includes(root) ? t(`file
 
 type Props = {
   root: string
-  /** The folder shown, relative to the root. Without it the browser keeps its own place. */
-  path?: string
-  /** Link for a folder; when given, folder changes go through the URL. */
-  dirHref?: (path: string) => string
-  /** Link that opens a file in the editor; without it the editor opens in a dialog. */
-  editHref?: (path: string) => string
+  /** The folder shown, relative to the root. */
+  path: string
+  /** Link for a folder; folder changes go through the URL. */
+  dirHref: (path: string) => string
+  /** Link that opens a file in the editor. */
+  editHref: (path: string) => string
   /** Link to the G-code preview of a file. */
-  previewHref?: (path: string) => string
+  previewHref: (path: string) => string
   /** Starts a print (opens the print dialog). */
-  onPrint?: (path: string) => void
-  title?: ReactNode
+  onPrint: (path: string) => void
 }
 
 type Menu = { x: number; y: number; items: FsEntry[] }
 const DRAG_TYPE = 'application/x-valve-oil-files'
 
-export function FileBrowser({ root, path: given, dirHref, editHref, previewHref, onPrint, title }: Props) {
-  const [own, setOwn] = useState('')
-  const path = given ?? own
-  const go = useCallback((p: string) => (dirHref ? (location.hash = dirHref(p)) : setOwn(p)), [dirHref])
+export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrint }: Props) {
+  const go = (p: string) => (location.hash = dirHref(p))
   const props = rootProps(root)
   const gcodes = root === 'gcodes'
   const label = rootLabel(root)
@@ -199,7 +194,6 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
   const [moving, setMoving] = useState<FsEntry[] | null>(null)
   const [info, setInfo] = useState<FsEntry | null>(null)
   const [viewing, setViewing] = useState<FsEntry | null>(null)
-  const [editing, setEditing] = useState<string | null>(null)
 
   // ---- actions ----
   const canWrite = (e: FsEntry) => !isReadonly(root, e)
@@ -218,12 +212,11 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
 
   const edit = async (e: FsEntry) => {
     if (e.size > 5 * 1024 * 1024 && !(await confirm({ title: t('files.browser.open_large_title', { name: e.name }), body: t('files.browser.open_large_body', { size: fmtSize(e.size) }), confirm: t('files.browser.open') }))) return
-    if (editHref) location.hash = editHref(e.path)
-    else setEditing(e.path)
+    location.hash = editHref(e.path)
   }
   const open = (e: FsEntry, x = 0, y = 0) => {
     if (e.kind === 'dir') return go(e.path)
-    if (gcodes && onPrint && isPrintable(e.name)) return onPrint(e.path)
+    if (gcodes && isPrintable(e.name)) return onPrint(e.path)
     if (editsOnClick(e.name)) return edit(e)
     if (isImage(e.name) || isVideo(e.name)) return setViewing(e)
     setMenu({ x, y, items: [e] })
@@ -308,10 +301,10 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
     const I = 15
     return [
       one?.kind === 'dir' && { label: t('files.browser.open'), icon: <Folder size={I} />, onSelect: () => go(one.path) },
-      gcodes && file && isPrintable(file.name) && !!onPrint && { label: t('files.menu.print'), icon: <Play size={I} />, onSelect: () => onPrint(file.path), disabled: cantStart },
+      gcodes && file && isPrintable(file.name) && { label: t('files.menu.print'), icon: <Play size={I} />, onSelect: () => onPrint(file.path), disabled: cantStart },
       gcodes && printable && hasQueue && { label: t('files.browser.add_to_queue'), icon: <ListPlus size={I} />, onSelect: () => enqueue(list) },
       gcodes && file && file.meta?.first_layer_extr_temp != null && file.meta?.first_layer_bed_temp != null && { label: t('files.menu.preheat'), icon: <Flame size={I} />, onSelect: () => preheat(file), disabled: cantStart },
-      gcodes && file && canPreview(file.name) && !!previewHref && { label: t('files.menu.preview'), icon: <Box size={I} />, onSelect: () => void (location.hash = previewHref(file.path)) },
+      gcodes && file && canPreview(file.name) && { label: t('files.menu.preview'), icon: <Box size={I} />, onSelect: () => void (location.hash = previewHref(file.path)) },
       file && (isImage(file.name) || isVideo(file.name)) && { label: t('files.menu.view'), icon: <Image size={I} />, onSelect: () => setViewing(file) },
       file && file.permissions.includes('r') && !isBinary(file.name) && { label: canWrite(file) ? t('common.edit') : t('files.menu.open_read_only'), icon: canWrite(file) ? <SquarePen size={I} /> : <Eye size={I} />, onSelect: () => edit(file) },
       one && { label: t('files.menu.info'), icon: <Info size={I} />, onSelect: () => setInfo(one) },
@@ -379,7 +372,7 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
   const parts = path ? path.split('/') : []
   const crumbs = (
     <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5" aria-label={t('files.browser.folder')}>
-      <a href={dirHref?.('')} onClick={dirHref ? undefined : (ev) => (ev.preventDefault(), go(''))} {...dropOn('')} className={`btn btn-ghost btn-sm ${parts.length ? '' : 'text-ink!'} ${dropDir === '' ? 'bg-accent-tint!' : ''}`}>
+      <a href={dirHref('')} {...dropOn('')} className={`btn btn-ghost btn-sm ${parts.length ? '' : 'text-ink!'} ${dropDir === '' ? 'bg-accent-tint!' : ''}`}>
         <House size={14} /> {label}
       </a>
       {parts.map((p, i) => {
@@ -387,7 +380,7 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
         return (
           <span key={to} className="flex min-w-0 items-center gap-0.5">
             <ChevronRight size={14} className="flex-none text-ink-3" />
-            <a href={dirHref?.(to)} onClick={dirHref ? undefined : (ev) => (ev.preventDefault(), go(to))} {...dropOn(to)} className={`btn btn-ghost btn-sm max-w-[220px] ${i === parts.length - 1 ? 'text-ink!' : ''} ${dropDir === to ? 'bg-accent-tint!' : ''}`}>
+            <a href={dirHref(to)} {...dropOn(to)} className={`btn btn-ghost btn-sm max-w-[220px] ${i === parts.length - 1 ? 'text-ink!' : ''} ${dropDir === to ? 'bg-accent-tint!' : ''}`}>
               <span className="truncate">{p}</span>
             </a>
           </span>
@@ -629,7 +622,7 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
   const low = disk ? disk.free < Math.min(1073741824, disk.total * 0.2) : false
 
   return (
-    <Card className="relative" title={title}>
+    <Card className="relative">
       <div className="relative grid grid-cols-[minmax(0,1fr)] gap-3" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(e) => hasFiles(e.dataTransfer) && !props.readonly && e.preventDefault()} onDrop={onDrop}>
         <div className="flex flex-wrap items-center gap-2">
           {crumbs}
@@ -676,11 +669,6 @@ export function FileBrowser({ root, path: given, dirHref, editHref, previewHref,
       )}
       {info && <InfoDialog root={root} entry={info} job={jobOf(info)} onClose={() => setInfo(null)} />}
       {viewing && <ViewDialog root={root} entry={viewing} onClose={() => setViewing(null)} />}
-      {editing && (
-        <Suspense fallback={null}>
-          <EditorDialog root={root} path={editing} onClose={() => setEditing(null)} />
-        </Suspense>
-      )}
     </Card>
   )
 }
