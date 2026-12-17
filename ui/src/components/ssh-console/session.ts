@@ -12,6 +12,7 @@ import { copyText } from '../console/clipboard'
 import {
   acceptInput,
   commandLine,
+  enteredLine,
   flaggedLines,
   initialState,
   mergeHistory,
@@ -271,6 +272,15 @@ function updateLine() {
 
 const printing = () => isActive(printer.get().status.print_stats?.state)
 
+/**
+ * The line Enter would run, read from the screen. Known only at the shell's prompt, which its marks show, and not while
+ * a full-screen program has the screen.
+ */
+function lineAtEnter(): string | null {
+  if (!x || !session.get().atPrompt || !promptEnd || promptEnd.marker.isDisposed || x.term.buffer.active.type !== 'normal') return null
+  return enteredLine(bufferRows(x.term.buffer.active), { y: promptEnd.marker.line, x: promptEnd.x })
+}
+
 function input(data: string) {
   const s = session.get()
   if (s.console.phase !== 'attached') return
@@ -284,10 +294,14 @@ function input(data: string) {
     if (s.latch.alt) out = `\x1b${out}`
     patch({ latch: { ctrl: false, alt: false } })
   }
-  // Enter right after accepting a suggestion that stops a print asks first while one runs.
-  if (out === '\r' && accepted && s.atPrompt && stopsPrint(accepted) && printing()) {
-    patch({ confirmStop: accepted })
-    return
+  // Enter during a print, printing or paused, asks first when the line, or the suggestion just accepted, stops it. A
+  // cancel leaves the line at the prompt.
+  if (out === '\r' && s.atPrompt && printing()) {
+    const line = [accepted, lineAtEnter()].find((l) => l && stopsPrint(l))
+    if (line) {
+      patch({ confirmStop: line })
+      return
+    }
   }
   accepted = null
   sendInput(out)
