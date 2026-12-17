@@ -164,6 +164,7 @@ const SUBSCRIBE = [
   'quad_gantry_level',
   'screws_tilt_adjust',
   'manual_probe',
+  'bed_screws',
   'firmware_retraction',
   'input_shaper',
   'neopixel ',
