@@ -131,10 +131,14 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
     }
   }, [])
 
-  // Klipper's word on this macro: an error from the last load, until the next save.
-  useEffect(() => {
+  // Klipper's word on this macro: an error from the last load, until the next save. The editor is made anew for
+  // another macro, so only a new load changes it.
+  const generation = status?.generation
+  const [readGeneration, setReadGeneration] = useState<number | undefined | null>(null)
+  if (generation !== readGeneration) {
+    setReadGeneration(generation)
     if (original) setError(status?.errors.find((e) => e.name.toLowerCase() === original.toLowerCase())?.message ?? null)
-  }, [original, status?.generation]) // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const update = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
   const macro = asMacro(draft)

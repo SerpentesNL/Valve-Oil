@@ -89,12 +89,10 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
 
   // A save the page stopped waiting for, or that Moonraker applied late, can still go through. Once the saved
   // address is the one entered, there is nothing left to save or report.
-  useEffect(() => {
-    if (draft && status && draft.value.trim() === status.server) {
-      setDraft(undefined)
-      setError('')
-    }
-  }, [draft, status])
+  if (draft && status && draft.value.trim() === status.server) {
+    setDraft(undefined)
+    setError('')
+  }
 
   const address = draft?.value ?? status?.server ?? ''
   const stale = draft !== undefined && draft.previous !== status?.server

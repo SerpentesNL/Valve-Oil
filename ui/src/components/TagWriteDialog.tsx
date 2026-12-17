@@ -1,6 +1,6 @@
 // Write a filament to the RFID tag on a Box slot's spool (VO_BOX_RFID_WRITE), so the Box sets the slot from it
 // whenever the spool is loaded.
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Hand, LoaderCircle, Plus, RotateCcw, X } from 'lucide-react'
 import { Choices, Dialog, Notice } from './ui'
 import { Spool } from './Spool'
@@ -57,14 +57,13 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
 
   // Start from the slot's own filament and colors.
   const savedId = slot.filamentId ?? String(variables[`filament_slot${slot.index}`] ?? '')
-  const savedColors = useMemo(() => {
+  const [savedColors] = useState(() => {
     const raw = variables[`color_slot${slot.index}`]
     return (Array.isArray(raw) ? raw : [raw, slot.color])
       .map((c) => String(c ?? '').replace(/^#/, '').toUpperCase())
       .filter((c) => /^[0-9A-F]{6}$/.test(c))
       .map((c) => `#${c}`)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
   // An ID the library lacks, such as an earlier firmware's numeric one, starts on the first filament instead.
   const initial = libraryFilament(database, savedId)
   const [id, setId] = useState(initial?.id ?? database[0]?.id ?? '')

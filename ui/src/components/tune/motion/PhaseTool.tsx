@@ -231,9 +231,7 @@ function useProgress(status: PhaseStatus): Progress | null {
       live = false
     }
   }, [status.active, done])
-  useEffect(() => {
-    if (!status.active) setProgress(null)
-  }, [status.active])
+  if (!status.active && progress) setProgress(null)
   return progress
 }
 

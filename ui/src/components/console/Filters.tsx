@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Check, Filter, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CancelButton, Choices, Dialog, Field, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
@@ -53,9 +53,8 @@ const typeLabel = (type: ConsoleFilterType) => t(`console.filters.${type.replace
 export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useConsoleSettings()
   const [edit, setEdit] = useState<ConsoleFilter | null>(null)
-  useEffect(() => {
-    if (!open) setEdit(null)
-  }, [open])
+  // Closing the dialog drops an edit in progress.
+  if (!open && edit) setEdit(null)
 
   const remove = async (f: ConsoleFilter) => {
     if (await confirm({ title: t('console.filters.remove_title'), body: t('console.filters.remove_body', { name: f.name }), confirm: t('common.remove'), danger: true }))

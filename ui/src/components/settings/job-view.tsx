@@ -1,13 +1,17 @@
 // A job's progress and log, shared by Settings → Add-ons and the Updates screen. Apart from Add-ons so the Updates
 // screen, which loads with the first page, doesn't bring the add-ons' settings with it.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 /** A job's progress or result, then its log behind a button; the log opens by itself when the job fails. */
 export function JobView({ id, failed, log, show, hide, children }: { id: string; failed: boolean; log: string[]; show: string; hide: string; children: ReactNode }) {
   // null follows the job: the log opens by itself when the job fails.
   const [showLog, setShowLog] = useState<boolean | null>(null)
-  useEffect(() => setShowLog(null), [id])
+  const [shownId, setShownId] = useState(id)
+  if (id !== shownId) {
+    setShownId(id)
+    setShowLog(null)
+  }
   const logVisible = showLog ?? failed
   return (
     <div className="grid gap-1.5">

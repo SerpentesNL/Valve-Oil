@@ -40,7 +40,7 @@ export function MotionPanel({ phase = false }: { phase?: boolean }) {
   // The live view shows on Live and while a tool runs or a frequency is held; otherwise its stream stays closed.
   const showScope = tool === 'live' || !!running || holding
   const live = useLiveAccel({ printing: flags.printing, holding, shown: showScope })
-  const loop = useMemo(() => new FrameLoop(), [])
+  const [loop] = useState(() => new FrameLoop())
   useEffect(() => {
     loop.start()
     return () => loop.stop()
@@ -139,14 +139,18 @@ export function MotionPanel({ phase = false }: { phase?: boolean }) {
   }, [tracking, live.data])
 
   // ---- a run that starts shows its tool; one that ends with a result opens it ----
-  useEffect(() => {
+  const [shownRunning, setShownRunning] = useState<typeof running | undefined>(undefined)
+  if (running !== shownRunning) {
+    setShownRunning(running)
     if (running && isMotionTool(running)) setTool(running)
-  }, [running])
+  }
   // So does a phase correction measurement.
   const phaseActive = phaseStatus(useObject('vo_phase_correction')).active
-  useEffect(() => {
+  const [shownPhase, setShownPhase] = useState<[typeof phase, boolean] | null>(null)
+  if (shownPhase?.[0] !== phase || shownPhase?.[1] !== phaseActive) {
+    setShownPhase([phase, phaseActive])
     if (phase && phaseActive) setTool('phase')
-  }, [phase, phaseActive])
+  }
   // A run started while the live view was paused streams it again, as vo-status does for a viewer still connected.
   const resumeLive = live.resume
   useEffect(() => {

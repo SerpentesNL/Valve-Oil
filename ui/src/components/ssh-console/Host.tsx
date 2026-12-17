@@ -154,7 +154,12 @@ function PasteAskDialog() {
 function PasteInputDialog() {
   const request = useStore(pasteInputRequests, (r) => r)
   const [text, setText] = useState('')
-  useEffect(() => setText(''), [request])
+  // Each request starts empty.
+  const [shown, setShown] = useState(request)
+  if (request !== shown) {
+    setShown(request)
+    setText('')
+  }
   if (!request) return null
   const close = () => pasteInputRequests.set(null)
   const submit = () => {

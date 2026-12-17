@@ -1,6 +1,6 @@
 // Which slot each tool loads, as the fork's tool mapping dialog sets it. Saves only the tools that changed, in the
 // format the print dialog uses.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { CancelButton, Dialog, MenuButton, Notice } from '../ui'
 import { boxCommands, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
@@ -18,10 +18,12 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
   const mapped = Object.keys(box.toolMap).reduce((most, t) => Math.max(most, Number(t) + 1), 0)
   const count = Math.min(16, Math.max(boxSlots, mapped, 1))
   const [draft, setDraft] = useState<Record<number, number>>({})
-  useEffect(() => {
+  // Opening starts from the printer's map.
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) setDraft({ ...box.toolMap })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }
   const changed = Object.entries(draft).filter(([t, s]) => box.toolMap[Number(t)] !== s && box.slots.some((x) => x.index === s))
   const save = async () => {
     if (box.mappingLocked) return

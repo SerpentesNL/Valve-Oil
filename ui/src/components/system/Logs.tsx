@@ -282,9 +282,12 @@ function RolloverDialog({ open, onClose, onDone }: { open: boolean; onClose: () 
   const busyPrinting = useJobActive()
   const [app, setApp] = useState<'' | 'klipper' | 'moonraker'>('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
+  // Opening, or a print starting or ending while it's open, sets the choice again.
+  const [picked, setPicked] = useState<[boolean, boolean] | null>(null)
+  if (picked?.[0] !== open || picked?.[1] !== busyPrinting) {
+    setPicked([open, busyPrinting])
     if (open) setApp(busyPrinting ? 'moonraker' : '')
-  }, [open, busyPrinting])
+  }
   const go = async () => {
     setBusy(true)
     const ok = await attempt(async () => (await client.call('server.logs.rollover', app ? { application: app } : {}), true))

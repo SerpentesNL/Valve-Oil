@@ -194,9 +194,7 @@ function SshConsoleHost() {
 function ScreenHost() {
   const popped = useStore(screenWindow, (s) => s.popped)
   const [loaded, setLoaded] = useState(popped)
-  useEffect(() => {
-    if (popped) setLoaded(true)
-  }, [popped])
+  if (popped && !loaded) setLoaded(true)
   if (!loaded) return null
   return (
     <LoadBoundary quiet>

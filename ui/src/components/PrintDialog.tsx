@@ -71,10 +71,11 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
 
   const fileTools = useMemo(() => (meta ? qidiBoxFileTools(boxMetadata(meta)) : null), [meta])
   // Match once per file; the user's picks win after that.
-  useEffect(() => {
+  const [matchedTools, setMatchedTools] = useState<typeof fileTools>(null)
+  if (fileTools !== matchedTools) {
+    setMatchedTools(fileTools)
     if (fileTools && hasBox) setMapping(matchQidiBoxSlots(fileTools.tools, box.slots))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileTools])
+  }
 
   const useBoxForPrint = box.enabled
   const sources = { hasBox, enabled: useBoxForPrint, fileTools, sources: mapping }
