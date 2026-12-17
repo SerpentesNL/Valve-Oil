@@ -256,5 +256,3 @@ export function FullCalibration({ phase }: { phase: boolean }) {
     </div>
   )
 }
-
-export default FullCalibration

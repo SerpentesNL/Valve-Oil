@@ -29,7 +29,6 @@ const dirOf = (v: Json): 1 | -1 | null => (v === 1 ? 1 : v === -1 ? -1 : null)
 
 // ---------------------------------------------------------------- status
 
-export type MotorWhy = 'not calibrated' | 'setup changed' | 'no angle' | 'steps lost' | 'off'
 export type MotorState = { name: string; corrected: boolean; why: string | null }
 
 export type PhaseStatus = {

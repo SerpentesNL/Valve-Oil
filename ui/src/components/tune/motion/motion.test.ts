@@ -216,7 +216,7 @@ describe('live data', () => {
     d.pushSpectrum(frame({}, [16000, 16000, 16000, 16000]))
     d.tick(5000)
     expect(d.shown.sum[0]).toBe(2)
-    expect(d.version).toBe(2)
+    expect(d.rowCount).toBe(2)
   })
 
   it('builds a running test’s response near the excitation, per measurement', () => {

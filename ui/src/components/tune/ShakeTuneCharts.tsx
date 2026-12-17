@@ -320,9 +320,6 @@ export function Heatmap({
   yLabel,
   height = 220,
   xMax,
-  yMax,
-  log = true,
-  overlay,
 }: {
   matrix: number[][]
   cols: number[]
@@ -331,16 +328,13 @@ export function Heatmap({
   yLabel: (v: number) => string
   height?: number
   xMax?: number
-  yMax?: number
-  log?: boolean
-  overlay?: (sx: (v: number) => number, sy: (v: number) => number) => ReactNode
 }) {
   const [wrap, width] = useWidth<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const plotW = Math.max(100, width - LEFT - RIGHT)
   const plotH = height - TOP - BOTTOM
-  // Rows and columns beyond the axis's limit are left out.
-  const rowCount = yMax != null ? rows.filter((v) => v <= yMax).length : rows.length
+  // Columns beyond the axis's limit are left out.
+  const rowCount = rows.length
   const colCount = xMax != null ? cols.filter((v) => v <= xMax).length : cols.length
   useEffect(() => {
     const c = canvas.current
@@ -349,7 +343,7 @@ export function Heatmap({
     c.height = rowCount
     const ctx = c.getContext('2d')
     if (!ctx) return
-    const scale = log ? logScale(matrix) : linearScale(matrix)
+    const scale = logScale(matrix)
     const img = ctx.createImageData(colCount, rowCount)
     for (let r = 0; r < rowCount; r++) {
       for (let col = 0; col < colCount; col++) {
@@ -360,7 +354,7 @@ export function Heatmap({
       }
     }
     ctx.putImageData(img, 0, 0)
-  }, [matrix, rowCount, colCount, log])
+  }, [matrix, rowCount, colCount])
   const x0 = cols[0] ?? 0
   const x1 = cols[colCount - 1] ?? 1
   const y0 = rows[0] ?? 0
@@ -387,16 +381,9 @@ export function Heatmap({
             {xLabel(v)}
           </text>
         ))}
-        {overlay?.(sx, sy)}
       </svg>
     </div>
   )
-}
-
-function linearScale(m: number[][]) {
-  let max = 0
-  for (const row of m) for (const v of row) if (Number.isFinite(v) && v > max) max = v
-  return (v: number) => (max > 0 ? v / max : 0)
 }
 
 // ---------------------------------------------------------------- polar

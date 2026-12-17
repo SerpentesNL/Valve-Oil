@@ -15,15 +15,6 @@ export type ShakeTuneTool = 'input_shaper' | 'belts' | 'vibrations' | 'axes_map'
 
 export const SHAKETUNE_TOOLS: readonly ShakeTuneTool[] = ['input_shaper', 'belts', 'vibrations', 'axes_map', 'static_freq']
 
-/** Upstream's command for each tool, which Valve Oil keeps. */
-export const SHAKETUNE_COMMANDS: Record<ShakeTuneTool, string> = {
-  input_shaper: 'AXES_SHAPER_CALIBRATION',
-  belts: 'COMPARE_BELTS_RESPONSES',
-  vibrations: 'CREATE_VIBRATIONS_PROFILE',
-  axes_map: 'AXES_MAP_CALIBRATION',
-  static_freq: 'EXCITATE_AXIS_AT_FREQ',
-}
-
 export const isShakeTuneTool = (v: unknown): v is ShakeTuneTool => typeof v === 'string' && (SHAKETUNE_TOOLS as readonly string[]).includes(v)
 
 /** A tool's results folder, relative to the config root. */
@@ -151,7 +142,6 @@ export const staticCommand = (o: StaticOptions) =>
 /** Holds one frequency on X or Y until vo-status stops renewing it (LEASE=1); its frequency then follows the live socket. */
 export const holdCommand = (axis: 'x' | 'y', freq: number) => `VO_SHAKETUNE_HOLD AXIS=${axis.toUpperCase()}${gcode` FREQUENCY=${Math.round(freq * 10) / 10}`} LEASE=1`
 
-/** Sets a shaper for the session and stores it for Save config. */
 /** Uses a shaper on one axis; `save` also saves it to printer.cfg without restarting Klipper. */
 export const applyShaperCommand = (axis: string, type: string, freq: number, damping?: number | null, save = false) =>
   `VO_SHAKETUNE_APPLY AXIS=${axis.toUpperCase()} SHAPER=${type.toLowerCase()}${gcode` FREQ=${Math.round(freq * 10) / 10}`}${damping != null && Number.isFinite(damping) && damping > 0 ? gcode` DAMPING=${Math.round(damping * 1000) / 1000}` : ''}${save ? ' SAVE=1' : ''}`
