@@ -952,21 +952,32 @@ def _watch_late_commands(cls):
     return True
 
 
-_PLAIN_VALUES = (str, int, float, bool, type(None))
+_PLAIN_VALUES = frozenset((str, int, float, bool, type(None)))
 
 
 def _plain_copy(value):
     kind = type(value)
     if kind in _PLAIN_VALUES:
         return value
+    # A status is mostly plain values, which a container's own copy takes
+    # as they are; only the containers in it are copied again.
     if kind is dict:
-        return {key: _plain_copy(item) for key, item in value.items()}
+        copied = value.copy()
+        for key, item in copied.items():
+            if type(item) not in _PLAIN_VALUES:
+                copied[key] = _plain_copy(item)
+        return copied
     if kind is list:
-        return [_plain_copy(item) for item in value]
+        copied = value[:]
+        for index, item in enumerate(copied):
+            if type(item) not in _PLAIN_VALUES:
+                copied[index] = _plain_copy(item)
+        return copied
     if isinstance(value, tuple):
         # As copy.deepcopy: a tuple, or a named tuple such as Klipper's
         # Coord, whose items copy to themselves is returned as it is.
-        items = [_plain_copy(item) for item in value]
+        items = [item if type(item) in _PLAIN_VALUES else _plain_copy(item)
+                 for item in value]
         if all(new is old for new, old in zip(items, value)):
             return value
         if kind is tuple:
