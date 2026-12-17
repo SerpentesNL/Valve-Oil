@@ -154,6 +154,13 @@ Before starting a file, the VO screen SHALL offer the same one-print choices as 
 - **WHEN** the printer has no polar cooler pin, or Polar cooler attached is off
 - **THEN** neither Tune nor Control → Fans shows a polar cooler switch
 
+### Requirement: Polar cooler attached on the touchscreen
+Settings → Printer on the VO screen SHALL offer Polar cooler attached on the printers where VO UI's Settings → Printer offers it, saved with VO UI's command while Klipper is ready.
+
+#### Scenario: Polar cooler attached set on the touchscreen
+- **WHEN** an operator turns Polar cooler attached off or on in the VO screen's Settings → Printer
+- **THEN** VO UI's Settings → Printer shows the same, and the polar cooler's switches and print choice hide or show on both
+
 ### Requirement: Leaving out objects from the touchscreen
 When a print's file defines objects, the VO screen SHALL offer Objects on the print card, by the print's title, and in Tune, as VO UI offers it on its print card. Objects SHALL show the plate with each object and leave one out only after the operator confirms, with VO UI's command.
 
@@ -635,3 +642,14 @@ The VO screen's runout screen SHALL say after a tangled spool what Valve Oil UI 
 #### Scenario: A Tangled slot on the touchscreen
 - **WHEN** an operator opens a Tangled slot
 - **THEN** the VO screen shows Tangled and Clear Tangled and no Load, as VO UI does
+
+### Requirement: Klipper's by-hand bed screw helper wakes the VO screen
+When Klipper's by-hand bed screw helper starts, the VO screen SHALL wake from its screensaver and stay awake while the helper waits at a screw, as for a calibration step started on the screen. A bed screw check started on the screen SHALL keep it awake until it ends.
+
+#### Scenario: Helper starts while the screen sleeps
+- **WHEN** `BED_SCREWS_ADJUST` starts while the VO screen sleeps
+- **THEN** the VO screen wakes on its Bed screws page and stays awake until the helper ends
+
+#### Scenario: Check outlasts the idle time
+- **WHEN** a bed screw check started on the VO screen runs longer than the idle time without a touch
+- **THEN** the screen stays awake until the check ends, and the idle timer resumes after it

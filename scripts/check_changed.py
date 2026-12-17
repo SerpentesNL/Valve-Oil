@@ -99,12 +99,17 @@ CHECKS = (
           needs=("node", "bundle")),
     Check("openspec", ("openspec", "validate", "--all", "--strict"), paths=("openspec/",), needs=("openspec",)),
     Check("spec-size", (PY, "scripts/check_spec_size.py"), paths=("openspec/specs/", "scripts/check_spec_size.py")),
-    # vo-services: its source, unit and interface tests, license notices, and the committed build of it. CI runs it on
-    # an arm64 runner of its own, where the build's container runs natively.
+    # vo-services and vo_klippy.so: their source, unit and interface tests, license notices, and the committed builds.
+    # CI runs it on an arm64 runner of its own, where the build's container runs natively.
     Check("rust", (PY, "scripts/check_vo_services.py"),
-          paths=("rust/", "installer/system/vo_services/", "installer/tests/interface/", "scripts/build_vo_services.py",
+          paths=("rust/", "installer/system/vo_services/", "installer/system/klipper_tree/vo_klippy.so",
+                 "installer/tests/interface/", "scripts/build_vo_services.py",
                  "scripts/check_vo_services.py", "scripts/rust_licenses.py", "scripts/shaketune_reference.py",
                  "scripts/phase_correction_*.py",
+                 # The Klipper code the library tests cross-check vo_klippy.so against (LIBRARY_TESTS there).
+                 "klipper/klippy/vo_klippy.py", "klipper/klippy/toolhead.py", "klipper/klippy/extras/bulk_sensor.py",
+                 "klipper/klippy/extras/lis2dw.py", "klipper/klippy/extras/resonance_tester.py",
+                 "installer/tests/klipper/test_*_native.py",
                  "LICENSES/vo-services-crates.txt",
                  # Built into the VO screen.
                  "scripts/fonts/Montserrat-VF.ttf", "ui/public/favicon.svg"),

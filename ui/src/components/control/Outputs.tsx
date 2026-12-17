@@ -3,6 +3,7 @@ import { Card, Empty, Toggle } from '../ui'
 import { ColorInput, Note, Slider, objectLabel, pickObjects, send } from './common'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
+import { polarCoolerOffered } from '../../state/print-choice'
 import { t, type MessageKey } from '../../i18n'
 
 // Fans, output pins, and LEDs, as Fluidd's Outputs card lists them (getOutputs): names starting with `_` are hidden.
@@ -44,6 +45,13 @@ export function useOutputs(types: string[]) {
         .sort((a, b) => types.indexOf(typeOf(a)) - types.indexOf(typeOf(b)) || a.localeCompare(b)),
     ),
   )
+}
+
+/** The output pins shown, with the polar cooler only where it is offered, as for the print dialog. */
+export function usePins() {
+  const pins = useOutputs(PIN_TYPES)
+  const polar = usePrinter((s) => polarCoolerOffered(s.objects, s.status.save_variables?.variables ?? {}))
+  return polar ? pins : pins.filter((o) => o !== 'output_pin polar_cooler')
 }
 
 export function FansCard() {
@@ -134,7 +142,7 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
 }
 
 export function PinsCard() {
-  const pins = useOutputs(PIN_TYPES)
+  const pins = usePins()
   if (!pins.length) return null
   return (
     <Card title={t('control.outputs.output_pins')} icon={<ToggleRight size={14} />}>

@@ -109,6 +109,8 @@ pub struct Local {
     /// Full calibration's progress, kept while the operator moves between pages.
     pub calibration: super::calibration::CalibrationView,
     pub motion: super::calibration::Motion,
+    /// Calibration's Bed screws page and the check it started, kept while the operator moves between pages.
+    pub bed_screws: super::bed_screws::BedScrewsView,
     pub edit: Option<Edit>,
     pub time_zone: Option<TimeZonePage>,
     pub ask: Option<Ask>,
@@ -209,6 +211,7 @@ impl Local {
             pane,
             calibration: super::calibration::from_fixture(&v["calibration"]),
             motion: Default::default(),
+            bed_screws: super::bed_screws::from_fixture(&v["bed_screws"]),
             edit,
             time_zone,
             ask,
@@ -246,6 +249,8 @@ pub enum Act {
     AlertLight(bool),
     /// The RGB light breathing when a print finishes.
     FinishLight(bool),
+    /// Polar cooler attached.
+    PolarCoolerAttached(bool),
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
     /// Open the keypad for the X (0) or Y (1) of a bed mesh value.
@@ -348,6 +353,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
         timelapse::title(ui, title, page);
         timelapse::draw(ui, s, page);
         timelapse::choices(ui, s, local.choose);
+        return;
+    }
+    if local.pane == Pane::Calibration && local.bed_screws.open {
+        super::bed_screws::title(ui, title);
+        super::bed_screws::draw(ui, s, &local.bed_screws);
         return;
     }
     let tabs = PANES

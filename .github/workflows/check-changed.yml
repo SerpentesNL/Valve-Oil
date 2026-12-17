@@ -201,6 +201,10 @@ jobs:
             ~/.cache/valve-oil/vo-services-builds
           key: rust-runs-${{ github.run_id }}
           restore-keys: rust-runs-
+      # cffi, for the Klipper tests that load vo_klippy.so
+      - if: steps.plan.outputs.run == 'true'
+        name: Install the test requirements
+        run: python3 -m pip install -r installer/tests/requirements.txt
       - if: steps.plan.outputs.run == 'true'
         name: Run the Rust check
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only rust

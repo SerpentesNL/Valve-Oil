@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { consoleLines, lastProbeAccuracy, sampleScale, tiltScrews } from './calibrate'
+import { acceptedScrews, configScrews, consoleLines, formatOffset, formatTurn, lastProbeAccuracy, probingScrew, sampleScale, screwSummary, tiltScrews } from './calibrate'
 import { meshProfiles, meshScale, meshStats } from './mesh'
 
 const lines = (...texts: string[]) => consoleLines(texts.map((text, time) => ({ text, time })))
@@ -57,22 +57,75 @@ describe('sampleScale', () => {
 })
 
 describe('tiltScrews', () => {
-  const config = { screw1: [30, 30], screw1_name: 'Front left', screw2: [345, 30], screw2_name: 'Front right' }
+  const config = { screw1: [30, 30], screw1_name: 'Front left', screw2: [345, 30], screw2_name: 'Front right', screw3: [345, 345], screw3_name: 'Rear right' }
 
   it('lists the screws before the first run, when Klipper reports an empty list', () => {
-    expect(tiltScrews(config, { results: [] }).map((s) => [s.name, s.adjust])).toEqual([
+    const screws = tiltScrews(config, { results: [] })
+    expect(screws.map((s) => [s.name, s.adjust])).toEqual([
       ['Front left', null],
       ['Front right', null],
+      ['Rear right', null],
     ])
+    expect(screwSummary(screws)).toEqual({ checked: false, toTurn: 0, maxDeviation: null })
   })
 
-  it('gives each screw its turn and its height against the base screw', () => {
-    const [base, other] = tiltScrews(config, {
-      results: { screw1: { z: 2.5, sign: 'CW', adjust: '00:00', is_base: true }, screw2: { z: 2.4, sign: 'CCW', adjust: '01:15', is_base: false } },
+  it('gives each screw its turn, its height against the base screw, and whether it is level', () => {
+    const [base, level, off] = tiltScrews(config, {
+      results: {
+        screw1: { z: 2.5, sign: 'CW', adjust: '00:00', is_base: true },
+        screw2: { z: 2.497, sign: 'CW', adjust: '00:05', is_base: false },
+        screw3: { z: 3.375, sign: 'CCW', adjust: '01:15', is_base: false },
+      },
     })
-    expect(base.isBase).toBe(true)
-    expect(other).toMatchObject({ sign: 'CCW', minutes: 75 })
-    expect(other.relativeZ).toBeCloseTo(-0.1)
+    expect(base).toMatchObject({ isBase: true, level: false })
+    expect(level).toMatchObject({ minutes: 5, level: true })
+    expect(off).toMatchObject({ sign: 'CCW', minutes: 75, level: false })
+    expect(off.relativeZ).toBeCloseTo(0.875)
+    const summary = screwSummary([base, level, off])
+    expect(summary).toMatchObject({ checked: true, toTurn: 1 })
+    expect(summary.maxDeviation).toBeCloseTo(0.875)
+  })
+
+  it('counts six minutes of a turn as needing a turn', () => {
+    const screws = tiltScrews(config, { results: { screw1: { z: 2.5, sign: 'CW', adjust: '00:00', is_base: true }, screw2: { z: 2.5, sign: 'CW', adjust: '00:06', is_base: false } } })
+    expect(screws[1].level).toBe(false)
+  })
+})
+
+describe('configScrews', () => {
+  it("names a screw Klipper named for its place by its number", () => {
+    expect(configScrews({ screw1: [30, 30], screw1_name: 'Front left', screw2: [30, 345], screw2_name: 'screw at 30.000,345.000', screw3: [345, 345] }).map((s) => s.name)).toEqual(['Front left', 'Screw 2', 'Screw 3'])
+  })
+})
+
+describe('formatting a screw', () => {
+  it('writes turns as Klipper does and heights with their sign', () => {
+    expect(formatTurn(75)).toBe('01:15')
+    expect(formatTurn(3)).toBe('00:03')
+    expect(formatOffset(0.175)).toBe('+0.175')
+    expect(formatOffset(-0.875)).toBe('\u2212' + '0.875')
+  })
+})
+
+describe('probingScrew', () => {
+  const screws = configScrews({ screw1: [30, 30], screw2: [345, 30], screw3: [345, 345], screw4: [30, 345] })
+  const at = (time: number, ...texts: string[]) => consoleLines(texts.map((text) => ({ text, time })))
+
+  it('starts at the first screw before any probe', () => {
+    expect(probingScrew(screws, at(5, '// probe at 345.000,345.000 is z=2.4'), 10)).toBe(0)
+  })
+
+  it('follows the latest probe since the check began, to the nearest screw', () => {
+    const lines = [...at(5, '// probe at 30.000,345.000 is z=2.4'), ...at(12, '// probe at 30.000,30.000 is z=2.46', '// probe at 344.200,31.000 is z=2.43', '// Retries: 0/4')]
+    expect(probingScrew(screws, lines, 10)).toBe(1)
+  })
+})
+
+describe('acceptedScrews', () => {
+  it('counts back from the current screw, wrapping round', () => {
+    expect([...acceptedScrews(1, 1, 4)]).toEqual([0])
+    expect([...acceptedScrews(0, 2, 4)].sort()).toEqual([2, 3])
+    expect(acceptedScrews(2, -1, 4).size).toBe(0)
   })
 })
 

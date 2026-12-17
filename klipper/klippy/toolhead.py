@@ -303,6 +303,10 @@ def _activity_move_result(success, error_code=0):
 
 # Main code to track events (and their timing) on the printer toolhead
 class ToolHead:
+    # Valve Oil: no planned motion (begin_planned_motion), also for a
+    # toolhead made without __init__
+    planned_stop_cb = None
+    planned_primed_time = 0.
     def __init__(self, config):
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
@@ -447,6 +451,11 @@ class ToolHead:
     def _flush_lookahead(self, is_runout=False):
         # Transit from "NeedPrime"/"Priming"/main state to "NeedPrime"
         prev_print_time = self.print_time
+        # Valve Oil: planned motion is stopped before the toolhead leaves the
+        # main state, so its trapq never ends at speed. That covers a
+        # runout, a dwell or wait, and a flush of the step generation.
+        if self.planned_stop_cb is not None:
+            self._stop_planned_motion()
         self._process_lookahead()
         self.special_queuing_state = "NeedPrime"
         self.need_check_pause = -1.
@@ -469,6 +478,9 @@ class ToolHead:
             # toolhead in the middle of them (issue #686).
             self._process_lookahead(lazy=True)
             if step_gen_time >= self.print_time - kin_flush_delay - 0.001:
+                # Valve Oil: during planned motion the lookahead is empty,
+                # and this appends the planner's stop before the steps that
+                # follow are generated (_flush_lookahead)
                 self._flush_lookahead(is_runout=True)
     def flush_step_generation(self):
         self._flush_lookahead()
@@ -579,6 +591,10 @@ class ToolHead:
         self.e_accumulator = 0.0
         self._do_actual_move(target_pos, speed)
     def _do_actual_move(self, newpos, speed):
+        # Valve Oil: a move made during planned motion starts where that
+        # motion stops, rather than at a position the planner has passed
+        if self.planned_stop_cb is not None:
+            self._flush_lookahead()
         move = Move(self, self.commanded_pos, newpos, speed)
         if not move.move_d:
             return
@@ -616,6 +632,62 @@ class ToolHead:
             if not self.can_pause:
                 break
             eventtime = self.reactor.pause(eventtime + 0.100)
+    # Valve Oil: motion planned outside the lookahead, whose planner appends
+    # it to the trapq itself (the resonance test, planned by vo_klippy.so,
+    # where Python's lookahead held Klippy's one core). Unlike the
+    # lookahead's moves, its trapq can end at speed. Before step generation,
+    # or anything that leaves the main state, reaches that end, the toolhead
+    # calls stop_cb(), which appends a stop and returns its (end_time,
+    # end_pos), or None when the motion already ends at rest. Returns the
+    # print time the motion starts at.
+    def begin_planned_motion(self, stop_cb):
+        self._flush_lookahead()
+        # Leave "NeedPrime" as _process_lookahead does for the first moves
+        self.special_queuing_state = ""
+        self.need_check_pause = -1.
+        self._calc_print_time()
+        self.planned_stop_cb = stop_cb
+        # The lookahead queues BUFFER_TIME_HIGH of moves before its first
+        # pause, and so does planned motion. A pause with less queued lets
+        # step generation reach the end of the queue and stop the motion.
+        self.planned_primed_time = self.print_time + BUFFER_TIME_HIGH
+        return self.print_time
+    # The planner appended motion up to end_time, ending at end_pos. Pauses
+    # as a move does while the queue is full. Returns whether the caller
+    # may pause, which it mustn't until the queue is primed.
+    def note_planned_motion(self, end_time, end_pos):
+        self._note_planned_end(end_time, end_pos)
+        if self.print_time < self.planned_primed_time:
+            return False
+        if self.print_time > self.need_check_pause:
+            self._check_pause()
+        return self.planned_stop_cb is not None
+    # False once the toolhead has stopped the planned motion, or it ended
+    def planned_motion_active(self):
+        return self.planned_stop_cb is not None
+    # Back to "NeedPrime", stopping the motion first if it doesn't end at
+    # rest. After a stop the toolhead made, the state is already that.
+    def end_planned_motion(self):
+        if self.planned_stop_cb is not None:
+            self._flush_lookahead()
+    def _note_planned_end(self, end_time, end_pos):
+        self._advance_move_time(end_time)
+        self.commanded_pos[:3] = end_pos[:3]
+        self.motion_queuing.note_mcu_movequeue_activity(end_time)
+    def _stop_planned_motion(self):
+        stop_cb = self.planned_stop_cb
+        self.planned_stop_cb = None
+        try:
+            stop = stop_cb()
+        except:
+            # Steps past the queued end would stop the toolhead at once
+            logging.exception("Exception stopping planned motion")
+            self.printer.invoke_async_shutdown(
+                "Exception stopping planned motion")
+            raise
+        if stop is not None:
+            end_time, end_pos = stop
+            self._note_planned_end(end_time, end_pos)
     def _build_extra_axes_status(self):
         enames = [ea.get_name() for ea in self.extra_axes]
         self.extra_axes_status = {n: e_index + 3

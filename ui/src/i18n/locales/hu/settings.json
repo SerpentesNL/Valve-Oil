@@ -725,7 +725,7 @@
     "vo_start_bed_mesh_profile": "Asztaltérkép indításkor",
     "vo_start_bed_mesh_profile_sub": "Indításkor mérje meg a nyomtatási területet, vagy töltsön be mentett asztaltérképet.",
     "vo_polar_cooler_attached": "Polárhűtő csatlakoztatva",
-    "vo_polar_cooler_attached_sub": "Felajánlja a polárhűtőt a nyomtatási ablakban. A gép nem érzékeli, csatlakoztatva van-e.",
+    "vo_polar_cooler_attached_sub": "Kapcsold ki, ha nincs polárhűtő csatlakoztatva. A gép ezt nem érzékeli.",
     "vo_staggered_start_heating": "Lépcsőzetes fűtés",
     "vo_staggered_start_heating_sub": "Előbb az asztalt, majd a kamrát, végül a fúvókát fűti fel. Naprakész indító G-kód szükséges.",
     "vo_staggered_start_heating_dwell_seconds": "Szünet a fűtési szakaszok között",

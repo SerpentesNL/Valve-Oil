@@ -51,7 +51,6 @@
 # Results are JSON files in the config folder's vo_shaketune/<tool> folder,
 # which Valve Oil UI reads. See docs/tools.md.
 
-import array
 import bisect
 import importlib.util
 import json
@@ -63,6 +62,12 @@ import struct
 import subprocess
 import sys
 import time
+
+try:
+    # Valve Oil's Klipper's Rust library, which makes the test sequences
+    import vo_klippy
+except ImportError:
+    vo_klippy = None
 
 
 def _shared(name):
@@ -266,7 +271,7 @@ def _queue_time(toolhead):
 class Phase:
     """A stretch of print time the live stream tags with a measurement's name
     and a frequency: a fixed one, or the test sequence's from its start."""
-    __slots__ = ("name", "start", "end", "freq", "seq", "offset", "times")
+    __slots__ = ("name", "start", "end", "freq", "seq", "offset")
 
     def __init__(self, name, start, freq=None, seq=None, offset=0.):
         self.name = name
@@ -275,19 +280,19 @@ class Phase:
         self.freq = freq
         self.seq = seq
         self.offset = offset
-        self.times = None
 
     def freq_at(self, t):
         if self.freq is not None:
             return self.freq
         if not self.seq:
             return float("nan")
-        if self.times is None:
-            self.times = array.array("d", (entry[0] for entry in self.seq))
         tau = t - self.start - self.offset
-        if tau < 0. or tau > self.times[-1]:
+        if tau < 0. or tau > self.seq[-1][0]:
             return float("nan")
-        return float(self.seq[bisect.bisect_left(self.times, tau)][2])
+        # The first entry ending at tau or later: (tau,) sorts before every
+        # (time, accel, freq) entry with time tau, and after every earlier
+        # one. A list of the times would take 50 ms on the Max 4 to build.
+        return float(self.seq[bisect.bisect_left(self.seq, (tau,))][2])
 
 
 def _u32(value):
@@ -1095,9 +1100,17 @@ class ShakeTune:
             "sweeping_accel": sweeping_accel if sweeping_period else None,
             "sweeping_period": sweeping_period if sweeping_period else None,
         }
-        seq = sweeping_test(
-            pulse_test(min_freq, max_freq, accel_per_hz, hz_per_sec),
-            sweeping_accel, sweeping_period)
+        # The same entries, made by Valve Oil's Klipper's Rust library as
+        # one array of doubles when it has it
+        seq = None
+        if vo_klippy is not None:
+            seq = vo_klippy.generate_test(min_freq, max_freq, accel_per_hz,
+                                          hz_per_sec, sweeping_accel,
+                                          sweeping_period)
+        if seq is None:
+            seq = sweeping_test(
+                pulse_test(min_freq, max_freq, accel_per_hz, hz_per_sec),
+                sweeping_accel, sweeping_period)
         return test_params, seq, points
 
     def _limits(self, disable_shaping):
@@ -1278,6 +1291,11 @@ class ShakeTune:
         for phase in self.timeline:
             if phase.end is None:
                 phase.end = phase.start
+        # Only the live view reads the phases, and a test's sequence is the
+        # largest thing Klipper keeps, so they go when no stream needs them.
+        live = self.live
+        if live is None or not live.active(self.reactor.monotonic()):
+            self.timeline = []
 
     def _tag(self, print_time):
         """The measurement name and the frequency at a print time."""

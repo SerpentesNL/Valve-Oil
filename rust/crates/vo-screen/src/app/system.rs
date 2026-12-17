@@ -346,6 +346,9 @@ impl App {
             self.view.settings.choose = None;
             self.state.system.time_zone.error.clear();
         }
+        if self.view.tab != Tab::Settings {
+            self.view.settings.bed_screws.open = false;
+        }
         // Out of Settings, its zone list and the zones' clocks go; About reads them again when it shows.
         if self.view.tab != Tab::Settings {
             let tz = &mut self.state.system.time_zone;
@@ -422,11 +425,15 @@ impl App {
             print_running,
             self.state.system.prefs.sleep_during_print,
         ) && !self.probe_notice_shown()
-            && !self.view.settings.calibration.active();
+            && !self.view.settings.calibration.active()
+            && !self.bed_screws_awake();
         if !can_sleep {
             self.sys.active_at = now;
         }
-        if self.view.standby && (!can_sleep || minutes == 0) && (!self.sys.held_standby || self.probe_notice_shown()) {
+        if self.view.standby
+            && (!can_sleep || minutes == 0)
+            && (!self.sys.held_standby || self.probe_notice_shown() || self.bed_screws_awake())
+        {
             self.view.standby = false;
             self.sys.caselight_sleep_pending = false;
             self.sys.active_at = now;
@@ -820,6 +827,7 @@ impl App {
                 local.timelapse = None;
                 local.choose = None;
                 local.mesh_keypad = None;
+                local.bed_screws.open = false;
             }
             Act::TimeZone => {
                 let Some(info) = &self.state.system.time_zone.info else { return };
@@ -900,6 +908,11 @@ impl App {
             Act::FinishLight(on) => {
                 if self.state.printer.klippy == Klippy::Ready {
                     self.send(commands::vo_switch("vo_finish_light", on));
+                }
+            }
+            Act::PolarCoolerAttached(on) => {
+                if self.state.printer.klippy == Klippy::Ready {
+                    self.send(commands::vo_switch("vo_polar_cooler_attached", on));
                 }
             }
             Act::BoxRunout(mode) => {
@@ -1085,6 +1098,7 @@ impl App {
                 }
             }
             Act::Back => {
+                local.bed_screws.open = false;
                 local.edit = None;
                 local.time_zone = None;
                 local.timelapse = None;
@@ -1870,14 +1884,16 @@ mod tests {
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(false));
         app.settings_act(Act::FinishLight(false));
+        app.settings_act(Act::PolarCoolerAttached(false));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Type));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5);
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6);
         app.state.printer.klippy = Klippy::Shutdown;
         app.settings_act(Act::PlayTune);
         app.settings_act(Act::AlertLight(true));
         app.settings_act(Act::FinishLight(true));
+        app.settings_act(Act::PolarCoolerAttached(true));
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Pause));
-        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 5, "nothing while Klipper isn't ready");
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 6, "nothing while Klipper isn't ready");
     }
 
     #[test]

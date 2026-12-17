@@ -5,8 +5,8 @@ import { polarCoolerOffered, printChoiceCommand, printChoiceDefaults } from './p
 const POLAR = ['output_pin polar_cooler']
 
 describe('print dialog choices', () => {
-  it('offers the polar cooler only where its pin is defined and the operator says one is attached', () => {
-    expect(polarCoolerOffered(POLAR, {})).toBe(false)
+  it('offers the polar cooler where its pin is defined unless the operator says none is attached', () => {
+    expect(polarCoolerOffered(POLAR, {})).toBe(true)
     expect(polarCoolerOffered(POLAR, { vo_polar_cooler_attached: 0 })).toBe(false)
     expect(polarCoolerOffered(POLAR, { vo_polar_cooler_attached: 1 })).toBe(true)
     expect(polarCoolerOffered([], { vo_polar_cooler_attached: 1 })).toBe(false)

@@ -6,7 +6,7 @@ import { useBox } from '../state/box'
 import { usePrinter } from '../state/printer'
 import { ToolheadCard, ExtruderCard, ZOffsetCard, SpeedFlowCard, ToolsMenu } from '../components/control/Move'
 import { TemperatureChartCard, HeatersCard, TemperatureFansCard, SensorsCard, TempsActions } from '../components/control/Thermals'
-import { FansCard, PinsCard, LedsCard, PIN_TYPES, LED_TYPES, useOutputs } from '../components/control/Outputs'
+import { FansCard, PinsCard, LedsCard, LED_TYPES, useOutputs, usePins } from '../components/control/Outputs'
 import { MacrosActions, MacrosTab } from '../components/control/Macros'
 import { LimitsCard, RunoutCard, RetractCard } from '../components/control/Limits'
 import { DashboardPage, type PageDefinition, type GridDefinition } from '../dashboard'
@@ -45,7 +45,7 @@ export function ControlScreen() {
   const commands = usePrinter((state) => state.commands)
   const hasTools = box.managesTools && box.toolButtons.some(({ tool }) => commands.includes(`T${tool}`))
   const temperatureFans = usePrinter((state) => state.objects.some((object) => object.startsWith('temperature_fan ') && !object.slice(16).startsWith('_')))
-  const pins = useOutputs(PIN_TYPES).length > 0
+  const pins = usePins().length > 0
   const leds = useOutputs(LED_TYPES).length > 0
   const retract = usePrinter((state) => !!state.settings.firmware_retraction && !!state.status.firmware_retraction)
   const optional: Record<string, boolean> = { 'box-tools': hasTools, 'temperature-fans': temperatureFans, pins, leds, retract }

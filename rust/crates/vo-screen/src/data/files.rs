@@ -432,9 +432,17 @@ pub struct PrintChoice {
     pub polar_cooler: Option<bool>,
 }
 
-/// `polarCoolerOffered`: the printer has the cooler's pin and the operator says one is attached.
+/// `polarCoolerOffered`: the printer has the cooler's pin and Polar cooler attached is on.
 pub fn polar_cooler_offered(p: &super::printer::Printer) -> bool {
-    p.has("output_pin polar_cooler") && truthy(p.variable("vo_polar_cooler_attached"))
+    p.has("output_pin polar_cooler") && polar_cooler_attached(p)
+}
+
+/// Polar cooler attached (`vo_polar_cooler_attached`): on until the operator saves it off.
+pub fn polar_cooler_attached(p: &super::printer::Printer) -> bool {
+    match p.variable("vo_polar_cooler_attached") {
+        Value::Null => true,
+        v => truthy(v),
+    }
 }
 
 /// `printChoiceDefaults`: what the print does without a choice. The mesh is `vo_start_bed_mesh_profile`'s, and the

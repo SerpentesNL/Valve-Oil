@@ -3,7 +3,9 @@
 # Copyright (C) 2020-2025  Dmitry Butyugin <dmbutyugin@google.com>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import itertools, logging, math, os, time
+import array, itertools, logging, math, os, struct, time
+import chelper, vo_klippy
+import toolhead as toolhead_module
 from . import shaper_calibrate
 
 class TestAxis:
@@ -110,6 +112,14 @@ class SweepingVibrationsTestGenerator:
         self.test_sweeping_period = gcmd.get_float(
                 "SWEEPING_PERIOD", self.sweeping_period, minval=0.)
     def gen_test(self):
+        # Valve Oil: the same entries made by vo_klippy.so, kept as one array
+        vib = self.vibration_generator
+        test_seq = vo_klippy.generate_test(
+            vib.freq_start, vib.freq_end, vib.test_accel_per_hz,
+            vib.test_hz_per_sec, self.test_sweeping_accel,
+            self.test_sweeping_period)
+        if test_seq is not None:
+            return test_seq
         test_seq = self.vibration_generator.gen_test()
         accel_fraction = math.sqrt(2.0) * 0.125
         if self.test_sweeping_period:
@@ -150,6 +160,95 @@ def lookup_z_limits(configfile):
         max_z_accel = printer_config.get('max_accel')
     return max_z_velocity, max_z_accel
 
+# Valve Oil: the resonance test's moves planned by vo_klippy.so. Stock
+# run_test sends each of a sweep's tens of thousands of short moves through
+# the toolhead's lookahead. On the Max 4 that took about 13 s of a 15 s test
+# command near 135 Hz. Klippy reached the limit of its one core, the boards
+# ran out of steps, and the closed-loop motors slipped. The library appends
+# the same motion to the toolhead's trapq itself.
+
+# Test time planned in one call. Between calls the toolhead pauses while its
+# queue is full, as it does between moves.
+NATIVE_APPEND_TIME = 0.100
+NATIVE_STOPPED = ("Klipper fell behind during the resonance test, so it"
+                  " stopped the toolhead. The test can be run again.")
+
+class NativeSweep:
+    def __init__(self, ffi, lib, toolhead, test_seq, start_pos, direction,
+                 end_accel):
+        self.ffi, self.lib = ffi, lib
+        self.direction = list(direction)
+        # The library reads the sequence in place, so it's kept here. A
+        # sequence vo_klippy.so made is one already, and one pack is faster
+        # than filling an array a value at a time.
+        count = len(test_seq)
+        if isinstance(test_seq, vo_klippy.TestSeq):
+            self.seq = test_seq.flat
+        else:
+            self.seq = array.array('d')
+            self.seq.frombytes(struct.pack(
+                '%dd' % (3 * count,),
+                *itertools.chain.from_iterable(test_seq)))
+        self.seq_buf = ffi.from_buffer("double[]", self.seq)
+        nbytes = lib.vo_sweep_bytes()
+        # uint64_t for 8-byte alignment
+        self.state = ffi.new("uint64_t[]", (nbytes + 7) // 8)
+        args = self.args = ffi.new("struct vo_sweep_args *")
+        args.seq = self.seq_buf
+        args.count = count
+        args.start_pos = list(start_pos)
+        args.dir = self.direction
+        args.end_accel = end_accel
+        self.bounds = ffi.new("struct vo_sweep_bounds *")
+        self.out = ffi.new("struct vo_sweep_out *")
+        self.stop_out = ffi.new("struct vo_sweep_out *")
+        res = lib.vo_sweep_init(self.state, nbytes, args, self.bounds)
+        if res < 0:
+            raise ValueError("vo_sweep_init returned %d" % (res,))
+        # Stock run_test's max_accel and max_velocity. A stop the toolhead
+        # asks for is as hard as the test's hardest acceleration, and no
+        # harder. The bounds' max_accel also counts the final stop at the
+        # printer's own acceleration.
+        self.test_accel = self.bounds.test_accel
+        self.max_velocity = self.bounds.max_v
+        self.stop_accel = self.test_accel
+        # chelper's trapq_append and the toolhead's trapq cross from
+        # chelper's FFI to vo_klippy's as addresses. The toolhead keeps its
+        # trapq for the life of the printer.
+        ffi_main, ffi_lib = chelper.get_ffi()
+        self.append_fn = ffi.cast("vo_trapq_append_fn", int(ffi_main.cast(
+            "uintptr_t", ffi_lib.trapq_append)))
+        self.tq = ffi.cast("void *", int(ffi_main.cast(
+            "uintptr_t", toolhead.get_trapq())))
+    # Raises the kinematics' error when the test, or a stop the toolhead
+    # makes during it, would leave the axis limits. Stock finds that only
+    # at the move that leaves them, partway through the test.
+    def check_range(self, toolhead, tpos, speed):
+        b = self.bounds
+        stop_d = 0.
+        if self.stop_accel > 0.:
+            stop_d = b.max_v**2 / (2. * self.stop_accel)
+        widen = [stop_d * abs(d) for d in self.direction]
+        for corner in ([b.min_pos[i] - widen[i] for i in range(3)],
+                       [b.max_pos[i] + widen[i] for i in range(3)]):
+            move = toolhead_module.Move(toolhead, tpos,
+                                        corner + list(tpos[3:]), speed)
+            if move.is_kinematic_move:
+                toolhead.kin.check_move(move)
+    # Appends a stop from wherever the appended motion ends, for the
+    # toolhead's begin_planned_motion
+    def stop(self, toolhead):
+        out = self.out
+        if out.done or abs(out.end_v) < 0.000001:
+            return None
+        stop_out = self.stop_out
+        res = self.lib.vo_sweep_stop(self.state, self.tq, self.append_fn,
+                                     toolhead.print_time, self.stop_accel,
+                                     stop_out)
+        if res < 0:
+            raise RuntimeError("vo_sweep_stop returned %d" % (res,))
+        return stop_out.end_time, tuple(stop_out.end_pos)
+
 class ResonanceTestExecutor:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -171,13 +270,20 @@ class ResonanceTestExecutor:
         old_max_velocity = toolhead_info['max_velocity']
         old_max_accel = toolhead_info['max_accel']
         old_minimum_cruise_ratio = toolhead_info['minimum_cruise_ratio']
-        max_accel = max([abs(a) for _, a, _ in test_seq])
-        max_velocity = 0.
-        last_v = last_t = 0.
-        for next_t, accel, freq in test_seq:
-            v = last_v + accel * (next_t - last_t)
-            max_velocity = max(max_velocity, abs(v))
-            last_t, last_v = next_t, v
+        # Valve Oil: checked before anything changes. The library works out
+        # the test's largest acceleration and speed with its plan.
+        native = self._native_sweep(test_seq, axis, toolhead, tpos,
+                                    old_max_accel, old_max_velocity)
+        if native is not None:
+            max_accel, max_velocity = native.test_accel, native.max_velocity
+        else:
+            max_accel = max([abs(a) for _, a, _ in test_seq])
+            max_velocity = 0.
+            last_v = last_t = 0.
+            for next_t, accel, freq in test_seq:
+                v = last_v + accel * (next_t - last_t)
+                max_velocity = max(max_velocity, abs(v))
+                last_t, last_v = next_t, v
         if axis.get_dir()[2]:
             max_z_velocity, max_z_accel = lookup_z_limits(configfile)
             error_msg = ""
@@ -204,6 +310,15 @@ class ResonanceTestExecutor:
             gcmd.respond_info("Disabled [input_shaper] for resonance testing")
         else:
             input_shaper = None
+        native_error = None
+        if (native is not None and toolhead.get_max_velocity()[1]
+                < native.test_accel):
+            # SET_VELOCITY_LIMIT lowered the test's acceleration
+            native = None
+        if native is not None:
+            native_error = self._run_native(native, toolhead, gcmd)
+            # The library ran the whole test, its stop included
+            test_seq = ()
         last_v = last_t = last_freq = 0.
         for next_t, accel, freq in test_seq:
             t_seg = next_t - last_t
@@ -264,6 +379,76 @@ class ResonanceTestExecutor:
         if input_shaper is not None:
             input_shaper.enable_shaping()
             gcmd.respond_info("Re-enabled [input_shaper]")
+        # Valve Oil: raised once the limits and input shaper are restored.
+        # Stock's errors during the test leave them as the test set them.
+        if native_error is not None:
+            raise gcmd.error(native_error)
+    # Valve Oil: a NativeSweep for the test, or None for the stock loop.
+    # The stock loop runs without the library or the toolhead's planned
+    # motion, for a test along Z, and for a test whose acceleration QIDI's
+    # acceleration cap would lower (stock's moves then differ from the
+    # test's).
+    def _native_sweep(self, test_seq, axis, toolhead, tpos, end_accel,
+                      speed):
+        direction = list(axis.get_dir())
+        if len(direction) != 3 or direction[2]:
+            return None
+        if not callable(getattr(toolhead, 'begin_planned_motion', None)):
+            return None
+        loaded = vo_klippy.get_lib()
+        if loaded is None:
+            return None
+        ffi, lib = loaded
+        try:
+            sweep = NativeSweep(ffi, lib, toolhead, test_seq, tpos[:3],
+                                direction, end_accel)
+        except Exception:
+            logging.exception("resonance_tester: vo_klippy can't plan this"
+                              " test; using the Python moves")
+            return None
+        cap = getattr(toolhead, 'max_accel_cap', None)
+        if cap is not None and sweep.test_accel > cap:
+            return None
+        sweep.check_range(toolhead, tpos, speed)
+        return sweep
+    # Valve Oil: runs the test's motion from vo_klippy.so. Returns None, or
+    # the error to raise once the limits are restored.
+    def _run_native(self, sweep, toolhead, gcmd):
+        reactor = self.printer.get_reactor()
+        lib, state, out = sweep.lib, sweep.state, sweep.out
+        tq, append_fn = sweep.tq, sweep.append_fn
+        error = None
+        toolhead.begin_planned_motion(lambda: sweep.stop(toolhead))
+        try:
+            while not out.done and toolhead.planned_motion_active():
+                res = lib.vo_sweep_append(state, tq, append_fn,
+                                          toolhead.print_time,
+                                          NATIVE_APPEND_TIME, out)
+                if res < 0:
+                    logging.error("resonance_tester: vo_sweep_append"
+                                  " returned %d", res)
+                    error = ("Klipper couldn't plan the resonance test's"
+                             " moves (error %d), so it stopped the toolhead."
+                             % (res,))
+                    break
+                may_pause = toolhead.note_planned_motion(out.end_time,
+                                                         tuple(out.end_pos))
+                if out.new_hz and toolhead.planned_motion_active():
+                    freq = out.freq
+                    if self.on_frequency is not None:
+                        self.on_frequency(freq)
+                    gcmd.respond_info("Testing frequency %.0f Hz" % (freq,))
+                    # Stock's pause, skipped while the toolhead primes its
+                    # queue, where it would stop the motion
+                    if may_pause:
+                        reactor.pause(reactor.monotonic() + 0.01)
+        finally:
+            toolhead.end_planned_motion()
+        if error is None and not out.done:
+            logging.warning("resonance_tester: the toolhead stopped the test"
+                            " at print time %.3f", toolhead.print_time)
+            error = NATIVE_STOPPED
+        return error
 
 class ResonanceTester:
     def __init__(self, config):
