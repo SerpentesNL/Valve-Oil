@@ -700,7 +700,6 @@ const handlers = {
     VO_RESET_TOOL_MAPPINGS: 'Restore T0 → 1A, T1 → 1B, …',
   }),
   'machine.proc_stats': () => procStats(true),
-  'server.files.get_directory': () => ({ dirs: [], files: [], disk_usage: { total: 7.2e9, used: 3.1e9, free: 4.1e9 }, root_info: { name: 'gcodes', permissions: 'rw' } }),
   'printer.print.start': (p) => {
     if (state.status.print_stats.state === 'printing') throw rpcError('Printer is busy')
     set('print_stats', { filename: p.filename, state: 'printing', print_duration: 0, total_duration: 0, message: '', info: { current_layer: 1, total_layer: 240 } })
