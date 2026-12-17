@@ -122,3 +122,15 @@ it('spreads reconnect delays and tries at once when the page is shown or back on
   expect(states.at(-1)).toBe('connecting')
   random.mockRestore()
 })
+
+it('uses ?moonraker= only in development builds', async () => {
+  vi.stubGlobal('location', { origin: 'http://printer.test', search: '?moonraker=other.test:7125' })
+  const { resolveMoonrakerOrigin } = await import('./client')
+  expect(resolveMoonrakerOrigin()).toBe('http://other.test:7125')
+  vi.stubEnv('DEV', false)
+  try {
+    expect(resolveMoonrakerOrigin()).toBe('http://printer.test')
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
