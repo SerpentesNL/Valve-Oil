@@ -276,6 +276,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &FilesView) {
     if n == 0 {
         let msg = if let Some(e) = &s.files.error {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("A mappa nem nyílt meg. {e}"),
                 crate::data::i18n::Language::English => format!("Couldn’t open this folder: {e}"),
                 crate::data::i18n::Language::Russian => format!("Не удалось открыть папку: {e}"),
             }
@@ -519,6 +520,9 @@ fn picture(
 fn folder_line(s: &State, e: &Entry) -> String {
     if e.modified > 0.0 {
         match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Mappa · módosítva {}", format::ago(e.modified, s.now, s.language()))
+            }
             crate::data::i18n::Language::English => {
                 format!("Folder · changed {}", format::ago(e.modified, s.now, s.language()))
             }

@@ -1,0 +1,801 @@
+{
+  "general": {
+    "title": "Általános",
+    "printer_name": "Nyomtató neve",
+    "printer_name_sub": "A felső sávban és a böngészőlapokon segít megkülönböztetni a nyomtatókat.",
+    "time_zone": "Időzóna",
+    "time_zone_sub": "A gép órája, az érintőkijelző és a frissítési időszak is ezt használja.",
+    "time_zone_sub_clock": "A gép órája, az érintőkijelző és a frissítési időszak is ezt használja. A nyomtatón most {{time}} van.",
+    "time_zone_use": "{{zone}} használata",
+    "time_zone_error": "Nem sikerült beállítani az időzónát: {{error}}",
+    "color": "Szín",
+    "color_sub": "A nyomtató oldalain és lapikonján használt kiemelőszín. A gép tárolja.",
+    "color_default": "Alapértelmezett",
+    "palette": "Javasolt színek",
+    "palette_colors": {
+      "orange": "Narancs",
+      "red": "Piros",
+      "teal": "Türkiz",
+      "blue": "Kék",
+      "purple": "Lila",
+      "green": "Zöld",
+      "pink": "Rózsaszín",
+      "slate": "Palaszürke"
+    },
+    "icon": "Ikon",
+    "icon_sub": "Legfeljebb {{size}} méretű SVG. Bal felül és a böngészőlapokon a Valve Oil logója helyén látszik. A gép tárolja.",
+    "icon_upload": "SVG feltöltése",
+    "icon_preview": "Lapikon",
+    "icon_not_svg": "{{name}} nem SVG-fájl.",
+    "icon_too_large": "{{name}} nagyobb ennél: {{size}}.",
+    "icon_unreadable": "{{name}} nem jeleníthető meg SVG-képként.",
+    "language": "Nyelv",
+    "language_sub": "Ez a böngésző tárolja. A géptől érkező üzenetek angolul maradnak.",
+    "language_auto": "Böngésző nyelve ({{name}})",
+    "clock": "Óra",
+    "clock_sub": "A Valve Oil webes felülete, az érintőkijelző és a Fluidd is ezt használja.",
+    "clock_zone": "Időzóna szerint ({{example}})",
+    "clock_12": "12 órás ({{example}})",
+    "clock_24": "24 órás ({{example}})",
+    "clock_error": "Az óra beállítása sikertelen: {{error}}",
+    "theme": "Téma",
+    "theme_sub": "Ez a böngésző jegyzi meg.",
+    "theme_dark": "Sötét",
+    "theme_light": "Világos",
+    "confirm_estop": "Megerősítés kérése vészleállítás előtt",
+    "warnings": "Figyelmeztetések",
+    "warnings_footer": "A Fluidd is használja és megjeleníti ezeket a figyelmeztetéseket.",
+    "warn_cpu": "Figyelmeztetés a CPU teljesítményének korlátozásakor",
+    "warn_cpu_sub": "A CPU lassulása nyomtatási hibát okozhat.",
+    "warn_drivers": "Figyelmeztetés motorvezérlő túlmelegedésekor",
+    "warn_drivers_sub": "Csak Trinamic meghajtók.",
+    "reset": "Valve Oil UI alaphelyzetbe állítása",
+    "reset_sub": "Visszaállítja a felület saját beállításait, köztük a témát, a böngészőben és a nyomtatón mentett választásokat. A nyomtató neve, színe, ikonja, valamint a Fluidd beállításai, kamerái és előbeállításai megmaradnak.",
+    "reset_button": "Visszaállítás",
+    "reset_confirm": "Visszaállítod a Valve Oil felület alapértékeit a böngészőben és a nyomtatón? A Fluidd beállításai megmaradnak."
+  },
+  "sections": {
+    "general": {
+      "label": "Általános",
+      "sub": "Név, időzóna, téma, figyelmeztetések"
+    },
+    "printer": {
+      "label": "Nyomtató",
+      "sub": "Nyomtatás indítása, biztonsági ellenőrzések, QIDI Box"
+    },
+    "toolhead": {
+      "label": "Nyomtatófej",
+      "sub": "Lépések, sebességek, tengelyek"
+    },
+    "cameras": {
+      "label": "Kamerák",
+      "sub": "Kamerák felvétele, módosítása, törlése"
+    },
+    "presets": {
+      "label": "Hőmérsékletprofilok",
+      "sub": "Célértékek anyagonként"
+    },
+    "files": {
+      "label": "Fájlok és szerkesztő",
+      "sub": "Rendezés, húzás, szerkesztő"
+    },
+    "gcode_preview": {
+      "label": "G-kód előnézet",
+      "sub": "Vonalszélesség, tükrözés, betöltés"
+    },
+    "timelapse": {
+      "label": "Timelapse",
+      "sub": "Kamera, parkolás, videókészítés"
+    },
+    "addons": {
+      "label": "Bővítmények",
+      "sub": "Távoli elérés és hálózat"
+    },
+    "network": {
+      "label": "Hálózat",
+      "sub": "Wi-Fi és Ethernet"
+    },
+    "touchscreen": {
+      "label": "Érintőkijelző",
+      "sub": "Alkalmazás, fényerő, alvás"
+    },
+    "password": {
+      "label": "Jelszó",
+      "sub": "A nyomtató qidi jelszava"
+    },
+    "klipper": {
+      "label": "Klipper",
+      "sub": "QIDI vagy Valve Oil Klipper"
+    },
+    "about": {
+      "label": "Névjegy",
+      "sub": "Verziók"
+    }
+  },
+  "screen": {
+    "title": "Beállítások",
+    "back": "Vissza a beállításokhoz",
+    "sections": "Beállítási csoportok",
+    "waiting": "Várakozás a Moonrakerre…",
+    "valve_oil_sub": "Frissítések és automatizálás",
+    "summary_release": "Valve Oil {{release}}",
+    "summary_release_auto_on": "Valve Oil {{release}}, automatikus frissítés be",
+    "summary_release_auto_off": "Valve Oil {{release}}, automatikus frissítés ki",
+    "summary_auto_on": "automatikus frissítés be",
+    "summary_auto_off": "automatikus frissítés ki",
+    "update_waiting": "Frissítés vár"
+  },
+  "common": {
+    "shared_with_fluidd": "Közös a Fluidddel. Az itteni változás ott is megjelenik.",
+    "managed_by_config": "A Moonraker beállításai vezérlik",
+    "edit_named": "{{name}} szerkesztése",
+    "remove_named": "{{name}} eltávolítása",
+    "add_value": "Érték hozzáadása",
+    "add_to": "Hozzáadás · {{label}}"
+  },
+  "toolhead": {
+    "moves": "Mozgások",
+    "distances": "Fejmozgatás lépésközei",
+    "distances_sub": "Választható lépésközök mm-ben. Legfeljebb hat.",
+    "distances_label": "fejmozgatás lépésközei",
+    "move_length": "Alapértelmezett lépéshossz",
+    "xy_speed": "Alap XY-sebesség",
+    "z_speed": "Alap Z-sebesség",
+    "gcode_coords": "G-kód koordinátái",
+    "gcode_coords_sub": "A G-kód szerinti helyzet mutatása a fej helyzete helyett.",
+    "invert_x": "X vezérlés megfordítása",
+    "invert_y": "Y vezérlés megfordítása",
+    "invert_z": "Z vezérlés megfordítása",
+    "extruder": "Extruder",
+    "extrude_length": "Alap adagolási hossz",
+    "extrude_speed": "Alap adagolási sebesség",
+    "z_offset": "Z-eltolás",
+    "z_adjust": "Z-állítás lépései",
+    "z_adjust_sub": "Z-eltolás lépésközei mm-ben. Legfeljebb hat.",
+    "confirmations": "Megerősítések és súgók",
+    "force_move": "Megerősítés kérése a FORCE_MOVE aktiválásakor",
+    "manual_probe": "Kézi mérés ablakának automatikus megnyitása",
+    "manual_probe_sub": "Segédablak kézi mérés közben.",
+    "bed_screws": "Asztalcsavar-beállító ablak automatikus megnyitása",
+    "bed_screws_sub": "Segédablak a BED_SCREWS_ADJUST futása alatt.",
+    "screws_tilt": "Dőlésbeállító ablak automatikus megnyitása",
+    "screws_tilt_sub": "Segédablak a SCREWS_TILT_CALCULATE után."
+  },
+  "files": {
+    "browser": "Fájlböngésző",
+    "sort_order": "Szöveges rendezés",
+    "sort_order_sub": "Fájlnevek rendezése szövegként, kezdőszám vagy verziószám szerint.",
+    "sort_default": "Alapértelmezett",
+    "sort_numeric": "Számelőtag",
+    "sort_version": "Verzió",
+    "drag_drop": "Fájlok és mappák húzása",
+    "drag_drop_sub": "Fájlok áthelyezése mappára húzással.",
+    "editor": "Fájlszerkesztő",
+    "confirm_close": "Megerősítés kérése mentetlen módosítások bezárásakor",
+    "auto_edit": "Szerkesztésre megnyíló fájlkiterjesztések",
+    "add_extension": "Kiterjesztés hozzáadása"
+  },
+  "gcode_preview": {
+    "extrusion_width": "Adagolási vonal szélessége",
+    "move_width": "Mozgásvonal szélessége",
+    "retraction_icon": "Visszahúzás ikonjának mérete",
+    "min_layer_height": "Alap minimális rétegmagasság",
+    "flip_h": "Vízszintes tükrözés",
+    "flip_v": "Függőleges tükrözés",
+    "draw_origin": "Origó megjelenítése",
+    "draw_background": "Háttér megjelenítése",
+    "show_animations": "Animációk megjelenítése",
+    "auto_load": "Fájl automatikus betöltése nyomtatás kezdetén",
+    "auto_load_mobile": "Fájl automatikus betöltése mobilon",
+    "auto_follow": "Haladás automatikus követése betöltéskor",
+    "hide_bounding_box": "Határolókeret elrejtése egyetlen tárgy nyomtatásakor"
+  },
+  "cameras": {
+    "title": "Kamerák",
+    "add": "Kamera hozzáadása",
+    "edit": "Kamera szerkesztése",
+    "remove": "Kamera eltávolítása",
+    "footer": "A kamerákat a Moonraker tárolja, így a Fluidd és a szeletelők ugyanazokat mutatják.",
+    "empty": "Még nincs kamera.",
+    "remove_confirm": "Eltávolítod ezt a kamerát: {{name}}?",
+    "enable": "Engedélyezés",
+    "name": "Név",
+    "stream_type": "Közvetítés típusa",
+    "stream_url": "Élőkép URL-je",
+    "snapshot_url": "Pillanatkép URL-je",
+    "fps": "Cél FPS",
+    "fps_idle": "Háttérben használt FPS",
+    "aspect": "Képarány",
+    "aspect_sub": "[szélesség : magasság]",
+    "rotate": "Elforgatás",
+    "rotate_none": "Nincs",
+    "flip_h": "Vízszintes tükrözés",
+    "flip_v": "Függőleges tükrözés",
+    "preview": "Előnézet",
+    "preview_title": "Kamera előnézete",
+    "no_answer": "A kamera ezen a címen nem válaszolt.",
+    "cant_preview": "Ezt a közvetítést a Valve Oil nem tudja megjeleníteni. A Fluiddben látható.",
+    "error": {
+      "name_required": "Adj meg egy nevet.",
+      "name_taken": "Már van ilyen nevű kamera.",
+      "stream_required": "Add meg az élőkép címét.",
+      "snapshot_required": "Add meg a pillanatkép címét.",
+      "fps_required": "Adj meg cél FPS-t.",
+      "aspect_invalid": "A képarányt szélesség:magasság formában add meg, például 16:9."
+    },
+    "service": {
+      "mjpeg_adaptive": "Adaptív MJPEG",
+      "mjpeg": "MJPEG élőkép",
+      "uv4l": "UV4L-MJPEG élőkép",
+      "hls": "HLS élőkép",
+      "ip": "IP-kamera",
+      "iframe": "HTTP-oldal"
+    }
+  },
+  "presets": {
+    "title": "Hőmérsékletprofilok",
+    "nozzle": "Fúvóka",
+    "bed": "Asztal",
+    "aux_fan": "Segédventilátor",
+    "box_heater": "Box {{n}} fűtése",
+    "add": "Profil hozzáadása",
+    "edit": "Profil szerkesztése",
+    "remove": "Profil eltávolítása",
+    "footer": "Közös a Fluidddel. A Vezérlés előbeállításai megadják a célértékeket, majd elküldik a hozzájuk tartozó G-kódot.",
+    "empty": "Még nincs előbeállítás. Adj hozzá egyet minden anyaghoz, például PLA-hoz és PETG-hez.",
+    "remove_confirm": "Eltávolítod ezt az előbeállítást: {{name}}?",
+    "sets_nothing": "Nem állít be semmit",
+    "move_up": "Feljebb",
+    "move_down": "Lejjebb",
+    "move_up_named": "{{name}} feljebb",
+    "move_down_named": "{{name}} lejjebb",
+    "name": "Profilnév",
+    "targets": "Jelöld be az alkalmazandó célértékeket",
+    "not_on_printer": "Ezen a gépen nincs",
+    "target_named": "{{name}} célértéke",
+    "speed_named": "{{name}} sebessége",
+    "gcode": "Célértékek után küldendő G-kód (opcionális)"
+  },
+  "timelapse": {
+    "title": "Timelapse",
+    "read_failed": "A timelapse beállításai nem olvashatók.",
+    "footer": "Közös a Fluidddel. A videókat a nyomtatón futó moonraker-timelapse készíti.",
+    "enabled": "Engedélyezve",
+    "camera": "Kamera",
+    "default_camera": "Alapértelmezett kamera",
+    "mode": "Mód",
+    "mode_sub": "A rétegmakró rétegenként, a Hyperlapse néhány másodpercenként készít képet.",
+    "mode_layermacro": "Rétegmakró",
+    "mode_hyperlapse": "Hyperlapse",
+    "hyperlapse_cycle": "Hyperlapse időköz",
+    "delay_compensation": "Késés kompenzálása",
+    "delay_compensation_sub": "A kamerakép késése a nyomtatóhoz képest.",
+    "verbose_gcode": "Részletes G-kód",
+    "parking": "Fej parkolása",
+    "park_head": "Fej parkolása",
+    "park_head_sub": "Minden felvételhez félreállítja a fejet.",
+    "park_position": "Parkolóhely",
+    "park_x": "Parkolási X",
+    "park_y": "Parkolási Y",
+    "park_z_hop": "Z-emelés parkoláskor",
+    "park_speed": "Parkolási sebesség",
+    "park_time": "Parkolási idő",
+    "fw_retract": "Firmware-es visszahúzás",
+    "retract_distance": "Visszahúzás hossza",
+    "retract_speed": "Visszahúzás sebessége",
+    "extrude_distance": "Visszatöltés hossza",
+    "extrude_speed": "Visszatöltés sebessége",
+    "render": "Videókészítés beállításai",
+    "autorender": "Automatikus videókészítés",
+    "autorender_sub": "Nyomtatás végén elkészíti a videót.",
+    "variable_fps": "Változó képkockasebesség",
+    "variable_fps_sub": "A képkockasebességet a kívánt videóhosszhoz igazítja.",
+    "target_length": "Célhossz",
+    "min_fps": "Min. képkockasebesség",
+    "max_fps": "Max. képkockasebesség",
+    "output_fps": "Kimeneti képkockasebesség",
+    "crf": "Állandó minőségi tényező",
+    "crf_sub": "Kisebb értéknél jobb minőség és nagyobb fájl.",
+    "duplicate_frames": "Utolsó képkockák ismétlése",
+    "thumbnail": "Bélyegkép készítése",
+    "save_frames": "Képkockák mentése",
+    "save_frames_sub": "A videó mellett ZIP-ben megőrzi a képkockákat.",
+    "park": {
+      "front_left": "Bal elöl",
+      "front_right": "Jobb elöl",
+      "center": "Középen",
+      "back_left": "Bal hátul",
+      "back_right": "Jobb hátul",
+      "x_only": "Csak X mozgatása",
+      "y_only": "Csak Y mozgatása",
+      "custom": "Egyéni"
+    }
+  },
+  "about": {
+    "title": "Verzióadatok",
+    "dev_build": "Fejlesztői verzió",
+    "dev_build_n": "Fejlesztői kiadás {{n}}",
+    "qidi_firmware": "QIDI firmware",
+    "host_name": "Gépnév",
+    "unknown": "Ismeretlen",
+    "updates": "Valve Oil-frissítések",
+    "github": "Valve Oil a GitHubon",
+    "open_fluidd": "Fluidd megnyitása"
+  },
+  "addons": {
+    "title": "Bővítmények",
+    "unavailable": "Ezen a gépen nem érhetők el bővítmények.",
+    "loading": "Bővítmények betöltése…",
+    "none": "Ehhez a nyomtatóhoz nincs felajánlott bővítmény.",
+    "not_connected": "Nincs kapcsolat a nyomtatóval",
+    "invalid_response": "Érvénytelen válasz",
+    "state": {
+      "installed": "Telepítve",
+      "update_available": "Frissítés érhető el",
+      "foreign": "A Valve Oilon kívül telepítve",
+      "not_installed": "Nincs telepítve"
+    },
+    "button": {
+      "install": "Telepítés",
+      "update": "Frissítés",
+      "remove": "Eltávolítás",
+      "relink": "Párosítás újrakezdése"
+    },
+    "job": {
+      "install": {
+        "running": "{{name}} telepítése…",
+        "succeeded": "{{name}} telepítve",
+        "failed": "{{name}} telepítése sikertelen"
+      },
+      "update": {
+        "running": "{{name}} frissítése…",
+        "succeeded": "{{name}} frissítve",
+        "failed": "{{name}} frissítése sikertelen"
+      },
+      "remove": {
+        "running": "{{name}} eltávolítása…",
+        "succeeded": "{{name}} eltávolítva",
+        "failed": "{{name}} eltávolítása sikertelen"
+      },
+      "relink": {
+        "running": "{{name}} újraindítása párosításhoz…",
+        "succeeded": "{{name}} párosítható",
+        "failed": "{{name}} újraindítása párosításhoz sikertelen"
+      }
+    },
+    "version": "Verzió {{version}}",
+    "version_update": "Verzió: {{installed}}, elérhető: {{available}}",
+    "remove_confirm": "Eltávolítod a nyomtatóról ezt: {{name}}?",
+    "website": "{{name}} weboldala",
+    "blocked": "Előbb távolítsd el ezt: {{names}}. Csak egy távoli elérési bővítmény telepíthető.",
+    "printer_busy": "Nyomtatáson és kalibráláson kívül érhető el",
+    "foreign_notice": "A(z) {{name}} telepítése a Valve Oilon kívül történt, így itt nem frissíthető és nem távolítható el.",
+    "show_log": "Napló megjelenítése",
+    "hide_log": "Napló elrejtése",
+    "panel": {
+      "service": "Szolgáltatás",
+      "service_state": {
+        "active": "Fut",
+        "activating": "Indul",
+        "failed": "Sikertelen",
+        "inactive": "Leállítva",
+        "unknown": "Ismeretlen"
+      },
+      "linked": "Párosítva",
+      "not_linked": "Nincs párosítva",
+      "account": "Fiók",
+      "address": "Cím",
+      "octo": {
+        "no_code": "Az OctoEverywhere nem adott párosító kódot.",
+        "connected": "Csatlakozva",
+        "not_connected": "Nincs kapcsolat",
+        "dashboard": "Áttekintés",
+        "link_account": "Fiók összekapcsolása",
+        "show_code": "Párosító kód megjelenítése",
+        "enter_code": "A kódot itt add meg: {{url}}",
+        "expires": "Lejárat: {{time}}"
+      },
+      "obico": {
+        "unlink_title": "Obico leválasztása",
+        "unlink_body": "Leválasztod a nyomtatót az Obico-fiókról? Az Obico újraindul és párosításra vár.",
+        "unlink": "Leválasztás",
+        "server": "Kiszolgáló",
+        "change": "Módosítás",
+        "open": "Obico megnyitása",
+        "link_cloud": "A párosításhoz adj hozzá nyomtatót az Obico alkalmazásban vagy az app.obico.io oldalon.",
+        "link_self": "A párosításhoz adj hozzá nyomtatót az Obico-kiszolgálódon.",
+        "step_device": "Eszközként válaszd a „Generic Klipper - Self Installed” lehetőséget.",
+        "step_manual": "Válaszd a „Switch to Manual Linking” lehetőséget.",
+        "step_code": "Írd be a fenti kódot.",
+        "waiting_code": "Várakozás az Obico párosító kódjára…",
+        "stopped": "Az Obico már nem vár párosításra. Indítsd újra a párosítást.",
+        "server_title": "Obico-kiszolgáló",
+        "use_server": "Ezt használom",
+        "change_note": "Kiszolgálóváltáskor a nyomtató leválik. Az Obico újraindulása után párosítsd újra.",
+        "own_server": "Saját Obico-kiszolgáló",
+        "server_invalid": "Adj meg HTTP- vagy HTTPS-címet, például http://192.168.1.10:3334."
+      },
+      "tailscale": {
+        "state": {
+          "running": "Csatlakozva",
+          "starting": "Indul",
+          "needs_login": "Nincs bejelentkezve",
+          "needs_approval": "Jóváhagyásra vár",
+          "stopped": "Nincs kapcsolat"
+        },
+        "logout_title": "Kijelentkezés a Tailscale-ből",
+        "logout_body": "Kijelentkezteted a nyomtatót a Tailscale-ből? Új bejelentkezésig kilép a hálózatodból.",
+        "logout": "Kijelentkezés",
+        "tailnet": "Tailnet",
+        "name": "Név",
+        "key_expiry": "Bejelentkezés lejárata",
+        "reach": "A tailnet eszközei a fenti néven vagy címen elérik a Valve Oil felületét és más szolgáltatásokat, például az SSH-t is.",
+        "needs_approval": "A nyomtató jóváhagyásra vár a tailnet kezelőfelületén a login.tailscale.com oldalon.",
+        "login_url_hint": "Nyisd meg a címet bármely eszközön és jelentkezz be a Tailscale-be a nyomtató hozzáadásához.",
+        "login_hint": "Jelentkezz be a nyomtató tailnethez adásához.",
+        "sign_in": "Tailscale-bejelentkezés",
+        "new_link": "Új hivatkozás",
+        "log_in": "Bejelentkezés",
+        "connect": "Csatlakozás"
+      },
+      "zerotier": {
+        "state": {
+          "ok": "Csatlakozva",
+          "requesting_configuration": "Csatlakozás folyamatban",
+          "access_denied": "Jóváhagyásra vár",
+          "not_found": "A hálózat nem található",
+          "port_error": "A hálózati csatoló létrehozása sikertelen",
+          "client_too_old": "A ZeroTier túl régi ehhez a hálózathoz",
+          "authentication_required": "Böngészős bejelentkezés szükséges"
+        },
+        "message_ok": "A hálózat eszközei a fenti címen elérik a Valve Oil felületét és más szolgáltatásokat, például az SSH-t is.",
+        "message_access_denied": "Jóváhagyásra vár. A my.zerotier.com oldalon a hálózat tagjai között engedélyezd ezt a csomópontot: {{node}}.",
+        "message_not_found": "Nincs ilyen azonosítójú ZeroTier-hálózat. Ellenőrizd az azonosítót, lépj ki, majd csatlakozz a megfelelő hálózathoz.",
+        "message_authentication_required": "A hálózat böngészős bejelentkezést kér, amit a gép nem tud elvégezni. A nyomtató használatához ezen a hálózaton ki kell kapcsolni az SSO-t.",
+        "leave_title": "Kilépés a ZeroTier-hálózatból",
+        "leave_body": "Kilépsz innen: {{name}}? A hálózat eszközei az újracsatlakozásig nem érik el a nyomtatót.",
+        "leave": "Kilépés",
+        "online": "Elérhető",
+        "offline": "Nincs kapcsolat",
+        "node_id": "Csomópont-azonosító",
+        "no_networks": "A gép nincs ZeroTier-hálózaton. Add meg a kívánt hálózat azonosítóját.",
+        "network": "Hálózat",
+        "status": "Állapot",
+        "network_id": "Hálózati azonosító",
+        "join": "Csatlakozás",
+        "id_invalid": "A hálózati azonosító 16 karakterből áll (0–9 és a–f).",
+        "id_hint": "Add meg a hálózat 16 karakteres azonosítóját a my.zerotier.com oldalról."
+      }
+    }
+  },
+  "touchscreen": {
+    "title": "Érintőkijelző",
+    "loading": "Az érintőkijelző alkalmazásának lekérdezése…",
+    "unavailable": "A Valve Oil állapotszolgáltatása nem válaszol, így a kijelzőn futó alkalmazás ismeretlen.",
+    "not_reported": "Ez a változat nem tartalmazza a VO-kijelzőt. Az alkalmazás kiválasztásához frissítsd a Valve Oilt.",
+    "name": {
+      "valve_oil": "VO-kijelző",
+      "qidi": "QIDI kijelző"
+    },
+    "sub": {
+      "valve_oil": "A Valve Oil saját érintőkijelzős alkalmazása. Ez az alapértelmezett.",
+      "qidi": "A nyomtató gyári QIDI-alkalmazása."
+    },
+    "state": {
+      "valve_oil": "Az érintőkijelzőn a VO felülete látható.",
+      "qidi": "Az érintőkijelzőn a QIDI felülete látható.",
+      "none": "Az érintőkijelzőn nem fut alkalmazás.",
+      "switching": "Kijelzőváltás…",
+      "fallback": "A VO van kiválasztva, de a QIDI felülete fut."
+    },
+    "fallback": {
+      "failed": "A VO-kijelző többször leállt. A gép újraindításáig a QIDI alkalmazása fut. Az utolsó üzenet:",
+      "unsupported_panel": "A VO nem támogatja ezt a kijelzőt. A gép újraindításáig a QIDI alkalmazása fut. Az utolsó üzenet:"
+    },
+    "try_again": "VO-kijelző újrapróbálása",
+    "chosen": "Kiválasztva",
+    "running": "Fut",
+    "not_installed": "Nincs a nyomtatón. Ha ez a kiadás még nem tartalmazza, egy későbbi Valve Oil-frissítéssel települhet.",
+    "blocked": {
+      "none": "Most nem lehet váltani.",
+      "other": "Most nem lehet váltani: {{message}}.",
+      "code": {
+        "printing": "Nyomtatás indul, folyik vagy szünetel. Várd meg a végét.",
+        "printer_state_unknown": "A nyomtatás állapota ismeretlen. Próbáld újra később.",
+        "run_in_progress": "A Valve Oil frissül vagy eltávolítás alatt áll. Várd meg a végét.",
+        "installer_busy": "Fut a Valve Oil telepítője. Várd meg a végét.",
+        "check_running": "A Valve Oil frissítést keres. Várd meg a végét.",
+        "firmware_update_pending": "Előbb fejezd be a QIDI firmware frissítését a Valve Oil Frissítések oldalán.",
+        "vo_screen_unavailable": "A VO screen nincs telepítve.",
+        "installer_missing": "Hiányzik a gépről a Valve Oil telepítője."
+      }
+    },
+    "switch_failed": "Sikertelen kijelzőváltás: {{error}}",
+    "confirm": {
+      "button": "Váltás",
+      "valve_oil": {
+        "title": "Átváltasz a VO screenre?",
+        "body": "A kijelző néhány másodpercre elsötétül, amíg a QIDI leáll és a VO elindul. Itt vagy a VO-kijelzőn válthatsz vissza."
+      },
+      "qidi": {
+        "title": "A QIDI kijelzőjére váltasz?",
+        "body": "A kijelző néhány másodpercre elsötétül, amíg a VO leáll és a QIDI elindul. Itt válthatsz vissza."
+      },
+      "retry": {
+        "title": "Újrapróbálod a VO screent?",
+        "body": "A QIDI alkalmazása leáll és a VO screen újraindul. Ha ismét leáll, visszatér a QIDI alkalmazása."
+      }
+    },
+    "brightness": "Fényerő",
+    "brightness_sub": "A VO-kijelző fényereje.",
+    "sleep": "Alvás tétlenségkor",
+    "sleep_sub": "Ennyi érintés nélküli idő után indul a képernyővédő.",
+    "sleep_during_print": "Alvás nyomtatáskor",
+    "sleep_never": "Soha",
+    "sleep_minutes": "{{minutes}} perc",
+    "screensaver": "Képernyővédő",
+    "screensaver_sub": "A VO-kijelző tartalma alvó módban. A Ki lekapcsolja a háttérvilágítást.",
+    "caselight_sleep": "Alváskor kamrafény ki",
+    "caselight_sleep_sub": "Timelapse nyomtatás közben nem használható.",
+    "screensaver_name": {
+      "off": "Ki",
+      "clock": "Óra",
+      "logo": "Logó",
+      "gallery": "Galéria",
+      "spools": "Tekercsek",
+      "stats": "Statisztika",
+      "rain": "Eső",
+      "image": "Saját kép"
+    },
+    "image": "Kép",
+    "image_replace": "Csere",
+    "image_choose": "Kép kiválasztása",
+    "image_crop": {
+      "title": "Kép körbevágása",
+      "zoom": "Nagyítás",
+      "hint": "Húzd a helyére a képet. A VO-kijelző a kereten belüli részt mutatja.",
+      "not_picture": "A böngésző nem tudja képként megnyitni ezt a fájlt.",
+      "failed": "Sikertelen képmentés: {{error}}",
+      "not_encoded": "A böngésző nem tudta elkészíteni a képet."
+    },
+    "display_failed": "A VO-kijelző beállításának mentése sikertelen: {{error}}",
+    "footer": "Nyomtatás közben nem lehet váltani. A választás újraindítás és frissítés után is megmarad. USB-s telepítés előtt válts a QIDI alkalmazására. A fényerő, az alvás és a képernyővédő csak a VO-kijelzőre érvényes."
+  },
+  "klipper": {
+    "title": "Klipper",
+    "loading": "A futó Klipper-változat lekérdezése…",
+    "unavailable": "A Valve Oil állapotszolgáltatása nem válaszol, így a futó Klipper-változat ismeretlen.",
+    "not_reported": "Ez a változat nem jelzi, melyik Klipper fut. A kiválasztáshoz frissítsd a Valve Oilt.",
+    "name": {
+      "qidi": "QIDI Klipper",
+      "valve_oil": "Valve Oil Klipper"
+    },
+    "sub": {
+      "qidi": "A nyomtató gyári QIDI Klippere.",
+      "valve_oil": "Az eredeti Klipper a QIDI módosításaival, a Valve Oiltól. Ez az alapértelmezett."
+    },
+    "state": {
+      "off": "Kikapcsolva, a QIDI Klipper fut.",
+      "on": "Bekapcsolva, a Valve Oil Klipper fut.",
+      "fallback": "A Valve Oil Klipper van kiválasztva, de a QIDI Klipper fut.",
+      "leaving": "A QIDI Klipper van kiválasztva. Újraindításig a Valve Oil Klipper fut.",
+      "starting_qidi": "Újraindítás a QIDI Klipperrel…",
+      "starting_valve_oil": "Újraindítás a Valve Oil Klipperrel…"
+    },
+    "fallback_reason": "Ok: {{reason}}",
+    "fallback_no_reason": "A nyomtató nem közölte az okát.",
+    "try_again": "Valve Oil Klipper újrapróbálása",
+    "chosen": "Kiválasztva",
+    "running": "Fut",
+    "version": "Verzió {{version}}",
+    "not_installed": "Nincs telepítve ezen a nyomtatón.",
+    "unavailable_reason": "Nem érhető el: {{reason}}.",
+    "blocked": {
+      "none": "Most nem lehet váltani.",
+      "other": "Most nem lehet váltani: {{message}}.",
+      "code": {
+        "printing": "Nyomtatás fut vagy szünetel. Válts a befejezése után.",
+        "printer_state_unknown": "A nyomtatás állapota ismeretlen. Próbáld újra később.",
+        "run_in_progress": "A Valve Oil frissít. A befejezése után válts.",
+        "installer_busy": "A Valve Oil frissítést keres vagy telepít. Várd meg a végét.",
+        "firmware_update_pending": "Előbb fejezd be a QIDI firmware frissítését a Valve Oil Frissítések oldalán."
+      }
+    },
+    "switch_failed": "A Klipper-váltás sikertelen: {{error}}",
+    "confirm": {
+      "button": "Klipper újraindítása",
+      "qidi": {
+        "title": "A QIDI Klipper fusson?",
+        "body": "A QIDI Klipperrel indul újra. A nyomtató kb. egy percig nem használható."
+      },
+      "valve_oil": {
+        "title": "A Valve Oil Klipper fusson?",
+        "body": "A Valve Oil Klipperrel indul újra. A gép kb. egy percig nem használható. Sikertelen induláskor a QIDI Klipper indul el. Itt vagy a VO_KLIPPER USE=QIDI paranccsal válthatsz vissza."
+      },
+      "retry": {
+        "title": "Újrapróbálod a Valve Oil Klippert?",
+        "body": "Újraindul és ismét megpróbálja elindítani a Valve Oil Klippert. A gép kb. egy percig nem használható."
+      }
+    },
+    "footer": "A váltás újraindítja a Klippert, nyomtatás közben nem lehetséges. A konzolon a(z) {{status}} jelzi a futó változatot, a(z) {{valve_oil}} vagy {{qidi}} vált."
+  },
+  "network": {
+    "title": "Hálózat",
+    "needs_newer": "A hálózatok megjelenítéséhez frissítsd a Valve Oilt.",
+    "connection": "Kapcsolat",
+    "wifi": "Wi-Fi",
+    "ethernet": "Ethernet",
+    "no_adapter": "Nincs Wi-Fi-adapter a gépben.",
+    "not_present": "Ezen a gépen nincs",
+    "not_connected": "Nincs kapcsolat",
+    "connected": "Csatlakozva",
+    "connected_at": "Csatlakozva itt: {{address}}",
+    "connected_to": "Csatlakozva ehhez: {{ssid}}",
+    "connected_to_at": "Hálózat: {{ssid}}, cím: {{address}}",
+    "networks": "Wi-Fi-hálózatok",
+    "scan": "Keresés",
+    "scanning": "Hálózatok keresése…",
+    "not_scanned": "Indíts keresést az elérhető hálózatokhoz.",
+    "none_found": "A gép nem talált Wi-Fi-hálózatot.",
+    "scan_failed": "A keresés félbeszakadt: {{error}}",
+    "current": "Csatlakozva",
+    "band": "{{band}} GHz",
+    "security": {
+      "open": "Megnyitás",
+      "wep": "WEP",
+      "wpa": "Jelszó",
+      "enterprise": "Vállalati bejelentkezés"
+    },
+    "join": {
+      "action": "Csatlakozás",
+      "join_named": "Csatlakozás ehhez: {{ssid}}",
+      "password_for": "Jelszó ehhez: {{ssid}}",
+      "open": "A(z) {{ssid}} nyílt, jelszó nélküli hálózat.",
+      "stays": "A gép a jelenlegi hálózaton marad, amíg létrejön a kapcsolat ezzel: {{ssid}}. Ha a(z) {{ssid}} nem működik, visszatér.",
+      "problem": {
+        "length": "A Wi-Fi-jelszó 8–63 karakter lehet.",
+        "characters": "A jelszó ékezet nélküli betűket, számokat, szóközt és jeleket tartalmazhat."
+      },
+      "joining": "Csatlakozás ehhez: {{ssid}}…",
+      "joining_sub": "Ez akár egy percig tarthat. A gép az eddigi hálózaton marad az új kapcsolat létrejöttéig: {{ssid}}.",
+      "lost": "Hálózatváltás közben az oldal nem éri el a gépet. Ha a(z) {{ssid}} működik, a gép ott marad egy új címen, amelyet az oldal nem tud követni. Különben két percen belül visszatér, és itt megjelenik az eredmény.",
+      "joined": "Sikeres csatlakozás: {{ssid}}.",
+      "joined_at": "Csatlakozva: {{ssid}}. A gép új címe: {{address}}.",
+      "outcome": {
+        "wrong_password": "A(z) {{ssid}} elutasította a jelszót. A gép a régi hálózaton maradt.",
+        "not_found": "A gép nem találta ezt: {{ssid}}. A régi hálózaton maradt.",
+        "timed_out": "Időtúllépés csatlakozáskor: {{ssid}}. A gép a régi hálózaton maradt.",
+        "no_address": "A(z) {{ssid}} nem adott címet. A gép a régi hálózaton maradt.",
+        "failed": "Sikertelen csatlakozás: {{ssid}}. {{error}}"
+      },
+      "footer": "A gép az új kapcsolat létrejöttéig a régi hálózaton marad. A Valve Oil felületén nem lehet rejtett, vállalati vagy WEP-hálózathoz csatlakozni."
+    },
+    "blocked": {
+      "scan_running": "Keresés folyamatban.",
+      "join_running": "Kapcsolódás folyamatban.",
+      "no_wifi_adapter": "Nincs Wi-Fi-adapter a gépben.",
+      "printing": "Nyomtatás folyik vagy szünetel. Wi-Fi-keresés és csatlakozás utána lehetséges.",
+      "printer_state_unknown": "A kereséshez és csatlakozáshoz várd meg a Klipper nyomtatási állapotjelzését.",
+      "other": "Keresés és csatlakozás most nem lehetséges: {{message}}."
+    }
+  },
+  "password": {
+    "title": "Nyomtató jelszava",
+    "footer": "Ez a nyomtató qidi felhasználójának SSH- és sudo-jelszava. A Valve Oil frissítése, eltávolítása, bővítményei és Wi-Fi-keresése módosítás után is működnek. Az SSH-n végzett telepítés és frissítés kéri a jelszót.",
+    "current": "Jelenlegi jelszó",
+    "new": "Új jelszó",
+    "confirm": "Új jelszó ismét",
+    "rules": "Legalább {{min}} karakter, kettőspont nélkül. Térjen el a gyári QIDI-jelszótól.",
+    "change": "Jelszó módosítása",
+    "enter_current": "Add meg a jelenlegi jelszót.",
+    "wrong_current": "A jelenlegi jelszó hibás, így nem változott meg.",
+    "needs_newer": "Ez a változat nem tud jelszót módosítani. Ehhez frissítsd a Valve Oilt.",
+    "failed": "A jelszó nem változott. {{error}}",
+    "changed": "A jelszó megváltozott. SSH-hoz és sudo-hoz az újat használd.",
+    "problem": {
+      "too_short": "Az új jelszó legalább {{min}} karakter legyen.",
+      "too_long": "Az új jelszó legfeljebb {{max}} karakter lehet.",
+      "default": "Az új jelszó nem lehet a QIDI gyári jelszava, a qiditech.",
+      "characters": "Az új jelszó nem tartalmazhat kettőspontot, tabulátort, sortörést vagy más láthatatlan karaktert.",
+      "mismatch": "Az új jelszavak eltérnek."
+    }
+  },
+  "printer": {
+    "intro": "A Valve Oil beállításait a nyomtató tárolja. Minden böngészőre és a kijelzőre érvényesek. Eltérő jelzés hiányában azonnal életbe lépnek.",
+    "groups": {
+      "print": "Nyomtatás eleje és vége",
+      "motion": "Motorok",
+      "fans": "Ventilátorok",
+      "box": "QIDI Box",
+      "alerts": "Riasztások",
+      "calibration": "Kalibrálás",
+      "diagnostics": "Diagnosztika"
+    },
+    "more": "Mire való?",
+    "reset": "Visszaállítás · {{value}}",
+    "restart": "A Klipper következő újraindításakor lép életbe.",
+    "in_config": "A printer.cfg tárolja, amit a QIDI-frissítés gyári állapotra állít vissza.",
+    "keep": "{{value}} megtartása",
+    "on": "be",
+    "off": "ki",
+    "mesh_fresh": "Új asztaltérkép mérése",
+    "mesh_load": "{{name}} betöltése",
+    "mesh_missing": "{{name}} betöltése (nincs mentve)",
+    "play": "Lejátszás",
+    "vo_start_bed_mesh_profile": "Asztaltérkép indításkor",
+    "vo_start_bed_mesh_profile_sub": "Indításkor mérje meg a nyomtatási területet, vagy töltsön be mentett asztaltérképet.",
+    "vo_polar_cooler_attached": "Polárhűtő csatlakoztatva",
+    "vo_polar_cooler_attached_sub": "Felajánlja a polárhűtőt a nyomtatási ablakban. A gép nem érzékeli, csatlakoztatva van-e.",
+    "vo_staggered_start_heating": "Lépcsőzetes fűtés",
+    "vo_staggered_start_heating_sub": "Előbb az asztalt, majd a kamrát, végül a fúvókát fűti fel. Naprakész indító G-kód szükséges.",
+    "vo_staggered_start_heating_dwell_seconds": "Szünet a fűtési szakaszok között",
+    "vo_staggered_start_heating_dwell_seconds_sub": "Várakozás a következő fűtőelem bekapcsolásáig lépcsőzetes fűtésnél.",
+    "vo_chamber_heat_aux_fan": "Segédhűtő a kamra felfűtésekor",
+    "vo_chamber_heat_aux_fan_0": "Ki",
+    "vo_chamber_heat_aux_fan_25": "25%",
+    "vo_chamber_heat_aux_fan_50": "50%",
+    "vo_chamber_heat_aux_fan_75": "75%",
+    "vo_chamber_heat_aux_fan_100": "100%",
+    "vo_pause_timeout_hours": "Leghosszabb szünet",
+    "vo_pause_timeout_hours_sub": "Ennyi szünet után a nyomtatás megszakad.",
+    "vo_bed_mesh_fade_end": "Asztalkorrekció kifutási magassága",
+    "vo_bed_mesh_fade_end_sub": "Az asztalkorrekció 1 mm-ig teljes, majd a megadott magasságig fokozatosan megszűnik. 0 esetén végig teljes marad.",
+    "vo_bed_mesh_min": "Asztaltérkép minimuma",
+    "vo_bed_mesh_max": "Asztaltérkép maximuma",
+    "vo_bed_mesh_probe_count": "Asztaltérkép mérési pontjai",
+    "vo_keep_loaded_between_prints": "A Box szála nyomtatás után maradjon betöltve",
+    "vo_keep_loaded_between_prints_sub": "Kikapcsolva a nyomtatás végén elvágja és visszahúzza a szálat.",
+    "vo_motors_off_minutes": "Motorok kikapcsolása tétlenül",
+    "vo_motors_off_minutes_sub": "Kivéve, ha nyomtatás fut vagy szünetel. A fűtés és a ventilátorok változatlanok maradnak.",
+    "vo_motors_off_minutes_0": "Soha",
+    "vo_motors_off_minutes_5": "5 perc",
+    "vo_motors_off_minutes_10": "10 perc",
+    "vo_motors_off_minutes_30": "30 perc",
+    "vo_motors_off_minutes_60": "60 perc",
+    "vo_homing_guard": "X/Y nullázás védelme",
+    "vo_homing_guard_sub": "X és Y nullázásakor mozgás előtt ellenőrzi az érzékelés készenlétét, és leállítja a keretnek feszülő mozgást.",
+    "vo_step_loss_monitor": "Lépésvesztés figyelése",
+    "vo_step_loss_monitor_sub": "X vagy Y motor lépésvesztésekor szünetelteti a nyomtatást, indítás közben megszakítja.",
+    "vo_step_loss_recovery": "Helyzet korrekciója lépésvesztés után",
+    "vo_step_loss_recovery_sub": "Nyomtatásonként egyszer szünet helyett az eltéréssel korrigálja a Klipper helyzetét és folytatja a nyomtatást. Lépésvesztés-figyelés szükséges.",
+    "vo_hotend_fan_pin": "Hotendventilátor kivezetése",
+    "vo_hotend_fan_pin_sub": "Csak akkor válaszd a THR:PB10 kivezetést, ha a hotend ventilátora oda van kötve. Hibás választásnál a ventilátor áll, és 50 °C feletti fúvókánál a Klipper leáll.",
+    "vo_hotend_fan_pin_thr:pa15": "THR:PA15",
+    "vo_hotend_fan_pin_thr:pb10": "THR:PB10",
+    "vo_board_fan_speed": "Alaplapi ventilátor fordulatszáma",
+    "vo_box_humidity_warning": "Páratartalom-riasztás",
+    "vo_box_humidity_warning_sub": "Jelez, ha párás Boxból nedvességérzékeny szállal, például PETG-vel vagy nejlonnal nyomtatsz.",
+    "vo_box_runout": "Ha elfogy a szál",
+    "vo_box_runout_pause": "Szünet",
+    "vo_box_runout_type": "Azonos típus",
+    "vo_box_runout_type_color": "Azonos típus és szín",
+    "vo_box_humidity_threshold": "Riasztási küszöb",
+    "vo_box_humidity_threshold_sub": "A Box páratartalma, amelytől a figyelmeztetés megjelenik.",
+    "vo_box_fan_threshold": "Keringetőventilátorok indítási küszöbe",
+    "vo_box_fan_threshold_sub": "E léghőmérséklet felett működnek a Box keringetőventilátorai.",
+    "vo_box_fan_hysteresis": "Ventilátor hiszterézise",
+    "vo_box_fan_hysteresis_sub": "Ennyivel kell a határérték alá hűlnie a Boxnak, hogy megkezdődjön az egyperces utánfutás.",
+    "vo_box_heater_pwm_cycle_time": "Fűtés kapcsolási periódusa",
+    "vo_box_heater_pwm_cycle_time_sub": "A Box fűtőelemeinek kapcsolási ciklusa másodpercben. Rövidebb ciklussal megszűnhet a lámpák villogása.",
+    "vo_load_alert_tune": "Külső tekercs betöltési hangja",
+    "vo_load_alert_tune_sub": "Hangjelzést ad, amikor betöltéskor a szál betolására vár, majd jelzi a befogást. Automatikus szünetnél is jelez.",
+    "vo_load_alert_tune_fanfare": "Harsona",
+    "vo_load_alert_tune_chime": "Csengő",
+    "vo_load_alert_tune_cuckoo": "Kakukk",
+    "vo_load_alert_tune_arcade": "Játékterem",
+    "vo_load_alert_tune_robot": "Robot",
+    "vo_load_alert_tune_waltz": "Keringő",
+    "vo_load_alert_tune_off": "Ki",
+    "vo_load_alert_light": "RGB-fény várakozó betöltéskor",
+    "vo_load_alert_light_sub": "Szálra várva borostyánszínben pulzál, majd röviden zöldre vált. Automatikus szünetnél is pulzál.",
+    "vo_finish_light": "Pulzáló RGB-fény a nyomtatás végén",
+    "vo_finish_light_sub": "A következő indításig a nyomtató színében pulzál.",
+    "vo_resonance_sweep": "Frekvenciasöpréses rezgésvizsgálat",
+    "vo_resonance_sweep_sub": "A rezgéskompenzáció kalibrálásához az új frekvenciasöprést használja. Kikapcsolva a QIDI tesztje fut.",
+    "vo_box_link_monitor": "Box-kapcsolat figyelése",
+    "vo_box_link_monitor_sub": "A Box leválásának okát a vo_box_link.log fájlba írja hibabejelentéshez.",
+    "more_named": "Mire való a(z) {{name}}?",
+    "unit_s": "mp",
+    "unit_h": "ó"
+  }
+}

@@ -199,6 +199,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
         let mut labels: Vec<(String, String)> = vec![(String::new(), ui.tr("Measure the print’s area").to_string())];
         labels.extend(profiles.iter().map(|p| {
             let label = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Betöltés · {p}"),
                 crate::data::i18n::Language::English => format!("Load {p}"),
                 crate::data::i18n::Language::Russian => format!("Загрузить {p}"),
             };
@@ -206,6 +207,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
         }));
         if !i.chosen.mesh.is_empty() && !profiles.contains(&i.chosen.mesh) {
             let label = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Betöltés · {} (nincs mentve)", i.chosen.mesh),
                 crate::data::i18n::Language::English => format!("Load {} (not saved)", i.chosen.mesh),
                 crate::data::i18n::Language::Russian => format!("Загрузить {} (не сохранено)", i.chosen.mesh),
             };
@@ -267,6 +269,7 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
             ui.tr("Layer"),
             m.and_then(|m| m.layer_height)
                 .map(|h| match s.language() {
+                    crate::data::i18n::Language::Hungarian => format!("{h:.2} mm"),
                     crate::data::i18n::Language::English => format!("{h:.2} mm"),
                     crate::data::i18n::Language::Russian => format!("{h:.2} мм"),
                 })
@@ -434,6 +437,9 @@ fn box_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, tools: &[Fi
                             ui.tr("No matching filament is loaded in the Box.").to_string()
                         } else {
                             match s.language() {
+                                crate::data::i18n::Language::Hungarian => {
+                                    format!("Nincs {kind} szál a Boxban.")
+                                }
                                 crate::data::i18n::Language::English => {
                                     format!("No {kind} filament is loaded in the Box.")
                                 }
@@ -587,11 +593,13 @@ fn options_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
         ui.tr("Measure the print’s area").to_string()
     } else if profiles.contains(&i.chosen.mesh) {
         match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Betöltés · {}", i.chosen.mesh),
             crate::data::i18n::Language::English => format!("Load {}", i.chosen.mesh),
             crate::data::i18n::Language::Russian => format!("Загрузить {}", i.chosen.mesh),
         }
     } else {
         match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Betöltés · {} (nincs mentve)", i.chosen.mesh),
             crate::data::i18n::Language::English => format!("Load {} (not saved)", i.chosen.mesh),
             crate::data::i18n::Language::Russian => format!("Загрузить {} (не сохранено)", i.chosen.mesh),
         }

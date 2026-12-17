@@ -242,6 +242,7 @@ pub fn shows(s: &State, d: &Dry) -> bool {
 fn hours_label(hours: f64, language: Language) -> String {
     let h = bed_dry::hours_text(hours);
     match language {
+        Language::Hungarian => format!("{h} ó"),
         Language::English => format!("{h} h"),
         Language::Russian => format!("{h} ч"),
     }

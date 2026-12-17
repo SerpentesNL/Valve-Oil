@@ -235,17 +235,32 @@ fn step_text(p: &Printer, t: &Task, language: crate::data::i18n::Language, targe
     let running = match action {
         None => {
             return match (language, t.paused) {
+                (crate::data::i18n::Language::Hungarian, true) => "A Box művelete sikertelen".into(),
                 (crate::data::i18n::Language::English, true) => "Box step failed".into(),
+                (crate::data::i18n::Language::Hungarian, false) => "Folyamatban…".into(),
                 (crate::data::i18n::Language::English, false) => "Working…".into(),
                 (crate::data::i18n::Language::Russian, true) => "Сбой операции Box".into(),
                 (crate::data::i18n::Language::Russian, false) => "Выполняется…".into(),
             };
         }
         Some("wipe") if !t.paused && wiping == Some(false) => match language {
+            crate::data::i18n::Language::Hungarian => "Öblítés".to_string(),
             crate::data::i18n::Language::English => "Purging".to_string(),
             crate::data::i18n::Language::Russian => "Продувка".to_string(),
         },
         Some("heat") => match language {
+            crate::data::i18n::Language::Hungarian => {
+                let mut text = "Fúvóka fűtése".to_string();
+                if let Some(temp) = target {
+                    text += &format!(" {temp} °C-ra");
+                }
+                if external {
+                    text += " a külső tekercshez";
+                } else if let Some(label) = &slot {
+                    text += &format!(" · {label}");
+                }
+                text
+            }
             crate::data::i18n::Language::English => {
                 let mut text = "Heating nozzle".to_string();
                 if let Some(temp) = target {
@@ -272,6 +287,20 @@ fn step_text(p: &Printer, t: &Task, language: crate::data::i18n::Language, targe
             }
         },
         Some(a @ ("load" | "unload" | "eject")) => match language {
+            crate::data::i18n::Language::Hungarian => {
+                let (verb, noun) = match a {
+                    "load" => ("Betöltés", "Szál betöltése"),
+                    "unload" => ("Visszahúzás", "Szál visszahúzása"),
+                    _ => ("Kiadás", "Szál kiadása"),
+                };
+                if external {
+                    format!("{verb} · külső tekercs")
+                } else if let Some(label) = &slot {
+                    format!("{verb} · {label}")
+                } else {
+                    noun.to_string()
+                }
+            }
             crate::data::i18n::Language::English => {
                 let (verb, noun) = match a {
                     "load" => ("Loading", "Loading filament"),
@@ -308,6 +337,7 @@ fn step_text(p: &Printer, t: &Task, language: crate::data::i18n::Language, targe
     };
     if t.paused {
         match language {
+            crate::data::i18n::Language::Hungarian => format!("Sikertelen · {running}"),
             crate::data::i18n::Language::English => format!("{running} failed"),
             crate::data::i18n::Language::Russian => format!("{running}: сбой"),
         }
@@ -322,6 +352,7 @@ pub fn failed_step_text(p: &Printer, step: &str, language: crate::data::i18n::La
         task_text(p, &Task { step: Some(step.to_string()).filter(|s| !s.is_empty()), paused: true }, language)
     } else {
         match language {
+            crate::data::i18n::Language::Hungarian => format!("{step}. lépés"),
             crate::data::i18n::Language::English => format!("Step {step}"),
             crate::data::i18n::Language::Russian => format!("Шаг {step}"),
         }
@@ -687,9 +718,11 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
 }
 
 pub fn rfid_hint(b: &BoxModel, language: crate::data::i18n::Language) -> String {
-    use crate::data::i18n::Language::{English, Russian};
+    use crate::data::i18n::Language::{English, Hungarian, Russian};
     let loaded = b.base.loaded.filter(|&i| i < EXTERNAL_SLOT).or(b.hub_slot).map(slot_label);
     match (language, loaded) {
+        (Hungarian, Some(slot)) => format!("Címkeolvasás előtt húzd vissza a szálat ({slot})."),
+        (Hungarian, None) => "Címkeolvasás előtt húzd vissza a szálat.".into(),
         (English, Some(slot)) => format!("Unload {slot} to read the tag."),
         (English, None) => "Unload filament to read the tag.".into(),
         (Russian, Some(slot)) => format!("Чтобы считать метку, выгрузите филамент из {slot}."),
@@ -699,8 +732,14 @@ pub fn rfid_hint(b: &BoxModel, language: crate::data::i18n::Language) -> String 
 
 pub fn stranded_hint(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> String {
     match (language, b.stranded_slot) {
+        (crate::data::i18n::Language::Hungarian, None) => "A szál az elosztó és a fej között áll. Visszahúzáskor a Boxba kerül, kiadáskor elhagyja a Boxot.".into(),
         (crate::data::i18n::Language::English, None) => "Filament is stopped between the hub and the toolhead. Unload pulls it back into the Box; Eject removes it from the Box.".into(),
+        (crate::data::i18n::Language::Hungarian, Some(at)) if at == slot.index => format!("A(z) {} szála az elosztó és a fej között áll. Visszahúzáskor a Boxba kerül, kiadáskor elhagyja a Boxot.", slot_label(at)),
         (crate::data::i18n::Language::English, Some(at)) if at == slot.index => format!("{}'s filament is stopped between the hub and the toolhead. Unload pulls it back into the Box; Eject removes it from the Box.", slot_label(at)),
+        (crate::data::i18n::Language::Hungarian, Some(at)) => {
+            let label = slot_label(at);
+            format!("A(z) {label} szála az elosztó és a fej között áll. Előbb húzd vissza vagy add ki a(z) {label} szálát.")
+        }
         (crate::data::i18n::Language::English, Some(at)) => {
             let label = slot_label(at);
             format!("{label}'s filament is stopped between the hub and the toolhead. Unload or eject {label} first.")
@@ -766,7 +805,9 @@ pub fn shown_buttons(b: &BoxModel, slot: &Slot) -> Shown {
 pub fn overline(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language) -> String {
     if b.base.box_count == 0 {
         return match (language, b.base.loaded == Some(slot.index)) {
+            (crate::data::i18n::Language::Hungarian, true) => "Fejbe töltve".into(),
             (crate::data::i18n::Language::English, true) => "Loaded to the toolhead".into(),
+            (crate::data::i18n::Language::Hungarian, false) => "Nincs betöltve".into(),
             (crate::data::i18n::Language::English, false) => "Not loaded".into(),
             (crate::data::i18n::Language::Russian, true) => "Загружено в печатающую головку".into(),
             (crate::data::i18n::Language::Russian, false) => "Не загружено".into(),
@@ -829,6 +870,7 @@ pub fn runout_text(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Langu
         Some(members) => {
             let others: Vec<String> = members.iter().filter(|m| **m != slot.index).map(|m| slot_label(*m)).collect();
             match language {
+                crate::data::i18n::Language::Hungarian => format!("Folytatás innen · {}", others.join(", ")),
                 crate::data::i18n::Language::English => format!("Continues from {}", others.join(", ")),
                 crate::data::i18n::Language::Russian => format!("Продолжит с {}", others.join(", ")),
             }
@@ -880,12 +922,14 @@ pub fn details(b: &BoxModel, slot: &Slot, language: crate::data::i18n::Language)
     let mut out = Vec::new();
     if let (true, Some(min), Some(max)) = (slot.present, slot.min_temp, slot.max_temp) {
         out.push(match language {
+            crate::data::i18n::Language::Hungarian => format!("Fúvóka {min}–{max} °C"),
             crate::data::i18n::Language::English => format!("Nozzle {min}–{max} °C"),
             crate::data::i18n::Language::Russian => format!("Сопло {min}–{max} °C"),
         });
     }
     if let (true, Some(t)) = (slot.present, slot.box_max_temp.filter(|t| *t > 0.0)) {
         out.push(match language {
+            crate::data::i18n::Language::Hungarian => format!("Fűtés {t} °C-ra"),
             crate::data::i18n::Language::English => format!("Heat up to {t} °C"),
             crate::data::i18n::Language::Russian => format!("Нагрев до {t} °C"),
         });
@@ -912,10 +956,12 @@ pub fn list_and(items: &[String], language: crate::data::i18n::Language) -> Stri
         [] => String::new(),
         [a] => a.clone(),
         [a, b] => match language {
+            crate::data::i18n::Language::Hungarian => format!("{a} és {b}"),
             crate::data::i18n::Language::English => format!("{a} and {b}"),
             crate::data::i18n::Language::Russian => format!("{a} и {b}"),
         },
         [rest @ .., last] => match language {
+            crate::data::i18n::Language::Hungarian => format!("{} és {last}", rest.join(", ")),
             crate::data::i18n::Language::English => format!("{}, and {last}", rest.join(", ")),
             crate::data::i18n::Language::Russian => format!("{} и {last}", rest.join(", ")),
         },

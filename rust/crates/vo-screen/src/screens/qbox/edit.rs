@@ -123,6 +123,7 @@ pub fn color_text(language: Language, c: Option<Color>) -> String {
         Some(c) => match filaments::color_name(c) {
             Some(name) => i18n::text(language, name).to_string(),
             None => match language {
+                Language::Hungarian => format!("Egyéni #{}", filaments::hex6(c)),
                 Language::English => format!("Custom #{}", filaments::hex6(c)),
                 Language::Russian => format!("Свой #{}", filaments::hex6(c)),
             },
@@ -609,6 +610,7 @@ pub(crate) fn material_choices(
     let types = filaments::types(offer, &family);
     if types.len() > 1 {
         let label = match ui.locale() {
+            Language::Hungarian => format!("{family} típusa"),
             Language::English => format!("{family} type"),
             Language::Russian => format!("Тип {family}"),
         };
@@ -644,10 +646,12 @@ pub(crate) fn list_options(
         let name = match ui.locale() {
             _ if !filaments::is_support(kind) => kind.to_string(),
             _ if label != ui.tr("Support") => label,
+            Language::Hungarian => format!("{} {label}", filaments::family_of(kind)),
             Language::English => format!("{} {label}", filaments::family_of(kind)),
             Language::Russian => format!("{label} {}", filaments::family_of(kind)),
         };
         let label = match ui.locale() {
+            Language::Hungarian => format!("{name} gyártói"),
             Language::English => format!("{name} brands"),
             Language::Russian => format!("Бренды {name}"),
         };

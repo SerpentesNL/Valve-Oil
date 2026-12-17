@@ -460,11 +460,15 @@ While Moonraker has its timelapse component, Settings → Printer on the VO scre
 - **THEN** the VO screen shows the camera with a note that the Moonraker configuration manages it, and offers no way to change it
 
 ### Requirement: Interface language on the VO screen
-The VO screen SHALL offer English and Russian as its interface languages, default to English when no valid selection is stored, and retain the selection across restarts and updates. Russian SHALL cover all Valve Oil-owned screen, dialog, confirmation, setting, empty, waiting, error, and screensaver text while preserving user-provided names and filenames, protocol identifiers, and unknown external error text.
+The VO screen SHALL offer English, Hungarian, and Russian as its interface languages, each named in its own language, default to English when no valid selection is stored, and retain the selection across restarts and updates. Hungarian and Russian SHALL cover all Valve Oil-owned screen, dialog, confirmation, setting, empty, waiting, error, and screensaver text while preserving user-provided names and filenames, protocol identifiers, and unknown external error text.
 
 #### Scenario: Operator selects Russian
 - **WHEN** an operator selects Russian in the VO screen settings
 - **THEN** the selected screen and subsequent VO screen views render their Valve Oil-owned text in Russian
+
+#### Scenario: Operator selects Hungarian
+- **WHEN** an operator selects Magyar in the VO screen settings
+- **THEN** the selected screen and subsequent VO screen views render their Valve Oil-owned text in Hungarian, with every label whole inside its control
 
 #### Scenario: Russian printer settings
 - **WHEN** an operator opens Settings → Printer or Timelapse in Russian, including a loading or failed Timelapse read and a picker

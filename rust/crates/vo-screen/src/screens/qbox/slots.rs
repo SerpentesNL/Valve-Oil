@@ -76,6 +76,9 @@ fn top_row(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, unit: usize, s
         let target = c.target.filter(|t| *t > 0.0);
         let text = match (target, heat_left(Some(c), s.now).filter(|l| *l > 0.0)) {
             (Some(t), Some(left)) => match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!("Fűtés {} °C · {}", gnum(t), format::duration(left, s.language()))
+                }
                 crate::data::i18n::Language::English => {
                     format!("Heating {} °C · {}", gnum(t), format::duration(left, s.language()))
                 }
@@ -84,6 +87,7 @@ fn top_row(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, unit: usize, s
                 }
             },
             (Some(t), None) => match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Fűtés {} °C", gnum(t)),
                 crate::data::i18n::Language::English => format!("Heating {} °C", gnum(t)),
                 crate::data::i18n::Language::Russian => format!("Нагрев до {} °C", gnum(t)),
             },
@@ -682,6 +686,7 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
             let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));
             let of = sp.initial_weight.map(|w| format::weight(w, language));
             let sub = match (left, of, language) {
+                (Some(l), Some(o), crate::data::i18n::Language::Hungarian) => format!("{l} / {o}"),
                 (Some(l), Some(o), crate::data::i18n::Language::English) => format!("{l} of {o}"),
                 (Some(l), Some(o), crate::data::i18n::Language::Russian) => format!("{l} из {o}"),
                 (Some(l), None, _) => l,
@@ -712,6 +717,7 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
 /// "Spool #3".
 fn spool_name(language: crate::data::i18n::Language, id: u64) -> String {
     match language {
+        crate::data::i18n::Language::Hungarian => format!("Tekercs #{id}"),
         crate::data::i18n::Language::English => format!("Spool #{id}"),
         crate::data::i18n::Language::Russian => format!("Катушка #{id}"),
     }

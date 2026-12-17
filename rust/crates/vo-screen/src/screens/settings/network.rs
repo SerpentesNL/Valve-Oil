@@ -33,8 +33,10 @@ fn notices(n: &Network, w: &Wifi, s: &State, theme: &crate::gfx::color::Theme) -
     let ssid = w.join.ssid.clone().unwrap_or_default();
     if joining {
         let text = match (s.language(), n.lost) {
+            (crate::data::i18n::Language::Hungarian, true) => format!("Kapcsolódás · {ssid}… Hálózatváltáskor a gép szolgáltatásai nem érhetők el. Ha a(z) {ssid} nem működik, két percen belül visszaáll a régi hálózat."),
             (crate::data::i18n::Language::English, true) => format!("Joining {ssid}… The screen can't reach the printer's services while it changes networks. If {ssid} doesn't work, the printer goes back to its network within two minutes."),
             (crate::data::i18n::Language::Russian, true) => format!("Подключение к {ssid}… Во время смены сети экран не видит службы принтера. Если подключение не удастся, принтер вернётся в прежнюю сеть в течение двух минут."),
+            (crate::data::i18n::Language::Hungarian, false) => format!("Kapcsolódás · {ssid}… Ez akár egy percig is tarthat. A(z) {ssid} eléréséig a gép a régi hálózaton marad."),
             (crate::data::i18n::Language::English, false) => format!("Joining {ssid}… This takes up to a minute. The printer stays on its network until {ssid} connects."),
             (crate::data::i18n::Language::Russian, false) => format!("Подключение к {ssid}… Это занимает до минуты. Пока подключение не завершено, принтер остаётся в прежней сети."),
         };
@@ -52,6 +54,7 @@ fn notices(n: &Network, w: &Wifi, s: &State, theme: &crate::gfx::color::Theme) -
     if w.scan_state == "failed" {
         let error = w.scan_error.clone().unwrap_or_default();
         let text = match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Keresés megszakadt. {error}"),
             crate::data::i18n::Language::English => format!("The scan didn't finish: {error}"),
             crate::data::i18n::Language::Russian => format!("Поиск сетей не завершён: {error}"),
         };
@@ -170,6 +173,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local) {
         let first = page * per_page + 1;
         let last = (first + per_page - 1).min(total);
         let text = match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{first}–{last} / {total}"),
             crate::data::i18n::Language::English => format!("{first}–{last} of {total}"),
             crate::data::i18n::Language::Russian => format!("{first}–{last} из {total}"),
         };
@@ -213,6 +217,7 @@ fn link_text(w: &Wifi, language: crate::data::i18n::Language) -> (String, String
         (None, Some(a)) => (
             "Wi-Fi".into(),
             match language {
+                crate::data::i18n::Language::Hungarian => format!("Csatlakozva · {a}"),
                 crate::data::i18n::Language::English => format!("Connected, at {a}"),
                 crate::data::i18n::Language::Russian => format!("Подключено, адрес {a}"),
             },

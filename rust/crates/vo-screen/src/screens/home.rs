@@ -155,6 +155,7 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     let doing = match trend {
         Some(Trend::Holding) => ui.tr("Holding").to_string(),
         Some(Trend::Eta(secs)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Fűtés · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::English => format!("Heating · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::Russian => format!("Нагрев · {}", format::duration(secs, s.language())),
         },
@@ -254,6 +255,7 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     }
     if let Some(lh) = job.meta.layer_height {
         facts.push(match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("{lh:.2} mm"),
             crate::data::i18n::Language::English => format!("{lh:.2} mm"),
             crate::data::i18n::Language::Russian => format!("{lh:.2} мм"),
         });
@@ -325,6 +327,7 @@ fn power_loss_card(ui: &mut Ui<Action>, r: Rect, s: &State, offer: &power_loss::
     widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(20.0, BOLD), ink, inner.w);
     y += title_h;
     let stopped = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("Leállt a(z) {}. rétegnél", offer.layer),
         crate::data::i18n::Language::English => format!("Stopped at layer {}", offer.layer),
         crate::data::i18n::Language::Russian => format!("Остановлена на слое {}", offer.layer),
     };
@@ -455,6 +458,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                 y,
                 lh,
                 &match s.language() {
+                    crate::data::i18n::Language::Hungarian => format!("Még {}", format::weight(left, s.language())),
                     crate::data::i18n::Language::English => format!("{} left", format::weight(left, s.language())),
                     crate::data::i18n::Language::Russian => format!("Осталось {}", format::weight(left, s.language())),
                 },
@@ -468,6 +472,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                     y,
                     lh,
                     &match s.language() {
+                        crate::data::i18n::Language::Hungarian => format!("/ {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::English => format!("of {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::Russian => format!("из {}", format::weight(total, s.language())),
                     },
@@ -506,7 +511,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         return;
     }
     let n = buttons.len() as f32;
-    let compact = s.language() == crate::data::i18n::Language::Russian && buttons.len() > 1;
+    let compact = s.language() != crate::data::i18n::Language::English && buttons.len() > 1;
     let available = row.w - 8.0 * (n - 1.0);
     let style = TextStyle::new(15.0, widgets::CONTROL);
     let widths: Vec<f32> = buttons
@@ -554,6 +559,7 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
         let (what, left, second) = if heating.len() == 1 {
             let target = first.target.unwrap_or(0.0);
             let what = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Fűtés {target:.0}°-ra"),
                 crate::data::i18n::Language::English => format!("Heating {target:.0}°"),
                 crate::data::i18n::Language::Russian => format!("Нагрев до {target:.0}°"),
             };
@@ -570,6 +576,7 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
                 .fold(None, |m: Option<f64>, l| Some(m.map_or(l, |m| m.min(l))));
             let names = heating.iter().map(|c| format!("Box {}", c.number)).collect::<Vec<_>>().join(", ");
             let what = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{} Box fűt", heating.len()),
                 crate::data::i18n::Language::English => format!("{} Boxes heating", heating.len()),
                 crate::data::i18n::Language::Russian => format!("Box с нагревом: {}", heating.len()),
             };

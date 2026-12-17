@@ -1,0 +1,41 @@
+{
+  "cancel": "Mégse",
+  "ok": "OK",
+  "save": "Mentés",
+  "close": "Bezárás",
+  "dismiss": "Bezárás",
+  "delete": "Törlés",
+  "remove": "Eltávolítás",
+  "edit": "Szerkesztés",
+  "rename": "Átnevezés",
+  "retry": "Újra",
+  "apply": "Alkalmazás",
+  "add": "Hozzáadás",
+  "back": "Vissza",
+  "done": "Kész",
+  "loading": "Betöltés…",
+  "on": "Be",
+  "off": "Ki",
+  "yes": "Igen",
+  "no": "Nem",
+  "lower": "Csökkentés",
+  "raise": "Növelés",
+  "lower_named": "{{name}} csökkentése",
+  "raise_named": "{{name}} növelése",
+  "chamber": "Kamra",
+  "time": {
+    "hours_minutes": "{{h}} ó {{mm}} p",
+    "minutes": "{{m}} perc",
+    "seconds": "{{s}} mp",
+    "just_now": "épp most",
+    "minutes_ago": "{{m}} perce",
+    "hours_ago": "{{h}} órája",
+    "days_ago_one": "{{count}} napja",
+    "days_ago_other": "{{count}} napja"
+  },
+  "bytes": {
+    "b": "{{n}} B",
+    "kb": "{{n}} KB",
+    "mb": "{{n}} MB"
+  }
+}

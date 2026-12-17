@@ -1,0 +1,200 @@
+{
+  "details": "Részletek",
+  "nav": {
+    "home": "Kezdőlap",
+    "files": "Fájlok",
+    "control": "Vezérlés",
+    "console": "Konzol",
+    "tune": "Finomhangolás",
+    "history": "Előzmények",
+    "system": "Rendszer",
+    "settings": "Beállítások",
+    "updates": "Frissítések",
+    "more": "Több",
+    "open_fluidd": "Fluidd megnyitása",
+    "updating": "Frissítés"
+  },
+  "conn": {
+    "connecting": "Kapcsolódás a nyomtatóhoz…",
+    "unreachable": "A nyomtató nem érhető el",
+    "trying": "Újrapróbálkozás · {{url}}"
+  },
+  "update_banner": {
+    "updating": "A Valve Oil frissíti a nyomtatót."
+  },
+  "tab_title": {
+    "printing": "{{pct}}% · {{title}}",
+    "paused": "Szünet · {{pct}}% · {{title}}"
+  },
+  "status": {
+    "offline": "Nincs kapcsolat",
+    "klipper_startup": "Klipper indítása",
+    "klipper_error": "Klipper-hiba",
+    "klipper_shutdown": "Klipper leállítása",
+    "klipper_disconnected": "A Klipper-kapcsolat megszakadt",
+    "klipper_unknown": "Klipper állapota ismeretlen",
+    "klipper_state": "Klipper {{state}}",
+    "printing": "Nyomtatás · {{pct}}%",
+    "paused": "Szünetel",
+    "resuming": "Folytatás",
+    "box_busy": "A Box foglalt",
+    "busy": "Foglalt"
+  },
+  "heaters": {
+    "nozzle": "Fúvóka",
+    "bed": "Asztal",
+    "chamber": "Kamra",
+    "box": "Box {{n}}",
+    "part_fan": "Tárgyhűtő",
+    "aux_fan": "Segédventilátor",
+    "chamber_exhaust": "Kamraelszívó"
+  },
+  "save_config": {
+    "waits": "A mentés újraindítja a Klippert, ezért megvárja a nyomtatás végét.",
+    "confirm_title": "Mented a beállításokat és újraindítod a Klippert?",
+    "confirm_body": "A SAVE_CONFIG a printer.cfg fájlba írja a függő módosításokat, majd újraindítja a Klippert.",
+    "changed": "Módosult · {{sections}}",
+    "confirm": "Mentés és újraindítás",
+    "button": "Beállítások mentése"
+  },
+  "topbar": {
+    "switch_theme": "Témaváltás",
+    "estop": "Vészleállítás",
+    "estop_short": "Vészstop",
+    "estop_title": "A vészleállítás azonnal leállítja a nyomtatót. Utána újra kell indítani a Klippert.",
+    "estop_confirm_title": "Vészleállítás?",
+    "estop_confirm_body": "A Klipper azonnal leállítja a nyomtatót. Utána újra kell indítani a Klippert.",
+    "ssh_console": "SSH-konzol",
+    "printer_screen": "Nyomtató kijelzője"
+  },
+  "warnings": {
+    "calibrate": "Nyomtató kalibrálása",
+    "support_issue": "Hiba bejelentése"
+  },
+  "klippy": {
+    "starting": "A Klipper indul…",
+    "stopped": "A Klipper leállt",
+    "error": "A Klipper hibát jelzett",
+    "not_running": "A Klipper nem fut",
+    "firmware_restart": "Firmware újraindítása",
+    "restart": "Klipper újraindítása",
+    "edit_config": "Beállítások szerkesztése",
+    "logs": "Naplók",
+    "message_all": "Összes megjelenítése",
+    "message_less": "Kevesebb"
+  },
+  "notifications": {
+    "title": "Értesítések",
+    "title_count": "Értesítések ({{n}})",
+    "clear_all": "Összes törlése",
+    "none": "Nincs értesítés",
+    "klipper_warnings": "Klipper-figyelmeztetések",
+    "moonraker_warnings": "Moonraker-figyelmeztetések",
+    "announcements": "Közlemények",
+    "more_info": "További információ",
+    "snooze": "Halasztás",
+    "snooze_hour": "1 óra múlva",
+    "snooze_day": "1 nap múlva",
+    "snooze_week": "7 nap múlva"
+  },
+  "units": {
+    "m": "{{n}} m",
+    "g": "{{n}} g",
+    "gb": "{{n}} GB"
+  },
+  "health": {
+    "title": "Nyomtató állapota",
+    "timers": "Időzítők",
+    "host_cpu": "Processzor",
+    "memory": "Memória",
+    "host_temp": "Vezérlőgép hőfoka",
+    "free_space": "Szabad hely",
+    "up_for": "Üzemidő",
+    "mcu_load": "MCU-terhelés",
+    "mcu_load_hint": "Mikrovezérlők terhelése",
+    "mainboard": "Alaplap",
+    "warn": "Nyomtatóállapot – magas érték",
+    "bad": "Nyomtatóállapot – túl magas érték"
+  },
+  "temps": {
+    "off": "ki"
+  },
+  "chart": {
+    "title": "Hőmérsékletek",
+    "show": "{{name}} megjelenítése",
+    "hide": "{{name}} elrejtése",
+    "now": "most",
+    "minutes_back": "−{{m}} p",
+    "seconds_ago": "{{s}} mp-e",
+    "aria": "Hőmérsékleti előzmények"
+  },
+  "mini_console": {
+    "title": "Konzol",
+    "open": "Konzol megnyitása"
+  },
+  "file": {
+    "new": "Új",
+    "printed": "Nyomtatva",
+    "printed_times": "{{n}}× nyomtatva",
+    "cancelled": "Megszakítva",
+    "printing": "Nyomtatás",
+    "failed": "Sikertelen",
+    "select": "{{name}} kiválasztása",
+    "more_for": "Továbbiak · {{name}}"
+  },
+  "print": {
+    "started": "Nyomtatás · {{name}}",
+    "hold_delete": "Törléshez tartsd nyomva",
+    "start": "Nyomtatás indítása",
+    "layers": "{{n}} mm-es rétegek",
+    "modified": "módosítva {{ago}}",
+    "busy": "Nyomtatás folyik. Ezt a feladatot utána indítsd.",
+    "box_off": "A QIDI Box ki van kapcsolva. A Box kártyán kapcsolhatod be.",
+    "choose_slots": "Válassz Box-rekeszt a fájl minden szálához, vagy használd mindhez a külső tekercset. Csak azonos típusú szállal feltöltött rekeszek láthatók. A párosítás a legközelebbi szín alapján történik.",
+    "unnamed": "A fájl nem jelzi, mely szálakat használja, ezért a szeletelőprojekt összes szála látszik. Ahol nem választasz rekeszt, az utolsó hozzárendelés marad érvényben.",
+    "external_spool": "Külső tekercs",
+    "none_of_type": "Nincs {{type}} szál a Boxban.",
+    "none_matching": "Nincs megfelelő szál a Boxban.",
+    "map_all": "Minden anyaghoz válassz Box-helyet vagy külső tekercset.",
+    "no_toolhead_filament": "Nincs szál a fejben. Nyomtatás előtt töltsd be a külső tekercset.",
+    "no_slots": "A Box minden rekesze üres.",
+    "options_sub": "Csak erre a nyomtatásra érvényes. A későbbi és a szeletelőből indított nyomtatások a gép beállításait használják.",
+    "mesh": "Asztaltérkép",
+    "mesh_fresh": "Nyomtatási terület mérése",
+    "mesh_load": "{{name}} betöltése",
+    "mesh_missing": "{{name}} betöltése (nincs mentve)",
+    "polar_cooler": "Polár hűtő",
+    "drying": "Szál szárad az asztalon. Nyomtatás előtt állítsd le a szárítást."
+  },
+  "upload": {
+    "progress": "Feltöltés {{pct}}%",
+    "drop": "Húzz ide G-kódot vagy .gcode.3mf fájlt",
+    "click": "vagy kattints a feltöltéshez",
+    "uploading_one": "{{count}} fájl feltöltése",
+    "uploading_other": "{{count}} fájl feltöltése",
+    "title": "Feltöltések",
+    "cancelled": "Megszakítva",
+    "failed": "Sikertelen",
+    "cancel_named": "{{name}} megszakítása"
+  },
+  "moonraker": {
+    "connection_closed": "Kapcsolat lezárva",
+    "not_connected": "Nincs Moonraker-kapcsolat",
+    "timed_out": "Időtúllépés · {{method}}",
+    "misread": "Nem küldtem el, mert a Klipper félreértené a számot ebben: {{command}}"
+  },
+  "probe_offset": {
+    "title": "A szonda Z-eltolása visszaállt",
+    "changed_closer": "A Valve Oil visszaállította a szonda gyári Z-eltolását {{to}} mm-re. Az előző érték {{from}} mm volt, így a fúvóka {{shift}} mm-rel közelebb kerül az asztalhoz.",
+    "changed_farther": "A Valve Oil visszaállította a szonda gyári Z-eltolását {{to}} mm-re. Az előző érték {{from}} mm volt, így a fúvóka {{shift}} mm-rel távolabb kerül az asztaltól.",
+    "from_now_on": "Mostantól csak a nyomtatási Z-eltolást állítsd. A gép megőrzi a nyomtatások között.",
+    "adjust": "A korábbi eredményhez módosítsd ennyivel: {{adjust}} mm.",
+    "prints_wait": "Jóváhagyásig nem indul nyomtatás.",
+    "understand": "Értem"
+  },
+  "load_failed": {
+    "title": "Az oldal nem jeleníthető meg",
+    "detail": "A lap megnyitása óta frissülhetett a Valve Oil felülete. A folytatáshoz töltsd újra az oldalt.",
+    "reload": "Újratöltés"
+  }
+}

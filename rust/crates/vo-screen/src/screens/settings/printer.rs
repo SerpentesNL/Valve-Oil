@@ -144,6 +144,7 @@ fn mesh_reset_label(language: Language, f: Field, [x, y]: [f64; 2]) -> String {
         _ => format!("{}, {} mm", gcode::number(x), gcode::number(y)),
     };
     match language {
+        Language::Hungarian => format!("Vissza: {value}"),
         Language::English => format!("Reset to {value}"),
         Language::Russian => format!("Сбросить: {value}"),
     }
@@ -225,6 +226,7 @@ pub fn mesh_keypad(ui: &mut Ui<Action>, s: &State, k: Option<&MeshKeypad>) {
     let (low, high) = grid.range(k.field, k.axis);
     let unit = if k.field == Field::Count { "" } else { " mm" };
     let range = match s.language() {
+        Language::Hungarian => format!("{low}–{high}{unit}"),
         Language::English => format!("{low} to {high}{unit}"),
         Language::Russian => format!("{low}–{high}{unit}"),
     };
@@ -303,6 +305,7 @@ fn motors_off_choices(ui: &Ui<Action>, s: &State) -> Vec<(u32, String)> {
         .map(|m| {
             let label = match (s.language(), *m) {
                 (_, 0) => ui.tr("Never").to_string(),
+                (crate::data::i18n::Language::Hungarian, _) => format!("{m} p"),
                 (crate::data::i18n::Language::English, _) => format!("{m} m"),
                 (crate::data::i18n::Language::Russian, _) => format!("{m} мин"),
             };
@@ -515,7 +518,7 @@ mod tests {
     #[test]
     fn printer_scroll_keeps_every_control_reachable_and_clipped() {
         use crate::data::i18n::Language;
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let (top, bottom) = (frame(language, 0.0), frame(language, f32::MAX));
             let mut expected: Vec<Action> =
                 MOTORS_OFF_CHOICES.iter().map(|m| Action::Settings(Act::MotorsOff(*m))).collect();

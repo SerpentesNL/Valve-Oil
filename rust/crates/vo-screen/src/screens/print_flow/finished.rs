@@ -36,6 +36,9 @@ pub fn stats(s: &State, job: &Job) -> [(String, String, String); 2] {
     let meta = s.meta.get(&job.filename);
     let slicer =
         meta.and_then(|m| m.estimated_time).filter(|e| *e > 0.0).map_or(String::new(), |e| match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Szeletelő szerint {}", format::duration(e, s.language()))
+            }
             crate::data::i18n::Language::English => format!("Slicer said {}", format::duration(e, s.language())),
             crate::data::i18n::Language::Russian => {
                 format!("По оценке слайсера: {}", format::duration(e, s.language()))
@@ -46,11 +49,13 @@ pub fn stats(s: &State, job: &Job) -> [(String, String, String); 2] {
     let length = used.map_or("—".to_string(), |mm| {
         if mm < 1000.0 {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{mm:.0} mm"),
                 crate::data::i18n::Language::English => format!("{mm:.0} mm"),
                 crate::data::i18n::Language::Russian => format!("{mm:.0} мм"),
             }
         } else {
             match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("{:.1} m", mm / 1000.0),
                 crate::data::i18n::Language::English => format!("{:.1} m", mm / 1000.0),
                 crate::data::i18n::Language::Russian => format!("{:.1} м", mm / 1000.0),
             }
@@ -172,6 +177,7 @@ impl Slip {
 
     fn cause(&self, s: &State) -> String {
         match s.language() {
+            Language::Hungarian => format!("{} motor lépésvesztése", self.motor),
             Language::English => format!("{} motor lost steps", self.motor),
             Language::Russian => format!("Двигатель {} пропустил шаги", self.motor),
         }
@@ -237,6 +243,7 @@ impl Slip {
             ui.push(Step::Box { r: Rect::new(x, 310., r.w, 71.), radius: 10., fill: t.inset, ring: None });
             if let Some(mm) = self.belt_mm {
                 let belt = match lang {
+                    Language::Hungarian => format!("Szíjelmozdulás: {mm:.1} mm"),
                     Language::English => format!("Equivalent belt travel: {mm:.1} mm"),
                     Language::Russian => format!("Ход ремня: {mm:.1} мм").replace('.', ","),
                 };
@@ -374,6 +381,7 @@ fn idle_row(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     let doing = match log.and_then(|l| trend(&l.temps, target)) {
         Some(Trend::Holding) => ui.tr("Holding").to_string(),
         Some(Trend::Eta(secs)) => match s.language() {
+            crate::data::i18n::Language::Hungarian => format!("Fűtés · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::English => format!("Heating · {}", format::duration(secs, s.language())),
             crate::data::i18n::Language::Russian => format!("Нагрев · {}", format::duration(secs, s.language())),
         },

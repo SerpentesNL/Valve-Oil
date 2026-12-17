@@ -1,4 +1,4 @@
-//! Real-font geometry for the reported Russian controls, including their English counterparts.
+//! Real-font geometry for the translated controls, including their English counterparts.
 use std::path::PathBuf;
 use vo_screen::data::i18n::{self, Language};
 use vo_screen::fixture;
@@ -64,12 +64,12 @@ fn button(frame: &Frame<Action>, label: &str, renderer: &Renderer) -> Rect {
 }
 
 #[test]
-fn full_calibration_actions_fit_in_both_languages() {
+fn full_calibration_actions_fit_in_every_language() {
     let renderer = Renderer::new();
     for (name, action) in
         [("calibration-ru", "Calibrate input shaper"), ("calibration-interrupted-ru", "I checked the saved mesh")]
     {
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let (mut state, view) = fixture::load(&path(name)).expect("fixture");
             state.system.prefs.language = language;
             let look = Look::new(&state.identity);
@@ -82,7 +82,7 @@ fn full_calibration_actions_fit_in_both_languages() {
 #[test]
 fn tag_homing_and_repeat_buttons_keep_full_labels() {
     let renderer = Renderer::new();
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         for (name, labels) in [
             ("home", vec!["Print again"]),
             ("home-power-loss", vec!["Resume print", "Discard"]),
@@ -137,7 +137,7 @@ fn tag_homing_and_repeat_buttons_keep_full_labels() {
 #[test]
 fn print_actions_fit_while_printing_paused_and_resuming() {
     let renderer = Renderer::new();
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         for (name, resuming, key) in [
             ("printing", false, "Pause"),
             ("printing-paused-external", false, "Resume"),
@@ -153,7 +153,7 @@ fn print_actions_fit_while_printing_paused_and_resuming() {
             let frame = screens::build(&state, &look, &view, &renderer.fonts, None);
             let pause = button(&frame, i18n::text(language, key), &renderer);
             let tune = button(&frame, i18n::text(language, "Tune"), &renderer);
-            let cancel = button(&frame, i18n::text(language, "Cancel"), &renderer);
+            let cancel = button(&frame, i18n::cancel_print(language), &renderer);
             assert!(pause.right() + 11.9 <= tune.x && tune.right() + 11.9 <= cancel.x);
             let resume_hit = frame.hits.iter().any(|(_, action)| *action == Action::Resume);
             assert_eq!(resume_hit, key == "Resume", "resuming must remain disabled");
@@ -164,7 +164,7 @@ fn print_actions_fit_while_printing_paused_and_resuming() {
 #[test]
 fn current_object_status_does_not_touch_exclusion_button() {
     let renderer = Renderer::new();
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         let (mut state, view) = fixture::load(&path("objects")).expect("fixture");
         state.system.prefs.language = language;
         let look = Look::new(&state.identity);
@@ -187,7 +187,7 @@ fn current_object_status_does_not_touch_exclusion_button() {
 #[test]
 fn fan_tile_keeps_full_heading_and_auxiliary_reading() {
     let renderer = Renderer::new();
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         for speed in [0.0, 0.4, 1.0] {
             let (mut state, view) = fixture::load(&path("printing")).expect("fixture");
             state.system.prefs.language = language;
@@ -216,7 +216,7 @@ fn fan_tile_keeps_full_heading_and_auxiliary_reading() {
 #[test]
 fn print_action_transitions_redraw_exactly() {
     use vo_screen::ui::frame::MemoryPanel;
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         let (mut state, view) = fixture::load(&path("printing")).expect("fixture");
         state.system.prefs.language = language;
         let look = Look::new(&state.identity);
@@ -238,7 +238,7 @@ fn print_action_transitions_redraw_exactly() {
 }
 
 #[test]
-fn all_fixtures_build_in_both_languages() {
+fn all_fixtures_build_in_every_language() {
     let renderer = Renderer::new();
     let fixtures = std::fs::read_dir(path("printing").parent().unwrap()).expect("fixtures");
     for entry in fixtures {
@@ -246,7 +246,7 @@ fn all_fixtures_build_in_both_languages() {
         if file.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
-        for language in [Language::English, Language::Russian] {
+        for language in [Language::English, Language::Russian, Language::Hungarian] {
             let (mut state, view) = fixture::load(&file).expect("fixture");
             state.system.prefs.language = language;
             let look = Look::new(&state.identity);
@@ -261,7 +261,7 @@ fn all_fixtures_build_in_both_languages() {
 #[test]
 fn resume_confirm_shows_the_whole_safety_check_inside_its_card() {
     let renderer = Renderer::new();
-    for language in [Language::English, Language::Russian] {
+    for language in [Language::English, Language::Russian, Language::Hungarian] {
         let (mut state, view) = fixture::load(&path("power-loss-resume")).expect("fixture");
         state.system.prefs.language = language;
         let look = Look::new(&state.identity);

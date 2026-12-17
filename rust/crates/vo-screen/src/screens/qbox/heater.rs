@@ -123,7 +123,11 @@ impl HeaterSetup {
     /// The Heat button's words.
     fn label(&self, b: &BoxModel, language: crate::data::i18n::Language) -> String {
         match (language, self.hours(b)) {
+            (crate::data::i18n::Language::Hungarian, Some(h)) => {
+                format!("Fűtés {} °C-ra, {h} órán át", gnum(self.heat_to))
+            }
             (crate::data::i18n::Language::English, Some(h)) => format!("Heat to {} °C for {h} h", gnum(self.heat_to)),
+            (crate::data::i18n::Language::Hungarian, None) => format!("Fűtés {} °C-ra", gnum(self.heat_to)),
             (crate::data::i18n::Language::English, None) => format!("Heat to {} °C", gnum(self.heat_to)),
             (crate::data::i18n::Language::Russian, Some(h)) => format!("Нагреть до {} °C на {h} ч", gnum(self.heat_to)),
             (crate::data::i18n::Language::Russian, None) => format!("Нагреть до {} °C", gnum(self.heat_to)),
@@ -162,6 +166,9 @@ fn off(ui: &mut Ui<Action>, s: &State, b: &BoxModel, h: &HeaterSetup, c: &Climat
     let where_ = model::list_and(&limiters.iter().map(|sl| sl.label.clone()).collect::<Vec<_>>(), s.language());
     if max <= 0.0 {
         let text = match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("A QIDI 0 °C-os fűtési korlátot ad meg ehhez az anyaghoz ({types}). A fűtés kikapcsolva marad, amíg itt van · {where_}.")
+            }
             crate::data::i18n::Language::English => {
                 format!("QIDI's filament settings give {types} a Box heating limit of 0 °C, so Heat stays off while it's in {where_}.")
             }
@@ -177,6 +184,9 @@ fn off(ui: &mut Ui<Action>, s: &State, b: &BoxModel, h: &HeaterSetup, c: &Climat
     y += CHIP + 8.0;
     if !limiters.is_empty() && max < cfg {
         let note = match s.language() {
+            crate::data::i18n::Language::Hungarian => {
+                format!("Legfeljebb {} °C a QIDI szerint ({types}, {where_}).", gnum(max))
+            }
             crate::data::i18n::Language::English => {
                 format!("Up to {} °C, QIDI's limit for {types} in {where_}.", gnum(max))
             }
@@ -227,6 +237,7 @@ fn running(ui: &mut Ui<Action>, s: &State, b: &BoxModel, h: &HeaterSetup, c: &Cl
     let mut y = p.y;
     ui.push(Step::Icon { icon: Icon::Flame, x: p.x, y: y + (lh(20.0) - 20.0) / 2.0, size: 20.0, color: accent_ink });
     let title = match s.language() {
+        crate::data::i18n::Language::Hungarian => format!("Fűtés {} °C-ra", gnum(target)),
         crate::data::i18n::Language::English => format!("Heating to {} °C", gnum(target)),
         crate::data::i18n::Language::Russian => format!("Нагрев до {} °C", gnum(target)),
     };
@@ -237,10 +248,14 @@ fn running(ui: &mut Ui<Action>, s: &State, b: &BoxModel, h: &HeaterSetup, c: &Cl
     match left {
         Some(l) if l > 0.0 => {
             let time = match s.language() {
+                crate::data::i18n::Language::Hungarian => format!("Még {}", format::duration(l, s.language())),
                 crate::data::i18n::Language::English => format!("{} left", format::duration(l, s.language())),
                 crate::data::i18n::Language::Russian => format!("Осталось {}", format::duration(l, s.language())),
             };
             let ends = match s.language() {
+                crate::data::i18n::Language::Hungarian => {
+                    format!(" · vége {}", format::clock(s.now + l, s.twelve_hour, s.language()))
+                }
                 crate::data::i18n::Language::English => {
                     format!(" · ends {}", format::clock(s.now + l, s.twelve_hour, s.language()))
                 }
@@ -358,6 +373,7 @@ fn turn_off_after(ui: &mut Ui<Action>, x: f32, y: f32, w: f32, h: &HeaterSetup, 
     for (k, hr) in HOURS.iter().enumerate() {
         let r = Rect::new(x + (k + 1) as f32 * (cw + GAP), y, cw, CHIP);
         let text = match ui.locale() {
+            crate::data::i18n::Language::Hungarian => format!("{hr} ó"),
             crate::data::i18n::Language::English => format!("{hr} h"),
             crate::data::i18n::Language::Russian => format!("{hr} ч"),
         };
@@ -382,6 +398,7 @@ fn turn_off_after(ui: &mut Ui<Action>, x: f32, y: f32, w: f32, h: &HeaterSetup, 
     let unit = TextStyle::new(14.0, SEMIBOLD);
     let n = shown.to_string();
     let hour = match ui.locale() {
+        crate::data::i18n::Language::Hungarian => "ó",
         crate::data::i18n::Language::English => "h",
         crate::data::i18n::Language::Russian => "ч",
     };
@@ -449,6 +466,7 @@ fn progress(c: &Climate, language: crate::data::i18n::Language) -> (f32, String)
         (
             1.0,
             match language {
+                crate::data::i18n::Language::Hungarian => format!("{} °C-on", gnum(target)),
                 crate::data::i18n::Language::English => format!("At {} °C", gnum(target)),
                 crate::data::i18n::Language::Russian => format!("Достигнуто {} °C", gnum(target)),
             },
@@ -459,6 +477,7 @@ fn progress(c: &Climate, language: crate::data::i18n::Language) -> (f32, String)
         (
             p,
             match language {
+                crate::data::i18n::Language::Hungarian => format!("{temp} / {} °C", gnum(target)),
                 crate::data::i18n::Language::English => format!("{temp} of {} °C", gnum(target)),
                 crate::data::i18n::Language::Russian => format!("{temp} из {} °C", gnum(target)),
             },
