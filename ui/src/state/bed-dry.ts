@@ -49,8 +49,6 @@ export function bedDryHome(s: Pick<PrinterState, 'klippy' | 'objects' | 'status'
   }
 }
 
-export type BedDryHome = ReturnType<typeof bedDryHome>
-
 const clamp = (v: number, { min, max }: { min: number; max: number }) => Math.min(max, Math.max(min, v))
 export const clampDryTemp = (v: number) => clamp(Math.round(v), BED_DRY_TEMP)
 export const clampDryHours = (v: number) => clamp(Math.round(v * 10) / 10, BED_DRY_HOURS)

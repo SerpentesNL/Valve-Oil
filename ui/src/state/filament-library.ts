@@ -136,9 +136,6 @@ export async function dismissReport() {
   await request('/report/dismiss', {}).catch(() => loadLibrary())
 }
 
-/** The library in QIDI's shape, as the service serves it to Klipper and the touchscreen. */
-export const fetchQidiShape = async () => parseQidiShape(await request('/qidi.json'))
-
 // ---- the printer's nozzle limit ----
 
 /** The printer's [extruder] max_temp, or null while Klipper hasn't said it. */

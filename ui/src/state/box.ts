@@ -4,20 +4,20 @@ import { useEffect, useState } from 'react'
 import { deepEqual, useStore } from '../lib/store'
 import { usePrinter, type PrinterState } from './printer'
 import { ensureFilamentLists, filamentLists } from './filament-library'
-import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxToolButton, type QidiBoxSlot, type QidiFilament } from '../qidi/qidi-box'
+import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxSlot } from '../qidi/qidi-box'
 import { qidiBoxTask } from '../qidi/qidi-box-task'
 import { deriveBox, heatLeft, TAG_FORMAT_KEY, tagFormat, type BoxClimate, type BoxState, type Lists, type TagFormat } from './box-model'
 import { useDbItem, VALVE_OIL_UI } from './database'
 
 export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
-export type { QidiBoxSlot, QidiFilament, QidiBoxToolButton }
-export { TAG_FORMAT_KEY, tagFormat, tagSets } from './box-model'
+export type { QidiBoxSlot }
+export { tagSets } from './box-model'
 export type { TagFormat } from './box-model'
-export { boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, deriveBox, externalIdle, externalSpoolLoads, externalSpoolUnloadsWithBox, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
-export type { BoxClimate, BoxSetting, BoxState, ShownButtons, SlotActions, SpoolRoll } from './box-model'
+export { boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, deriveBox, externalIdle, externalSpoolLoads, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
+export type { BoxSetting, BoxState } from './box-model'
 
 // ---- the filaments slots are set from, which the Box pickers offer (filament-library.ts) ----
-export { ensureFilamentLists, filamentLists, loadFilamentLists } from './filament-library'
+export { ensureFilamentLists, filamentLists } from './filament-library'
 
 // The Box as last derived, shared by every useBox on the page. The printer store changes several times a second, mostly
 // for things the Box doesn't show; a derivation that comes out the same keeps the last object, so its users don't draw

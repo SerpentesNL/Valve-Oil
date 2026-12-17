@@ -1,6 +1,6 @@
 // QIDI Box state and the commands the Box card sends, derived with the logic ported from the Fluidd fork
 // (src/qidi/). Nothing here touches Moonraker or the browser, so tests import it directly; box.ts adds the stores and
-// hooks and re-exports everything here.
+// hooks and re-exports what the screens use.
 import type { ConsoleLine, PrinterState } from './printer'
 import { hasCommand } from './klipper-commands'
 import { gcode } from '../components/control/gcode'

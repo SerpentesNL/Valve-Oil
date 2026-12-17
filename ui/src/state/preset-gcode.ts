@@ -1,5 +1,5 @@
 // The G-code a temperature preset sends. Nothing here touches Moonraker or the browser, so tests import it directly;
-// presets.ts adds the database hook and re-exports everything here.
+// presets.ts adds the database hook.
 
 import { gcode } from '../components/control/gcode'
 

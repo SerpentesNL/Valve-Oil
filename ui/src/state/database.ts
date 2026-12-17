@@ -34,21 +34,9 @@ export async function deleteItem(namespace: string, key: string): Promise<void> 
   await client.call('server.database.delete_item', { namespace, key })
   wrote(id)
   readAt.set(id, Date.now())
-  cache.set((c) => without(id, c))
+  cache.set(({ [id]: _gone, ...rest }) => rest)
 }
 
-/** Reads a key again, for a value another browser may have changed since this page loaded it. */
-export async function reloadItem(namespace: string, key: string): Promise<void> {
-  const id = `${namespace}:${key}`
-  const sent = writeCount
-  const v = await getItem<unknown>(namespace, key)
-  if ((lastWrite.get(id) ?? -1) > sent) return
-  readAt.set(id, Date.now())
-  cache.set((c) => (v === undefined ? without(id, c) : { ...c, [id]: v }))
-}
-
-/** The cache without one key. */
-const without = (id: string, { [id]: _gone, ...rest }: Record<string, unknown>) => rest
 const cache = createStore<Record<string, unknown>>({})
 const loaded = createStore<Record<string, true>>({})
 

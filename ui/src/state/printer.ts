@@ -6,8 +6,6 @@ import { t } from '../i18n'
 import { START_SPOOL_CHOICE_OBJECT } from './start-spool-choice'
 import { hasCommand } from './klipper-commands'
 
-export { hasCommand }
-
 export type KlippyState = 'startup' | 'ready' | 'error' | 'shutdown' | 'disconnected' | 'unknown'
 // Klipper object status: object name -> field -> value. Values are whatever Klipper reports.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

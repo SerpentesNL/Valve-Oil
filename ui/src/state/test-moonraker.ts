@@ -44,11 +44,6 @@ export function reconnect() {
 
 export const notFound = (what: string) => new RpcError(404, `Metadata not available for <${what}>`)
 
-/** Lets queued promise callbacks and zero-length timers run. */
-export const settle = async (rounds = 5) => {
-  for (let i = 0; i < rounds; i++) await new Promise((r) => setTimeout(r, 0))
-}
-
 export const printerMock = {
   client: {
     get state() {
