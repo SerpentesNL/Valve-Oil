@@ -7,6 +7,8 @@ and for the module, which prints `summary` to Klipper's console. The design is i
 - It runs at nice 19 in the idle I/O class, on one thread, and holds one measurement's samples at a time (both belts
   for a belt comparison).
 - It writes the result through `.<name>.tmp` and a rename.
+- It then prints the result's head on standard output as one JSON line: `summary`, `warnings`, and the `axis`,
+  `recommended`, and `zeta` in `data`. The module reads that instead of parsing the result, whose charts it never uses.
 - It exits 0 on success, 1 with the reason as the last line of standard error, or 2 on a wrong command line.
 - It refuses a capture without its `{"end": true}` record.
 
