@@ -18,6 +18,7 @@ The tree was built on a branch of upstream Klipper: upstream v0.14.0, then QIDI'
 - Valve Oil's fixes that used to be patched in at runtime are part of the source: the stepper enable timing, the probe retry limit, the reactor timer scan, the status update savings, the Box heater settings, and the print_stats_manager reset guard. MCU code that upstream calls deprecated is logged instead of shown as a warning, because QIDI's board firmware can't be rebuilt from upstream.
 - The reactor keeps its timers' due times in a heap, so a wake runs the due timers without checking every timer, in the order and at the times Klipper's scan of every timer ran them (`installer/tests/klipper/test_reactor_timers.py` compares the two).
 - A status query that isn't a subscription (`objects/query`) is answered at once from the objects' status, rather than at the next pass of the subscription updates, which QIDI runs once a second. Subscriptions stay on that pass.
+- In a pass of the subscription updates, an object's status is read once, and a status that reads another object's, such as Valve Oil's Box runout continue reading QIDI's Box status, gets the one the pass read.
 - QIDI's CoreXY kinematics retry Z homing, and the retry was indented outside the loop over the axes, so `G28 X Y` homed only Y. Here the homing runs for each axis given, as upstream.
 
 ## Testing changes

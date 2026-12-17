@@ -776,6 +776,42 @@ class StatusUpdateTest(unittest.TestCase):
         self.assertEqual(moved["boxes"][0]["aht20_temp"], 26.43)
         self.assertEqual(slot_change["boxes"][0], {"aht20_temp": 26.43, "slots": ["PETG"]})
 
+    def test_a_status_that_reads_another_reads_it_with_the_pass(self) -> None:
+        """QIDI's Box status takes milliseconds, and Valve Oil's Box runout
+        continue reads it for its own status."""
+        webhooks = klipper_fixes.webhooks
+        calls = []
+        seen = []
+
+        def box_status(eventtime):
+            calls.append(eventtime)
+            return {"boxes": [{"aht20_temp": 26.33 if len(calls) == 1 else 26.35}]}
+
+        def reader_status(eventtime):
+            current = webhooks.status_pass
+            self.assertEqual(current[0], eventtime)
+            seen.append(current[1]("box_extras"))
+            return {"read": True}
+        objects = {"vo_reader": types.SimpleNamespace(get_status=reader_status),
+                   "box_extras": types.SimpleNamespace(get_status=box_status)}
+        helper = self.Helper(objects)
+        sent = []
+        class Connection:
+            def is_closed(self):
+                return False
+        conn = Connection()
+        helper.clients[conn] = (conn, {"vo_reader": None, "box_extras": None}, sent.append, {})
+
+        klipper_fixes._do_query(helper, 1.)
+        klipper_fixes._do_query(helper, 2.)
+
+        self.assertEqual(calls, [1., 2.])
+        self.assertIsNone(webhooks.status_pass)
+        # The held temperature the subscriber saw, and the same object.
+        self.assertEqual(seen[-1], {"boxes": [{"aht20_temp": 26.33}]})
+        self.assertIs(seen[-1], helper.last_query["box_extras"])
+        self.assertEqual(len(sent), 1)
+
 
 
 # QIDI's GCodeDispatch.extended_r (gcode.py), which cuts the parameters at "#", "*", or ";".

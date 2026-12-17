@@ -120,6 +120,7 @@ import copy
 import logging
 import os
 import re
+import sys
 
 BOX_RUNOUTS = ("box_filament_exhausted", "auto_reloading_failed")
 EXTERNAL_RUNOUT = "ext_filament_exhausted"
@@ -665,10 +666,18 @@ class BoxRunoutContinue:
         return bool(getattr(self.pause_resume, "is_paused", False))
 
     def _status(self, name, eventtime):
-        obj = self.printer.lookup_object(name, None)
-        if obj is None or not hasattr(obj, "get_status"):
-            return {}
-        status = obj.get_status(eventtime)
+        # Asked for this module's status in Klipper's subscription pass, the
+        # status the pass reads, so QIDI's Box status, which takes
+        # milliseconds, is read once a pass rather than again here. It's the
+        # pass's own, so it's only read.
+        current = getattr(sys.modules.get("webhooks"), "status_pass", None)
+        if current is not None and current[0] == eventtime:
+            status = current[1](name)
+        else:
+            obj = self.printer.lookup_object(name, None)
+            if obj is None or not hasattr(obj, "get_status"):
+                return {}
+            status = obj.get_status(eventtime)
         return status if hasattr(status, "get") else {}
 
     def box_count(self):

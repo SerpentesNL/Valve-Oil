@@ -506,6 +506,30 @@ def _hold_box_temps(status, last):
         held.append(box)
     return dict(status, boxes=held)
 
+# Valve Oil: while a subscription pass runs, its eventtime and a function
+# that gives an object's status as the pass reads it, else None. A module
+# whose own status reads another object's (Valve Oil's Box runout continue
+# reads QIDI's Box status, which takes milliseconds) reads it once with the
+# pass instead of again.
+status_pass = None
+
+def _pass_reader(printer, eventtime, query, last_query):
+    # Valve Oil: an object's status for the pass, read once and kept in query
+    lookup_object = printer.lookup_object
+    def read(obj_name):
+        res = query.get(obj_name, None)
+        if res is None:
+            po = lookup_object(obj_name, None)
+            if po is None or not hasattr(po, 'get_status'):
+                res = query[obj_name] = {}
+            else:
+                res = po.get_status(eventtime)
+                if obj_name == "box_extras":
+                    res = _hold_box_temps(res, last_query.get(obj_name))
+                query[obj_name] = res
+        return res
+    return read
+
 class QueryStatusHelper:
     def __init__(self, printer):
         self.printer = printer
@@ -523,13 +547,20 @@ class QueryStatusHelper:
                    if hasattr(o, 'get_status')]
         web_request.send({'objects': objects})
     def _do_query(self, eventtime):
+        global status_pass
         last_query = self.last_query
         query = self.last_query = {}
+        read = _pass_reader(self.printer, eventtime, query, last_query)
+        status_pass = (eventtime, read)
+        try:
+            return self._query_clients(eventtime, query, last_query, read)
+        finally:
+            status_pass = None
+    def _query_clients(self, eventtime, query, last_query, read):
         msglist = self.pending_queries
         self.pending_queries = []
         msglist.extend(self.clients.values())
         reactor = self.printer.get_reactor()
-        lookup_object = self.printer.lookup_object
         # Generate get_status() info for each client
         for cconn, subscription, send_func, template in msglist:
             is_query = cconn is None
@@ -539,17 +570,7 @@ class QueryStatusHelper:
             # Query each requested printer object
             cquery = {}
             for obj_name, req_items in subscription.items():
-                res = query.get(obj_name, None)
-                if res is None:
-                    po = lookup_object(obj_name, None)
-                    if po is None or not hasattr(po, 'get_status'):
-                        res = query[obj_name] = {}
-                    else:
-                        res = po.get_status(eventtime)
-                        if obj_name == "box_extras":
-                            res = _hold_box_temps(res,
-                                                  last_query.get(obj_name))
-                        query[obj_name] = res
+                res = read(obj_name)
                 if req_items is None:
                     req_items = list(res.keys())
                     if req_items:
