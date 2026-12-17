@@ -78,7 +78,7 @@
   "view": {
     "tab": "home",
     "print": {
-      "page": "tune",
+      
       "overlay": "keypad heater_generic chamber 6"
     }
   },

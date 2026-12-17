@@ -166,8 +166,6 @@
   "tune": {
     "title": "Tune",
     "z_step": "Z offset step",
-    "temp_step": "Temperature step",
-    "now": "now {{value}}",
     "speed": "Speed",
     "flow": "Flow",
     "z_offset": "Z offset",

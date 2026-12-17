@@ -333,6 +333,7 @@ fn print_view(v: &Value) -> PrintView {
                         "speed" => Knob::Speed,
                         "flow" => Knob::Flow,
                         "z_offset" => Knob::ZOffset,
+                        "pressure_advance" => Knob::PressureAdvance,
                         o if o.starts_with("fan") => Knob::Fan(o.to_string()),
                         o => Knob::Heater(o.to_string()),
                     };

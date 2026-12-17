@@ -62,9 +62,9 @@
     "detail_flow": "<b>{{speed}} mm/s</b> adagolásnál a várható anyagáram kb. <b>{{flow}} mm³/s</b>.",
     "detail_length": "{{length}} mm szál {{factor}}%-os adagolással kb. <b>{{extruded}} mm</b> extrudálást jelent.",
     "detail_speed": "{{layer}} mm rétegmagasságnál a legnagyobb sebesség kb. <b>{{speed}} mm/s</b>.",
-    "pressure_advance": "Nyomáskompenzáció (PA)",
+    "pressure_advance": "Pressure advance",
     "smooth_time": "Simítási idő",
-    "smooth_time_label": "Nyomáskompenzáció simítási ideje"
+    "smooth_time_label": "Pressure advance simítási ideje"
   },
   "z_offset": {
     "title": "Z-eltolás",

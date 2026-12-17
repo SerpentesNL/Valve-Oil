@@ -120,7 +120,7 @@
     "extruder": {
       "temperature": 250.2,
       "target": 250,
-      "power": 0.46
+      "power": 0.46, "pressure_advance": 0.032
     },
     "heater_bed": {
       "temperature": 60.1,
