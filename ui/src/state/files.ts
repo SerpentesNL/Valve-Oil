@@ -602,6 +602,8 @@ export type FileWithPath = { file: File; path: string }
 
 const uploads = createStore<Upload[]>([])
 let uploadId = 0
+/** The upload batches still to send, one after another. */
+let uploadQueue: Promise<unknown> = Promise.resolve()
 export const useUploads = () => useStore(uploads, (u) => u)
 
 function patchUpload(id: number, p: Partial<Upload>) {
@@ -682,20 +684,26 @@ export async function uploadFiles(root: string, dir: string, items: (File | File
   if (list.length !== 1) print = false
   const queued = list.map((x) => ({ ...x, id: ++uploadId }))
   uploads.set((u) => [...u.filter(isPending), ...queued.map((q): Upload => ({ id: q.id, name: joinPath(dir, q.path, q.file.name), root, size: q.file.size, loaded: 0, state: 'waiting' }))])
-  let done = 0
-  for (const q of queued) {
-    if (uploads.get().find((u) => u.id === q.id)?.state !== 'waiting') continue
-    try {
-      await uploadOne(q.file, root, joinPath(dir, q.path), print, q.id)
-      progressShown.delete(q.id)
-      patchUpload(q.id, { state: 'done', loaded: q.file.size, xhr: undefined })
-      done++
-    } catch (e) {
-      progressShown.delete(q.id)
-      if (e instanceof DOMException && e.name === 'AbortError') patchUpload(q.id, { state: 'cancelled', xhr: undefined })
-      else patchUpload(q.id, { state: 'failed', error: errorText(e), xhr: undefined })
+  // A drop while an earlier one is still sending waits for it.
+  const batch = uploadQueue.then(async () => {
+    let done = 0
+    for (const q of queued) {
+      if (uploads.get().find((u) => u.id === q.id)?.state !== 'waiting') continue
+      try {
+        await uploadOne(q.file, root, joinPath(dir, q.path), print, q.id)
+        progressShown.delete(q.id)
+        patchUpload(q.id, { state: 'done', loaded: q.file.size, xhr: undefined })
+        done++
+      } catch (e) {
+        progressShown.delete(q.id)
+        if (e instanceof DOMException && e.name === 'AbortError') patchUpload(q.id, { state: 'cancelled', xhr: undefined })
+        else patchUpload(q.id, { state: 'failed', error: errorText(e), xhr: undefined })
+      }
     }
-  }
+    return done
+  })
+  uploadQueue = batch.catch(() => {})
+  const done = await batch
   // Finished uploads clear themselves a little later; failures stay until dismissed.
   setTimeout(() => uploads.set((u) => u.filter((x) => !(queued.some((q) => q.id === x.id) && (x.state === 'done' || x.state === 'cancelled')))), 4000)
   return done
