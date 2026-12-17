@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
@@ -473,13 +473,44 @@ export function Spinner({ size = 16, className = '' }: { size?: number; classNam
 }
 
 /** A button that opens a small menu below it. Items close the menu when picked. */
-export function MenuButton({ button, items, align = 'right', className = 'iconbtn', menuClassName = '', label }: { button: ReactNode; items: ({ label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean } | null | false)[]; align?: 'left' | 'right'; className?: string; menuClassName?: string; label?: string }) {
+/**
+ * The part of the window the page scrolls in: the nearest scrolling ancestor that fills most of the window (the screen
+ * under the top bar, or a dialog's body), not a short box that scrolls sideways. Else the window itself.
+ */
+function scrollBounds(el: HTMLElement): { top: number; bottom: number } {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY
+    if ((overflow === 'auto' || overflow === 'scroll') && p.clientHeight > innerHeight / 2) {
+      const r = p.getBoundingClientRect()
+      return { top: Math.max(0, r.top), bottom: Math.min(innerHeight, r.bottom) }
+    }
+  }
+  return { top: 0, bottom: innerHeight }
+}
+
+export function MenuButton({ button, items, align = 'right', className = 'iconbtn', menuClassName = '', label, title }: { button: ReactNode; items: ({ label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean } | null | false)[]; align?: 'left' | 'right'; className?: string; menuClassName?: string; label?: string; title?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   // An item's dialog takes its opener from the focused element, and the item itself goes when the menu closes.
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const focusEdge = useRef<'first' | 'last'>('first')
+  // Opens downward when it fits there, else upward when it fits there, else downward and scrolling. The room is the
+  // part of the window the page scrolls in, so an upward menu can't slide under the top bar.
+  const [up, setUp] = useState(false)
+  const [maxHeight, setMaxHeight] = useState<number | undefined>()
+  useLayoutEffect(() => {
+    if (!open || !menuRef.current || !buttonRef.current) return setUp(false), setMaxHeight(undefined)
+    const anchor = buttonRef.current.getBoundingClientRect()
+    const bounds = scrollBounds(buttonRef.current)
+    const height = menuRef.current.scrollHeight
+    const below = bounds.bottom - anchor.bottom - 12
+    const above = anchor.top - bounds.top - 12
+    const flip = height > below && (height <= above || below < 160 && above > below)
+    setUp(flip)
+    const room = flip ? above : below
+    setMaxHeight(height > room ? Math.max(120, room) : undefined)
+  }, [open])
   const buttons = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])
   const openMenu = (edge: 'first' | 'last' = 'first') => {
     focusEdge.current = edge
@@ -534,6 +565,7 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
+        title={title}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -547,8 +579,8 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
       {open && (
         <div
           ref={menuRef}
-          className={`menu top-[calc(100%+4px)] ${menuClassName}`}
-          style={align === 'right' ? { right: 0 } : { left: 0 }}
+          className={`menu ${up ? 'bottom-[calc(100%+4px)]' : 'top-[calc(100%+4px)]'} ${menuClassName}`}
+          style={{ ...(align === 'right' ? { right: 0 } : { left: 0 }), ...(maxHeight ? { maxHeight, overflowY: 'auto' } : {}) }}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}

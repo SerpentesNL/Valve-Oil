@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Segmented } from '../components/ui'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Loading, Segmented } from '../components/ui'
 import { href, useSubPath } from '../lib/router'
 import { BoxToolsCard } from '../components/box/BoxTools'
 import { useBox } from '../state/box'
@@ -11,6 +11,9 @@ import { MacrosActions, MacrosTab } from '../components/control/Macros'
 import { LimitsCard, RunoutCard, RetractCard } from '../components/control/Limits'
 import { DashboardPage, regionPage, type GridDefinition } from '../dashboard'
 import { t, type MessageKey } from '../i18n'
+
+// The macro editor and its CodeMirror load only when a macro is opened.
+const MacroEditor = lazy(() => import('../components/control/MacroEditor').then((m) => ({ default: m.MacroEditor })))
 
 type Tab = 'move' | 'temps' | 'outputs' | 'macros' | 'limits'
 const TABS: { value: Tab; labelKey: MessageKey; actions?: () => ReactNode }[] = [
@@ -39,7 +42,17 @@ export function controlLayout(tab: Tab, columns: number): GridDefinition {
 }
 
 export function ControlScreen() {
-  const [sub] = useSubPath()
+  const path = useSubPath()
+  if (path[0] === 'macros' && (path[1] === 'new' || (path[1] === 'edit' && path[2])))
+    return (
+      <Suspense fallback={<Loading className="py-16" size={22} />}>
+        <MacroEditor name={path[1] === 'edit' ? path[2] : null} example={path[1] === 'new' ? path[2] : undefined} />
+      </Suspense>
+    )
+  return <ControlTabs sub={path[0]} />
+}
+
+function ControlTabs({ sub }: { sub: string | undefined }) {
   const tab = TABS.find((item) => item.value === sub) ?? TABS[0]
   const box = useBox()
   const commands = usePrinter((state) => state.commands)

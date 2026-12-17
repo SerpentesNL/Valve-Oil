@@ -421,6 +421,11 @@ export function install(fake) {
     return { root, path, modified: n?.modified, size: n?.size, permissions: n?.permissions }
   }
   const notify = (action, root, path, source) => fake.broadcast('notify_filelist_changed', [{ action, item: item(root, path), ...(source ? { source_item: { root: source[0], path: source[1] } } : {}) }])
+  /** A file's text, or undefined when there's no such file, for plugins that read what the UI saved. */
+  fake.readFile = (root, path) => {
+    const content = fs[root].get(path)?.content
+    return content == null ? undefined : String(content)
+  }
   /** Writes a file another plugin makes, such as a Shake&Tune result, and reports it as Moonraker would. */
   fake.putFile = (root, path, content, ageDays = 0) => {
     const existed = fs[root].has(path)

@@ -113,6 +113,49 @@ class OperatorMoveTests(checks.FlowTestCase):
                         self.assertEqual(back.end[:2], job.resume_xy)
                         self.assertAlmostEqual(back.start[2], slicer.Layer().z)
 
+    def test_the_operators_own_macros_wait_for_the_print_to_end(self):
+        """An operator's own macro (vo_user_macros), such as one that runs the axes back and forth after lubing the
+        rails, moves the toolhead the print is using. Sent by the operator it's refused while a print runs or is
+        paused, with nothing of its script run, and runs between prints. Called from the print file it runs, since
+        the guard sees only the operator's commands."""
+        lube = ("[gcode_macro LUBE_RAILS]\ngcode:\n  G1 X100 Y100 F6000\n  G1 X150 Y150 F6000\n")
+        refusal = ("LUBE_RAILS is a macro you added, and it could move the toolhead the print is using. Run it after "
+                   "the print ends.")
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                alone = FlowPrinter(printer_id, box=BoxSetup())
+                alone.start_print(LONG_PRINT)
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                (printer.config_root / "vo-user-macros.cfg").write_text(lube, encoding="utf-8")
+                self.assertIsNone(operator(printer, "VO_USER_MACROS_RELOAD"))
+                sent = send_mid_print(printer, ("LUBE_RAILS", "lube_rails SPEED=3000", "G90\nLUBE_RAILS",
+                                                "VO_USER_MACROS_RELOAD"))
+                self.assertEqual(sent["LUBE_RAILS"], refusal)
+                self.assertEqual(sent["lube_rails SPEED=3000"], refusal)
+                self.assertEqual(sent["G90\nLUBE_RAILS"], refusal)
+                self.assertIsNone(sent["VO_USER_MACROS_RELOAD"])
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertEqual([move.end[:3] for move in printer.toolhead.moves],
+                                 [move.end[:3] for move in alone.toolhead.moves])
+                paused = FlowPrinter(printer_id, box=BoxSetup())
+                (paused.config_root / "vo-user-macros.cfg").write_text(lube, encoding="utf-8")
+                paused.operator("VO_USER_MACROS_RELOAD")
+                paused.start_print(slicer.print_with_pause("orca", printer_id).text, nozzle=220.)
+                self.assertTrue(paused.status("pause_resume")["is_paused"])
+                moves = len(paused.toolhead.moves)
+                self.assertEqual(operator(paused, "LUBE_RAILS"), refusal)
+                self.assertEqual(len(paused.toolhead.moves), moves)
+                self.assertIsNone(operator(paused, "CANCEL_PRINT"))
+                paused.idle()
+                self.assertIsNone(operator(paused, "LUBE_RAILS"))
+                self.assertEqual([tuple(move.end[:2]) for move in paused.toolhead.moves], [(100., 100.), (150., 150.)])
+                paused.responses.lines.clear()
+                paused.start_print("G1 X120 Y120 F6000\nLUBE_RAILS\nG1 X130 Y130 F6000\n")
+                checks.assert_no_errors(self, paused)
+                self.assertEqual(paused.status("print_stats")["state"], "complete")
+                self.assertEqual([tuple(move.end[:2]) for move in paused.toolhead.moves],
+                                 [(120., 120.), (100., 100.), (150., 150.), (130., 130.)])
+
     def test_a_cancel_after_the_operators_g92_or_g91_while_paused_parks_at_the_chute(self):
         """A G92 sent while paused moved the frame the cancel's park went to the chute in, behind the Max 4's rear
         window. The park sets absolute moves and print start's frame first."""
