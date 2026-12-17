@@ -1,4 +1,4 @@
-// The terminal as the System tab and the pop-out window show it: the slot xterm.js renders into, what floats over it
+// The terminal as the pop-out window shows it: the slot xterm.js renders into, what floats over it
 // (suggestions, sign-in and the console's other states, the find bar, the right-click menu), the status strip, and on
 // a touch screen the suggestion chips and the keys a phone keyboard lacks.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -25,9 +25,8 @@ import { useStore } from '../../lib/store'
 import { useTheme } from '../../lib/theme'
 import { client } from '../../state/printer'
 import { t, type MessageKey } from '../../i18n'
-import { tr } from '../../i18n/rich'
 import { toast } from '../toast'
-import { waitLeft, type Suggestion } from './model'
+import { ghostText, waitLeft, type Suggestion } from './model'
 import {
   acceptSuggestion,
   applyTheme,
@@ -50,21 +49,17 @@ import {
   signIn,
   start,
   useSession,
-  type Slot,
 } from './session'
 import './ssh-console.css'
-
-const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
 
 export async function copyWithToast() {
   if (await copySelection()) toast(t('system.ssh.copied'))
   else toast(t('system.ssh.copy_failed'), 'error')
 }
 
-export function ConsoleSurface({ slot, className = '', compact = false }: { slot: Slot; className?: string; compact?: boolean }) {
+export function ConsoleSurface() {
   const screen = useRef<HTMLDivElement>(null)
-  const frame = useRef<HTMLDivElement>(null)
-  const owner = useSession((s) => s.slot)
+  const mine = useSession((s) => s.shown)
   const phase = useSession((s) => s.console.phase)
   const ready = useSession((s) => s.ready)
   const coarse = useMedia('(pointer: coarse)')
@@ -77,23 +72,22 @@ export function ConsoleSurface({ slot, className = '', compact = false }: { slot
   useEffect(() => {
     const el = screen.current!
     start()
-    attachSlot(slot, el)
+    attachSlot(el)
     const ro = new ResizeObserver(() => fit())
     ro.observe(el)
     return () => {
       ro.disconnect()
-      detachSlot(slot, el)
+      detachSlot(el)
     }
-  }, [slot])
+  }, [])
   useEffect(() => applyTheme(), [theme, ready])
   useEffect(() => {
-    if (findRequest !== firstFind.current && owner === slot) setFindOpen(true)
-  }, [findRequest, owner, slot])
+    if (findRequest !== firstFind.current && mine) setFindOpen(true)
+  }, [findRequest, mine])
 
-  const mine = owner === slot
   const attached = phase === 'attached'
   return (
-    <div ref={frame} className={`ssh-frame ${className}`}>
+    <div className="ssh-frame">
       <div
         ref={screen}
         className="ssh-screen"
@@ -110,7 +104,7 @@ export function ConsoleSurface({ slot, className = '', compact = false }: { slot
         {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} onFind={() => setFindOpen(true)} />}
       </div>
       {mine && attached && coarse && <PhoneRows />}
-      <StatusStrip compact={compact || coarse} />
+      <StatusStrip />
     </div>
   )
 }
@@ -208,8 +202,7 @@ function Suggestions() {
   if (!line || !list.length) return null
   const g = cursorGeometry()
   if (!g) return null
-  const best = list[selected]
-  const ghost = best?.prefix ? best.command.slice(line.replace(/^\s+/, '').length) : ''
+  const ghost = ghostText(line, list, selected)
   // Below the line when the list fits there, else above, else as many rows as fit on the roomier side, keeping the
   // chosen one in view: the list never covers the line being typed.
   const ROW = 50
@@ -317,7 +310,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
 function ContextMenu({ at, onClose, onFind }: { at: { x: number; y: number }; onClose: () => void; onFind: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const hasSelection = useSession((s) => s.hasSelection)
-  const mac = isMac()
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   useEffect(() => {
     const away = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose()
@@ -363,12 +356,9 @@ function ContextMenu({ at, onClose, onFind }: { at: { x: number; y: number }; on
   )
 }
 
-function StatusStrip({ compact }: { compact: boolean }) {
+function StatusStrip() {
   const phase = useSession((s) => s.console.phase)
-  const cols = useSession((s) => s.cols)
-  const rows = useSession((s) => s.rows)
   const host = new URL(client.httpBase).hostname
-  const kbd = (c: ReactNode) => <span className="ssh-kbd">{c}</span>
   const label: MessageKey =
     phase === 'attached' ? 'system.ssh.status.connected' : phase === 'locked' ? 'system.ssh.status.locked' : phase === 'connecting' ? 'system.ssh.status.connecting' : 'system.ssh.status.offline'
   return (
@@ -378,16 +368,6 @@ function StatusStrip({ compact }: { compact: boolean }) {
       {/* i18n-ignore: the user and the printer's address */}
       <span className="code truncate text-[12px]">qidi@{host}</span>
       <span className="flex-1" />
-      {!compact && phase === 'attached' && (
-        <>
-          {/* i18n-ignore: the terminal's size */}
-          <span className="num">{cols} × {rows}</span>
-          <span className="sep" />
-          <span>{t('system.ssh.select_to_copy')}</span>
-          <span className="sep" />
-          <span className="flex items-center gap-1">{tr(isMac() ? 'system.ssh.paste_keys_mac' : 'system.ssh.paste_keys', {}, { k: kbd })}</span>
-        </>
-      )}
     </div>
   )
 }

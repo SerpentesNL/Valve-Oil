@@ -329,9 +329,6 @@
       "connecting": "Kapcsolódás…",
       "offline": "Nincs kapcsolat"
     },
-    "select_to_copy": "Kijelölés másoláshoz",
-    "paste_keys": "<k>Ctrl</k> <k>Shift</k> <k>V</k> beillesztés",
-    "paste_keys_mac": "<k>⌘</k> <k>V</k> beillesztés",
     "sign_in": {
       "title": "Bejelentkezés a nyomtatóra",
       "locked_title": "Zárolva",

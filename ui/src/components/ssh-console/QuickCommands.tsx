@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Activity, FolderOpen, HardDrive, MemoryStick, Pencil, Plus, ScrollText, Server, Star, Wifi } from 'lucide-react'
 import { Dialog, Field, confirm } from '../ui'
 import { useDbItem, VALVE_OIL_UI } from '../../state/database'
-import { usePrinter } from '../../state/printer'
+import { useJobActive } from '../../state/job'
 import { attempt } from '../toast'
 import { t, type MessageKey } from '../../i18n'
 import { tr } from '../../i18n/rich'
@@ -24,25 +24,18 @@ const ICONS: Record<(typeof QUICK_COMMANDS)[number], typeof ScrollText> = {
   config: FolderOpen,
 }
 
-const printingNow = (state: unknown) => state === 'printing' || state === 'paused'
+/** Asks whether to run a command that stops the print that's running. */
+export const confirmStop = (command: string) =>
+  confirm({ title: t('system.ssh.stop.title'), body: tr('system.ssh.stop.body', { command: <span className="code">{command}</span> }), confirm: t('system.ssh.stop.confirm'), danger: true })
 
 /** Runs a command at the prompt, asking first when it stops a print that's running. */
-export async function runChecked(command: string, printing: boolean) {
-  if (printing && stopsPrint(command)) {
-    const ok = await confirm({
-      title: t('system.ssh.stop.title'),
-      body: tr('system.ssh.stop.body', { command: <span className="code">{command}</span> }),
-      confirm: t('system.ssh.stop.confirm'),
-      danger: true,
-    })
-    if (!ok) return
-  }
-  runCommand(command)
+async function runChecked(command: string, printing: boolean) {
+  if (!printing || !stopsPrint(command) || (await confirmStop(command))) runCommand(command)
 }
 
 export function QuickCommands() {
   const atPrompt = useSession((s) => s.atPrompt && s.console.phase === 'attached')
-  const printing = usePrinter((s) => printingNow(s.status.print_stats?.state))
+  const printing = useJobActive()
   const [own, save] = useDbItem<OperatorCommand[]>(VALVE_OIL_UI, 'sshConsole.quickCommands', [])
   const [editing, setEditing] = useState<{ index: number; name: string; command: string } | null>(null)
   const list = Array.isArray(own) ? own.filter((c) => c && typeof c.name === 'string' && typeof c.command === 'string') : []

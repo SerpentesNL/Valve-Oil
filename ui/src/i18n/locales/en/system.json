@@ -329,9 +329,6 @@
       "connecting": "Connecting…",
       "offline": "Not connected"
     },
-    "select_to_copy": "Select to copy",
-    "paste_keys": "<k>Ctrl</k> <k>Shift</k> <k>V</k> paste",
-    "paste_keys_mac": "<k>⌘</k> <k>V</k> paste",
     "sign_in": {
       "title": "Sign in to the printer",
       "locked_title": "Locked",

@@ -3,14 +3,13 @@
 // command that stops the print).
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { Minimize2, PanelBottom, PanelRight, ShieldCheck, SquareTerminal, TriangleAlert, X } from 'lucide-react'
-import { Dialog, confirm } from '../ui'
+import { Dialog } from '../ui'
 import { useMedia } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { t } from '../../i18n'
-import { tr } from '../../i18n/rich'
 import { ConsoleSurface } from './Surface'
 import { ConsoleToolbar } from './SshConsole'
-import { QuickCommands } from './QuickCommands'
+import { confirmStop, QuickCommands } from './QuickCommands'
 import { answerPaste, answerStop, pasteInputRequests, requestPaste, setGeometry, setPopped, useSession, type WindowGeometry } from './session'
 import './ssh-console.css'
 
@@ -126,7 +125,7 @@ function PopOutWindow() {
       </div>
       <ConsoleToolbar onFullScreen={() => box.current?.querySelector<HTMLElement>('.ssh-frame')?.requestFullscreen?.()} />
       <div ref={box} className="flex min-h-0 flex-1 flex-col">
-        <ConsoleSurface slot="window" compact />
+        <ConsoleSurface />
       </div>
       <QuickCommands />
     </div>
@@ -209,13 +208,7 @@ function PasteInputDialog() {
 function StopQuestion() {
   const line = useSession((s) => s.confirmStop)
   useEffect(() => {
-    if (!line) return
-    void confirm({
-      title: t('system.ssh.stop.title'),
-      body: tr('system.ssh.stop.body', { command: <span className="code">{line}</span> }),
-      confirm: t('system.ssh.stop.confirm'),
-      danger: true,
-    }).then(answerStop)
+    if (line) void confirmStop(line).then(answerStop)
   }, [line])
   return null
 }
