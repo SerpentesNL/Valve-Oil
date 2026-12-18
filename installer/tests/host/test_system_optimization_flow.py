@@ -2612,13 +2612,16 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                     managed_tree=ManagedTreeState(root="config/vo-macros", files=()), patch_ledger=(),
                     system_ledger=ledger,
                 )
+                # An update's replaced tree, left by a power cut after its transaction was saved, goes too.
+                previous = root / klipper_tree.PREVIOUS.lstrip("/")
+                shutil.copytree(tree, previous, symlinks=True)
                 with mock.patch.object(system_optimizations, "_write_host_journal", journal):
                     restore_system_optimizations(
                         paths=paths, manifest=manifest, state=state, reporter=PlainReporter(io.StringIO()),
                         input_stream=None, environ=env, include_optional=True, run=host_run, urlopen=moonraker_urlopen(),
                     )
                 self.assertEqual(restored, list(reversed(operations)))
-                self.assertFalse(tree.exists() or launcher.exists() or dropin.exists())
+                self.assertFalse(tree.exists() or previous.exists() or launcher.exists() or dropin.exists())
                 self.assertEqual(unit.read_text(encoding="utf-8"), unit_text)
                 # QIDI's files are as they were, besides the ones this test changed as QIDI's packages would.
                 changed = {"klippy/extras/box_stepper.so", "klippy/extras/qidi_legacy.so",
