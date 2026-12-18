@@ -178,7 +178,7 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
                 self.assertEqual(gcode, ["_VO_SPOOLMAN_TAG SLOT=5 TAG=%s SPOOL=0" % TAG])
 
     def test_only_a_slot_tag_and_uid_as_klipper_sends_them_reach_spoolman_and_klipper(self):
-        for params in ({"uid": "60F20C3B&limit=1"}, {"uid": "60f20c3b"}, {"tag": "1A2B3C4D SPOOL=9"}, {"slot": 16},
+        for params in ({"uid": "60F20C3B&limit=1"}, {"uid": "60f20c3b"}, {"tag": "1A2B3C4D SPOOL=9"}, {"slot": 17},
                        {"slot": True}):
             with self.subTest(params=params):
                 self.assertEqual(self.find(Response(body=[]), **params), ([], []))
@@ -233,7 +233,7 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.manager.database = self
 
     async def query(self, objects, default):
-        return {"vo_spoolman": {"tag_reads": {"slot%d" % slot: self.current for slot in range(4)}}}
+        return {"vo_spoolman": {"tag_reads": {"slot%d" % slot: self.current for slot in (0, 1, 2, 3, 16)}}}
 
     async def get_item(self, namespace, key, default):
         return self.pending.get(key, default)
@@ -272,6 +272,16 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         first, second, third = [body["reader_id"] for _, path, body in self.calls if path == "tag/scan"]
         self.assertEqual(first, second)
         self.assertNotEqual(first, third)
+
+    async def test_the_external_spools_usb_reader_scans_as_its_own_reader(self):
+        """A tag the USB reader applies to the external spool reaches Spoolman as the external spool's, not a Box's."""
+        self.match.update(matched_spool_id=71, spool=self.linked)
+        self.assertIn("SLOT=16 TAG=%s SPOOL=71" % TAG, await self.ask(16))
+        self.assertIn("SPOOL=71", await self.ask(0))
+        usb, box = [body for _, path, body in self.calls if path == "tag/scan"]
+        self.assertEqual(usb["name"], "External spool")
+        self.assertTrue(usb["reader_id"].endswith("-usb"))
+        self.assertNotEqual(usb["reader_id"], box["reader_id"])
 
     async def test_only_a_known_weight_allows_creation(self):
         vendor = {"id": 3, "name": "ELEGOO"}

@@ -56,6 +56,7 @@ from . import cpu_tuning
 from . import service_priority
 from . import webcam_id
 from . import wifi_wait
+from . import usb_tag_reader_access
 from . import zram_swap
 from . import sshd_limits
 from . import printer_disruption
@@ -461,6 +462,16 @@ GUARDED_FILE_PATCHES = {
         label="Wi-Fi start udev rule",
         file=lambda spec: wifi_wait.RULE_FILE,
         patch=wifi_wait.patch_rule,
+        restart_service=None,
+        missing_message=None,
+        skip_unrecognized=True,
+        create_if_missing=True,
+    ),
+    # udev reads a changed rules file by itself; the rule applies the next time a reader is plugged in.
+    usb_tag_reader_access.OPERATION: _GuardedFilePatch(
+        label="USB tag reader udev rule",
+        file=lambda spec: usb_tag_reader_access.RULE_FILE,
+        patch=usb_tag_reader_access.patch_rule,
         restart_service=None,
         missing_message=None,
         skip_unrecognized=True,
@@ -5244,6 +5255,7 @@ def _selected_operation_ids(spec: SystemOptimizationsSpec, policy: dict[str, Any
         webcam_id.OPERATION,
         wifi_wait.OPERATION,
         wifi_wait.RULE_OPERATION,
+        usb_tag_reader_access.OPERATION,
         *service_priority.SERVICES,
         *cpu_tuning.FILES,
         # Valve Oil's Klipper, then the launcher, then the drop-in that runs it; restoration removes them the other way.
@@ -5352,7 +5364,7 @@ def _desired(operation_id: str, spec: SystemOptimizationsSpec) -> dict[str, Any]
         moonraker_speedups.KLIPPER_PATH_OPERATION, moonraker_fixes.MQTT_OPERATION, moonraker_fixes.MODULE_OPERATION,
         moonraker_fixes.PATH_OPERATION, klipper_jinja_cache.MODULE_OPERATION, klipper_jinja_cache.PATH_OPERATION,
         restart_on_exit.MOONRAKER_OPERATION, restart_on_exit.KLIPPER_OPERATION,
-        webcam_id.OPERATION, wifi_wait.OPERATION, wifi_wait.RULE_OPERATION, *service_priority.SERVICES, *cpu_tuning.FILES, zram_swap.UNIT_OPERATION, cpu_governor.OPERATION,
+        webcam_id.OPERATION, wifi_wait.OPERATION, wifi_wait.RULE_OPERATION, usb_tag_reader_access.OPERATION, *service_priority.SERVICES, *cpu_tuning.FILES, zram_swap.UNIT_OPERATION, cpu_governor.OPERATION,
         adb_usb_only.OPERATION, sshd_limits.OPERATION, remote_screen.UNIT_OPERATION, remote_screen.SERVER_OPERATION,
         remote_screen.NGINX_OPERATION,
         addons_service.UNIT_OPERATION, addons_service.SERVER_OPERATION,
@@ -5843,6 +5855,7 @@ def _host_operation_ids(spec: SystemOptimizationsSpec) -> frozenset[str]:
             webcam_id.OPERATION,
             wifi_wait.OPERATION,
             wifi_wait.RULE_OPERATION,
+            usb_tag_reader_access.OPERATION,
             MOONRAKER_SPEEDUPS_OPERATION,
             moonraker_speedups.PATH_OPERATION,
             moonraker_speedups.KLIPPER_PATH_OPERATION,

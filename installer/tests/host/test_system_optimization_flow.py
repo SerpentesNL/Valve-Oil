@@ -39,7 +39,7 @@ from installer.runtime import klipper_chelper, klipper_tree, qidiclient_firmware
 from installer.runtime import klipper_jinja_cache, moonraker_fixes
 from installer.runtime import restart_on_exit
 from installer.runtime import webcam_id
-from installer.runtime import wifi_wait
+from installer.runtime import usb_tag_reader_access, wifi_wait
 from installer.runtime import service_priority
 from installer.runtime import zram_swap
 from installer.runtime import update_screen
@@ -279,6 +279,9 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertEqual((system_root / wifi_wait.RULE_FILE.lstrip("/")).read_text(encoding="utf-8"),
                              wifi_wait.RULE_CONTENT)
             self.assertNotIn(wifi_wait.UNIT, service_events)
+            # Klipper, as qidi, can open a USB tag reader plugged in from now on.
+            self.assertEqual((system_root / usb_tag_reader_access.RULE_FILE.lstrip("/")).read_text(encoding="utf-8"),
+                             usb_tag_reader_access.RULE_CONTENT)
             # Klipper gets the CPU before Moonraker, and both before the touchscreen app, each on its own CPUs.
             for operation, dropin in service_priority.FILES.items():
                 text = (system_root / dropin.lstrip("/")).read_text(encoding="utf-8")
@@ -790,6 +793,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertFalse((system_root / webcam_id.FILE.lstrip("/")).exists())
             self.assertFalse((system_root / wifi_wait.FILE.lstrip("/")).exists())
             self.assertFalse((system_root / wifi_wait.RULE_FILE.lstrip("/")).exists())
+            self.assertFalse((system_root / usb_tag_reader_access.RULE_FILE.lstrip("/")).exists())
             for dropin in (*service_priority.FILES.values(), *cpu_tuning.FILES.values()):
                 self.assertFalse((system_root / dropin.lstrip("/")).exists())
             # Zram swap, the CPU governor, and QIDI's AI detection turned off are optional OS optimizations, so declining

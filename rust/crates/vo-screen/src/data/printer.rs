@@ -130,6 +130,8 @@ const SUBSCRIBE: &[&str] = &[
     super::lights::LIGHT_MACRO,
     crate::screens::probe_notice::OBJECT,
     "gcode_macro SET_PRINT_STATS_INFO",
+    // The USB tag reader on the external spool: its name and last read, which change only when it's used.
+    super::usb_tag_reader::OBJECT,
 ];
 /// Object types subscribed in full: every object whose name starts with one of these.
 const SUBSCRIBE_TYPES: &[&str] = &["heater_generic ", "box_stepper ", "aht20_f "];

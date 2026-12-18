@@ -27,5 +27,6 @@ pub mod system;
 pub mod thumbs;
 pub mod time_zone;
 pub mod timelapse;
+pub mod usb_tag_reader;
 pub mod vo_status;
 pub mod wifi;

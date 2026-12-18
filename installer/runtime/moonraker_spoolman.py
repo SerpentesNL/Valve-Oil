@@ -162,7 +162,7 @@ CHANGES_PATCHED = CHANGES_STOCK + ('            "vo_spool_changes": True,',)
 # Replace the previous lookup only after recognizing the whole installed patch.
 SCAN_PATCHED = tuple(r'''
     def _vo_find_tag(self, slot, tag, uid, request=None, profile=None, weight=None, link=None, report=True):
-        if (type(slot) is not int or not 0 <= slot < 16
+        if (type(slot) is not int or not 0 <= slot <= 16
                 or not isinstance(tag, str) or not re.fullmatch("[0-9a-f]{8}", tag)
                 or not isinstance(uid, str) or not re.fullmatch("(?:[0-9A-F]{2}){4,10}", uid)
                 or (request is not None and (not isinstance(request, str) or not re.fullmatch("[0-9a-f]{16}", request)))
@@ -217,9 +217,10 @@ SCAN_PATCHED = tuple(r'''
     async def _vo_scan(self, slot, uid, request, profile, weight, link, report=True):
         import hashlib
         instance = self.server.get_app_args()["instance_uuid"]
-        reader = f"vo-{hashlib.sha256(instance.encode()).hexdigest()[:12]}-{slot // 2}"
+        reader = f"vo-{hashlib.sha256(instance.encode()).hexdigest()[:12]}-{'usb' if slot == 16 else slot // 2}"
         pair = "AB" if slot % 4 < 2 else "CD"
-        scan = {"uid": uid, "reader_id": reader, "name": f"QIDI Box {slot // 4 + 1} {pair}"}
+        name = "External spool" if slot == 16 else f"QIDI Box {slot // 4 + 1} {pair}"
+        scan = {"uid": uid, "reader_id": reader, "name": name}
         layout = profile.get("format") if isinstance(profile, dict) else None
         if layout in ("qidi", "anycubic", "elegoo", "bambu", "creality", "tigertag", "opentag3d", "openspool"):
             scan["format"] = layout

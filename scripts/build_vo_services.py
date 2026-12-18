@@ -3,9 +3,10 @@
 and check them against the committed builds.
 
 The printers run `installer/system/vo_services/vo-services`, a static aarch64-unknown-linux-musl program built from
-`rust/`, which also builds in two files from elsewhere in the checkout, `scripts/fonts/Montserrat-VF.ttf` and
-`ui/public/favicon.svg`, for the VO screen. This script builds it in Rust's Alpine image for arm64, pinned by digest, whose toolchain is the one
-`rust/rust-toolchain.toml` names and whose native target is the printers'. The image's gcc and musl build C
+`rust/`, which also builds in three files from elsewhere in the checkout, `scripts/fonts/Montserrat-VF.ttf`,
+`ui/public/favicon.svg`, and `ui/public/valve-tag-mark.svg`, for the VO screen. This script builds it in Rust's
+Alpine image for arm64, pinned by digest, whose toolchain is the one `rust/rust-toolchain.toml` names and whose native
+target is the printers'. The image's gcc and musl build C
 dependencies for the same target, and the script adds cmake and make at pinned versions for those built with CMake,
 such as libjpeg-turbo, in a local image named for its recipe. The build is `--locked`, in a fresh target directory,
 with fixed paths inside the container, so the same source gives the same bytes. With `--install` it copies the build
@@ -70,7 +71,7 @@ TOOLCHAIN = "1.97.1"
 # this build until it is pinned here; it never changes a build silently.
 BUILD_PACKAGES = ("cmake=4.2.3-r0", "make=4.4.1-r4")
 # What the VO screen builds in from outside rust/.
-OUTSIDE_SOURCES = ("scripts/fonts/Montserrat-VF.ttf", "ui/public/favicon.svg")
+OUTSIDE_SOURCES = ("scripts/fonts/Montserrat-VF.ttf", "ui/public/favicon.svg", "ui/public/valve-tag-mark.svg")
 DOCKERFILE = f"""FROM {BUILD_IMAGE}
 RUN apk add --no-cache {' '.join(BUILD_PACKAGES)}
 """

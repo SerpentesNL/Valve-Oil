@@ -205,7 +205,14 @@
     "not_at_toolhead": "Sin cargar",
     "tangled": "Enredada",
     "tangled_hint": "Libera su filamento y luego quita Enredada.",
-    "clear_tangled": "Quitar Enredada"
+    "clear_tangled": "Quitar Enredada",
+    "tag_reader": {
+      "ready": "Lector de etiquetas listo",
+      "applied": "Etiqueta leída: {{filament}}",
+      "unrecognized": "Etiqueta no reconocida",
+      "printing": "Etiqueta ignorada durante una impresión",
+      "incomplete": "Etiqueta retirada demasiado pronto"
+    }
   },
   "tool_map": {
     "default": "Predeterminada",

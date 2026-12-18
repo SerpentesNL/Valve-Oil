@@ -368,6 +368,35 @@ class SpoolmanTests(unittest.TestCase):
         self.printer.webhooks.connected = True
         self.tick()
         self.assertEqual(self.printer.webhooks.active, 30)
+    # The USB tag reader reports the external spool's tags as slot 16's reads (vo_usb_tag_reader).
+    def test_the_external_spools_tag_brings_its_spool_and_follows_it_to_and_from_the_box(self):
+        module = self.module(enable_box=0)
+        self.printer.webhooks.finds_tags = True
+        self.read(16, FIRST, FIRST_UID)
+        lookup, = self.printer.webhooks.finds
+        self.assertEqual((lookup["slot"], lookup["tag"]), (16, FIRST))
+        self.answer(146)
+        self.assertEqual(self.status(module)["spools"], {"slot16": 146})
+        self.assertEqual(Printer.console[-1], "Spoolman: External spool is spool 146, from its tag in Spoolman.")
+        self.tick()
+        self.assertEqual(self.printer.webhooks.active, 146)
+        # The same spool put in a Box slot takes its spool there, and back.
+        self.printer.webhooks.finds_tags = False
+        self.read(2, FIRST, FIRST_UID)
+        self.assertEqual(self.status(module)["spools"], {"slot2": 146})
+        self.read(16, FIRST, FIRST_UID)
+        self.assertEqual(self.status(module)["spools"], {"slot16": 146})
+
+    def test_a_new_tag_on_the_external_spool_clears_its_old_spool(self):
+        """As for a Box slot: the external spool's old spool isn't charged for the new one."""
+        module = self.module(enable_box=0, vo_spoolman_spools={"slot1": 31, "slot16": 30})
+        self.read(16, SECOND)
+        self.assertEqual(self.status(module)["spools"], {"slot1": 31})
+        self.assertEqual(self.status(module)["needs_spool"], ["slot16"])
+        self.assertIn("External spool has a spool with a new tag", Printer.console[-1])
+        self.slot(SLOT=16, SPOOL=63)
+        self.read(16, SECOND)
+        self.assertEqual(self.status(module)["spools"], {"slot1": 31, "slot16": 63})
 
 
 if __name__ == "__main__":
