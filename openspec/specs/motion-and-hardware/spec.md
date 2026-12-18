@@ -459,6 +459,10 @@ On the Q2, Valve Oil's macros SHALL use QIDI's Q2 homing sequence, positions, wi
 - **WHEN** any X, Y, or Z motor is on on a Q2
 - **THEN** the mainboard fan runs, where QIDI ran it only with the Z motors
 
+#### Scenario: Q2 X/Y drivers switch at 400 V/µs
+- **WHEN** Klipper starts on a Q2 or Q2C with Valve Oil installed
+- **THEN** both TMC2240 X/Y drivers run with `slope_control` 2, and QIDI's `printer.cfg` driver sections are unchanged
+
 #### Scenario: Q2 top speed is QIDI's fastest Q2 travel and homing values stay at QIDI's
 - **WHEN** install or update runs on a Q2
 - **THEN** `max_velocity` at QIDI's 600, or any value above 500, including an operator's own value, becomes 500, the fastest X/Y travel in QIDI's Q2 macros, and a lower one is kept
