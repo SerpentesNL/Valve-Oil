@@ -444,9 +444,9 @@ pub fn shown(s: &State, view: &PrintView, knob: &Knob) -> f64 {
     view.pending.iter().find(|p| p.knob == *knob).map_or_else(|| reported(&s.printer, knob), |p| p.value)
 }
 
-/// A heater's targets from its configuration.
+/// A heater's targets from its configuration and its advertised maximum.
 pub fn heater_range(p: &Printer, object: &str, target: f64) -> TargetRange {
-    heaters::target_range(p.settings.get(object), None, target)
+    heaters::target_range(p.settings.get(object), heaters::advertised_max(&p.settings, object), target)
 }
 
 /// Where − (`up` false) or + takes a knob from what's shown, or None when it does nothing there.

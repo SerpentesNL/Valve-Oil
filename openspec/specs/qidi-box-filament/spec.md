@@ -654,6 +654,21 @@ Valve Oil's slicer filament change, every cut, by hand, in a filament change, or
 - **THEN** the toolhead moves in one diagonal move at the printer's top speed and the package's chute travel acceleration to the printer's chute entrance, then pushes into the chute at 58 mm/s, and where the chute position is to the side of the entrance, as on the Max 4, slides along X to it at 58 mm/s
 - **AND** from behind the bed outside the chute's window the toolhead first leaves straight forward at the printer's top speed, and inside the window it moves straight to the chute position at 58 mm/s
 
+### Requirement: The Q2's Box feeds what the print takes
+On the Q2 and Q2C, whose Box feeds faster when its buffer runs low only while QIDI's `BUFFER_MONITORING` is on, Valve Oil SHALL have it on whenever a print with Use QIDI Box on extrudes from a Box slot, and off while QIDI's Box loads. No other printer, and no print with Use QIDI Box off, SHALL send `BUFFER_MONITORING`.
+
+#### Scenario: A Box filament change on a Q2
+- **WHEN** a Q2 print with Use QIDI Box on changes to another Box slot, from any slicer G-code
+- **THEN** buffer monitoring is off from QIDI's `TOOL_CHANGE_START` while the tool change cuts, unloads, and loads, and on again after QIDI's `TOOL_CHANGE_END`, before the print carries on
+
+#### Scenario: Print start on a Q2
+- **WHEN** a Q2 print starts with Use QIDI Box on, from QIDI's Box load or from filament kept loaded since the last print, including after a Klipper restart, which starts with buffer monitoring off
+- **THEN** buffer monitoring is off for QIDI's Box load and on before the prime line draws
+
+#### Scenario: A pause on a Q2
+- **WHEN** a Q2 print with Use QIDI Box on pauses and resumes
+- **THEN** QIDI's pause turns buffer monitoring off and QIDI's resume turns it on again, as on stock
+
 ### Requirement: Valve Oil writes box.cfg for USB Boxes
 Valve Oil SHALL stop the touchscreen app from writing `box.cfg` or `MCU_ID.cfg` or restarting Klipper for the Boxes, and SHALL write `box.cfg` itself in the layout the printer's own touchscreen app writes for the USB Boxes connected and `MCU_ID.cfg` in the app's form for the mainboard connected.
 

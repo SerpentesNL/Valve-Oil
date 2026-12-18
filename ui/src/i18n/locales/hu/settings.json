@@ -233,7 +233,8 @@
     "not_on_printer": "Ezen a gépen nincs",
     "target_named": "{{name}} célértéke",
     "speed_named": "{{name}} sebessége",
-    "gcode": "Célértékek után küldendő G-kód (opcionális)"
+    "gcode": "Célértékek után küldendő G-kód (opcionális)",
+    "at_most": "Legfeljebb {{max}} °C-ot adj meg."
   },
   "timelapse": {
     "title": "Timelapse",

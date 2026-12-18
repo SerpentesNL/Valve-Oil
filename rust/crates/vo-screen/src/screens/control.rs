@@ -375,7 +375,7 @@ pub fn heaters(p: &Printer) -> Vec<Heater> {
 pub(crate) fn range_of(p: &Printer, object: &str, target: f64) -> TargetRange {
     // Box heaters, whose limit comes from their filaments, are on the Box screen.
     let config = p.settings.get(&object.to_lowercase()).unwrap_or(&Value::Null);
-    heaters::target_range(Some(config), None, target)
+    heaters::target_range(Some(config), heaters::advertised_max(&p.settings, object), target)
 }
 
 /// What − and + would set a heater's target to.
@@ -485,7 +485,7 @@ pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call>
             view.unhomed = true;
         }
         Act::Preset(i) => {
-            let script = s.presets.get(i).map(|pr| pr.gcode()).unwrap_or_default();
+            let script = s.presets.get(i).map(|pr| pr.gcode(&s.printer.settings)).unwrap_or_default();
             if !script.is_empty() {
                 return gcode(script);
             }

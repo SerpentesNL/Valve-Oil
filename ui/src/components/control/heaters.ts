@@ -1,7 +1,9 @@
 // Heater target limits, as the Fluidd fork sets them ("limit heater targets like QIDI's Fluidd"): QIDI's Klipper
 // reports target_min_temp and target_max_temp for each heater, and targets stay within those and the heater's
-// min_temp and max_temp. A QIDI Box heater is further limited to the lowest Box temperature limit among the filaments
-// loaded in that Box; when that is 0 the target is locked, though a Box already heating can still be turned off.
+// min_temp and max_temp. The nozzle, bed, and chamber also stay within the temperatures QIDI advertises for the
+// printer, which sit below max_temp to leave room for overshoot. A QIDI Box heater is further limited to the lowest
+// Box temperature limit among the filaments loaded in that Box; when that is 0 the target is locked, though a Box
+// already heating can still be turned off.
 
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { t } from '../../i18n'
@@ -11,15 +13,30 @@ export type HeaterConfig = { min_temp?: number; max_temp?: number; target_min_te
 
 export type TargetRange = { min: number; max: number; locked: boolean }
 
-/** The targets a heater accepts besides 0 (off). `boxLimit` is the Box filament limit for a Box heater. */
-export function targetRange(config: HeaterConfig | undefined, boxLimit: number | null = null, target = 0): TargetRange {
+/** The targets a heater accepts besides 0 (off). `limit` is the advertised maximum, or a Box heater's filament limit. */
+export function targetRange(config: HeaterConfig | undefined, limit: number | null = null, target = 0): TargetRange {
   const minTemp = config?.min_temp ?? 0
   const maxTemp = config?.max_temp ?? 500
   const configTargetMax = config?.target_max_temp
-  const targetMax = boxLimit != null ? Math.min(boxLimit, configTargetMax ?? boxLimit) : configTargetMax
+  const targetMax = limit != null ? Math.min(limit, configTargetMax ?? limit) : configTargetMax
   const min = Math.max(minTemp, config?.target_min_temp ?? minTemp)
   const max = Math.min(maxTemp, targetMax ?? maxTemp)
   return { min, max, locked: targetMax === 0 && !target }
+}
+
+// The printer profile's variable holding each heater's advertised maximum. Klipper's configfile reports a macro's
+// variables as the text written in the config.
+const ADVERTISED_MAX: Record<string, string> = {
+  extruder: 'variable_advertised_nozzle_max_temp',
+  heater_bed: 'variable_advertised_bed_max_temp',
+  'heater_generic chamber': 'variable_advertised_chamber_max_temp',
+}
+
+/** The highest target QIDI advertises for a heater on this printer, or null when the printer profile doesn't say. */
+export function advertisedMax(settings: Record<string, Record<string, unknown>>, obj: string): number | null {
+  const key = ADVERTISED_MAX[obj.toLowerCase()]
+  const v = key ? Number(settings['gcode_macro _vo_printer']?.[key]) : NaN
+  return v > 0 ? v : null
 }
 
 /**

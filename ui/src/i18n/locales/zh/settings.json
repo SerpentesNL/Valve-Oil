@@ -233,7 +233,8 @@
     "not_on_printer": "此打印机上没有",
     "target_named": "{{name}} 目标",
     "speed_named": "{{name}} 速度",
-    "gcode": "G-code，在目标之后发送（可选）"
+    "gcode": "G-code，在目标之后发送（可选）",
+    "at_most": "请输入不超过 {{max}} °C。"
   },
   "timelapse": {
     "title": "延时摄影",
