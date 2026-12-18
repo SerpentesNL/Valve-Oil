@@ -1564,8 +1564,12 @@ def _restore_klipper_tree(preimage: dict[str, Any], *, root: Path) -> None:
             if destination.exists() or destination.is_symlink():
                 klipper_tree.remove(destination, removing)
             previous.rename(destination)
-        elif destination.exists() or destination.is_symlink():
+            return
+        if destination.exists() or destination.is_symlink():
             klipper_tree.remove(destination, removing)
+        # An update's replaced tree, which a power cut after its transaction was saved can leave with nothing naming it.
+        if klipper_tree.read_marker(previous) is not None:
+            klipper_tree.remove(previous, removing)
     except klipper_tree.KlipperTreeError as exc:
         raise SystemOptimizationRecoveryError(exc.message) from exc
 
@@ -3024,9 +3028,13 @@ def apply_system_optimizations(
                     preimage=preimage,
                     preimages=current_preimages,
                 )
+                # The launcher starts only this tree, so its files are on storage before it takes the tree's name, and
+                # the name before anything that relies on it.
+                os.sync()
                 if state == klipper_tree.OUTDATED:
                     destination.rename(previous)
                 staging.rename(destination)
+                fsync_directory(destination.parent)
                 if klipper_tree.state(destination, tree) != klipper_tree.CURRENT:
                     raise SystemOptimizationError("Valve Oil's Klipper failed postflight.")
                 _drop_klipper_choice(paths, reporter)
