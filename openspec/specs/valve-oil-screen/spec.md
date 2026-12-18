@@ -349,7 +349,7 @@ When case-light sleep is enabled and the case light is on, sleep SHALL turn `out
 The VO screen's − and + SHALL step a heater's target through off, its lowest allowed target, every multiple of the step between, and its highest allowed target, and SHALL be disabled at off and at the highest target. The new target SHALL show on the panel at the tap, and a quick run of taps SHALL send one command. Touching the target SHALL open a keypad that accepts only the heater's allowed range or off.
 
 #### Scenario: At the highest target
-- **WHEN** a chamber heater's highest target is 68 °C and its target is 65 °C, and an operator touches + and then −
+- **WHEN** a heater's highest target is 68 °C and its target is 65 °C, and an operator touches + and then −
 - **THEN** the target becomes 68 °C and then 65 °C
 
 ### Requirement: Preheat on the touchscreen

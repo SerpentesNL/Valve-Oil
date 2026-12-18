@@ -7,6 +7,7 @@ import { prettyName } from '../../lib/format'
 import { strings } from '../../lib/json'
 import { usePrinter } from '../../state/printer'
 import { AUX_FAN, usePresets, type PresetValue, type TemperaturePreset } from '../../state/presets'
+import { presetHeaterMax } from '../../state/preset-gcode'
 import { SettingsCard } from './common'
 import { t } from '../../i18n'
 
@@ -24,8 +25,8 @@ function targetLabel(key: string) {
 /** A preset value's unit: a fan speed is in percent, every other target in °C. */
 const unit = (type: PresetValue['type']) => (type === 'fan_speed' ? '%' : '°C')
 
-/** Whether a ticked target's value can be sent: a fan speed from 0 to 100%, any other target above 0. */
-const validValue = (v: PresetValue) => (v.type === 'fan_speed' ? v.value >= 0 && v.value <= 100 : v.value > 0)
+/** Whether a ticked target's value can be sent: a fan speed from 0 to 100%, a heater's above 0 and up to `max`, any other target above 0. */
+const validValue = (v: PresetValue, max: number) => (v.type === 'fan_speed' ? v.value >= 0 && v.value <= 100 : v.value > 0 && (v.type !== 'heater' || v.value <= max))
 
 /**
  * What a preset can set: the printer's heaters, then its temperature fans, then the auxiliary fan's speed. Keyed by
@@ -148,9 +149,11 @@ function PresetDialog({ preset, targets, onClose, onSave }: { preset: Temperatur
     for (const t of targets) values[t.key] ??= { value: 0, type: t.type, active: false }
     return { ...preset, values }
   })
+  const settings = usePrinter((s) => s.settings)
   const setValue = (key: string, v: Partial<PresetValue>) => setP((x) => ({ ...x, values: { ...x.values, [key]: { ...x.values[key], ...v } } }))
   const shown = [...targets.map((t) => t.key), ...Object.keys(p.values).filter((k) => !targets.some((t) => t.key === k))]
-  const invalid = !p.name.trim() || shown.some((k) => p.values[k].active && !validValue(p.values[k]))
+  const max = (key: string) => presetHeaterMax(settings, key)
+  const invalid = !p.name.trim() || shown.some((k) => p.values[k].active && !validValue(p.values[k], max(k)))
 
   return (
     <Dialog
@@ -177,6 +180,7 @@ function PresetDialog({ preset, targets, onClose, onSave }: { preset: Temperatur
             {shown.map((key) => {
               const v = p.values[key]
               const target = targets.find((x) => x.key === key)
+              const tooHot = v.active && v.type === 'heater' && v.value > max(key)
               return (
                 <div key={key} className="flex flex-wrap items-center gap-3 py-2">
                   <label className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -196,6 +200,7 @@ function PresetDialog({ preset, targets, onClose, onSave }: { preset: Temperatur
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{unit(v.type)}</span>
                   </div>
+                  {tooHot && <span className="basis-full text-right text-[12px] text-bad">{t('settings.presets.at_most', { max: max(key) })}</span>}
                 </div>
               )
             })}
