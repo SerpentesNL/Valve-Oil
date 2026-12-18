@@ -12,6 +12,7 @@
 - An install or update over a Klipper that is shut down, or that keeps failing to start, now puts Valve Oil's Klipper back before it restarts Klipper, as it already did for a Klipper stopped with an error. An automatic update that failed and left Valve Oil's Klipper failing to start is now installed once more, as one that left Klipper stopped with an error already was.
 - On the QIDI Q2 and Q2C, the new filament no longer stalls in the extruder a few seconds after a QIDI Box filament change. The Q2's Box feeds faster when its buffer runs low only while QIDI's buffer monitoring is on, and Valve Oil's print start and filament changes never turned it on. They now turn it on as QIDI's own G-code does. Files already sliced with Valve Oil's G-code are fixed too, with nothing new to copy into the slicer.
 - When a QIDI Box spool runs out, the print again uses the filament left in the tube, and pauses or continues from another slot only once the toolhead runs out. Since 26.12.15.1 it paused soon after the Box's sensor ran out and then couldn't unload what was left, so the filament had to be pulled out by hand.
+- On the QIDI Q2 and Q2C, the X and Y motor drivers now switch at 400 V/µs instead of QIDI's 100 V/µs, as on the Plus 5, where the same drivers run 12 to 26 °C cooler.
 
 ## 26.12.17.1
 - Valve Oil UI works better with screen readers. They now announce toasts, say which option in a row of choices is picked, and name the SSH console's find and paste fields. On Home's jog wheel, Space now presses the Home X and Y button as Enter does.
