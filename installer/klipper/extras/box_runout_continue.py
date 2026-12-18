@@ -63,6 +63,14 @@
 # carries on until the toolhead runs out. With the toolhead sensor off nothing
 # pauses, as the operator chose.
 #
+# Once the tail leaves the slot's drive, the Box's feeds no longer move it, so
+# eight in a row leave the buffer asking and QIDI's wrap check runs. With the
+# inlet clear it only unties the slot and stops auto-feed, so the extruder
+# pulls the rest (harness, 2026-12-16, box_autofeed.so on the Max 4
+# 01.01.07.02). That is every runout, not a held tail. Pausing there stopped
+# runouts at the Box, and the slot's unload couldn't reach the tail (issue
+# #799, Max 4 field log, 2026-12-18).
+#
 # auto_reload_detect stays on, which Klipper's start saves with a USB Box,
 # because with it QIDI's tool change purges a slot that ran out before the
 # toolhead did, which nothing can pull back to the Box. QIDI's code then
@@ -100,16 +108,6 @@
 # with VO_BOX_TANGLE_CLEAR SLOT=<n>, or resumes the print from it, having
 # freed its filament. A Tangled slot is treated as one that ran out: it isn't
 # offered or picked, a Box load of it is refused, and it ejects as usual.
-#
-# A held tail: past the slot's drive the tail moves freely and the buffer
-# stops asking, so feeds that keep leaving it asking with the inlet clear mean
-# something holds the filament between the slot and the hub. QIDI's wrap check
-# then only stops auto-feed and unties the slot (harness, 2026-12-16,
-# box_autofeed.so on the Max 4 01.01.07.02), and the extruder pulls against
-# it. In a field log (Max 4, 2026-12-15) the tail took six minutes to reach
-# the hub, and the layers printed meanwhile came out short. Valve Oil pauses
-# there as a runout of that slot, and continuing first unloads it, as after a
-# tangle, without marking it Tangled.
 #
 # A Box load during any paused print (LOAD_FILAMENT_CONTROL of a Box slot,
 # from the Box card) moves the running tool to the slot it loaded, as picking
@@ -228,9 +226,6 @@ class BoxRunoutContinue:
         # a load during the pause moves the tool to another slot.
         self.ran_slot = None
         self.tangled_tool = None
-        # The slot whose tail the Box couldn't feed, from the pause it caused:
-        # its filament is still between the Box and the toolhead.
-        self.held = None
         self.continuing = self.load_tool = None
         self.error = ""
         self.qidi_errors = []
@@ -301,59 +296,6 @@ class BoxRunoutContinue:
             # vo-actor: Klipper start with a QIDI Box; only saves the runout
             # setting.
             self.reactor.register_callback(self._adopt_setting)
-        self._watch_wrap()
-
-    def _watch_wrap(self):
-        """QIDI's wrap check, box_autofeed's wrapping_operate, runs from a
-        reactor callback once eight feeds in a row leave the Box buffer asking
-        for filament."""
-        autofeed = self.printer.lookup_object("box_autofeed", None)
-        operate = getattr(autofeed, "wrapping_operate", None)
-        if not callable(operate):
-            return
-
-        def wrapping_operate(*args, **kwargs):
-            slot = _slot_number(getattr(autofeed, "bind_stepper", None))
-            result = operate(*args, **kwargs)
-            try:
-                self._wrap_checked(slot)
-            except Exception:
-                logging.exception("vo_box_runout_continue: reading QIDI's"
-                                  " wrap check failed")
-            return result
-        try:
-            autofeed.wrapping_operate = wrapping_operate
-        except Exception:
-            logging.info("vo_box_runout_continue: QIDI's wrap check can't be"
-                         " watched")
-
-    def _printing(self):
-        state = self._status("print_stats", self._now()).get("state")
-        return state == "printing" and not self._paused()
-
-    def _wrap_checked(self, slot):
-        """With the slot's inlet clear QIDI's wrap check doesn't pause, though
-        something holds the tail the extruder is pulling, so this pauses. It
-        runs in QIDI's reactor callback, where QIDI pauses for a full inlet."""
-        if slot is None or slot >= self.box_count() * 4 \
-                or self.inlet_filament(slot) is not False \
-                or not self._printing():
-            return
-        label = slot_label(slot)
-        logging.info("vo_box_runout_continue: the Box can't feed %s and its"
-                     " inlet is clear", label)
-        self.held = slot
-        self.gcode.respond_info(
-            "%s ran out and the rest of its filament is held in the Box, so"
-            " the print paused." % (label,))
-        try:
-            self.gcode.run_script(
-                "PAUSE\nSET_PRINT_SUB_STATUS SUB_STATUS=%s" % (BOX_RUNOUT,))
-        except Exception:
-            logging.exception("vo_box_runout_continue: pausing for %s failed",
-                              label)
-        if not self._paused():
-            self.held = None
 
     def cmd_AUTO_RELOAD_FUNC(self, gcmd):
         # QIDI's distance-based runout. The toolhead sensor takes it instead.
@@ -427,7 +369,7 @@ class BoxRunoutContinue:
     def _end_pause(self):
         self.pause_id += 1
         self.runout_seen = self.auto_due = self.cause = None
-        self.ran_slot = self.held = None
+        self.ran_slot = None
 
     def _main_status(self, old, new):
         if new in ("print_start", "cancelling", "print_completing"):
@@ -884,11 +826,9 @@ class BoxRunoutContinue:
         if suggested is not None:
             offered.remove(suggested)
             offered.insert(0, suggested)
-        stuck = self.held is not None and (
-            self._toolhead_filament() or self._hub_filament())
-        if source == "box" and self.cause != "tangled" and not stuck:
-            # The tangled slot's filament, or a stuck tail, is still in the
-            # toolhead, which the external spool's load needs clear.
+        if source == "box" and self.cause != "tangled":
+            # The tangled slot's filament is still in the toolhead, which the
+            # external spool's load needs clear.
             offered.append(EXTERNAL_SLOT)
         return offered, suggested, wanted
 
@@ -1126,13 +1066,9 @@ class BoxRunoutContinue:
                      " after a %s runout", tool, target, previous, source)
         gcmd.respond_info("Continuing the print from %s." % (label,))
         loaded = _slot_number(variables.get("last_load_slot"))
-        # A tangled slot's filament, or a tail the Box couldn't feed, is still
-        # in the toolhead or at the hub. The tail is unloaded even to continue
-        # from its own slot, refilled.
-        stuck = (self.cause == "tangled" and loaded != number) \
-            or self.held is not None
-        if stuck and (self._toolhead_filament() or self._hub_filament()):
-            self._unload_first(gcmd, tool)
+        if self.cause == "tangled" and loaded != number and (
+                self._toolhead_filament() or self._hub_filament()):
+            self._unload_tangled(gcmd, tool)
         failure = None
         try:
             if self.resume_print is None:
@@ -1178,10 +1114,9 @@ class BoxRunoutContinue:
         logging.info("vo_box_runout_continue: %s", self.error)
         raise gcmd.error("VO_RUNOUT_CONTINUE: " + self.error)
 
-    def _unload_first(self, gcmd, tool):
-        """Unload the tangled or stuck slot before another loads, and stop,
-        with the print still paused, unless the toolhead and hub then read
-        clear."""
+    def _unload_tangled(self, gcmd, tool):
+        """Unload the tangled slot before another loads, and stop, with the
+        print still paused, unless the toolhead and hub then read clear."""
         slot = _slot_number(self.variables().get("last_load_slot"))
         if slot is None or slot >= self.box_count() * 4:
             slot = self.tool_slot(tool)
@@ -1193,7 +1128,7 @@ class BoxRunoutContinue:
         except self.printer.command_error as e:
             failure = str(e)
         toolhead, hub = self._toolhead_filament(), self._hub_filament()
-        logging.info("vo_box_runout_continue: unloaded %s first: toolhead"
+        logging.info("vo_box_runout_continue: unloaded tangled %s: toolhead"
                      " filament %s, hub filament %s, error %s", label,
                      toolhead, hub, failure)
         if failure is None and toolhead is False and hub is False:
