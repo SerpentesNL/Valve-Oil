@@ -1,5 +1,5 @@
 import { FLUIDD, useDbItem } from './database'
-import { runGcode } from './printer'
+import { printer, runGcode } from './printer'
 import { presetGcode, type TemperaturePreset } from './preset-gcode'
 
 // The preset shape and the G-code a preset sends are in preset-gcode.ts, which has no import-time side effects.
@@ -13,5 +13,5 @@ export function usePresets() {
 }
 
 export function applyPreset(p: TemperaturePreset) {
-  return runGcode(presetGcode(p))
+  return runGcode(presetGcode(p, printer.get().settings))
 }

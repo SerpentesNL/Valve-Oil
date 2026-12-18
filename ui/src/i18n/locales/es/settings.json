@@ -233,7 +233,8 @@
     "not_on_printer": "No está en esta impresora",
     "target_named": "Objetivo de {{name}}",
     "speed_named": "Velocidad de {{name}}",
-    "gcode": "G-code, enviado después de los objetivos (opcional)"
+    "gcode": "G-code, enviado después de los objetivos (opcional)",
+    "at_most": "Introduce como máximo {{max}} °C."
   },
   "timelapse": {
     "title": "Timelapse",

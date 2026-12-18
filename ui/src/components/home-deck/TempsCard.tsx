@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { ChartLine, Flame } from 'lucide-react'
 import { send } from '../control/common'
 import { Card, draftField } from '../ui'
-import { boxHeaterNumber, heaterGcode, heaterLabel, targetError, targetRange, type HeaterConfig } from '../control/heaters'
+import { advertisedMax, boxHeaterNumber, heaterGcode, heaterLabel, targetError, targetRange, type HeaterConfig } from '../control/heaters'
 import { heaterObjects } from '../TempChart'
 import { bucketPoints, linePath } from '../temp-chart-points'
 import { toast } from '../toast'
@@ -156,12 +156,13 @@ function trendText(tr: Trend | null) {
 function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string; color: string; onChart: () => void }) {
   const st = usePrinter((s) => s.status[obj] ?? {})
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
+  const advertised = usePrinter((s) => advertisedMax(s.settings, obj))
   const history = usePrinter((s) => s.temps[obj])
   const ready = useKlippyReady()
   const n = boxHeaterNumber(obj)
   const limit = useBoxSelect(n != null ? (box) => boxHeaterMax(box, n, Infinity) : null) ?? Infinity
   const target = Math.round((st.target as number | undefined) ?? 0)
-  const range = targetRange(cfg, Number.isFinite(limit) ? limit : null, target)
+  const range = targetRange(cfg, Number.isFinite(limit) ? limit : advertised, target)
   const power = st.power as number | undefined
   const temp = st.temperature as number | undefined
   const on = target > 0

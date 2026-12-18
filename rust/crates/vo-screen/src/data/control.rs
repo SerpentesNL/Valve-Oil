@@ -3,9 +3,9 @@
 //! and fans (`components/printing/TunePanel.tsx` for a fan's speed, `components/control/Outputs.tsx` for Fans off).
 
 use super::gcode::{number as gcode_number, param as encode_param};
-use super::heaters::js_round;
+use super::heaters::{self, js_round};
 use super::printer::Printer;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// Fluidd's jog speeds, which VO UI uses: 130 mm/s for X and Y, 10 mm/s for Z.
 pub const XY_SPEED: f64 = 130.0;
@@ -200,6 +200,25 @@ pub struct Preset {
 /// The fan a preset can set the speed of, by its short name.
 pub const AUX_FAN: &str = "auxiliary_cooling_fan";
 
+/// `presetHeaterObject`: the Klipper object of a heater a preset names by its short name ("chamber") or its full
+/// section.
+pub fn preset_heater_object(name: &str) -> String {
+    let own = name.contains(' ')
+        || name == "heater_bed"
+        || name.strip_prefix("extruder").is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()));
+    if own {
+        name.to_string()
+    } else {
+        format!("heater_generic {name}")
+    }
+}
+
+/// `presetHeaterMax`: the highest target a preset can set a heater to on this printer, from Klipper's config settings.
+pub fn preset_heater_max(settings: &Map<String, Value>, name: &str) -> f64 {
+    let object = preset_heater_object(name).to_lowercase();
+    heaters::target_range(settings.get(&object), heaters::advertised_max(settings, &object), 0.0).max
+}
+
 impl Preset {
     /// The presets in Fluidd's `uiSettings.dashboard.tempPresets`.
     pub fn list(v: &Value) -> Vec<Preset> {
@@ -224,14 +243,16 @@ impl Preset {
             .collect()
     }
 
-    /// `presetGcode`: each active heater's target, temperature fan's target, and fan's speed, then its own G-code.
-    pub fn gcode(&self) -> String {
+    /// `presetGcode`: each active heater's target, lowered to the highest the heater takes from VO UI, temperature
+    /// fan's target, and fan's speed, then its own G-code.
+    pub fn gcode(&self, settings: &Map<String, Value>) -> String {
         let mut lines = Vec::new();
         for v in self.values.iter().filter(|v| v.active) {
             let short = v.name.rsplit(' ').next().unwrap_or(&v.name);
             match v.kind.as_str() {
                 "heater" => {
-                    lines.push(format!("SET_HEATER_TEMPERATURE HEATER={short} TARGET={}", gcode_number(v.value)))
+                    let target = v.value.min(preset_heater_max(settings, &v.name));
+                    lines.push(format!("SET_HEATER_TEMPERATURE HEATER={short} TARGET={}", gcode_number(target)))
                 }
                 "fan" => lines.push(format!(
                     "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN={short} TARGET={}",
@@ -482,23 +503,25 @@ mod tests {
             json!({"extruder": {"value": 220, "type": "heater", "active": true}, "heater_bed": {"value": 60, "type": "heater", "active": true}, "heater_box1": {"value": 45, "type": "heater", "active": true}}),
             "",
         );
-        assert_eq!(p.gcode(), "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=220\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60\nSET_HEATER_TEMPERATURE HEATER=heater_box1 TARGET=45");
+        assert_eq!(p.gcode(&Map::new()), "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=220\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60\nSET_HEATER_TEMPERATURE HEATER=heater_box1 TARGET=45");
         let p = preset(
             json!({"extruder": {"value": 220, "type": "heater", "active": false}, "heater_bed": {"value": 60, "type": "heater", "active": true}, "chamber": {"value": 0, "type": "heater", "active": false}}),
             "",
         );
-        assert_eq!(p.gcode(), "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60");
+        assert_eq!(p.gcode(&Map::new()), "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60");
         let p = preset(json!({"chamber_fan": {"value": 42.5, "type": "fan", "active": true}}), "");
-        assert_eq!(p.gcode(), "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN=chamber_fan TARGET=42.5");
+        assert_eq!(p.gcode(&Map::new()), "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN=chamber_fan TARGET=42.5");
         let p = preset(
             json!({"chamber": {"value": 60, "type": "heater", "active": true}, "auxiliary_cooling_fan": {"value": 75, "type": "fan_speed", "active": true}}),
             "",
         );
         assert!(
-            p.gcode().contains("SET_HEATER_TEMPERATURE HEATER=chamber TARGET=60") && p.gcode().contains("M106 P2 S191")
+            p.gcode(&Map::new()).contains("SET_HEATER_TEMPERATURE HEATER=chamber TARGET=60")
+                && p.gcode(&Map::new()).contains("M106 P2 S191")
         );
         let aux = |v: f64, active: bool| {
-            preset(json!({"auxiliary_cooling_fan": {"value": v, "type": "fan_speed", "active": active}}), "").gcode()
+            preset(json!({"auxiliary_cooling_fan": {"value": v, "type": "fan_speed", "active": active}}), "")
+                .gcode(&Map::new())
         };
         assert_eq!(aux(0.0, true), "M106 P2 S0");
         assert_eq!(aux(150.0, true), "M106 P2 S255");
@@ -508,22 +531,51 @@ mod tests {
             json!({"fan_generic chamber_circulation_fan": {"value": 25, "type": "fan_speed", "active": true}}),
             "",
         );
-        assert_eq!(p.gcode(), "SET_FAN_SPEED FAN=chamber_circulation_fan SPEED=0.25");
+        assert_eq!(p.gcode(&Map::new()), "SET_FAN_SPEED FAN=chamber_circulation_fan SPEED=0.25");
         let p = preset(json!({"heater_generic chamber": {"value": 55, "type": "heater", "active": true}}), "");
-        assert_eq!(p.gcode(), "SET_HEATER_TEMPERATURE HEATER=chamber TARGET=55");
+        assert_eq!(p.gcode(&Map::new()), "SET_HEATER_TEMPERATURE HEATER=chamber TARGET=55");
         let p = preset(
             json!({"heater_bed": {"value": 60, "type": "heater", "active": true}}),
             "\n  M106 S128\nSET_FAN_SPEED FAN=chamber SPEED=0.5\n",
         );
         assert_eq!(
-            p.gcode(),
+            p.gcode(&Map::new()),
             "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60\nM106 S128\nSET_FAN_SPEED FAN=chamber SPEED=0.5"
         );
         assert_eq!(
-            preset(json!({"extruder": {"value": 220, "type": "heater", "active": false}}), "G28").gcode(),
+            preset(json!({"extruder": {"value": 220, "type": "heater", "active": false}}), "G28").gcode(&Map::new()),
             "G28"
         );
-        assert_eq!(preset(json!({"extruder": {"value": 220, "type": "heater", "active": false}}), "  \n").gcode(), "");
+        assert_eq!(
+            preset(json!({"extruder": {"value": 220, "type": "heater", "active": false}}), "  \n").gcode(&Map::new()),
+            ""
+        );
+    }
+
+    #[test]
+    fn presets_keep_to_what_vo_ui_sets() {
+        // VO UI's preset-gcode.test.ts: a heater target above what the heater takes from VO UI is lowered.
+        let settings = json!({
+            "extruder": {"min_temp": 0, "max_temp": 375},
+            "heater_bed": {"min_temp": -100, "max_temp": 125},
+            "heater_generic chamber": {"min_temp": -100, "max_temp": 68},
+            "gcode_macro _vo_printer": {
+                "variable_advertised_nozzle_max_temp": "370",
+                "variable_advertised_bed_max_temp": "120",
+                "variable_advertised_chamber_max_temp": "65"
+            }
+        });
+        let p = preset(
+            json!({"extruder": {"value": 250, "type": "heater", "active": true}, "heater_bed": {"value": 125, "type": "heater", "active": true}, "chamber": {"value": 68, "type": "heater", "active": true}}),
+            "",
+        );
+        assert_eq!(
+            p.gcode(settings.as_object().unwrap()),
+            "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=250\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=120\nSET_HEATER_TEMPERATURE HEATER=chamber TARGET=65"
+        );
+        assert_eq!(preset_heater_object("chamber"), "heater_generic chamber");
+        assert_eq!(preset_heater_object("extruder1"), "extruder1");
+        assert_eq!(preset_heater_object("heater_generic chamber"), "heater_generic chamber");
     }
 
     #[test]

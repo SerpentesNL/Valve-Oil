@@ -61,6 +61,21 @@ describe('presetGcode', () => {
     expect(presetGcode(p)).toBe('SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60\nM106 S128\nSET_FAN_SPEED FAN=chamber SPEED=0.5')
   })
 
+  it('lowers a heater target above what the heater takes from VO UI, on this printer', () => {
+    const settings = {
+      extruder: { min_temp: 0, max_temp: 375 },
+      heater_bed: { min_temp: -100, max_temp: 125 },
+      'heater_generic chamber': { min_temp: -100, max_temp: 68 },
+      'gcode_macro _vo_printer': { variable_advertised_nozzle_max_temp: '370', variable_advertised_bed_max_temp: '120', variable_advertised_chamber_max_temp: '65' },
+    }
+    const p = preset({
+      extruder: { value: 250, type: 'heater', active: true },
+      heater_bed: { value: 125, type: 'heater', active: true },
+      chamber: { value: 68, type: 'heater', active: true },
+    })
+    expect(presetGcode(p, settings)).toBe('SET_HEATER_TEMPERATURE HEATER=extruder TARGET=250\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=120\nSET_HEATER_TEMPERATURE HEATER=chamber TARGET=65')
+  })
+
   it('sends only the G-code of a preset with no ticked targets, and nothing for a blank one', () => {
     expect(presetGcode(preset({ extruder: { value: 220, type: 'heater', active: false } }, 'G28'))).toBe('G28')
     expect(presetGcode(preset({ extruder: { value: 220, type: 'heater', active: false } }, '  \n'))).toBe('')

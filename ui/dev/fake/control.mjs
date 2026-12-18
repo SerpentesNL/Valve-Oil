@@ -109,6 +109,8 @@ export function install(fake) {
     stepper_z: { position_min: -5, position_max: 342 },
     z_tilt: { retries: 5, retry_tolerance: 0.0075 },
     force_move: { enable_force_move: true },
+    // The Max 4's advertised maximums, as Klipper reports the printer profile's variables.
+    'gcode_macro _vo_printer': { gcode: '', variable_advertised_nozzle_max_temp: '370', variable_advertised_bed_max_temp: '120', variable_advertised_chamber_max_temp: '65' },
     ...Object.fromEntries(Object.entries(MACROS).map(([n, m]) => [`gcode_macro ${n.toLowerCase()}`, m])),
   })
 
