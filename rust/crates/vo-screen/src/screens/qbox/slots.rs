@@ -11,6 +11,7 @@ use crate::data::state::State;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
+use crate::gfx::image::{image_id, Image};
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::CONTENT;
 use crate::screens::Action;
@@ -18,6 +19,7 @@ use crate::ui::frame::Ui;
 use crate::ui::segments::{self, Segment};
 use crate::ui::step::{Ring, Step};
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, REGULAR, SEMIBOLD};
+use std::rc::Rc;
 
 const GAP: f32 = 12.0;
 /// The top row: Box tabs 40 tall in the tray's 3 px padding.
@@ -388,7 +390,7 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
             }
             None => text_area,
         };
-        slot_text(ui, text_area, b, slot);
+        slot_text(ui, text_area, s, b, slot);
     }
     let list: Vec<(&str, Icon, Action, bool)> = if b.waiting_for_filament {
         vec![("Stop", Icon::Square, BoxAction::StopFlow.into(), b.ready)]
@@ -423,11 +425,12 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
 }
 
 /// The slot's overline, its name (the edit button when the filament can be set), and its details or a note.
-fn slot_text(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot) {
+fn slot_text(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot) {
     let t = ui.theme;
     let (ink, ink_2, ink_3) = (t.ink, t.ink_2, t.ink_3);
     let label = model::overline(b, slot, ui.locale()).to_uppercase();
-    let fitted = ui.fit(&label, &widgets::SECTION_LABEL, r.w);
+    let reader = if slot.index == EXTERNAL_SLOT { reader_row(ui, s, r, &label) } else { 0.0 };
+    let fitted = ui.fit(&label, &widgets::SECTION_LABEL, r.w - reader);
     widgets::text(ui, r.x, r.y, lh(11.0), &fitted, widgets::SECTION_LABEL, ink_3);
     let mut y = r.y + lh(11.0);
     let name = if slot.present { model::filament_name(slot, ui.locale()) } else { Some(ui.tr("Empty").into()) };
@@ -487,6 +490,52 @@ fn slot_text(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, slot: &Slot) {
         widgets::text(ui, r.x, y, h, &text, st, c);
         y += h;
     }
+}
+
+static VALVE_TAG_MARK: &str = include_str!("../../../../../../ui/public/valve-tag-mark.svg");
+/// The Valve Tag mark's height beside the reader's row.
+const MARK_H: f32 = 20.0;
+
+thread_local! {
+    /// The Valve Tag mark at [`MARK_H`], made the first time a reader shows.
+    static MARK: std::cell::OnceCell<Option<Rc<Image>>> = const { std::cell::OnceCell::new() };
+}
+
+fn valve_tag_mark() -> Option<Rc<Image>> {
+    MARK.with(|m| {
+        m.get_or_init(|| {
+            // 470 by 520: as wide as the mark is at this height.
+            let size = ((MARK_H * 470.0 / 520.0).round() as u32, MARK_H as u32);
+            let pixmap = crate::gfx::svg::render(VALVE_TAG_MARK, size.0, size.1)?;
+            Some(Rc::new(Image::from_pixmap(&pixmap, image_id(&(VALVE_TAG_MARK, size)))))
+        })
+        .clone()
+    })
+}
+
+/// The external spool's USB tag reader, while one is plugged in: the Valve Tag mark and its last read, at the right of
+/// the overline's line in `r`, in the room the overline leaves or half the line. Returns the width it took with the
+/// gap before it.
+fn reader_row(ui: &mut Ui<Action>, s: &State, r: Rect, overline: &str) -> f32 {
+    let Some(reader) = crate::data::usb_tag_reader::read(s) else { return 0.0 };
+    let line = reader.line(s.language());
+    // Leading-tight, to stay in the overline's line.
+    let style = TextStyle::new(13.0, SEMIBOLD);
+    let (line_h, text_h) = (lh(11.0), 13.0 * 1.25);
+    let mark = valve_tag_mark();
+    let mark_w = mark.as_ref().map_or(0.0, |m| m.width as f32 + 6.0);
+    let room = (r.w - ui.measure(overline, &widgets::SECTION_LABEL) - GAP).max(r.w / 2.0) - mark_w;
+    let fitted = ui.fit(&line, &style, room);
+    let w = ui.measure(&fitted, &style);
+    let x = r.right() - w;
+    widgets::text(ui, x, r.y + (line_h - text_h) / 2.0, text_h, &fitted, style, ui.theme.ink_2);
+    if let Some(m) = mark {
+        let (mw, mh) = (m.width as f32, m.height as f32);
+        let (mx, my) = ((x - mark_w).round(), (r.y + (line_h - mh) / 2.0).round());
+        let clip = Rect::new(mx, my, mw, mh);
+        ui.push(Step::Image { image: m, x: mx as i32, y: my as i32, clip, radii: [0.0; 4], opacity: 1.0 });
+    }
+    w + mark_w + GAP
 }
 
 /// A running Box flow, the external spool waiting for filament, or the failed step with its problems.
@@ -610,7 +659,7 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
         }
         None => text,
     };
-    slot_text(ui, text, b, slot);
+    slot_text(ui, text, s, b, slot);
     let buttons = Rect::new(body.x, body.bottom() - 52.0, body.w, 52.0);
     let failed = b.flow_paused && !b.waiting_for_filament;
     let list: Vec<(&str, Icon, Action, bool)> = if b.waiting_for_filament {

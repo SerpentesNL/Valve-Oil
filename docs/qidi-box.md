@@ -316,6 +316,7 @@ With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the inst
 - Tags the Box can't read, such as OpenPrintTag, leave the slot's filament as it was.
 - Each reader serves two slots, 1A with 1B and 1C with 1D. A spool may need a full turn before it reads.
 - With [Spoolman](spoolman.md#spools-with-tags), a tag also brings its spool to the slot.
+- The external spool's tag can be read on a [USB tag reader](usb-tag-reader.md).
 
 <a id="anycubic-elegoo-and-bambu-lab-filaments"></a>
 

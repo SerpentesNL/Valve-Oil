@@ -205,7 +205,14 @@
     "not_at_toolhead": "Nincs betöltve",
     "tangled": "Összegabalyodott",
     "tangled_hint": "Szabadítsd ki a szálat, majd töröld az elakadást.",
-    "clear_tangled": "Elakadás törlése"
+    "clear_tangled": "Elakadás törlése",
+    "tag_reader": {
+      "ready": "Címkeolvasó kész",
+      "applied": "Címke beolvasva: {{filament}}",
+      "unrecognized": "Ismeretlen címke",
+      "printing": "Címke kihagyva nyomtatás közben",
+      "incomplete": "A címkét túl korán elvették"
+    }
   },
   "tool_map": {
     "default": "Alapértelmezett",

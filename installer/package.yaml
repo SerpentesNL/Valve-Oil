@@ -317,6 +317,7 @@ install:
       - "cold_cut.cfg"
       - "box485_monitor.cfg"
       - "spoolman.cfg"
+      - "usb_tag_reader.cfg"
       - "macro_status.cfg"
       - "klipper_fixes.cfg"
       - "input_shaper.cfg"
@@ -426,6 +427,12 @@ install:
     - id: filament_catalog
       source: "klipper/extras/filament_catalog.py"
       destination: "klippy/extras/vo_filament_catalog.py"
+    - id: usb_ccid
+      source: "klipper/extras/usb_ccid.py"
+      destination: "klippy/extras/vo_usb_ccid.py"
+    - id: usb_tag_reader
+      source: "klipper/extras/usb_tag_reader.py"
+      destination: "klippy/extras/vo_usb_tag_reader.py"
     - id: box_flow_recovery
       source: "klipper/extras/box_flow_recovery.py"
       destination: "klippy/extras/vo_box_flow_recovery.py"

@@ -1,0 +1,248 @@
+"""vo_usb_ccid: USB CCID tag readers over usbfs. A reader is found from sysfs, a card on it is read once until it is
+taken away, and an unplugged reader fails its next transfer as gone, so vo_usb_tag_reader lets it go."""
+from __future__ import annotations
+
+import shutil
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+from installer.tests.klipper.test_box_rfid import Tag
+from installer.tests.klipper_fakes import load_extra
+
+usb_ccid = load_extra("usb_ccid")
+
+ATR_NAMES = {"ntag": 0x0003, "classic": 0x0001}
+
+
+def atr(card_name, standard=0x03):
+    """The PC/SC Part 3 ATR a contactless reader builds for a card."""
+    body = bytes([0x3B, 0x8F, 0x80, 0x01, 0x80, 0x4F, 0x0C]) + usb_ccid.PCSC_RID + bytes(
+        [standard, card_name >> 8, card_name & 0xFF, 0, 0, 0, 0])
+    check = 0
+    for byte in body[1:]:
+        check ^= byte
+    return body + bytes([check])
+
+
+def ccid_descriptors(max_slot=0):
+    """A device descriptor and one configuration with a CCID interface: its functional descriptor and bulk
+    endpoints 0x02 (out) and 0x82 (in)."""
+    device = bytes([18, 1]) + bytes(16)
+    config = bytes([9, 2, 0, 0, 1, 1, 0, 0x80, 50])
+    interface = bytes([9, 4, 0, 0, 3, 0x0B, 0, 0, 0])
+    functional = bytearray(54)
+    functional[0:2] = bytes([54, 0x21])
+    functional[4] = max_slot
+    functional[44:48] = struct.pack("<I", 271)
+    endpoints = bytes([7, 5, 0x02, 2, 64, 0, 0]) + bytes([7, 5, 0x82, 2, 64, 0, 0]) + bytes([7, 5, 0x83, 3, 8, 0, 16])
+    return device + config + interface + bytes(functional) + endpoints
+
+
+def add_device(root, name, vid=0x072F, pid=0x2224, devnum=5, ccid=True, product="ACR1552U"):
+    path = root / name
+    path.mkdir()
+    (path / "idVendor").write_text("%04x\n" % vid)
+    (path / "idProduct").write_text("%04x\n" % pid)
+    (path / "manufacturer").write_text("ACS\n")
+    (path / "product").write_text(product + "\n")
+    (path / "busnum").write_text("1\n")
+    (path / "devnum").write_text("%d\n" % devnum)
+    descriptors = ccid_descriptors() if ccid else bytes([18, 1]) + bytes(16) + bytes([9, 2, 0, 0, 1, 1, 0, 0x80, 50]) \
+        + bytes([9, 4, 0, 0, 1, 0x03, 0, 0, 0])
+    (path / "descriptors").write_bytes(descriptors)
+    (root / (name + ":1.0")).mkdir()  # an interface directory, which isn't a device
+    return path
+
+
+class FakeCcid:
+    """A CCID reader's bulk endpoints, answering from a card model (test_box_rfid's Tag): PC/SC Part 3 pseudo-APDUs
+    as an ACR1552U takes them. A refused MIFARE login halts the card until it is powered on again, and a card that
+    leaves the field after LOST_AFTER APDUs stops answering."""
+
+    def __init__(self, tag=None, refuse_long_reads=False):
+        self.tag, self.refuse_long_reads = tag, refuse_long_reads
+        self.gone = self.busy = False
+        self.powered = self.crypto = self.halted = False
+        self.key, self.apdus, self.lost_after, self.reply = None, [], None, None
+        self.opened = self.closed = 0
+
+    # usbfs
+    def open(self):
+        if self.gone:
+            raise usb_ccid.UsbError("no device", gone=True)
+        self.opened += 1
+
+    def close(self):
+        self.closed += 1
+
+    def claim(self, number):
+        if self.busy:
+            raise usb_ccid.UsbError("claim interface %d: Device or resource busy" % (number,))
+
+    def bulk_write(self, endpoint, data, timeout_ms=1000):
+        if self.gone:
+            raise usb_ccid.UsbError("endpoint 0x02: No such device", gone=True)
+        kind, length, slot, seq = struct.unpack_from("<BIBB", data)
+        status, payload = self.answer(kind, bytes(data[10:10 + length]))
+        reply_kind = 0x81 if kind in (0x63, 0x65) else 0x80
+        self.reply = struct.pack("<BIBBBBB", reply_kind, len(payload), slot, seq, status, 0, 0) + payload
+        return len(data)
+
+    def bulk_read(self, endpoint, size, timeout_ms=1000):
+        if self.gone:
+            raise usb_ccid.UsbError("endpoint 0x82: No such device", gone=True)
+        reply, self.reply = self.reply, None
+        return reply
+
+    # the reader
+    def present(self):
+        return self.tag is not None and (self.lost_after is None or len(self.apdus) < self.lost_after)
+
+    def answer(self, kind, data):
+        icc = 0 if self.present() and self.powered else 1 if self.present() else 2
+        if kind == 0x65:
+            return icc, b""
+        if kind == 0x62:
+            if not self.present():
+                return 0x42, b""
+            self.powered, self.crypto, self.halted, self.key = True, False, False, None
+            return 0, atr(ATR_NAMES[self.tag.kind])
+        if kind == 0x63:
+            self.powered = False
+            return 1 if self.present() else 2, b""
+        if kind == 0x6B:
+            return 0, b"\x90\x00"
+        if kind == 0x6F:
+            self.apdus.append(data)
+            if not self.present() or not self.powered:
+                return 0x42, b""
+            return 0, self.apdu(data)
+        return 0x40, b""
+
+    def apdu(self, command):
+        tag, fail = self.tag, b"\x63\x00"
+        if self.halted:
+            return fail
+        if command[:2] == b"\xff\xca":
+            return tag.uid + b"\x90\x00"
+        if command[:2] == b"\xff\x82":
+            self.key = command[5:11]
+            return b"\x90\x00"
+        if command[:2] == b"\xff\x86":
+            block = command[7]
+            self.crypto = tag.kind == "classic" and self.key == tag.sector_keys[block // 4]
+            self.halted = not self.crypto
+            return b"\x90\x00" if self.crypto else fail
+        if command[:2] == b"\xff\xb0":
+            block, length = command[3], command[4]
+            if tag.kind == "classic":
+                return bytes(tag.blocks.get(block, bytes(16)))[:length] + b"\x90\x00" if self.crypto else fail
+            size = len(tag.memory)
+            if block * 4 >= size or (self.refuse_long_reads and length > 4 and block >= 44):
+                return fail
+            return bytes(tag.memory[(block * 4 + i) % size] for i in range(length)) + b"\x90\x00"
+        if command[:2] == b"\xff\x00":
+            return fail  # no PN532 behind this reader
+        return fail
+
+
+class SysfsTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="usb-ccid-"))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+
+    def test_only_ccid_devices_are_readers(self):
+        """The reader is found without configuration: any USB device with a CCID interface, and nothing else, such
+        as a Klipper MCU or a keyboard, is opened."""
+        add_device(self.root, "1-1", devnum=5)
+        add_device(self.root, "1-2", vid=0x1D50, pid=0x614E, devnum=6, ccid=False)
+        found = usb_ccid.ccid_devices(str(self.root), "/dev/bus/usb")
+        self.assertEqual([device.key for device in found], [("1-1", 1, 5)])
+        self.assertEqual(found[0].node, "/dev/bus/usb/001/005")
+        self.assertEqual(found[0].describe(), "ACS ACR1552U (072f:2224)")
+        self.assertEqual(usb_ccid.ccid_devices(str(self.root / "missing")), [])
+
+
+class ReaderTest(unittest.TestCase):
+    def setUp(self):
+        root = Path(tempfile.mkdtemp(prefix="usb-ccid-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        add_device(root, "1-1")
+        self.device = usb_ccid.ccid_devices(str(root))[0]
+
+    def reader(self, fake):
+        reader = usb_ccid.CcidReader(self.device, fake)
+        reader.open()
+        return reader
+
+    def test_a_card_is_read_once_until_it_is_taken_away(self):
+        """A tag left on the reader would otherwise set the external spool again every poll."""
+        fake = FakeCcid(Tag("ntag", bytes(range(64))))
+        reader = self.reader(fake)
+        session = reader.poll()
+        self.assertEqual((session.uid, session.sak), (fake.tag.uid, 0x00))
+        self.assertEqual(session.type2_read(4), bytes(range(16, 32)))
+        reader.finish(session, True)
+        self.assertIsNone(reader.poll())
+        tag, fake.tag = fake.tag, None
+        self.assertIsNone(reader.poll())
+        self.assertIsNone(reader.poll())  # two polls without it: taken away
+        fake.tag = tag
+        self.assertIsNotNone(reader.poll())
+
+    def test_a_card_that_left_mid_read_is_read_again(self):
+        fake = FakeCcid(Tag("ntag", bytes(64)))
+        reader = self.reader(fake)
+        reader.finish(reader.poll(), False)
+        self.assertIsNotNone(reader.poll())
+
+    def test_mifare_logins_reselect_after_a_wrong_key(self):
+        """A refused login halts a MIFARE Classic tag, so the next key is tried on a card powered on again."""
+        key = bytes.fromhex("d3f7d3f7d3f7")
+        fake = FakeCcid(Tag("classic", key=key, block4=b"\x0b\x01\x01".ljust(16, b"\0")))
+        session = self.reader(fake).poll()
+        self.assertEqual(session.sak, 0x08)
+        self.assertFalse(session.mifare_login(4, b"\xff" * 6))
+        self.assertIsNone(session.mifare_read(4))
+        self.assertTrue(session.reselect())
+        self.assertTrue(session.mifare_login(4, key))
+        self.assertEqual(session.mifare_read(4)[:3], b"\x0b\x01\x01")
+
+    def test_readers_that_refuse_long_reads_fall_back_to_page_reads(self):
+        """An ACR122U refuses 16-byte READ BINARY past an NTAG213's size; OpenSpool records run past it."""
+        memory = bytes(i & 0xFF for i in range(540))
+        session = self.reader(FakeCcid(Tag("ntag", memory), refuse_long_reads=True)).poll()
+        self.assertEqual(session.type2_read(48), memory[192:208])
+        self.assertEqual(session.type2_read(4), memory[16:32])
+
+    def test_an_unplugged_reader_fails_as_gone(self):
+        """vo_usb_tag_reader lets an unplugged reader go at once rather than retrying it."""
+        fake = FakeCcid()
+        reader = self.reader(fake)
+        fake.gone = True
+        with self.assertRaises(usb_ccid.UsbError) as raised:
+            reader.poll()
+        self.assertTrue(raised.exception.gone)
+        reader.close()
+        self.assertEqual(fake.closed, 1)
+
+    def test_a_reader_another_program_holds_fails_to_open(self):
+        fake = FakeCcid()
+        fake.busy = True
+        with self.assertRaises(usb_ccid.UsbError) as raised:
+            self.reader(fake)
+        self.assertFalse(raised.exception.gone)
+        self.assertEqual(fake.closed, 1)
+
+    def test_other_cards_are_left_alone(self):
+        """An ISO 15693 tag, which the Box can't read either, isn't read."""
+        self.assertEqual(usb_ccid.classify_atr(atr(0x0003)), (True, 0x00))
+        self.assertEqual(usb_ccid.classify_atr(atr(0x0001)), (True, 0x08))
+        self.assertEqual(usb_ccid.classify_atr(atr(0x0000, standard=0x0B)), (False, None))
+        self.assertEqual(usb_ccid.classify_atr(b"\x3b\x00"), (False, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

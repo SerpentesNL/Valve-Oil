@@ -1320,3 +1320,51 @@ fn a_tangled_slot_offers_clear_tangled_instead_of_load() {
     assert!(!offered.contains(&BoxAction::ClearTangled(2).into()));
     assert!(!texts(&s, &v).iter().any(|t| t == "Tangled" || t == "Clear Tangled"));
 }
+
+/// Whether a frame draws a picture, which on these Box pages is only the Valve Tag mark.
+fn images(s: &State, v: &View) -> usize {
+    let fonts = Fonts::new();
+    let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+    let frame = build(s, &look, v, &fonts, None);
+    frame.items.iter().filter(|i| matches!(i.step, crate::ui::step::Step::Image { .. })).count()
+}
+
+#[test]
+fn the_usb_tag_reader_shows_on_the_external_spool_only_while_plugged_in() {
+    let reader = "vo_usb_tag_reader";
+    for (fixture, line) in [
+        ("box-external-tag-reader.json", "Tag read: QIDI PETG Tough"),
+        ("box-external-tag-reader-ru.json", "Метка пропущена во время печати"),
+    ] {
+        let (mut s, v) = load(fixture);
+        let subscribed = s.printer.subscription()["objects"].get(reader).cloned();
+        assert_eq!(subscribed, Some(serde_json::Value::Null), "subscribed in full");
+        let shown = |s: &State| texts(s, &v).iter().any(|t| t == line) && images(s, &v) == 1;
+        assert!(shown(&s), "{fixture}: {:?}", texts(&s, &v));
+        // Unplugged, and plugged in again.
+        s.printer.merge(&json!({ reader: {"reader": null} }));
+        assert!(!shown(&s) && images(&s, &v) == 0, "{fixture}");
+        s.printer.merge(&json!({ reader: {"reader": "ACS ACR1552U (072f:2224)"} }));
+        assert!(shown(&s), "{fixture}");
+        s.printer.merge(&json!({ reader: {"last": null} }));
+        let ready = if fixture.ends_with("-ru.json") {
+            "Считыватель меток готов"
+        } else {
+            "Tag reader ready"
+        };
+        assert!(texts(&s, &v).iter().any(|t| t == ready), "{fixture}");
+        // Klipper not ready.
+        s.printer.merge(&json!({"webhooks": {"state": "shutdown"}}));
+        assert_eq!(images(&s, &v), 0, "{fixture}");
+        s.printer.merge(&json!({"webhooks": {"state": "ready"}}));
+        assert_eq!(images(&s, &v), 1, "{fixture}");
+        // Older Klipper without the module.
+        let objects: Vec<String> = s.printer.objects.iter().filter(|o| *o != reader).cloned().collect();
+        s.printer.set_objects(&json!({ "objects": objects }));
+        assert_eq!(images(&s, &v), 0, "{fixture}");
+    }
+    // A Box slot's panel has no reader row.
+    let (s, mut v) = load("box-external-tag-reader-ru.json");
+    v.qbox.selected = Some(1);
+    assert_eq!(images(&s, &v), 0);
+}

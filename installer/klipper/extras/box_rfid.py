@@ -503,6 +503,29 @@ def block_colors(block):
     return ["%02X%02X%02X" % tuple(block[3 + 3 * i:6 + 3 * i]) for i in range(min(block[2] & 0x0F, 4))]
 
 
+# QIDI's own spool tags carry the original layout (byte 2's high nibble 0): an old material ID and an old color ID,
+# which QIDI's box_rfid maps through these (LEGACY_RFID_FILAMENT_ID_MAP and LEGACY_RFID_COLOR_MAP, read from box_rfid.so
+# on Max 4 01.01.07.01, Plus 5 and Smart 5 01.01.02.01, and the Q2 in the real-module harness, 2026-12-17; the same on
+# all four). IDs it doesn't map read as QFA00 and FAFAFA.
+LEGACY_FILAMENT_IDS = {
+    1: "QFA02", 2: "QFA01", 3: "QFA04", 4: "QFA05", 5: "QFA50", 6: "QFA16", 7: "QFA00", 8: "QFA03", 11: "QFB54",
+    12: "QFB50", 13: "QFB55", 14: "QFB53", 15: "QFU02", 18: "QFB01", 19: "QFB02", 20: "QFB51", 24: "QFN20",
+    25: "QFN05", 26: "QFN21", 27: "QFN12", 30: "QFN04", 31: "QFN14", 32: "QFS03", 33: "QFS01", 34: "QFC02",
+    36: "QFU03", 37: "QFT01", 38: "QFT02", 39: "QFG00", 40: "QFG03", 41: "QFG02", 42: "QFG50", 43: "QFG51",
+    44: "QFP01", 45: "QFG04", 46: "QFP02", 49: "QFU00", 50: "QFU01"}
+LEGACY_COLORS = {
+    1: "FAFAFA", 2: "060606", 3: "D9E3ED", 4: "5CF30F", 5: "63E492", 6: "2850FF", 7: "FE98FE", 8: "DFD628",
+    9: "228332", 10: "99DEFF", 11: "1714B0", 12: "CEC0FE", 13: "CADE4B", 14: "1353AB", 15: "5EA9FD", 16: "A878FF",
+    17: "FE717A", 18: "FF362D", 19: "E2DFCD", 20: "898F9B", 21: "6E3812", 22: "CAC59F", 23: "F28636", 24: "B87F2B"}
+
+
+def qidi_block_filament(block):
+    """(filament ID, colors) QIDI's parser saves for a valid QIDI BLOCK, in either layout."""
+    if block[2] >> 4 == 0:
+        return LEGACY_FILAMENT_IDS.get(block[0], "QFA00"), [LEGACY_COLORS.get(block[1], "FAFAFA")]
+    return block_id(block), block_colors(block)
+
+
 def name_field(name):
     """32-byte name field for NAME; ValueError when it is empty or too long."""
     raw = name.encode("utf-8")
@@ -706,22 +729,28 @@ class FilamentDatabase:
         return filament_id if is_filament_id(filament_id) else None
 
 
-class TagReader:
-    """One Box reader: answers QIDI's fm17550_read_card_cb queries and reads
-    tags for reports. A reactor mutex keeps the two from interleaving."""
+# What read_tag found: the select status and ident; the tag type ("mifare_classic", "type2", or "sak_xx") and layout
+# (a decoded format, "qidi", "read_failed", "locked", "unknown", or "unsupported"); the decoded vendor tag, or a QIDI
+# block with its name field; the data a report keeps; and the page whose read failed.
+TagRead = collections.namedtuple("TagRead", "status ident tag layout decoded block name data page",
+                                 defaults=(None,) * 7)
 
-    def __init__(self, owner, name, rfid, select, transceive, original):
-        self.owner, self.name, self.rfid = owner, name, rfid
-        self.select, self.transceive, self.original = select, transceive, original
-        self.mutex = owner.reactor.mutex()
-        self.last, self.last_tag = {}, {}  # latest poll, and latest poll that found a tag
-        # QIDI's polls so far, and the latest one's tag (None without one) as the hash of its UID and the UID as
-        # hex, for BoxRfid's read sessions; kept out of the status.
-        self.polls, self.uid, self.uid_hex = 0, None, None
+
+class TagCard:
+    """A reader's view of one tag: _select, _login, and _read16 drive the reader, and read_tag walks the tag
+    the same way on every reader, the Box's and vo_usb_tag_reader's."""
 
     def _select(self):
-        params = self.select.send([self.rfid.oid])
-        return params["status"], bytes(params["data"])
+        """(1, ident) with the tag selected, or (another status, anything)."""
+        raise NotImplementedError
+
+    def _login(self, ident, block, key, key_type=0x60):
+        """MIFARE Classic login to BLOCK with KEY as key A (0x60) or B (0x61); True when it opens."""
+        raise NotImplementedError
+
+    def _read16(self, block):
+        """16 bytes from BLOCK (MIFARE Classic) or from page BLOCK on (NFC Type 2), or None."""
+        raise NotImplementedError
 
     def _reselect(self):
         """Select the tag again after exchanging with it. A tag left active
@@ -731,20 +760,6 @@ class TagReader:
         if status != 1:
             status, ident = self._select()
         return status, ident
-
-    def _xfer(self, command, timeout, frame):
-        params = self.transceive.send([self.rfid.oid, bytes([command, timeout]) + frame])
-        data = bytes(params["data"])
-        if len(data) < 4:
-            return False, 0, b""
-        bits = data[2] | data[3] << 8
-        return params["status"] == 1, data[1], data[4:4 + (bits + 7) // 8]
-
-    def _login(self, ident, block, key, key_type=0x60):
-        """MIFARE Classic login to BLOCK with KEY as key A (0x60) or B (0x61);
-        True when Crypto1 is on."""
-        ok, status2, _ = self._xfer(MFAUTHENT_CMD, 2, bytes([key_type, block]) + key + uid_tail(ident))
-        return ok and bool(status2 & 0x08)
 
     def _creality_area(self, ident):
         """Blocks 4-6 of a tag opened with Creality's key from its UID, as key A
@@ -786,21 +801,131 @@ class TagReader:
                 ident = self._sector_login(ident, block, (keys[sector], keys[sector], DEFAULT_KEY))
                 if ident is None:
                     return None, "lost" if blocks else "locked"
-            ok, _, data = self._xfer(TRANSCEIVE_CMD, 3, bytes([0x30, block]))
-            if not ok or len(data) < 16:
+            data = self._read16(block)
+            if data is None:
                 return None, "lost"
-            blocks[block] = data[:16]
+            blocks[block] = data
         return blocks, None
 
     def _classic_blocks(self, blocks):
         """BLOCKS read in the logged-in sector, joined, or None."""
         out = b""
         for block in blocks:
-            ok, _, data = self._xfer(TRANSCEIVE_CMD, 3, bytes([0x30, block]))
-            if not ok or len(data) < 16:
+            data = self._read16(block)
+            if data is None:
                 return None
-            out += data[:16]
+            out += data
         return out
+
+    def _type2_pages(self, first, count):
+        memory = bytearray()
+        for page in range(first, first + count, 4):
+            chunk = self._read16(page)
+            if chunk is None:
+                return bytes(memory), page
+            memory += chunk
+        return bytes(memory[:count * 4]), None
+
+    def _type2_rest(self, memory):
+        """MEMORY (pages 4..) read on to the end of its NDEF message when that
+        is JSON running past it, up to an NTAG216's last user page. Returns
+        (memory, None) or (memory read so far, the page whose read failed)."""
+        end = min(ndef_json_end(memory) or 0, TYPE2_USER_END)
+        if end <= len(memory):
+            return memory, None
+        more, failed = self._type2_pages(4 + len(memory) // 4, (end - len(memory) + 3) // 4)
+        return memory + more, failed
+
+    def read_tag(self, catalog):
+        """Select the tag and read it by its type: a TagRead."""
+        status, ident = self._select()
+        if status != 1:
+            return TagRead(status, ident)
+        sak = tag_sak(ident)
+        if sak & 0x08:
+            block = None
+            if self._sector_login(ident, 4, QIDI_KEYS):
+                area = self._classic_blocks((4, 5, 6))
+                if area is not None:
+                    block = area[:16]
+                    if qidi_block_valid(block) and not text_block(block):
+                        return TagRead(1, ident, "mifare_classic", "qidi", block=block,
+                                       name=decode_name_field(area[16:48]))
+                    decoded = decode_creality(area, catalog)  # a copy left with the default key
+                    if decoded:
+                        return TagRead(1, ident, "mifare_classic", decoded.layout, decoded,
+                                       data={"blocks_4_6": area.hex()})
+                # The tag is still selected: try it as a Bambu tag below.
+            else:
+                # The refused login left the tag idle. Creality tags open with a key from the UID.
+                area, ident = self._creality_area(ident)
+                decoded = area and decode_creality(area, catalog)
+                if decoded:
+                    return TagRead(1, ident, "mifare_classic", decoded.layout, decoded,
+                                   data={"blocks_4_6": area.hex()})
+                status, ident = self._reselect()
+                if status != 1:
+                    return TagRead(1, ident, "mifare_classic", "read_failed")
+            blocks, failure = self._bambu_blocks(ident)
+            if failure == "lost":
+                return TagRead(1, ident, "mifare_classic", "read_failed")
+            decoded = blocks and decode_bambu(blocks, catalog)
+            if decoded:
+                return TagRead(1, ident, "mifare_classic", decoded.layout, decoded,
+                               data={"blocks": {str(b): blocks[b].hex() for b in BAMBU_BLOCKS}})
+            if block is None and blocks is None:
+                return TagRead(1, ident, "mifare_classic", "locked", data={})
+            return TagRead(1, ident, "mifare_classic", "unknown", data={"block_4": (block or blocks[4]).hex()})
+        if sak & 0x7F:
+            return TagRead(1, ident, "sak_%02x" % (sak,), "unsupported", data={})
+        memory, failed = self._type2_pages(4, TYPE2_PAGE_COUNT)
+        if failed is None:
+            memory, failed = self._type2_rest(memory)
+        if failed is not None:
+            return TagRead(1, ident, "type2", "read_failed", page=failed)
+        decoded = decode_type2(memory, catalog)
+        data = {"first_page": 4, "pages": memory.hex()}
+        if decoded is not None:
+            return TagRead(1, ident, "type2", decoded.layout, decoded, data=data)
+        if qidi_block_valid(memory[:16]):
+            return TagRead(1, ident, "type2", "qidi", block=memory[:16], name=decode_name_field(memory[16:48]))
+        return TagRead(1, ident, "type2", "unknown", data=data)
+
+
+class TagReader(TagCard):
+    """One Box reader: answers QIDI's fm17550_read_card_cb queries and reads
+    tags for reports. A reactor mutex keeps the two from interleaving."""
+
+    def __init__(self, owner, name, rfid, select, transceive, original):
+        self.owner, self.name, self.rfid = owner, name, rfid
+        self.select, self.transceive, self.original = select, transceive, original
+        self.mutex = owner.reactor.mutex()
+        self.last, self.last_tag = {}, {}  # latest poll, and latest poll that found a tag
+        # QIDI's polls so far, and the latest one's tag (None without one) as the hash of its UID and the UID as
+        # hex, for BoxRfid's read sessions; kept out of the status.
+        self.polls, self.uid, self.uid_hex = 0, None, None
+
+    def _select(self):
+        params = self.select.send([self.rfid.oid])
+        return params["status"], bytes(params["data"])
+
+    def _xfer(self, command, timeout, frame):
+        params = self.transceive.send([self.rfid.oid, bytes([command, timeout]) + frame])
+        data = bytes(params["data"])
+        if len(data) < 4:
+            return False, 0, b""
+        bits = data[2] | data[3] << 8
+        return params["status"] == 1, data[1], data[4:4 + (bits + 7) // 8]
+
+    def _login(self, ident, block, key, key_type=0x60):
+        """MIFARE Classic login to BLOCK with KEY as key A (0x60) or B (0x61);
+        True when Crypto1 is on."""
+        ok, status2, _ = self._xfer(MFAUTHENT_CMD, 2, bytes([key_type, block]) + key + uid_tail(ident))
+        return ok and bool(status2 & 0x08)
+
+    def _read16(self, block):
+        ok, _, data = self._xfer(TRANSCEIVE_CMD, 3, bytes([0x30, block]))
+        return data[:16] if ok and len(data) >= 16 else None
 
     def _ack(self, frame):
         """Send a write frame; the tag answers a 4-bit ACK (0x0A). Returns
@@ -813,24 +938,9 @@ class TagReader:
         acked = bits == 4 and len(data) > 4 and data[4] & 0x0F == 0x0A
         return acked, "error=%02x bits=%d data=%s" % (error, bits, data[4:].hex() or "-")
 
-    def _type2_pages(self, first, count):
-        memory = bytearray()
-        for page in range(first, first + count, 4):
-            ok, _, chunk = self._xfer(TRANSCEIVE_CMD, 3, bytes([0x30, page]))
-            if not ok or len(chunk) < 16:
-                return bytes(memory), page
-            memory += chunk[:16]
-        return bytes(memory[:count * 4]), None
-
-    def _type2_rest(self, memory):
-        """MEMORY (pages 4..) read on to the end of its NDEF message when that
-        is JSON running past it, up to an NTAG216's last user page. Returns
-        (memory, None) or (memory read so far, the page whose read failed)."""
-        end = min(ndef_json_end(memory) or 0, TYPE2_USER_END)
-        if end <= len(memory):
-            return memory, None
-        more, failed = self._type2_pages(4 + len(memory) // 4, (end - len(memory) + 3) // 4)
-        return memory + more, failed
+    def report_info(self):
+        mcu = self.rfid.mcu
+        return {"reader": self.name, "box_mcu": mcu.get_name(), "box_firmware": mcu.get_status().get("mcu_version")}
 
     def _empty(self, status, oid):
         # QIDI's firmware sends no data with status 0 and 16 bytes otherwise.
@@ -871,73 +981,26 @@ class TagReader:
                 "name": self.last.get("material") or name, "format": self.last.get("layout")}
 
     def _read(self, oid):
-        status, ident = self._select()
-        if status != 1:
-            self._record(tag=None, status=status)
-            return self._empty(status, oid)
+        read = self.read_tag(self.owner.catalog)
+        if read.status != 1:
+            self._record(tag=None, status=read.status)
+            return self._empty(read.status, oid)
+        ident = read.ident
         self.uid, self.uid_hex = tag_id(ident), uid_bytes(ident).hex().upper()
-        sak = tag_sak(ident)
-        if sak & 0x08:
-            block = None
-            if self._sector_login(ident, 4, QIDI_KEYS):
-                area = self._classic_blocks((4, 5, 6))
-                if area is not None:
-                    block = area[:16]
-                    if qidi_block_valid(block) and not text_block(block):
-                        name = decode_name_field(area[16:48])
-                        self._record(tag="mifare_classic", layout="qidi", name=name)
-                        return {"oid": oid, "status": 1, "data": self.owner.named(block, name)}
-                    decoded = decode_creality(area, self.owner.catalog)  # a copy left with the default key
-                    if decoded:
-                        return self._answer(oid, ident, "mifare_classic", decoded, {"blocks_4_6": area.hex()})
-                # The tag is still selected: try it as a Bambu tag below.
-            else:
-                # The refused login left the tag idle. Creality tags open with a key from the UID.
-                area, ident = self._creality_area(ident)
-                decoded = area and decode_creality(area, self.owner.catalog)
-                if decoded:
-                    return self._answer(oid, ident, "mifare_classic", decoded, {"blocks_4_6": area.hex()})
-                status, ident = self._reselect()
-                if status != 1:
-                    self._record(tag="mifare_classic", layout="read_failed")
-                    return self._empty(0, oid)
-            blocks, failure = self._bambu_blocks(ident)
-            if failure == "lost":
-                self._record(tag="mifare_classic", layout="read_failed")
-                return self._empty(0, oid)
-            decoded = blocks and decode_bambu(blocks, self.owner.catalog)
-            if decoded:
-                data = {"blocks": {str(b): blocks[b].hex() for b in BAMBU_BLOCKS}}
-                return self._answer(oid, ident, "mifare_classic", decoded, data)
-            if block is None and blocks is None:
-                self._record(tag="mifare_classic", layout="locked")
-                self.owner.capture(self, ident, {}, "locked")
-            else:
-                self._record(tag="mifare_classic", layout="unknown")
-                self.owner.capture(self, ident, {"block_4": (block or blocks[4]).hex()}, "unknown")
-            return self._empty(1, oid)
-        if sak & 0x7F:
-            self._record(tag="sak_%02x" % (sak,), layout="unsupported")
-            self.owner.capture(self, ident, {}, "unsupported")
-            return self._empty(1, oid)
-        memory, failed = self._type2_pages(4, TYPE2_PAGE_COUNT)
-        if failed is None:
-            memory, failed = self._type2_rest(memory)
-        if failed is not None:
+        if read.layout == "read_failed":
             # The tag left the field mid-read: answer "no tag" so QIDI keeps polling
             # instead of ending the read as an unrecognized label.
-            self._record(tag="type2", layout="read_failed", page=failed)
+            page = {} if read.page is None else {"page": read.page}
+            self._record(tag=read.tag, layout="read_failed", **page)
             return self._empty(0, oid)
-        decoded = decode_type2(memory, self.owner.catalog)
-        if decoded is None:
-            if qidi_block_valid(memory[:16]):
-                name = decode_name_field(memory[16:48])
-                self._record(tag="type2", layout="qidi", name=name)
-                return {"oid": oid, "status": 1, "data": self.owner.named(memory[:16], name)}
-            self._record(tag="type2", layout="unknown")
-            self.owner.capture(self, ident, {"first_page": 4, "pages": memory.hex()}, "unknown")
-            return self._empty(1, oid)
-        return self._answer(oid, ident, "type2", decoded, {"first_page": 4, "pages": memory.hex()})
+        if read.decoded is not None:
+            return self._answer(oid, ident, read.tag, read.decoded, read.data)
+        if read.block is not None:
+            self._record(tag=read.tag, layout="qidi", name=read.name)
+            return {"oid": oid, "status": 1, "data": self.owner.named(read.block, read.name)}
+        self._record(tag=read.tag, layout=read.layout)
+        self.owner.capture(self, ident, read.data, read.layout)
+        return self._empty(1, oid)
 
     def _answer(self, oid, ident, tag, decoded, data):
         """QIDI v1 block for a decoded vendor tag's database entry."""
@@ -1190,6 +1253,22 @@ def tag_id(ident):
     return hashlib.sha256(bytes(ident[2:2 + 5 * levels])).hexdigest()[:8]
 
 
+def ident_for(uid, sak):
+    """The 20-byte select answer a Box reader gives for a tag with UID and SAK: ATQA, each cascade level's
+    four bytes and BCC (the cascade tag 0x88 starting each level that continues), and each level's SAK. Another
+    reader builds it so tag_id, uid_tail, tag_sak, and redacted_ident read its tags as the Box's. None for a UID
+    that isn't 4, 7, or 10 bytes."""
+    uid = bytes(uid)
+    split = {4: (uid,), 7: (b"\x88" + uid[:3], uid[3:]), 10: (b"\x88" + uid[:3], b"\x88" + uid[3:6], uid[6:])}
+    levels = split.get(len(uid))
+    if levels is None:
+        return None
+    body = b"".join(part + bytes([part[0] ^ part[1] ^ part[2] ^ part[3]]) for part in levels)
+    saks = bytes([0x04] * (len(levels) - 1) + [sak & 0xFB])
+    atqa = {1: b"\x04\x00", 2: b"\x44\x00", 3: b"\x84\x00"}[len(levels)]
+    return atqa + body.ljust(15, b"\0") + saks.ljust(3, b"\0")
+
+
 def slot_label(slot):
     return "%d%s" % (slot // 4 + 1, "ABCD"[slot % 4])
 
@@ -1383,9 +1462,7 @@ class BoxRfid:
         return path
 
     def _base_report(self, reader, ident):
-        mcu = reader.rfid.mcu
-        return {"reader": reader.name, "box_mcu": mcu.get_name(),
-                "box_firmware": mcu.get_status().get("mcu_version"), "ident": redacted_ident(ident)}
+        return dict(reader.report_info(), ident=redacted_ident(ident))
 
     def capture(self, reader, ident, data, reason):
         """Save a report for a tag QIDI's read could not use, once per tag contents."""

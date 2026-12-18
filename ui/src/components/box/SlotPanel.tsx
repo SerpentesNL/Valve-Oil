@@ -1,6 +1,7 @@
 // The selected slot: what it holds, and its actions on one row, enabled as the fork's QIDI Box card enables them. A
 // slot a printing print doesn't use also ejects and edits while it prints (slotActions). A slot marked Tangled says so,
 // with Clear Tangled, and doesn't load until it's cleared.
+// The external spool shows what the USB spool tag reader last did while one is plugged in.
 import { lazy, Suspense, useState } from 'react'
 import { ArrowDown, ArrowUp, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
 import { Spool } from '../Spool'
@@ -14,6 +15,7 @@ import { backupSource } from '../../state/runout'
 import { BackupButton } from './BackupDialog'
 import { FilamentDialog } from './FilamentDialog'
 import { t } from '../../i18n'
+import { record } from '../../lib/json'
 
 // Loaded when first opened, as few people write tags.
 const TagWriteDialog = lazy(() => import('../TagWriteDialog').then((m) => ({ default: m.TagWriteDialog })))
@@ -51,6 +53,36 @@ export function TangledNotice({ slot, ready }: { slot: number; ready: boolean })
       <button className="btn btn-sm" disabled={!ready} onClick={() => send(boxCommands.clearTangled(slot))}>
         {t('box.slot.clear_tangled')}
       </button>
+    </div>
+  )
+}
+
+/** What the USB spool tag reader (vo_usb_tag_reader) last did, for the external spool. */
+function tagReaderText(last: unknown) {
+  const read = record(last)
+  switch (read.result) {
+    case 'applied':
+      return t('box.slot.tag_reader.applied', { filament: String(read.filament ?? '') })
+    case 'unrecognized':
+      return t('box.slot.tag_reader.unrecognized')
+    case 'printing':
+      return t('box.slot.tag_reader.printing')
+    case 'incomplete':
+      return t('box.slot.tag_reader.incomplete')
+    default:
+      return t('box.slot.tag_reader.ready')
+  }
+}
+
+/** The external spool's USB tag reader and its last read, only while a reader is plugged in and Klipper is ready. */
+function TagReaderRow() {
+  const status = usePrinter((s) => (s.conn === 'open' && s.klippy === 'ready' ? s.status.vo_usb_tag_reader : undefined))
+  const reader = status?.reader
+  if (typeof reader !== 'string' || !reader) return null
+  return (
+    <div role="status" title={reader} className="mt-2.5 flex items-center gap-1.5 text-[12.5px] text-ink-2">
+      <img src={`${import.meta.env.BASE_URL}valve-tag-mark.svg`} alt="" aria-hidden="true" className="aspect-[470/520] h-[18px] shrink-0" />
+      <span className="truncate">{tagReaderText(status.last)}</span>
     </div>
   )
 }
@@ -166,6 +198,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
           ))}
         </div>
       )}
+      {!isBox && <TagReaderRow />}
       <SlotActions box={box} slot={slot} />
       {isBox && <BackupButton key={slot.index} box={box} slot={slot} order={order} candidates={candidates} offered={offered} />}
       {editOpen && <FilamentDialog box={box} slot={slot} onClose={() => setEditOpen(false)} />}

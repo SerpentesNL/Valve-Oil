@@ -91,6 +91,16 @@ Copyright (C) tetsu97, distributed under GNU GPLv3. Its correction model and cal
 
 WobbleScope is a port of Shake&Tune by Morton Jonuschat (mjonuschat). Its repository carries no copyright line of its own, and its `LICENSE` and `Cargo.toml` give GPL-3.0-or-later. Valve Oil ported its corrections to Shake&Tune's analysis into the Rust analysis and the reference script on 2026-12-08, as `rust/vo-services/src/shaketune/README.md` lists. Each module's header names the WobbleScope files it ports from.
 
+### Valve Tag
+
+- Source: <https://github.com/brandonblock/valve-tag> (main `c9630d1`), a fork of lanetag-klipper (<https://github.com/DIEHARDave/lanetag-klipper>, v0.12.1)
+- License: GPL-3.0
+- Paths:
+  - `installer/klipper/extras/usb_ccid.py`
+  - `ui/public/valve-tag-mark.svg`
+
+Valve Tag by brandonblock reads spool tags on a USB NFC reader for the external spool, and builds on lanetag-klipper by DIEHARDave. Valve Oil adapted its USB smart card (CCID) reader code to a Klipper module on 2026-12-17, with brandonblock's agreement, and shows Valve Tag's mark beside the reader in Valve Oil UI and on the VO screen. The module's header says which upstream files it comes from.
+
 ### Moonraker Timelapse
 
 - Source: <https://github.com/mainsail-crew/moonraker-timelapse>
