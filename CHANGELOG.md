@@ -10,6 +10,7 @@
 - When QIDI's firmware, QIDI's Klipper modules, or Valve Oil's Klipper files change after an install, Valve Oil's Klipper still starts, and a printer warning says what changed and to install Valve Oil again. Before, QIDI's Klipper started instead.
 - Where Valve Oil's Klipper can't be installed, an install or update now installs nothing and says why, and an update leaves the installed release as it is. That happens when QIDI's Klipper modules aren't the ones it was checked with, when `~/vo-klipper` isn't Valve Oil's, when QIDI's `klipper.service` changed, and on a Max 4 with `01.01.06.03` to `01.01.06.05` when the QIDI firmware update doesn't start. See [The installer stopped](docs/troubleshooting.md#the-installer-stopped).
 - An install or update over a Klipper that is shut down, or that keeps failing to start, now puts Valve Oil's Klipper back before it restarts Klipper, as it already did for a Klipper stopped with an error. An automatic update that failed and left Valve Oil's Klipper failing to start is now installed once more, as one that left Klipper stopped with an error already was.
+- Valve Oil UI and the VO screen are now in Simplified Chinese too. Pick **简体中文** in Valve Oil UI's **Settings → General → Language** or the VO screen's **Settings → Screen → Language**.
 
 ## 26.12.17.1
 - Valve Oil UI works better with screen readers. They now announce toasts, say which option in a row of choices is picked, and name the SSH console's find and paste fields. On Home's jog wheel, Space now presses the Home X and Y button as Enter does.

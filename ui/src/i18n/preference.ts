@@ -4,6 +4,7 @@ export const LANGUAGES = [
   { code: 'es', name: 'Español' },
   { code: 'hu', name: 'Magyar' },
   { code: 'ru', name: 'Русский' },
+  { code: 'zh', name: '简体中文' },
 ] as const
 export type Lang = (typeof LANGUAGES)[number]['code']
 /** A language picked in Settings, or `auto` to follow the browser. */
