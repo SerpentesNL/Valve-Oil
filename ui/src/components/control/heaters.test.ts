@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { targetError, targetRange, targetSteps } from './heaters'
+import { advertisedMax, targetError, targetRange, targetSteps } from './heaters'
 
 describe('targetRange', () => {
   it('keeps the nozzle within max_temp when QIDI reports a looser target_max_temp', () => {
@@ -21,6 +21,30 @@ describe('targetRange', () => {
 
   it('raises the minimum to target_min_temp', () => {
     expect(targetRange({ min_temp: 0, max_temp: 300, target_min_temp: 40 }).min).toBe(40)
+  })
+
+  it('keeps a heater within its advertised maximum, below max_temp', () => {
+    expect(targetRange({ min_temp: -100, max_temp: 68 }, 65).max).toBe(65)
+    expect(targetRange({ min_temp: -100, max_temp: 125 }, 120).max).toBe(120)
+  })
+})
+
+describe('advertisedMax', () => {
+  // Klipper's configfile reports a macro's variables as the text in the config.
+  const settings = {
+    'gcode_macro _vo_printer': { variable_advertised_nozzle_max_temp: '370', variable_advertised_bed_max_temp: '120', variable_advertised_chamber_max_temp: '65' },
+  }
+
+  it('reads the nozzle, bed, and chamber maximums from the printer profile', () => {
+    expect(advertisedMax(settings, 'extruder')).toBe(370)
+    expect(advertisedMax(settings, 'heater_bed')).toBe(120)
+    expect(advertisedMax(settings, 'heater_generic chamber')).toBe(65)
+  })
+
+  it('leaves other heaters, and a printer profile without the values, to their config', () => {
+    expect(advertisedMax(settings, 'heater_generic heater_box1')).toBeNull()
+    expect(advertisedMax({}, 'extruder')).toBeNull()
+    expect(advertisedMax({ 'gcode_macro _vo_printer': {} }, 'heater_bed')).toBeNull()
   })
 })
 

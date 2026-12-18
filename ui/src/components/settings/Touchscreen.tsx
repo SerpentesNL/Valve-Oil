@@ -8,26 +8,24 @@ import { BRIGHTNESS_MIN, SCREENSAVERS, SLEEP_CHOICES, useVoScreenBrightness, use
 import { useBoxPresent } from '../../state/box'
 import { useScreensaverImage } from '../../state/screensaver-image'
 import { useScreensaverImagePicker } from './ScreensaverImage'
-import { clearScreenError, screenSwitchDisabled, screenSwitching, switchScreen, useValveOil, watchValveOil } from '../../state/valve-oil'
-import { VO_SCREEN_SWITCH_BLOCKERS, voSentence, type VoScreen, type VoScreenApp, type VoStatusBlocker } from '../../qidi/vo-status'
+import { clearScreenError, retryScreen, screenRetryDisabled, screenRetrying, useValveOil, watchValveOil } from '../../state/valve-oil'
+import { VO_SCREEN_RETRY_BLOCKERS, voSentence, type VoStatusBlocker } from '../../qidi/vo-status'
 import { t, type MessageKey } from '../../i18n'
-import { ProgramChoice, ProgramState, Row, ToggleRow, WaitingCard } from './common'
+import { ProgramState, Row, ToggleRow, WaitingCard } from './common'
 
-// Which app owns the printer's touchscreen: the VO screen, Valve Oil's own, or QIDI's. The choice is the status
-// service's (POST api/screen), which runs the installer's switch: it stops the app that runs, records the choice, and
-// starts the chosen one. The VO screen offers the same switch; Fluidd and QIDI's app don't. Below it, the VO screen's
-// brightness, sleep, and screensaver, which it reads from Moonraker's database and changes there too
+// The printer's touchscreen. The VO screen, Valve Oil's own app, is the only app on it while it's installed. When it
+// keeps stopping, or can't draw on the panel, a fallback screen says so until the printer restarts, and Try again starts
+// the VO screen again through the status service (POST api/screen), which runs the installer's screen mode as a job.
+// QIDI's app shows only while the VO screen isn't installed, as partway through an install. Below that, the VO
+// screen's brightness, sleep, and screensaver, which it reads from Moonraker's database and changes there too
 // (state/vo-screen-settings.ts).
-
-const APPS: VoScreenApp[] = ['valve_oil', 'qidi']
-const appName = (app: VoScreenApp) => t(`settings.touchscreen.name.${app}` as MessageKey)
 
 // A reason worded here, or else as the printer says it.
 function blockedText(blockedBy: VoStatusBlocker[]) {
   if (blockedBy.length === 0) return t('settings.touchscreen.blocked.none')
   return blockedBy
     .map((b) =>
-      VO_SCREEN_SWITCH_BLOCKERS.includes(b.code)
+      VO_SCREEN_RETRY_BLOCKERS.includes(b.code)
         ? t(`settings.touchscreen.blocked.code.${b.code}` as MessageKey)
         : b.code === 'recovery_required'
           ? voSentence(b.message)
@@ -36,14 +34,13 @@ function blockedText(blockedBy: VoStatusBlocker[]) {
     .join(' ')
 }
 
-async function choose(screen: VoScreen, use: VoScreenApp) {
-  const kind = use === screen.selected ? 'retry' : use
+async function tryAgain() {
   const ok = await confirm({
-    title: t(`settings.touchscreen.confirm.${kind}.title` as MessageKey),
-    body: t(`settings.touchscreen.confirm.${kind}.body` as MessageKey),
-    confirm: t('settings.touchscreen.confirm.button'),
+    title: t('settings.touchscreen.confirm.title'),
+    body: t('settings.touchscreen.confirm.body'),
+    confirm: t('common.try_again'),
   })
-  if (ok) switchScreen(use)
+  if (ok) retryScreen()
 }
 
 /** Saves one of the VO screen's settings, and says so when the printer refuses it. */
@@ -142,56 +139,32 @@ export function TouchscreenSettings() {
       </WaitingCard>
     )
 
-  const switching = screenSwitching(s) || s.screenRequest != null
-  const disabled = screenSwitchDisabled(s)
+  const retrying = screenRetrying(s) || s.screenRequest
   const job = s.status?.job?.kind === 'screen' ? s.status.job : null
   const failed = job?.state === 'failed' ? job.message : ''
-  const blocked = !screen.switch.allowed && !switching ? blockedText(screen.switch.blocked_by) : ''
-  const state = switching ? 'switching' : screen.fallback ? 'fallback' : screen.running ?? 'none'
+  const state = retrying ? 'retrying' : screen.running ?? 'none'
 
   return (
     <Card title={t('settings.touchscreen.title')} icon={<Tablet size={14} />}>
       <div className="grid gap-3">
-        <ProgramState busy={switching}>{t(`settings.touchscreen.state.${state}` as MessageKey)}</ProgramState>
+        <ProgramState busy={retrying}>{t(`settings.touchscreen.state.${state}` as MessageKey)}</ProgramState>
 
         {screen.fallback && (
           <Notice tone="warn">
             <div>{t(`settings.touchscreen.fallback.${screen.fallback.reason}` as MessageKey)}</div>
             {screen.fallback.error && <div className="mt-1 font-mono text-[12px] break-words">{screen.fallback.error}</div>}
-            <button className="btn btn-sm mt-2" disabled={disabled || screen.switch.to !== 'valve_oil' || !screen.switch.allowed} onClick={() => choose(screen, 'valve_oil')}>
-              {s.screenRequest === 'valve_oil' && <Spinner size={12} />}
-              {t('settings.touchscreen.try_again')}
+            <button className="btn btn-sm mt-2" disabled={screenRetryDisabled(s) || !screen.retry.allowed} onClick={tryAgain}>
+              {s.screenRequest && <Spinner size={12} />}
+              {t('common.try_again')}
             </button>
+            {!screen.retry.allowed && !retrying && <div className="mt-1 text-[12.5px] text-ink-3">{blockedText(screen.retry.blocked_by)}</div>}
           </Notice>
         )}
 
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t('settings.touchscreen.title')}>
-          {APPS.map((app) => {
-            const chosen = screen.selected === app
-            const off = disabled || chosen || !screen.switch.allowed || (app === 'valve_oil' && !screen.installed)
-            return (
-              <ProgramChoice
-                key={app}
-                name={appName(app)}
-                chosen={chosen}
-                off={off}
-                busy={s.screenRequest === app}
-                running={screen.running === app}
-                chosenLabel={t('settings.touchscreen.chosen')}
-                runningLabel={t('settings.touchscreen.running')}
-                onChoose={() => choose(screen, app)}
-              >
-                {app === 'valve_oil' && !screen.installed && <span className="text-[12.5px] text-ink-2">{t('settings.touchscreen.not_installed')}</span>}
-              </ProgramChoice>
-            )
-          })}
-        </div>
-
-        {blocked && <div className="text-[12.5px] text-ink-3">{blocked}</div>}
-        {failed && !switching && <Notice tone="bad">{t('settings.touchscreen.switch_failed', { error: voSentence(failed) })}</Notice>}
+        {failed && !retrying && <Notice tone="bad">{t('settings.touchscreen.retry_failed', { error: voSentence(failed) })}</Notice>}
         {s.screenError && (
           <Notice tone="bad" onClose={clearScreenError}>
-            {s.screenBlockedBy.length ? blockedText(s.screenBlockedBy) : t('settings.touchscreen.switch_failed', { error: s.screenError })}
+            {s.screenBlockedBy.length ? blockedText(s.screenBlockedBy) : t('settings.touchscreen.retry_failed', { error: voSentence(s.screenError) })}
           </Notice>
         )}
 

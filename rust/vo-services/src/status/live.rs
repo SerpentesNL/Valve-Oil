@@ -262,29 +262,6 @@ fn finite(value: Option<&Value>) -> Option<f64> {
     value.and_then(Value::as_f64).filter(|number| number.is_finite())
 }
 
-/// Why Klipper mustn't be restarted now: a print is running or paused, or its state can't be read. Klipper that isn't
-/// ready can't print. installer/runtime/printer_disruption.py checks the same before the installer ends a print's
-/// services.
-pub fn ensure_no_print() -> Result<(), &'static str> {
-    if !matches!(klipper_state().as_deref(), Some("ready") | None) {
-        return Ok(());
-    }
-    const UNREADABLE: &str = "the print state can't be read";
-    let status = objects(&["print_stats", "virtual_sdcard", "pause_resume"]).map_err(|_| UNREADABLE)?;
-    let state = record(status.get("print_stats")).get("state").cloned();
-    let active = record(status.get("virtual_sdcard")).get("is_active").cloned();
-    let (Some(Value::String(state)), Some(Value::Bool(active))) = (state, active) else {
-        return Err(UNREADABLE);
-    };
-    if active
-        || matches!(state.as_str(), "printing" | "paused" | "extracting")
-        || record(status.get("pause_resume")).get("is_paused") == Some(&json!(true))
-    {
-        return Err("a print is running or paused");
-    }
-    Ok(())
-}
-
 /// Whether an installer run holds its lock, from the kernel's lock table, without taking the lock. Shared holds (a
 /// print start in Klipper, an update check that only reads, the Box monitor's probe) don't count.
 pub fn installer_lock_held() -> bool {

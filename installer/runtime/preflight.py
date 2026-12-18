@@ -40,9 +40,11 @@ def run_install_environment_preflight(
     urlopen: UrlOpenFn = urllib.request.urlopen,
     allow_halted: bool = False,
 ) -> None:
-    """allow_halted: an install over an existing Valve Oil, which may repair a Klipper halted on an error."""
+    """allow_halted: an install over an existing Valve Oil, which may repair a Klipper that isn't running normally
+    (safety.klipper_halted)."""
     ensure_install_paths_safe(paths=paths, manifest=manifest)
-    printer_state = safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=allow_halted)
+    printer_state = safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=allow_halted,
+                                               printer_data_root=paths.printer_data_root if allow_halted else None)
     source_files = managed_tree_source_files(paths.installer_root, manifest, detected_firmware)
     required_bytes = estimate_install_free_bytes(
         paths=paths, manifest=manifest, managed_tree_files=tuple(source_files.values())
@@ -181,8 +183,9 @@ def run_uninstall_preflight(
         )
     if not report.is_empty():
         raise PreflightTargetsError(report)
-    # Uninstall may be what lets a halted Klipper start again.
-    printer_state = safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=True)
+    # Uninstall may be what lets a halted Klipper, or one failing to start, start again.
+    printer_state = safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=True,
+                                               printer_data_root=paths.printer_data_root)
     required_bytes = estimate_uninstall_free_bytes(
         paths=paths,
         state=state,

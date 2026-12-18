@@ -7,20 +7,25 @@ CHECKING_INSTALLED_PACKAGE = "checking installed package"
 PERFORMING_UNINSTALL_PREFLIGHT_CHECKS = "performing uninstall preflight checks"
 UNINSTALLING = "uninstalling"
 
-VO_SCREEN_PROMPT_INSTRUCTION = "Type Y/YES to use the VO screen, Valve Oil's touchscreen app, or N/NO to keep QIDI's app."
 QIDI_APP_NOT_STARTED = ("QIDI's touchscreen app could not be started: {reason} Start it with: "
                         "sudo systemctl start qidi-client.service")
-VO_SCREEN_SWITCHED = {"valve_oil": "The touchscreen shows the VO screen.", "qidi": "The touchscreen shows QIDI's app."}
-VO_SCREEN_SWITCH_REFUSED = "The touchscreen app wasn't switched: {reasons}."
-VO_SCREEN_SWITCH_FAILED = "The touchscreen app couldn't be switched: {reason}"
-VO_SCREEN_SWITCH_BLOCKERS = {
+# An install or update on a printer where an earlier release kept QIDI's app on the touchscreen.
+VO_SCREEN_REPLACES_QIDI_APP = ("The touchscreen shows the VO screen now. QIDI's touchscreen app comes back only if "
+                               "Valve Oil is uninstalled.")
+# An install or update on a touchscreen the VO screen can't draw on (vo_screen_service.unsupported_reason).
+VO_SCREEN_UNSUPPORTED_PANEL = ("Valve Oil can't be installed on this printer, because {reason}. Valve Oil's touchscreen "
+                               "app is the only one it runs. Nothing was changed.")
+VO_SCREEN_RETRIED = "The touchscreen shows the VO screen."
+VO_SCREEN_RETRY_FELL_BACK = "The VO screen didn't start, and the touchscreen shows the fallback screen."
+VO_SCREEN_RETRY_REFUSED = "The VO screen wasn't started again: {reasons}."
+VO_SCREEN_RETRY_FAILED = "The VO screen couldn't be started again: {reason}"
+VO_SCREEN_RETRY_BLOCKERS = {
     "printing": "a print is running, paused, or starting",
     "printer_state_unknown": "the printer's state can't be read",
     "installer_busy": "another installer run is in progress",
     "firmware_update_pending": "a QIDI firmware update is pending",
     "recovery_required": "an unfinished installer or board operation needs recovery first",
     "vo_screen_unavailable": "the VO screen isn't installed on this printer yet",
-    "vo_screen_unsupported_panel": "the VO screen can't draw on this printer's touchscreen",
 }
 SYSTEM_CHANGES_APPLYING = "Applying system changes. This can take a few minutes."
 SYSTEM_CHANGES_RESTORING = "Restoring system changes. This can take a few minutes."
@@ -138,11 +143,10 @@ UNINSTALLED = "Uninstalled."
 NOTHING_TO_UNINSTALL = "Nothing to uninstall."
 SAVED_VARIABLES_PUT_BACK = "Put back saved variables a power cut took from saved_variables.cfg."
 UNINSTALL_HOST_ONLY = "Valve Oil's configuration is already gone. The uninstall undoes its changes to the rest of the printer."
-SAVED_VARIABLE_CHECK_DEFERRED_KLIPPER_HALTED = "Klipper is stopped with an error. Saved settings from the last install will be checked after Klipper restarts."
-INSTALLING_WHILE_KLIPPER_HALTED = "Klipper is stopped with an error. Installing Valve Oil's Klipper files first; nothing else changes unless Klipper starts with them."
-VALVE_OIL_KLIPPER_DEFAULT = ("Valve Oil's Klipper is now chosen, and runs from the next Klipper start. "
-                             "VO_KLIPPER USE=QIDI, or Settings, then Klipper in Valve Oil UI, goes back to QIDI's.")
-VALVE_OIL_KLIPPER_HELD = "Valve Oil's Klipper isn't ready. QIDI's Klipper runs while Valve Oil installs, and Valve Oil's starts again when the install ends. Please wait..."
+SAVED_VARIABLE_CHECK_DEFERRED_KLIPPER_HALTED = "Klipper isn't running normally. Saved settings from the last install will be checked after Klipper restarts."
+INSTALLING_WHILE_KLIPPER_HALTED = "Klipper isn't running normally. Installing Valve Oil's files and Klipper first; nothing is kept unless Klipper starts with them."
+KLIPPER_TREE_REFUSED = "{reason} Valve Oil runs only its own Klipper, so nothing was installed."
+QIDI_KLIPPER_CHOICE_DROPPED = "QIDI's Klipper is no longer a choice. Valve Oil's Klipper runs from the next Klipper start."
 RESTARTING_HALTED_KLIPPER = "Restarting the Klipper service to clear the error. Please wait..."
 HALTED_KLIPPER_DID_NOT_START = "Klipper still did not start with Valve Oil's files, so they were put back and nothing else was changed. Check the error in Fluidd, fix it, then run the installer again."
 NEW_INSTALL_KLIPPER_NOT_READY = "{detail}, so nothing was installed. Valve Oil installs only on a printer that works on QIDI's firmware: fix the error Fluidd or the touchscreen shows, then run the installer again."

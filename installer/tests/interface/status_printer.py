@@ -1,6 +1,5 @@
 """A printer for vo-status' interface tests: Valve Oil's bundle with fakes for the scripts the service runs from it
-(fakes.py: `bootstrap`, `wifi_scan`, `wifi_join`, `wifi_power`, and the real Diagnostics checker), Klipper's Python answering the
-launcher's `--check`, a fake Moonraker reporting an idle printer, the boot's ID and uptime, the zone files, and the
+(fakes.py: `bootstrap`, `wifi_scan`, `wifi_join`, `wifi_power`, and the real Diagnostics checker), a fake Moonraker reporting an idle printer, the boot's ID and uptime, the zone files, and the
 service listening on 127.0.0.1:7133 as vo-status.service runs it."""
 from __future__ import annotations
 
@@ -46,11 +45,6 @@ FIRMWARE_RECORD = f"{PRINTER_DATA}/.vo_firmware_update_pending.json"
 TIME_ZONE_RECORD = f"{PRINTER_DATA}/.vo_time_zone.json"
 CLOCK_RECORD = f"{PRINTER_DATA}/.vo_clock.json"
 TIMER = "/etc/systemd/system/vo-auto-update.timer"
-KLIPPER_CHOICE = f"{PRINTER_DATA}/.vo_klipper.json"
-KLIPPER_STATUS = f"{PRINTER_DATA}/.vo_klipper_status.json"
-KLIPPER_READY = f"{PRINTER_DATA}/.vo_klipper_ready.json"
-KLIPPER_LAUNCHER = "/usr/local/lib/vo_klipper_launch.py"
-KLIPPER_PYTHON = f"{HOME}/klippy-env/bin/python"
 KLIPPY_SOCKET = f"{PRINTER_DATA}/comms/klippy.sock"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 # What Valve Oil UI sends with a POST (ui/src/qidi/vo-status.ts voStatusRequest), and a browser adds.
@@ -176,7 +170,6 @@ class StatusCase:
         printer.add_fake("wifi_scan", WIFI_SCAN)
         printer.add_fake("wifi_join", WIFI_JOIN)
         printer.add_fake("wifi_power", WIFI_POWER)
-        printer.add_fake("klippy_python", KLIPPER_PYTHON)
         # The service's state folder, as an earlier start left it.
         printer.path(STATE_DIR).mkdir(parents=True)
         self.moonraker = FakeMoonraker(printer, objects=json.loads(json.dumps(IDLE)), routes={

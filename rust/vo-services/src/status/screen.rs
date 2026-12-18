@@ -1,13 +1,14 @@
-//! Which app owns the touchscreen, QIDI's or the VO screen, Valve Oil's own (installer/runtime/touchscreen.py), and
-//! the switch between them, which runs the installed bundle's `screen` as a job (installer/runtime/screen_switch.py).
+//! The touchscreen while Valve Oil is installed (installer/runtime/touchscreen.py). The VO screen, Valve Oil's own app,
+//! is the only touchscreen app. When it keeps failing, or can't draw on the panel, its fallback unit draws a screen
+//! that says why (installer/system/vo_screen_check.py), and POST api/screen tries the VO screen again by running the
+//! installed bundle's `screen` as a job (installer/runtime/screen_switch.py).
 //!
-//! The status's `screen` block: `selected` is the operator's choice ("valve_oil" without one); `installed` says the VO
-//! screen's unit and the program it runs are in place and the unit is enabled; `running` is the app running now, or
-//! null. `fallback`, only while the VO screen is selected, says it kept failing this boot or can't draw on this panel
-//! (`reason` "failed" or "unsupported_panel"), so QIDI's app has the screen until the next boot, with the VO screen's
-//! last line in its journal as `error`. `switch` says whether POST api/screen would switch to `to`, the app not on the
-//! screen (the VO screen again while it has fallen back), and if not every reason. A heater that is on, or a Klipper stopped on an
-//! error, doesn't stop it, since the switch only changes which app draws the screen.
+//! The status's `screen` block: `installed` says the VO screen's unit and the program it runs are in place and the unit
+//! is enabled. `running` is what draws on the touchscreen now, "valve_oil", "fallback", or "qidi", or null when nothing
+//! does. `fallback` says the VO screen kept failing this boot or can't draw on this panel (`reason` "failed" or
+//! "unsupported_panel"), with its last line in its journal as `error`. `retry` says whether POST api/screen would try
+//! the VO screen again now, and if not every reason. A heater that is on, or a Klipper stopped on an error, doesn't
+//! stop it, since it only changes what draws on the screen.
 
 use serde_json::{json, Value};
 
@@ -19,33 +20,28 @@ use super::live::{self, Live};
 use super::units;
 use super::util::{exists, host, is_file, read_json, record, text, MAX_BODY};
 
-pub const CHOICES: [&str; 2] = ["valve_oil", "qidi"];
 pub const SOURCES: [&str; 2] = ["ui", "screen"];
-const CHOICE_FILE: &str = "/home/qidi/printer_data/.vo_screen.json";
 /// Written by the VO screen's fallback unit (installer/system/vo_screen_check.py); /run is cleared at boot.
 const FALLBACK_FILE: &str = "/run/vo-screen-fallback.json";
 const FALLBACK_REASONS: [&str; 2] = ["failed", "unsupported_panel"];
 pub const UNIT_FILE: &str = "/etc/systemd/system/vo-screen.service";
+/// The fallback unit's file, without which its screen isn't counted as running (an uninstall removes it).
+pub const FALLBACK_UNIT_FILE: &str = "/etc/systemd/system/vo-screen-fallback.service";
 /// The link `systemctl enable` makes for the unit, which the start check also requires.
 const ENABLED: &str = "/etc/systemd/system/multi-user.target.wants/vo-screen.service";
 /// The program the VO screen runs, `vo-services screen` (installer/runtime/vo_services.py PROGRAM_FILE).
 const PROGRAM: &str = "/usr/local/lib/valve-oil/vo-services";
-const UNITS: [(&str, &str); 2] = [("valve_oil", units::VO_SCREEN), ("qidi", units::QIDI_CLIENT)];
+/// What may draw on the touchscreen, in the order `running` reports them.
+const UNITS: [(&str, &str); 3] = [
+    ("valve_oil", units::VO_SCREEN),
+    ("fallback", units::VO_SCREEN_FALLBACK),
+    ("qidi", units::QIDI_CLIENT),
+];
 
 const PRINTING: &str = "a print is running, paused, or starting";
 const STATE_UNKNOWN: &str = "Klipper didn't report whether a print is running";
 const FIRMWARE_UPDATE: &str = "a QIDI firmware update hasn't finished";
 const UNAVAILABLE: &str = "the VO screen isn't installed on this printer yet";
-
-/// The touchscreen app chosen; the VO screen without a readable choice, as its start check reads it.
-pub fn choice() -> &'static str {
-    let data = read_json(CHOICE_FILE, MAX_BODY);
-    let chosen = data.as_ref().and_then(|data| data.get("use")).and_then(Value::as_str);
-    CHOICES
-        .into_iter()
-        .find(|choice| Some(*choice) == chosen)
-        .unwrap_or("valve_oil")
-}
 
 /// The VO screen's unit and the program it runs are in place, and the unit is enabled, as its start check reads them.
 pub fn installed() -> bool {
@@ -66,17 +62,17 @@ fn fallback() -> Option<Value> {
     Some(json!({"reason": reason, "error": text(data.get("error")), "at": text(data.get("at"))}))
 }
 
-/// The touchscreen app running, "valve_oil" or "qidi", from systemd's unit states ([`units`]); None when neither runs.
-/// Without its unit the VO screen can't run, and isn't asked about.
+/// What draws on the touchscreen, "valve_oil", "fallback", or "qidi", from systemd's unit states ([`units`]); None when
+/// nothing does. Without its unit file the VO screen or its fallback can't run, and isn't asked about.
 pub fn running() -> Option<&'static str> {
     UNITS.into_iter().find_map(|(app, unit)| {
         matches!(units::active_state(unit).as_deref(), Some("active" | "activating")).then_some(app)
     })
 }
 
-/// Every reason POST api/screen wouldn't switch to `choice` now.
+/// Every reason POST api/screen wouldn't try the VO screen again now.
 /// `locked`: whether an installer run holds its lock ([`live::installer_lock_held`]).
-pub fn blockers(choice: &str, live: &Live, busy: bool, checking: bool, locked: bool) -> Vec<Value> {
+pub fn blockers(live: &Live, busy: bool, checking: bool, locked: bool) -> Vec<Value> {
     let mut blocked = Vec::new();
     match live {
         None => blocked.push(blocker(live::UNKNOWN, STATE_UNKNOWN)),
@@ -93,7 +89,7 @@ pub fn blockers(choice: &str, live: &Live, busy: bool, checking: bool, locked: b
     if exists(FIRMWARE_UPDATE_RECORD) {
         blocked.push(blocker("firmware_update_pending", FIRMWARE_UPDATE));
     }
-    if choice == "valve_oil" && !installed() {
+    if !installed() {
         blocked.push(blocker("vo_screen_unavailable", UNAVAILABLE));
     }
     if !is_file(BOOTSTRAP) {
@@ -107,23 +103,11 @@ pub fn blockers(choice: &str, live: &Live, busy: bool, checking: bool, locked: b
 
 /// The status's `screen` block.
 pub fn body(live: &Live, busy: bool, checking: bool, locked: bool) -> Value {
-    let selected = choice();
-    let running = running();
-    let fallback = if selected == "valve_oil" { fallback() } else { None };
-    // The switch offers the app that isn't on the screen, or with neither running, the one the start checks wouldn't
-    // start: the VO screen again while it has fallen back, or until it is installed.
-    let on_screen = running.unwrap_or(if fallback.is_some() || selected == "qidi" || !installed() {
-        "qidi"
-    } else {
-        "valve_oil"
-    });
-    let to = if on_screen == "valve_oil" { "qidi" } else { "valve_oil" };
-    let blocked = blockers(to, live, busy, checking, locked);
+    let blocked = blockers(live, busy, checking, locked);
     json!({
-        "selected": selected,
         "installed": installed(),
-        "running": running,
-        "fallback": fallback,
-        "switch": {"to": to, "allowed": blocked.is_empty(), "blocked_by": blocked},
+        "running": running(),
+        "fallback": fallback(),
+        "retry": {"allowed": blocked.is_empty(), "blocked_by": blocked},
     })
 }

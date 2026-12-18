@@ -439,6 +439,23 @@ def with_moonraker_speedups(manifest):
     return dataclasses.replace(manifest, system_optimizations=dataclasses.replace(spec, moonraker_speedups=pinned))
 
 
+def _no_klipper_tree_refusal(*_args, **_kwargs):
+    return None
+
+
+def without_klipper_tree_refusal(target):
+    """A test class or function decorator for tests of something else that install under a system root on firmware
+    Valve Oil's Klipper isn't installed on, such as the fixture's Max 4 01.01.06.03: the install goes ahead without
+    Valve Oil's Klipper instead of refusing (system_optimizations.klipper_tree_refusal)."""
+    from unittest import mock
+
+    from installer.runtime import cli, runner
+
+    for module in (runner, cli):
+        target = mock.patch.object(module, "klipper_tree_refusal", new=_no_klipper_tree_refusal)(target)
+    return target
+
+
 def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool = True):
     """Valve Oil's Klipper as a few small files, with its C helper library and vo_klippy.so, QIDI's compiled modules
     for `firmware` as small stand-ins under the system root's ~/klipper, and QIDI's klipper.service (unless `unit` is
@@ -501,8 +518,8 @@ def fake_klipper_tree(system_root: Path, manifest, firmware: str, *, unit: bool 
 
 def fake_vo_screen(root: Path, *, choice: str | None = None) -> Path:
     """The VO screen as an install leaves it under the system root `root`: its units, the VO screen's enabled, the start
-    check, the drop-in on QIDI's app, and the services program it runs; with `choice`, the operator's choice. Returns
-    printer_data under `root`."""
+    check, the drop-in on QIDI's app, and the services program it runs; with `choice` ("valve_oil" or "qidi"), the
+    touchscreen app a release before 26.12.17.2 recorded. Returns printer_data under `root`."""
     from installer.runtime import touchscreen as screen, vo_screen_service as service, vo_services
 
     for path, text in ((service.UNIT_FILE, service.UNIT_CONTENT), (service.FALLBACK_UNIT_FILE, service.FALLBACK_UNIT_CONTENT),
@@ -518,17 +535,22 @@ def fake_vo_screen(root: Path, *, choice: str | None = None) -> Path:
     printer_data = root / "home/qidi/printer_data"
     printer_data.mkdir(parents=True, exist_ok=True)
     if choice is not None:
-        screen.write_choice(printer_data, choice, "install")
+        screen.choice_path(printer_data).write_text(
+            json.dumps({"use": choice, "changed_at": "2026-12-14T10:00:00Z", "source": "install"}) + "\n",
+            encoding="utf-8")
     return printer_data
 
 
 def touchscreen_may_start(root: Path, unit: str) -> bool:
     """Whether systemd starts a touchscreen app under `root`: the VO screen needs its unit file, the services program
     (its ConditionPathExists=), and its start check; QIDI's app runs the start check of Valve Oil's drop-in while the
-    drop-in and the check are there (installer/runtime/vo_screen_service.py), and starts otherwise."""
+    drop-in and the check are there (installer/runtime/vo_screen_service.py), and starts otherwise. The fallback unit
+    stays active once it has drawn its screen, which it does while the VO screen has fallen back this boot."""
     from installer.runtime import touchscreen as screen, vo_screen_service as service, vo_services
 
     check = screen.check_program()
+    if unit == screen.FALLBACK_UNIT:
+        return (root / service.FALLBACK_UNIT_FILE.lstrip("/")).is_file() and check.fallen_back(str(root))
     if unit == screen.VO_SCREEN:
         return ((root / service.UNIT_FILE.lstrip("/")).is_file()
                 and (root / vo_services.PROGRAM_FILE.lstrip("/")).is_file() and check.allowed(unit, str(root)))

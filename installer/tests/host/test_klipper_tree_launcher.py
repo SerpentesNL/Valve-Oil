@@ -1,7 +1,7 @@
-"""The launcher klipper.service runs at every Klipper start (installer/system/vo_klipper_launch.py): it starts Valve
-Oil's Klipper only when the operator chose it and the tree the installer built still fits the printer, and QIDI's
-command unchanged otherwise, on any error included. The tree here is built by the installer's own staging, so these
-cases also hold the installer and the launcher to the same marker."""
+"""The launcher klipper.service runs at every Klipper start (installer/system/vo_klipper_launch.py): it always starts
+Valve Oil's Klipper, never QIDI's, and records the start and anything in the tree that no longer fits the printer. The
+tree here is built by the installer's own staging, so these cases also hold the installer and the launcher to the same
+marker."""
 from __future__ import annotations
 
 import contextlib
@@ -16,9 +16,24 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from installer.runtime import klipper_tree
+from installer.runtime import klipper_tree, messages, safety, system_optimizations
+from installer.runtime.cli import resolve_runtime_paths
+from installer.runtime.errors import KlipperTreeRefusedError
 from installer.runtime.manifest import load_manifest
-from installer.tests.helpers import REPO_ROOT, fake_klipper_tree, load_source, temp_path
+from installer.runtime.reporter import PlainReporter
+from installer.runtime.runner import run_install
+from installer.tests.helpers import (
+    REPO_ROOT,
+    build_env,
+    fake_host_run,
+    fake_klipper_tree,
+    fake_system_root,
+    load_source,
+    moonraker_urlopen,
+    snapshot_tree,
+    stock_printer_data,
+    temp_path,
+)
 
 LAUNCHER = load_source("vo_klipper_launch", klipper_tree.LAUNCHER_PAYLOAD)
 FIRMWARE = "01.01.07.01"
@@ -49,46 +64,32 @@ class LauncherTests(unittest.TestCase):
         self.tree = root / "home/qidi/vo-klipper"
         self.qidi = root / "home/qidi/klipper/klippy"
         self.paths = {
-            "qidi_workdir": str(root / "home/qidi/klipper"),
             "qidi_klippy": str(self.qidi),
             "tree_root": str(self.tree),
             "printer_data": str(self.data),
             "firmware_manifest": str(root / "firmware_manifest.json"),
-            "dropin": str(root / "vo-klipper.conf"),
         }
         (root / "firmware_manifest.json").write_text(json.dumps({"SOC": SOC}), encoding="utf-8")
-        (root / "vo-klipper.conf").write_text(klipper_tree.DROPIN_CONTENT, encoding="utf-8")
-        self.choose("valve_oil")
-
-    def choose(self, use):
-        (self.data / klipper_tree.CHOICE_FILE).write_text(json.dumps({"use": use}), encoding="utf-8")
 
     def start(self, argv=QIDI_ARGS, paths=None, execve=None):
         """One Klipper start: what was executed, with what arguments, environment, and folder."""
         started = {}
-
-        def execv(program, args):
-            started.update(program=program, args=args, env=None, cwd=chdir.call_args_list[-1].args[0])
-            raise _Started
 
         def default_execve(program, args, env):
             started.update(program=program, args=args, env=env, cwd=chdir.call_args_list[-1].args[0])
             raise _Started
 
         with mock.patch.object(LAUNCHER.os, "chdir") as chdir, self.assertRaises(_Started):
-            LAUNCHER.main(list(argv), paths={**self.paths, **(paths or {})}, execv=execv, execve=execve or default_execve)
+            LAUNCHER.main(list(argv), paths={**self.paths, **(paths or {})}, execve=execve or default_execve)
         return started
 
     def status(self):
         return json.loads((self.data / klipper_tree.STATUS_FILE).read_text(encoding="utf-8"))
 
-    def check(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            LAUNCHER.main(["--check"], paths=self.paths)
-        return json.loads(out.getvalue())
+    def acknowledge(self):
+        (self.data / klipper_tree.READY_FILE).write_text(json.dumps({"launch_id": self.status()["launch_id"]}))
 
-    def test_each_reason_to_run_qidis_klipper(self):
+    def test_every_start_runs_valve_oils_klipper_and_records_what_changed(self):
         def touch_later(path):
             os.utime(path, ns=(path.stat().st_mtime_ns + 5_000_000_000,) * 2)
 
@@ -96,71 +97,51 @@ class LauncherTests(unittest.TestCase):
             path.write_bytes(bytes(byte ^ 1 for byte in path.read_bytes()))
 
         cases = {
-            # name: (change, selected, would_run, code, available)
-            "chosen, and everything fits": (lambda: None, "valve_oil", "valve_oil", "selected", True),
-            "no choice made": (lambda: (self.data / klipper_tree.CHOICE_FILE).unlink(), "qidi", "qidi", "not_selected", True),
-            "QIDI's Klipper chosen": (lambda: self.choose("qidi"), "qidi", "qidi", "not_selected", True),
-            "a choice that can't be read": (lambda: (self.data / klipper_tree.CHOICE_FILE).write_text("{", encoding="utf-8"),
-                                            "qidi", "qidi", "choice_unreadable", True),
-            "a QIDI firmware update pending": (lambda: (self.data / ".vo_firmware_update_pending.json").write_text("{}"),
-                                               "valve_oil", "qidi", "firmware_update_pending", False),
-            "an installer run holding QIDI's Klipper": (lambda: klipper_tree.hold(self.data),
-                                                        "valve_oil", "qidi", "installer_hold", False),
-            "no tree": (lambda: shutil.rmtree(self.tree), "valve_oil", "qidi", "not_installed", False),
-            "a tree without its marker": (lambda: (self.tree / klipper_tree.MARKER).unlink(), "valve_oil", "qidi",
-                                          "not_installed", False),
+            # name: (change, problem code)
+            "everything fits": (lambda: None, None),
+            # What releases up to 26.12.17.1 read: the operator's choice, the installer's hold, and a QIDI firmware
+            # update's record each made it start QIDI's Klipper.
+            "QIDI's Klipper chosen by an earlier release": (
+                lambda: (self.data / klipper_tree.CHOICE_FILE).write_text(json.dumps({"use": "qidi"})), None),
+            "an earlier release's installer hold": (
+                lambda: (self.data / klipper_tree.HOLD_FILE).write_text(json.dumps({"reason": "installer"})), None),
+            "a QIDI firmware update pending": (
+                lambda: (self.data / ".vo_firmware_update_pending.json").write_text("{}"), None),
+            "no tree": (lambda: shutil.rmtree(self.tree), "not_installed"),
+            "a tree without its marker": (lambda: (self.tree / klipper_tree.MARKER).unlink(), "not_installed"),
             "other firmware": (lambda: Path(self.paths["firmware_manifest"]).write_text(
-                json.dumps({"SOC": {**SOC, "version": "01.01.07.02"}}), encoding="utf-8"), "valve_oil", "qidi",
-                "firmware_changed", False),
-            "no firmware manifest": (lambda: Path(self.paths["firmware_manifest"]).unlink(), "valve_oil", "qidi",
-                                     "firmware_changed", False),
-            "a QIDI module changed": (lambda: replace_same_size(self.qidi / "extras/box_stepper.so"), "valve_oil", "qidi",
-                                      "qidi_modules_changed", False),
-            "a QIDI module added": (lambda: (self.qidi / "extras/new.so").write_bytes(b"new"), "valve_oil", "qidi",
-                                    "qidi_modules_changed", False),
+                json.dumps({"SOC": {**SOC, "version": "01.01.07.02"}}), encoding="utf-8"), "firmware_changed"),
+            "no firmware manifest": (lambda: Path(self.paths["firmware_manifest"]).unlink(), "firmware_changed"),
+            "a QIDI module changed": (lambda: replace_same_size(self.qidi / "extras/box_stepper.so"),
+                                      "qidi_modules_changed"),
+            "a QIDI module added": (lambda: (self.qidi / "extras/new.so").write_bytes(b"new"), "qidi_modules_changed"),
             # As an earlier QIDI image left a compiled heater_feng beside heater_feng.py on some Max 4s: Valve Oil's
             # Klipper imports its own module of that name.
             "a compiled copy of a module the tree has its own of": (
-                lambda: (self.qidi / "extras/heaters.cpython-39-aarch64-linux-gnu.so").write_bytes(b"heaters"),
-                "valve_oil", "valve_oil", "selected", True),
-            "a tree file changed": (lambda: replace_same_size(self.tree / "klippy/klippy.py"), "valve_oil", "qidi",
-                                    "tree_changed", False),
-            "a copied QIDI module removed": (lambda: (self.tree / "klippy/extras/box_stepper.so").unlink(), "valve_oil",
-                                             "qidi", "tree_changed", False),
-            "a tree file touched, its content the same": (lambda: touch_later(self.tree / "klippy/klippy.py"),
-                                                          "valve_oil", "valve_oil", "selected", True),
+                lambda: (self.qidi / "extras/heaters.cpython-39-aarch64-linux-gnu.so").write_bytes(b"heaters"), None),
+            "a tree file changed": (lambda: replace_same_size(self.tree / "klippy/klippy.py"), "tree_changed"),
+            "a copied QIDI module removed": (lambda: (self.tree / "klippy/extras/box_stepper.so").unlink(),
+                                             "tree_changed"),
+            "a tree file touched, its content the same": (lambda: touch_later(self.tree / "klippy/klippy.py"), None),
             # Klipper would try to rebuild the library, and the printers have no compiler.
-            "a C helper source newer than the library": (lambda: touch_later(self.tree / "klippy/chelper/serialqueue.c"),
-                                                         "valve_oil", "qidi", "tree_changed", False),
-            "vo_klippy.so changed": (lambda: replace_same_size(self.tree / klipper_tree.VO_KLIPPY), "valve_oil", "qidi",
-                                     "tree_changed", False),
-            "vo_klippy.so removed": (lambda: (self.tree / klipper_tree.VO_KLIPPY).unlink(), "valve_oil", "qidi",
-                                     "tree_changed", False),
+            "a C helper source newer than the library": (
+                lambda: touch_later(self.tree / "klippy/chelper/serialqueue.c"), "tree_changed"),
+            "vo_klippy.so changed": (lambda: replace_same_size(self.tree / klipper_tree.VO_KLIPPY), "tree_changed"),
+            "vo_klippy.so removed": (lambda: (self.tree / klipper_tree.VO_KLIPPY).unlink(), "tree_changed"),
             "vo_klippy.so newer than the C helper library": (lambda: touch_later(self.tree / klipper_tree.VO_KLIPPY),
-                                                             "valve_oil", "qidi", "tree_changed", False),
-            "no drop-in": (lambda: Path(self.paths["dropin"]).unlink(), "valve_oil", "qidi", "launcher_not_installed", False),
-            "an inactive drop-in": (lambda: Path(self.paths["dropin"]).write_text(klipper_tree.DROPIN_INACTIVE),
-                                    "valve_oil", "qidi", "launcher_not_installed", False),
+                                                             "tree_changed"),
         }
-        for name, (change, selected, would_run, code, available) in cases.items():
+        for name, (change, code) in cases.items():
             with self.subTest(name):
                 self.setUp()
                 change()
-                checked = self.check()
-                self.assertEqual((checked["selected"], checked["would_run"], checked["code"], checked["available"]),
-                                 (selected, would_run, code, available))
-                self.assertEqual(checked["reason"], LAUNCHER.REASONS[code])
-                self.assertEqual(checked["unavailable_reason"] is None, available)
-                # --check starts and writes nothing.
-                self.assertFalse((self.data / klipper_tree.STATUS_FILE).exists())
                 started = self.start()
-                self.assertEqual(self.status()["running"], would_run)
-                self.assertEqual(self.status()["reason"], LAUNCHER.REASONS[code])
-                if would_run == "qidi":
-                    self.assertEqual(started, {"program": "/home/qidi/klippy-env/bin/python",
-                                               "args": ["/home/qidi/klippy-env/bin/python", *QIDI_ARGS], "env": None,
-                                               "cwd": self.paths["qidi_workdir"]})
-                    self.assertIsNone(self.status()["launch_id"])
+                status = self.status()
+                self.assertEqual(started["args"], ["/home/qidi/klippy-env/bin/python",
+                                                   str(self.tree / "klippy/klippy.py"), *QIDI_ARGS[1:]])
+                self.assertEqual(started["env"][LAUNCHER.LAUNCH_ENV], status["launch_id"])
+                self.assertEqual((status["running"], status["problem_code"]), ("valve_oil", code))
+                self.assertEqual(status["problem"], LAUNCHER.PROBLEMS[code] if code else None)
 
     def test_valve_oils_klipper_starts_from_its_tree_with_qidis_arguments(self):
         started = self.start()
@@ -169,17 +150,16 @@ class LauncherTests(unittest.TestCase):
                                            *QIDI_ARGS[1:]])
         self.assertEqual(started["cwd"], str(self.tree))
         self.assertEqual(started["env"][LAUNCHER.LAUNCH_ENV], status["launch_id"])
-        self.assertEqual((status["selected"], status["running"], status["attempts"], status["firmware"], status["version"]),
-                         ("valve_oil", "valve_oil", 1, FIRMWARE, "v0.14.0-valve-oil-test"))
+        self.assertEqual((status["running"], status["attempts"], status["firmware"], status["version"]),
+                         ("valve_oil", 1, FIRMWARE, "v0.14.0-valve-oil-test"))
         # The Q2's stock klipper.env names QIDI's klippy.py through the /home/mks link to /home/qidi.
         started = self.start(argv=["/home/mks/klipper/klippy/klippy.py", *QIDI_ARGS[1:]])
         self.assertEqual(started["args"], ["/home/qidi/klippy-env/bin/python", str(self.tree / "klippy/klippy.py"),
                                            *QIDI_ARGS[1:]])
-        self.assertEqual(self.status()["running"], "valve_oil")
-        # A command that doesn't name QIDI's klippy.py exactly once isn't changed.
+        # A command that names no klippy.py gets the tree's first.
         started = self.start(argv=QIDI_ARGS[1:])
-        self.assertEqual(started["args"], ["/home/qidi/klippy-env/bin/python", *QIDI_ARGS[1:]])
-        self.assertEqual(self.status()["code"], "arguments_unrecognized")
+        self.assertEqual(started["args"], ["/home/qidi/klippy-env/bin/python", str(self.tree / "klippy/klippy.py"),
+                                           *QIDI_ARGS[1:]])
 
     def test_a_tree_staged_with_its_bytecode_still_starts(self):
         # Install compiles the tree with Klipper's Python, so Klipper's first start on it reads bytecode instead of
@@ -202,61 +182,68 @@ class LauncherTests(unittest.TestCase):
                     # A Python that can't run leaves the tree as it would be without the bytecode.
                     self.assertEqual(compiled, [python.exists()] * len(modules))
                     self.assertEqual(self.start()["args"][1], str(self.tree / "klippy/klippy.py"))
-                    self.assertEqual(self.status()["running"], "valve_oil")
+                    self.assertIsNone(self.status()["problem_code"])
 
-    def test_three_starts_without_ready_fall_back_until_chosen_again(self):
-        for attempt in (1, 2, 3):
-            self.start()
-            self.assertEqual((self.status()["running"], self.status()["attempts"]), ("valve_oil", attempt))
-        for _ in range(2):
+    def test_starts_without_ready_are_counted_until_one_is_acknowledged(self):
+        for attempt in range(1, 6):
             started = self.start()
-            self.assertEqual(started["args"][1], QIDI_ARGS[0])
-            self.assertEqual((self.status()["running"], self.status()["code"]), ("qidi", "not_ready"))
-            self.assertEqual(self.check()["available"], True)
-        # Choosing Valve Oil's Klipper again counts afresh; a start Klipper acknowledged doesn't count.
-        os.utime(self.data / klipper_tree.CHOICE_FILE, ns=(1, 1))
-        for _ in range(4):
+            self.assertEqual(started["args"][1], str(self.tree / "klippy/klippy.py"))
+            self.assertEqual(self.status()["attempts"], attempt)
+            self.assertEqual(klipper_tree.failing_to_start(self.data), attempt >= klipper_tree.FAILED_STARTS)
+        # A start Klipper acknowledged isn't failing, and the next start counts afresh.
+        self.acknowledge()
+        self.assertFalse(klipper_tree.failing_to_start(self.data))
+        for _ in range(3):
             self.start()
-            self.assertEqual((self.status()["running"], self.status()["attempts"]), ("valve_oil", 1))
-            (self.data / klipper_tree.READY_FILE).write_text(json.dumps({"launch_id": self.status()["launch_id"]}))
+            self.assertEqual(self.status()["attempts"], 1)
+            self.acknowledge()
+        # So does a tree installed again.
+        for _ in range(2):
+            self.start()
+        os.utime(self.tree / klipper_tree.MARKER, ns=(1, 1))
+        self.start()
+        self.assertEqual(self.status()["attempts"], 1)
 
-    def test_any_error_starts_qidis_command_unchanged(self):
-        expected = ["/home/qidi/klippy-env/bin/python", *QIDI_ARGS]
+    def test_any_error_still_starts_valve_oils_klipper(self):
+        expected = ["/home/qidi/klippy-env/bin/python", str(self.tree / "klippy/klippy.py"), *QIDI_ARGS[1:]]
         # The launcher's own checks fail.
-        started = self.start(paths={"tree_root": None})
-        self.assertEqual((started["args"], started["env"], self.status()["code"]), (expected, None, "error"))
-        # Valve Oil's Klipper can't be executed.
-
-        def execve(program, args, env):
-            raise OSError("exec format error")
-
-        started = self.start(execve=execve)
-        self.assertEqual((started["args"], started["env"], self.status()["code"]), (expected, None, "error"))
-        # The status can't be written: Valve Oil's Klipper starts anyway.
+        with mock.patch.object(LAUNCHER, "problem", side_effect=RuntimeError("broken")):
+            started = self.start()
+        self.assertEqual((started["args"], self.status()["problem_code"]), (expected, "error"))
+        self.assertEqual(self.status()["problem"], LAUNCHER.PROBLEMS["error"])
+        # The status can't be written.
         (self.data / klipper_tree.STATUS_FILE).unlink()
         (self.data / klipper_tree.STATUS_FILE).mkdir()
-        started = self.start()
-        self.assertEqual(started["args"][1], str(self.tree / "klippy/klippy.py"))
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            LAUNCHER.main(["--check"], paths={**self.paths, "tree_root": None})
-        self.assertEqual(json.loads(out.getvalue())["would_run"], "qidi")
+        self.assertEqual(self.start()["args"], expected)
+        # Its folder is gone: Python then fails, and systemd starts the launcher again, never QIDI's Klipper.
+        started = self.start(paths={"tree_root": str(self.root / "gone")})
+        self.assertEqual(started["args"][1], str(self.root / "gone/klippy/klippy.py"))
+        # An exec that fails leaves the launcher, which never runs QIDI's command.
+        calls = []
+
+        def execve(program, args, env):
+            calls.append(args)
+            raise OSError("exec format error")
+
+        with mock.patch.object(LAUNCHER.os, "chdir"), self.assertRaises(OSError):
+            LAUNCHER.main(list(QIDI_ARGS), paths=self.paths, execve=execve)
+        self.assertEqual(calls, [expected])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class HaltedKlipperTests(unittest.TestCase):
+    """An install over Valve Oil repairs a Klipper that isn't running normally (safety.klipper_halted), with Valve Oil's
+    Klipper installed before the restart (runner._restart_halted_klipper)."""
 
+    def printer_data(self, attempts, acknowledged=False):
+        data = temp_path("vo-klipper-halted-")
+        (data / klipper_tree.STATUS_FILE).write_text(json.dumps({"running": "valve_oil", "launch_id": "a" * 32,
+                                                                 "attempts": attempts}), encoding="utf-8")
+        if acknowledged:
+            (data / klipper_tree.READY_FILE).write_text(json.dumps({"launch_id": "a" * 32}), encoding="utf-8")
+        return data
 
-class InstallHoldTests(unittest.TestCase):
-    """An install needs a ready Klipper; when Valve Oil's isn't, QIDI's runs for the install and Valve Oil's after."""
-
-    def run_hold(self, running, states):
-        from installer.runtime import runner
-        data = temp_path("vo-klipper-hold-")
-        (data / klipper_tree.STATUS_FILE).write_text(json.dumps({"running": running}), encoding="utf-8")
-        paths = types.SimpleNamespace(printer_data_root=data, moonraker_url="http://moonraker")
-        infos = iter(states)
-        posts = []
+    def urlopen_for(self, answers, posts=None):
+        answers = iter(answers)
 
         class Response(io.BytesIO):
             def __enter__(self):
@@ -266,34 +253,136 @@ class InstallHoldTests(unittest.TestCase):
                 return False
 
         def urlopen(request, timeout=None):
-            if isinstance(request, str):
-                pid, state = next(infos)
-                return Response(json.dumps({"result": {"process_id": pid, "state": state}}).encode())
-            posts.append(request.full_url.split("moonraker", 1)[1])
-            return Response(b"{}")
+            if not isinstance(request, str):
+                posts.append(request.full_url.split("moonraker", 1)[1])
+                return Response(b"{}")
+            answer = next(answers)
+            if answer is None:
+                raise OSError("Klippy Disconnected")
+            pid, state = answer
+            return Response(json.dumps({"result": {"process_id": pid, "state": state}}).encode())
+        return urlopen
 
-        lines = []
-        held = runner._hold_valve_oil_klipper(paths=paths, reporter=types.SimpleNamespace(line=lines.append),
-                                              urlopen=urlopen, sleep=lambda _s: None, attempts=5)
-        return held, posts, data
+    def halted(self, answer, data):
+        return safety.klipper_halted("http://moonraker", urlopen=self.urlopen_for([answer]), printer_data_root=data)
 
-    def test_a_halted_valve_oil_klipper_is_held_for_the_install(self):
+    def test_what_counts_as_a_klipper_to_repair(self):
+        failing = self.printer_data(klipper_tree.FAILED_STARTS)
+        for answer, data, halted in (
+            ((10, "error"), None, True),
+            ((10, "shutdown"), None, True),
+            ((10, "ready"), failing, False),
+            # Starting, after starts that never became ready.
+            ((10, "startup"), failing, True),
+            ((10, "startup"), self.printer_data(klipper_tree.FAILED_STARTS - 1), False),
+            # Nothing answers: neither Moonraker nor Klipper's API socket.
+            (None, failing, True),
+            (None, self.printer_data(klipper_tree.FAILED_STARTS, acknowledged=True), False),
+            (None, self.printer_data(klipper_tree.FAILED_STARTS - 1), False),
+            (None, None, False),
+        ):
+            with self.subTest(answer=answer, data=data):
+                self.assertEqual(self.halted(answer, data), halted)
+        # A Klipper whose API socket answers may be printing.
+        with mock.patch.object(safety, "_klipper_api", return_value={"state": "ready"}):
+            self.assertFalse(self.halted(None, failing))
+
+    def test_a_board_left_shut_down_gets_a_firmware_restart(self):
+        from installer.runtime import runner
         # The Smart 5's mainboard stays shut down across the service restart, so a firmware restart follows.
-        held, posts, data = self.run_hold("valve_oil", [(10, "shutdown"), (10, "shutdown"), (11, "error"),
-                                                         (11, "startup"), (11, "ready")])
-        self.assertTrue(held)
-        self.assertTrue((data / klipper_tree.HOLD_FILE).exists())
-        self.assertEqual(posts, ["/machine/services/restart", "/printer/firmware_restart"])
-        self.assertTrue(klipper_tree.release_hold(data))
-        self.assertFalse((data / klipper_tree.HOLD_FILE).exists())
+        data = temp_path("vo-klipper-restart-")
+        paths = types.SimpleNamespace(printer_data_root=data, moonraker_url="http://moonraker",
+                                      restart_marker_path=data / ".vo_klipper_restart_required")
+        manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
+        lines = []
+        reporter = types.SimpleNamespace(line=lines.append, debug=lambda **_k: None)
+        for answers, restarted in (([(10, "shutdown"), (11, "shutdown"), (11, "startup"), (11, "ready")], True),
+                                   ([(10, "error"), (11, "error"), (11, "error"), (11, "error")], False)):
+            with self.subTest(restarted=restarted):
+                posts = []
+                urlopen = self.urlopen_for([*answers, (11, answers[-1][1])] * 3, posts)
+                with mock.patch.object(runner, "restart_klipper_service",
+                                       side_effect=runner.ProcessRestartError("not ready")):
+                    if restarted:
+                        runner._restart_halted_klipper(paths=paths, manifest=manifest, reporter=reporter,
+                                                       urlopen=urlopen, sleep=lambda _s: None, attempts=3)
+                    else:
+                        with self.assertRaises(runner.HaltedKlipperDidNotStartError):
+                            runner._restart_halted_klipper(paths=paths, manifest=manifest, reporter=reporter,
+                                                           urlopen=urlopen, sleep=lambda _s: None, attempts=3)
+                self.assertEqual(posts, ["/printer/firmware_restart"])
 
-    def test_nothing_is_held_when_klipper_is_ready_or_qidis_runs(self):
-        for running, states in (("valve_oil", [(10, "ready")]), ("qidi", [(10, "shutdown")])):
-            with self.subTest(running=running):
-                held, posts, data = self.run_hold(running, states)
-                self.assertFalse(held)
-                self.assertEqual(posts, [])
-                self.assertFalse((data / klipper_tree.HOLD_FILE).exists())
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class RefusalTests(unittest.TestCase):
+    """Valve Oil's Klipper is the only Klipper an installed printer runs, so an install refuses where it can't install
+    it, before it changes anything (system_optimizations.klipper_tree_refusal)."""
+
+    def printer(self, firmware="01.01.02.01", *, tree=True):
+        manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
+        printer_root = stock_printer_data(manifest, firmware, homing=b"# QIDI's homing.py\n")
+        root = fake_system_root()
+        patch = contextlib.nullcontext()
+        if tree:
+            manifest, patch = fake_klipper_tree(root, manifest, firmware)
+        env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+        env[system_optimizations.SYSTEM_ROOT_ENV] = str(root)
+        paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=env)
+        return paths, manifest, env, root, patch
+
+    def refusal(self, paths, manifest, env, *, publish=True):
+        output = io.StringIO()
+        return system_optimizations.klipper_tree_refusal(paths, manifest, env, PlainReporter(output),
+                                                         publish=publish), output.getvalue()
+
+    def test_what_keeps_valve_oils_klipper_from_being_installed(self):
+        paths, manifest, env, root, patch = self.printer()
+        with patch:
+            self.assertEqual(self.refusal(paths, manifest, env), (None, ""))
+            # QIDI's modules aren't the ones it was checked with: the modules report and its issue link come first,
+            # and a dry run publishes neither.
+            module = root / klipper_tree.QIDI_KLIPPY.lstrip("/") / "extras/box_stepper.so"
+            module.write_bytes(b"QIDI's newer box_stepper\n")
+            report = paths.printer_data_root / "logs" / klipper_tree.MODULES_REPORT
+            refusal, output = self.refusal(paths, manifest, env, publish=False)
+            self.assertEqual(refusal, (system_optimizations.TREE_REFUSAL_MODULES,
+                                       system_optimizations.KLIPPER_MODULES_CHANGED))
+            self.assertFalse(report.exists())
+            refusal, output = self.refusal(paths, manifest, env)
+            self.assertEqual(refusal[0], system_optimizations.TREE_REFUSAL_MODULES)
+            self.assertIn(str(report), output)
+            self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["changed"][0]["path"], "extras/box_stepper.so")
+        # A ~/vo-klipper the installer didn't make, and a klipper.service that isn't QIDI's.
+        paths, manifest, env, root, patch = self.printer()
+        with patch:
+            foreign = root / klipper_tree.TREE_ROOT.lstrip("/")
+            (foreign / "klippy").mkdir(parents=True)
+            self.assertEqual(self.refusal(paths, manifest, env)[0][0], system_optimizations.TREE_REFUSAL_FOREIGN)
+            shutil.rmtree(foreign)
+            unit = root / klipper_tree.UNIT_FILE.lstrip("/")
+            unit.write_text(unit.read_text(encoding="utf-8").replace("$KLIPPER_ARGS", "-u $KLIPPER_ARGS"),
+                            encoding="utf-8")
+            self.assertEqual(self.refusal(paths, manifest, env)[0],
+                             (system_optimizations.TREE_REFUSAL_UNIT, klipper_tree.UNIT_UNRECOGNIZED))
+        # Firmware whose modules it wasn't checked with, as on the Max 4 before 01.01.07.01.
+        paths, manifest, env, root, patch = self.printer("01.01.06.03", tree=False)
+        self.assertEqual(self.refusal(paths, manifest, env)[0], (
+            system_optimizations.TREE_REFUSAL_FIRMWARE,
+            "Valve Oil's Klipper isn't checked with QIDI's Klipper modules of firmware 01.01.06.03 yet."))
+
+    def test_an_install_that_refuses_changes_nothing(self):
+        paths, manifest, env, root, _patch = self.printer("01.01.06.03", tree=False)
+        printer_before, root_before = snapshot_tree(paths.printer_data_root), snapshot_tree(root)
+        with self.assertRaises(KlipperTreeRefusedError) as refused:
+            run_install(paths, manifest, PlainReporter(io.StringIO()), input_stream=io.StringIO("yes\n"),
+                        urlopen=moonraker_urlopen(), environ=env, run=fake_host_run(root))
+        self.assertEqual(str(refused.exception), messages.KLIPPER_TREE_REFUSED.format(
+            reason="Valve Oil's Klipper isn't checked with QIDI's Klipper modules of firmware 01.01.06.03 yet."))
+        self.assertEqual(snapshot_tree(paths.printer_data_root), printer_before)
+        self.assertEqual(snapshot_tree(root), root_before)
 
 
 class PackageTreeTests(unittest.TestCase):

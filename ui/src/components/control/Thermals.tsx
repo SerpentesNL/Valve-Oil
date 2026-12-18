@@ -6,7 +6,7 @@ import { Note, pickObjects, send } from './common'
 import { prettyName } from '../../lib/format'
 import { isActive, useJobActive, usePrinting } from '../../state/job'
 import { TargetStepper, startTarget } from './TargetStepper'
-import { boxHeaterNumber, heaterGcode, heaterLabel, heaterParam, targetError, targetRange, type HeaterConfig } from './heaters'
+import { advertisedMax, boxHeaterNumber, heaterGcode, heaterLabel, heaterParam, targetError, targetRange, type HeaterConfig } from './heaters'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { attempt } from '../toast'
 import { printer, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
@@ -94,6 +94,7 @@ function BoxHeaterRows({ objs }: { objs: string[] }) {
 function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) {
   const st = usePrinter((s) => s.status[obj] ?? {})
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
+  const advertised = usePrinter((s) => advertisedMax(s.settings, obj))
   const printing = usePrinting()
   const ready = useKlippyReady()
   const mpc = useHasCommand('MPC_CALIBRATE')
@@ -101,7 +102,7 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
   const target = (st.target as number | undefined) ?? 0
   const temp = st.temperature as number | undefined
   const power = (st.power as number | undefined) ?? 0
-  const range = targetRange(cfg, boxLimit, target)
+  const range = targetRange(cfg, boxLimit ?? advertised, target)
   const label = heaterName(obj)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)_auto]">
@@ -142,11 +143,12 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
 
 function CalibrateDialog({ obj, kind, onClose }: { obj: string; kind: 'pid' | 'mpc'; onClose: () => void }) {
   const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
+  const advertised = usePrinter((s) => advertisedMax(s.settings, obj))
   const printing = useJobActive()
   const ready = useKlippyReady()
   const [target, setTarget] = useState('100')
   const [breakpoints, setBreakpoints] = useState('')
-  const range = targetRange(cfg, null)
+  const range = targetRange(cfg, advertised)
   const value = Number(target)
   const error = target.trim() === '' || !(value > 0) ? t('control.temps.target_positive') : targetError(value, range)
   const bp = breakpoints.trim() === '' ? null : Number(breakpoints)

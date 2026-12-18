@@ -213,7 +213,7 @@ fn stop_process_group(pid: i64) {
 pub enum Kind {
     UpdateNow,
     Uninstall,
-    /// The touchscreen switch (installer/runtime/screen_switch.py).
+    /// The VO screen started again after it fell back (installer/runtime/screen_switch.py).
     Screen,
     /// The USB installer started from the VO screen (installer/runtime/usb_start.py).
     UsbInstall,
@@ -242,7 +242,7 @@ impl Kind {
         match self {
             Kind::UpdateNow => "update now",
             Kind::Uninstall => "uninstall",
-            Kind::Screen => "touchscreen switch",
+            Kind::Screen => "VO screen restart",
             Kind::UsbInstall => "USB installer",
         }
     }
@@ -251,7 +251,7 @@ impl Kind {
         match self {
             Kind::UpdateNow => "The update stopped before it finished.",
             Kind::Uninstall => "The uninstall stopped before it finished.",
-            Kind::Screen => "The touchscreen switch stopped before it finished.",
+            Kind::Screen => "The VO screen's restart stopped before it finished.",
             Kind::UsbInstall => "The USB installer stopped before it started.",
         }
     }
@@ -282,10 +282,10 @@ pub fn job_command(kind: Kind, keep_system_optimizations: bool) -> Vec<String> {
     command
 }
 
-/// The installed bundle's touchscreen switch to `choice`, asked for from `source` (installer/runtime/screen_switch.py).
-pub fn screen_command(choice: &str, source: &str) -> Vec<String> {
+/// The installed bundle's start of the VO screen again, asked for from `source` (installer/runtime/screen_switch.py).
+pub fn screen_command(source: &str) -> Vec<String> {
     let mut command = job_command(Kind::Screen, false);
-    command.extend(["--use", choice, "--source", source].map(String::from));
+    command.extend(["--source", source].map(String::from));
     command
 }
 
@@ -464,7 +464,7 @@ impl Jobs {
                 let name = match kind {
                     Kind::UpdateNow => "Update now",
                     Kind::Uninstall => "Uninstall",
-                    Kind::Screen => "Touchscreen switch",
+                    Kind::Screen => "The VO screen's restart",
                     Kind::UsbInstall => "The USB installer",
                 };
                 log(&format!("{name} failed to start: {error}"));

@@ -39,6 +39,9 @@
 #   vo_load_alert_tune   a TUNES name (default fanfare), or off
 #   vo_load_alert_light  1 (default) uses the RGB light, 0 doesn't
 #
+# During quiet hours that keep the lights off (vo_quiet_hours), the alert
+# leaves the RGB light alone, and a silenced beeper plays no tune.
+#
 # VO_LOAD_ALERT_TEST [TUNE=] [PART=call|answer|both] plays a tune.
 
 import logging
@@ -313,6 +316,9 @@ class LoadAlert:
         return tune if tune in TUNES else None
 
     def _light_on(self):
+        quiet = self.printer.lookup_object("vo_quiet_hours", None)
+        if quiet is not None and quiet.lights_dark():
+            return False
         raw = self._variables().get(LIGHT_VARIABLE, 1)
         if isinstance(raw, str):
             return raw.strip().lower() in TRUE_WORDS

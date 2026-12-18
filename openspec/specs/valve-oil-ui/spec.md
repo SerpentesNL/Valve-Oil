@@ -49,15 +49,15 @@ Normal install and update SHALL serve the package's Valve Oil UI build as the Fl
 - **THEN** the unchanged nginx site is restored before the build is removed
 - **AND** the build is removed only while it carries the package marker and nginx no longer serves it; otherwise it is preserved and reported
 
-### Requirement: Valve Oil UI's Settings read Valve Oil's status only as often as it changes
-Valve Oil UI SHALL read Valve Oil's status for Settings' Valve Oil row and for About once when they open. It SHALL poll it for Settings → Klipper and Touchscreen every 30 seconds and when a print starts or ends, for the Updates screen every 10 seconds, and every 2 seconds while an update or another job runs. The printer's clock SHALL come with each status answer and be read on its own only when it is a minute old and the tab is shown.
+### Requirement: Valve Oil UI reads Valve Oil's status only as often as it changes
+Valve Oil UI SHALL read Valve Oil's status for Settings' Valve Oil row and for About once when they open. It SHALL poll it for Settings → Touchscreen every 30 seconds and when a print starts or ends, for the Updates screen every 10 seconds, and every 2 seconds while an update or another job runs. The printer's clock SHALL come with each status answer and be read on its own only when it is a minute old and the tab is shown.
 
 #### Scenario: Settings left open during a print
 - **WHEN** an operator leaves Settings → General open in a browser tab for an hour of printing
 - **THEN** the page reads Valve Oil's status once, when Settings opened, plus once for each change in Valve Oil's printer warnings
 
-#### Scenario: A print ends with Settings → Klipper open
-- **WHEN** a print ends while Settings → Klipper is shown
+#### Scenario: A print ends with Settings → Touchscreen open
+- **WHEN** a print ends while Settings → Touchscreen is shown
 - **THEN** the page reads the status at once, and the switch is offered again as soon as the printer allows it
 
 ### Requirement: Settings' camera stills follow the link
@@ -388,24 +388,40 @@ Valve Oil UI and the VO screen SHALL limit a QIDI Box's heater target to the low
 - **WHEN** the only slots with a lower Box maximum have no filament present
 - **THEN** the limit comes from the slots with filament present, or from the heater's configured limit when none has a Box maximum
 
+### Requirement: Heater targets stay within the printer's advertised maximums
+Valve Oil UI, its temperature presets, and the VO screen SHALL keep the nozzle's, bed's, and chamber's targets within the temperatures QIDI advertises for the printer (`installer/klipper/printers/<printer>/printer_profile.cfg`) and the heater's Klipper limits. G-code and the console SHALL still set any target Klipper accepts.
+
+#### Scenario: Highest bed and chamber targets
+- **WHEN** an operator raises the bed's and chamber's targets on a Max 4, whose Klipper limits are 125 °C and 68 °C
+- **THEN** the bed goes no higher than 120 °C and the chamber no higher than 65 °C
+
+#### Scenario: A preset above the limit
+- **WHEN** an operator enters a 125 °C bed in a preset on a Max 4
+- **THEN** the preset can't be saved until the bed is at most 120 °C
+- **AND** a preset saved before with a 125 °C bed heats the bed to 120 °C, applied from Valve Oil UI or heated unchanged from the VO screen's Preheat
+
+#### Scenario: G-code sets a higher target
+- **WHEN** the console sends `SET_HEATER_TEMPERATURE HEATER=chamber TARGET=68` on a Max 4
+- **THEN** the chamber heats to 68 °C, and − in Valve Oil UI or on the VO screen lowers it to 65 °C
+
 ### Requirement: Heater target − and + step through fixed stops
 
 Every − and + for a heater's target in Valve Oil UI SHALL step through off, the lowest target the heater accepts, every multiple of the step above that and below the highest target, and the highest target. A target between stops SHALL go to the next stop each way. + from off SHALL go to the heater's usual first target, kept within its range. − SHALL be disabled at off and + at the highest target. A Box heater's highest target SHALL be its loaded-filament limit.
 
 #### Scenario: At the highest target
 
-- **WHEN** a chamber heater's lowest target is 30 °C and its highest is 68 °C, the step is 5, its target is 65 °C, and an operator touches + and then −
+- **WHEN** a heater's lowest target is 30 °C and its highest is 68 °C, the step is 5, its target is 65 °C, and an operator touches + and then −
 - **THEN** the target becomes 68 °C and then 65 °C
 - **AND** + is disabled at 68 °C
 
 #### Scenario: A target between stops
 
-- **WHEN** a macro set the same chamber heater's target to 66 °C
+- **WHEN** a macro set the same heater's target to 66 °C
 - **THEN** − sets 65 °C and + sets 68 °C
 
 #### Scenario: Off and the lowest target
 
-- **WHEN** the chamber heater's target is 30 °C, or it is off
+- **WHEN** the heater's target is 30 °C, or it is off
 - **THEN** − from 30 °C turns it off, and − is disabled while it is off
 - **AND** + from off sets the heater's usual first target, raised to 30 °C or lowered to 68 °C when it is outside the range
 
@@ -724,3 +740,10 @@ The operator's macros SHALL be kept in `vo-user-macros.cfg` in the config folder
 #### Scenario: During a print
 - **WHEN** a print is running or paused
 - **THEN** the operator's macros, New macro, and saving are not offered
+
+### Requirement: The print says when quiet hours slow it
+While quiet hours slow a running print, Valve Oil UI's in-print Tune panel SHALL say so with the share of speed they run it at, and its Speed SHALL stay the operator's own M220 factor.
+
+#### Scenario: A print at night
+- **WHEN** quiet hours at 75% slow a print
+- **THEN** the Tune panel says quiet hours slow this print to 75%, and Speed shows 100%

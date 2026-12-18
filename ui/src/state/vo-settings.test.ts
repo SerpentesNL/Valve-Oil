@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingSave, voSettingValue, type MeshGridStatus, type VoSettingContext, type VoValueSetting } from './vo-settings'
+import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type VoHourWindow, type VoSettingContext, type VoValueSetting } from './vo-settings'
 
 const setting = (name: string) => {
   const s = VO_SETTINGS.find((x) => x.name === name)
-  if (!s || s.kind === 'grid') throw new Error(name)
+  if (!s || s.kind === 'grid' || s.kind === 'window') throw new Error(name)
   return s as VoValueSetting
 }
+const hourWindow = (name: string) => {
+  const s = VO_SETTINGS.find((x) => x.name === name)
+  if (s?.kind !== 'window') throw new Error(name)
+  return s as VoHourWindow
+}
+/** Every saved variable a setting reads, a window's end too. */
+const variableNames = () => VO_SETTINGS.flatMap((s) => (s.kind === 'window' ? [s.name, s.end.name] : [s.name]))
 
 // vo_bed_mesh_grid's status on a Plus 5 with QIDI's printer.cfg.
 const PLUS5_GRID: MeshGridStatus = { mesh_min: [15, 15], mesh_max: [305, 305], probe_count: [7, 7], probe_count_limits: [4, 11], min_span: 20 }
@@ -139,7 +146,7 @@ describe('Valve Oil settings', () => {
 
   it('leaves out settings the printer has no use for', () => {
     const shown = (c: VoSettingContext) => VO_SETTINGS.filter((s) => !s.when || s.when(c)).map((s) => s.name)
-    const max4 = shown({ closedLoop: true, box: true, meshGrid: true, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'output_pin polar_cooler', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_box_humidity', 'vo_box_circulation', 'vo_resonance_sweep', 'vo_box_link_monitor', 'vo_load_alert', 'vo_finish_light', 'neopixel RGB', 'vo_motors_off', 'vo_max4_fans', 'vo_box_runout_continue'] })
+    const max4 = shown({ closedLoop: true, box: true, meshGrid: true, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'fan_generic chamber_circulation_fan', 'output_pin caselight', 'output_pin polar_cooler', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_box_humidity', 'vo_box_circulation', 'vo_resonance_sweep', 'vo_box_link_monitor', 'vo_load_alert', 'vo_finish_light', 'neopixel RGB', 'vo_motors_off', 'vo_max4_fans', 'vo_box_runout_continue', 'vo_quiet_hours', 'vo_beeper'] })
     expect(max4).toHaveLength(VO_SETTINGS.length)
     const plus5NoBox = shown({ closedLoop: false, box: false, objects: ['heater_generic chamber', 'fan_generic auxiliary_cooling_fan', 'vo_pause_timeout', 'vo_bed_mesh_fade', 'vo_resonance_sweep', 'vo_motors_off'] })
     expect(plus5NoBox).toEqual(['vo_start_bed_mesh_profile', 'vo_staggered_start_heating', 'vo_staggered_start_heating_dwell_seconds', 'vo_chamber_heat_aux_fan', 'vo_pause_timeout_hours', 'vo_bed_mesh_fade_end', 'vo_motors_off_minutes', 'vo_resonance_sweep'])
@@ -151,6 +158,54 @@ describe('Valve Oil settings', () => {
     const fans = (c: VoSettingContext) => shown(c).filter((name) => name === 'vo_hotend_fan_pin' || name === 'vo_board_fan_speed')
     expect(fans({ closedLoop: true, box: false, objects: [] })).toEqual([])
     expect(fans({ closedLoop: false, box: false, objects: ['vo_max4_fans'] })).toEqual(['vo_hotend_fan_pin', 'vo_board_fan_speed'])
+  })
+
+  it('reads quiet hours as vo_quiet_hours does', () => {
+    expect(voSettingValue(setting('vo_quiet_hours'), {})).toBe(false)
+    expect(voSettingValue(setting('vo_quiet_hours'), { vo_quiet_hours: 1 })).toBe(true)
+    expect(voSettingValue(setting('vo_quiet_hours'), { vo_quiet_hours: 'yes' })).toBe(true)
+    expect(voSettingValue(setting('vo_quiet_hours_speed'), {})).toBe(75)
+    expect(voSettingValue(setting('vo_quiet_hours_speed'), { vo_quiet_hours_speed: 40 })).toBe(50)
+    expect(voSettingValue(setting('vo_quiet_hours_speed'), { vo_quiet_hours_speed: 120 })).toBe(100)
+    expect(voSettingValue(setting('vo_quiet_hours_exhaust'), {})).toBe(50)
+    expect(voSettingValue(setting('vo_quiet_hours_exhaust'), { vo_quiet_hours_exhaust: 0 })).toBe(0)
+    expect(voSettingValue(setting('vo_quiet_hours_exhaust'), { vo_quiet_hours_exhaust: 'loud' })).toBe(50)
+    expect(voSettingValue(setting('vo_quiet_hours_lights'), {})).toBe(true)
+    expect(voSettingValue(setting('vo_quiet_hours_beeper'), { vo_quiet_hours_beeper: 0 })).toBe(false)
+    expect(voSettingCommand(setting('vo_quiet_hours_speed'), 60)).toBe('SAVE_VARIABLE VARIABLE=vo_quiet_hours_speed VALUE=60')
+    expect(voSettingCommand(setting('vo_quiet_hours_lights'), false)).toBe('SAVE_VARIABLE VARIABLE=vo_quiet_hours_lights VALUE=0')
+  })
+
+  it('reads the quiet hours window as whole hours 0 to 23, else their defaults', () => {
+    const hours = hourWindow('vo_quiet_hours_start')
+    expect(hours.end.name).toBe('vo_quiet_hours_end')
+    expect(voWindowValue(hours, {})).toEqual([22, 8])
+    expect(voWindowValue(hours, { vo_quiet_hours_start: 0, vo_quiet_hours_end: 23 })).toEqual([0, 23])
+    expect(voWindowValue(hours, { vo_quiet_hours_start: 21, vo_quiet_hours_end: 6 })).toEqual([21, 6])
+    for (const bad of [24, -1, 7.5, 'x', '', null, true, [1]]) expect(voWindowValue(hours, { vo_quiet_hours_start: bad, vo_quiet_hours_end: bad })).toEqual([22, 8])
+    // Equal hours make no window.
+    expect(voWindowValue(hours, { vo_quiet_hours_start: 3, vo_quiet_hours_end: 3 })).toEqual([3, 3])
+    expect(voWindowValid([3, 3])).toBe(false)
+    expect(voWindowValid([22, 8])).toBe(true)
+    expect(voWindowValid([0, 23])).toBe(true)
+  })
+
+  it('saves the quiet hours window as both hours', () => {
+    const hours = hourWindow('vo_quiet_hours_start')
+    expect(voWindowCommand(hours, [21, 7])).toBe('SAVE_VARIABLE VARIABLE=vo_quiet_hours_start VALUE=21\nSAVE_VARIABLE VARIABLE=vo_quiet_hours_end VALUE=7')
+    expect(voWindowCommand(hours, [0, 6])).toBe('SAVE_VARIABLE VARIABLE=vo_quiet_hours_start VALUE=0\nSAVE_VARIABLE VARIABLE=vo_quiet_hours_end VALUE=6')
+  })
+
+  it('shows quiet hours only with vo_quiet_hours, and each limit only with what it quiets', () => {
+    const quiet = (...objects: string[]) => VO_SETTINGS.filter((s) => s.group === 'quiet' && (!s.when || s.when({ closedLoop: false, box: false, objects }))).map((s) => s.name)
+    expect(quiet('fan_generic chamber_circulation_fan', 'output_pin caselight', 'neopixel RGB', 'vo_beeper')).toEqual([])
+    expect(quiet('vo_quiet_hours')).toEqual(['vo_quiet_hours', 'vo_quiet_hours_start', 'vo_quiet_hours_speed'])
+    expect(quiet('vo_quiet_hours', 'fan_generic chamber_circulation_fan', 'output_pin caselight', 'neopixel RGB', 'vo_beeper')).toEqual(['vo_quiet_hours', 'vo_quiet_hours_start', 'vo_quiet_hours_speed', 'vo_quiet_hours_exhaust', 'vo_quiet_hours_lights', 'vo_quiet_hours_beeper'])
+    // Either light is enough for Lights off.
+    expect(quiet('vo_quiet_hours', 'neopixel RGB')).toContain('vo_quiet_hours_lights')
+    expect(quiet('vo_quiet_hours', 'output_pin caselight')).toContain('vo_quiet_hours_lights')
+    // Every row after the switch follows it.
+    expect(VO_SETTINGS.filter((s) => s.group === 'quiet' && s.name !== 'vo_quiet_hours').every((s) => s.needs === 'vo_quiet_hours')).toBe(true)
   })
 
   it("offers vo_load_alert's tunes", async () => {
@@ -166,15 +221,20 @@ describe('Valve Oil settings', () => {
     const doc = readFileSync(new URL('../../../docs/settings.md', import.meta.url), 'utf8')
     const table = doc.slice(doc.indexOf('## Saved settings'), doc.indexOf('## Commands'))
     const documented = [...table.matchAll(/^\| \[`(vo_[a-z0-9_]+)`\]/gm)].map((m) => m[1]).sort()
-    expect(VO_SETTINGS.map((s) => s.name).sort()).toEqual(documented)
+    expect(variableNames().sort()).toEqual(documented)
   })
 
   it('has the default docs/settings.md gives each setting', async () => {
     const { readFileSync } = await import('node:fs')
     const doc = readFileSync(new URL('../../../docs/settings.md', import.meta.url), 'utf8')
     for (const [, name, value] of doc.matchAll(/^\| \[`(vo_[a-z0-9_]+)`\]\([^)]*\) \| `([^`]*)` \|/gm)) {
+      const hours = VO_SETTINGS.find((x) => x.kind === 'window' && (x.name === name || x.end.name === name)) as VoHourWindow | undefined
+      if (hours) {
+        expect([name, hours.name === name ? hours.default : hours.end.default]).toEqual([name, Number(value)])
+        continue
+      }
       const s = VO_SETTINGS.find((x) => x.name === name)
-      if (!s || s.kind === 'grid') continue
+      if (!s || s.kind === 'grid' || s.kind === 'window') continue
       const documented = s.kind === 'switch' ? value === '1' : s.kind === 'number' ? Number(value) : value.replace(/"/g, '')
       expect([name, s.default]).toEqual([name, documented])
     }

@@ -152,13 +152,9 @@ pub struct Updates {
     pub update_now_pending: bool,
     pub check_now_pending: bool,
     pub uninstall_pending: bool,
-    /// The touchscreen app a switch is being asked for.
-    pub screen_request: Option<String>,
     /// The last refused or failed request on the Updates screen, and the printer's reasons when it gave them.
     pub error: String,
     pub blocked_by: Vec<Blocker>,
-    pub screen_error: String,
-    pub screen_blocked_by: Vec<Blocker>,
     /// Update results closed on this screen.
     pub dismissed: Vec<String>,
     /// The uninstall this screen started.
@@ -246,18 +242,6 @@ impl Updates {
     pub fn uninstall_disabled(&self) -> bool {
         self.status.as_ref().and_then(|s| s.uninstall.as_ref()).is_none_or(|u| !u.allowed)
             || self.uninstall_pending
-            || self.reconnecting_since.is_some()
-    }
-
-    /// A touchscreen switch is running.
-    pub fn screen_switching(&self) -> bool {
-        self.status.as_ref().and_then(|s| s.job.as_ref()).is_some_and(|j| j.kind == "screen" && j.state == "running")
-    }
-
-    pub fn screen_disabled(&self) -> bool {
-        self.status.as_ref().and_then(|s| s.screen.as_ref()).is_none()
-            || self.screen_request.is_some()
-            || self.screen_switching()
             || self.reconnecting_since.is_some()
     }
 }
@@ -349,7 +333,6 @@ impl System {
                 fresh: status.is_some(),
                 unavailable: v["updates"]["unavailable"].as_bool().unwrap_or(false),
                 reconnecting_since: v["updates"]["reconnecting"].as_bool().filter(|v| *v).map(|_| 0.0),
-                screen_error: v["updates"]["screen_error"].as_str().unwrap_or("").to_string(),
                 uninstall_job: super::vo_status::parse_job(&v["updates"]["uninstall_job"]),
                 usb_job: super::vo_status::parse_job(&v["updates"]["usb_job"]),
                 status,

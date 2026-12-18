@@ -19,7 +19,9 @@ Steps, each safe to repeat; a resumed run starts at the first one the record doe
   update_folder  make the staged package QIDI's update folder
   boards         flash the boards that need it, with the services still stopped
   install        start Klipper and Moonraker and run this release's installer, the touchscreen still stopped until
-                 the installer has patched QIDI's new touchscreen app and starts it again
+                 the installer has patched QIDI's new touchscreen app and starts it again. Klipper starts as Valve Oil's
+                 Klipper for the earlier firmware, which the install replaces with the new firmware's, repairing it
+                 first when it doesn't become ready (runner._restart_halted_klipper)
   finish         start everything, clear the record, drop the cached package
 Before stop_services nothing has changed, and any failure ends the run with the record removed. From there, the
 touchscreen stays stopped until the installer has patched QIDI's new touchscreen app, except where a failure needs it to
@@ -49,7 +51,7 @@ from .auto_update import KIND_ENV, LOCK_HELD_ENV, STATE_POINTER_READER_ENV, SYST
 from .backup import build_install_backup_label, create_config_backup, utc_now
 from .board_firmware import NEEDS_IMAGE, UNREAD, load_board_admission, record_board_admission
 from .box_firmware import usb_path_for_serial
-from . import closed_loop_firmware, klipper_tree
+from . import closed_loop_firmware
 from .closed_loop_firmware import DriverUpdateFailed, KlipperAPI, klipper_api_path
 from . import printer_disruption
 from .errors import (ActivePrintError, FirmwareDetectionError, HeaterOnError, InstallerError, KlipperNotReadyError,
@@ -74,8 +76,8 @@ LOG_NAME = "update.log"
 PACKAGE_LOG_NAME = "qidi-package.log"
 PACKAGE_LOG_TAIL_LINES = 20  # shown when dpkg fails
 SCHEMA = 1
-# The touchscreen app the operator chose, QIDI's or the VO screen, stopped and started through touchscreen.py: stopping
-# it stops whichever runs, and starting it starts the chosen one.
+# The touchscreen app, the VO screen or its fallback screen, or QIDI's app without the VO screen, stopped and started
+# through touchscreen.py. Stopping it stops whichever runs, and starting it starts the one that should run.
 TOUCHSCREEN = "touchscreen"
 QIDI_SERVICES = (TOUCHSCREEN, "klipper.service", "moonraker.service")  # stopped in this order
 KLIPPER_AND_MOONRAKER = ("moonraker.service", "klipper.service")
@@ -1761,24 +1763,7 @@ def _end_succeeded(ctx: _Run, status_run) -> int:
         notes.append("The printer restarts in a few seconds, once it is idle.")
     message = " ".join(note for note in notes if note)
     valve_oil_status.clear_pending(ctx.paths, kind=valve_oil_status.FIRMWARE)
-    held = _klipper_held_for_update(ctx.paths)
-    code = _end(ctx, status_run, state=SUCCEEDED, message=message, keep=False)
-    if held and not rebooting:
-        # Valve Oil's launcher starts QIDI's Klipper while this update's record exists, and the install's restart came
-        # before the record went: start the Klipper the operator chose, once the printer is idle.
-        from .interaction import restart_klipper_unattended
-        restart_klipper_unattended(paths=ctx.paths, reporter=ctx.reporter, urlopen=ctx.urlopen)
-    return code
-
-
-def _klipper_held_for_update(paths) -> bool:
-    """Whether Valve Oil's Klipper is chosen but QIDI's runs because this update was in progress."""
-    try:
-        status = json.loads((paths.printer_data_root / klipper_tree.STATUS_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return (isinstance(status, dict) and status.get("code") == "firmware_update_pending"
-            and status.get("selected") == "valve_oil")
+    return _end(ctx, status_run, state=SUCCEEDED, message=message, keep=False)
 
 
 def _end_not_started(ctx: _Run, status_run, stop: _NotStarted, previous_run) -> int:

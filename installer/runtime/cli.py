@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import replace
 from pathlib import Path
 
-from . import addons_cli, boot_path, earlier_names, firmware_update, install_flow, install_screen, messages, progress, safety, startup_rfid_skip, thr_firmware, touchscreen, update_folder, update_window, valve_oil_status
+from . import addons_cli, boot_path, earlier_names, firmware_update, install_flow, install_screen, messages, progress, safety, startup_rfid_skip, thr_firmware, touchscreen, update_folder, update_window, valve_oil_status, vo_screen_service
 from .auto_update import (
     KIND_ENV,
     LOCK_HELD_ENV,
@@ -31,8 +31,8 @@ from .box_enablement import maybe_reconcile_tool_slots_after_box_count_change
 from .backup import BackupArchiveError
 from .compatibility import CompatibilityValidationError, load_supported_upgrade_sources, validate_manifest_compatibility
 from .demo import resolve_demo_tui_delay_seconds, run_demo
-from .errors import (ActivePrintError, InstallerError, KlipperNotReadyError, LockAcquisitionError, OperationCancelled,
-                     PrinterStateError, RecoveryRequiredError, UnsupportedFirmwareError)
+from .errors import (ActivePrintError, InstallerError, KlipperNotReadyError, KlipperTreeRefusedError, LockAcquisitionError,
+                     OperationCancelled, PrinterStateError, RecoveryRequiredError, UnsupportedFirmwareError)
 from .host_reboot import (
     HostRebootError,
     maybe_schedule_recommended_reboot,
@@ -54,6 +54,8 @@ from .runner import block_qidi_package_updates, ensure_klipper_ready_for_new_ins
 from .safety import ensure_no_recovery_sentinel
 from .state_file import StateValidationError
 from .system_optimizations import (
+    TREE_REFUSAL_FIRMWARE,
+    klipper_tree_refusal,
     maybe_reconcile_system_optimizations,
     recover_pending_system_optimization,
     verify_rockchip_postflight,
@@ -225,7 +227,7 @@ def _dispatch(args, *, env, bundle_root, reporter, paths, input_stream, front_en
         if args.mode == "screen":
             from . import screen_switch
 
-            rc = screen_switch.main(paths=paths, reporter=reporter, use=args.use, source=args.source, environ=env,
+            rc = screen_switch.main(paths=paths, reporter=reporter, source=args.source, environ=env,
                                     input_stream=input_stream)
             reporter.debug(event="cli.complete", mode=args.mode, return_code=rc)
             return rc
@@ -718,6 +720,13 @@ def _install(args, *, paths, manifest, reporter, env, input_stream, in_firmware_
     if not in_firmware_update and not existing_installation(paths, manifest):
         # Before the touchscreen is taken or a board is read: a new install needs a printer that works as it is.
         ensure_klipper_ready_for_new_install(paths)
+    if not in_firmware_update:
+        # Before the touchscreen is taken or a board is read: Valve Oil's Klipper is the only Klipper an installed printer
+        # runs, so nothing is installed where it can't be. Firmware without its modules checked may still move on to
+        # firmware with them through the QIDI firmware update, and run_install refuses it if the update doesn't start.
+        refusal = klipper_tree_refusal(paths, manifest, env, reporter, publish=not args.dry_run)
+        if refusal is not None and refusal[0] != TREE_REFUSAL_FIRMWARE:
+            raise KlipperTreeRefusedError(refusal[1])
     if front_end is not None:
         screen = nullcontext(front_end.hold)
     elif args.dry_run:
@@ -757,13 +766,10 @@ def _refresh_update_folder_copy(paths, manifest, reporter) -> None:
         reporter.debug(event="update_folder.copy_failed", error=str(exc))
 
 
-def _screen_flag(args) -> str | None:
-    """The touchscreen app --keep-stock-screen or --use-vo-screen chose, or None."""
-    return touchscreen.QIDI if args.keep_stock_screen else touchscreen.VALVE_OIL if args.use_vo_screen else None
-
-
 def _install_held(args, hold, *, paths, manifest, reporter, env, input_stream, in_firmware_update, front_end):
     firmware = None
+    # Before a board is read or a QIDI firmware update starts: Valve Oil runs only the VO screen on the touchscreen.
+    vo_screen_service.ensure_supported_panel(touchscreen.system_root(env))
     # Every board is read before anything changes; a new install with a board this release doesn't admit stops
     # here.
     if front_end is not None and not args.dry_run:
@@ -778,8 +784,7 @@ def _install_held(args, hold, *, paths, manifest, reporter, env, input_stream, i
         # The session that started the firmware update asked the questions.
         answers = install_flow.load_pending_answers(paths)
     else:
-        overview = install_flow.plan_install(paths, manifest, environ=env, admission=admission,
-                                             screen_flag=_screen_flag(args), reporter=reporter)
+        overview = install_flow.plan_install(paths, manifest, environ=env, admission=admission)
         reporter.debug(event="install.overview", printer=overview.printer_id, firmware=overview.firmware,
                        installed=overview.installed_version, firmware_update=overview.firmware_update,
                        questions=",".join(question.id for question in overview.questions))
@@ -788,10 +793,6 @@ def _install_held(args, hold, *, paths, manifest, reporter, env, input_stream, i
             answers = front_end.ask(overview)
         elif input_stream is not None and not args.dry_run:
             answers = install_flow.ask_in_terminal(overview, reporter=reporter, input_stream=input_stream)
-    screen = install_flow.screen_choice(overview, answers)
-    if screen is not None and not args.dry_run and not in_firmware_update:
-        # The install's hold starts the chosen app when it ends (install_screen.py).
-        touchscreen.write_choice(paths.printer_data_root, screen, "install")
     if not args.dry_run:
         progress.begin(install_flow.install_steps(overview), origin=_progress_origin(env), reporter=reporter,
                        from_version=overview.installed_version if overview else None,
@@ -1010,11 +1011,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--flash-thr-fifo", action="store_true", help=argparse.SUPPRESS)
     # Every install now turns QIDI's AI detection off; the old opt-in is accepted and does nothing.
     parser.add_argument("--disable-ai-detection", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--use-vo-screen", action="store_true", help="Install: use the VO screen, Valve Oil's touchscreen app (the default for a new install).")
-    parser.add_argument("--keep-stock-screen", action="store_true", help="Install: keep QIDI's touchscreen app instead of the VO screen.")
-    # screen: the touchscreen switch the status service runs for VO UI and the VO screen (screen_switch.py).
-    parser.add_argument("--use", choices=["valve_oil", "qidi"], help=argparse.SUPPRESS)
-    parser.add_argument("--source", choices=["ui", "screen", "console"], default="console", help=argparse.SUPPRESS)
+    # Every install now puts the VO screen on the touchscreen; the old opt-in is accepted and does nothing.
+    parser.add_argument("--use-vo-screen", action="store_true", help=argparse.SUPPRESS)
+    # QIDI's touchscreen app is no longer an option while Valve Oil is installed; the old flag is refused with why.
+    parser.add_argument("--keep-stock-screen", action="store_true", help=argparse.SUPPRESS)
+    # screen: try the VO screen again after it fell back, as the status service runs it for VO UI (screen_switch.py).
+    parser.add_argument("--source", choices=list(touchscreen.SOURCES), default="console", help=argparse.SUPPRESS)
     parser.add_argument("--keep-system-optimizations", action="store_true", help="During uninstall, keep the DNS, APT, qidiclient GIF, Rockchip root-mount, VPN, Bluetooth, and AI service changes.")
     parser.add_argument("--reboot-host", action="store_true", help="Authorize a pending managed host OS reboot after successful uninstall; install reboots without it.")
     parser.add_argument("--require-klipper-idle", action="store_true", help=argparse.SUPPRESS)
@@ -1085,12 +1087,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--yes is only supported with install, uninstall, and auto-update-check.")
     if args.disable_ai_detection and args.mode not in {"install", "uninstall"}:
         parser.error("--disable-ai-detection is only supported with install and uninstall.")
-    if args.use_vo_screen and args.keep_stock_screen:
-        parser.error("--use-vo-screen and --keep-stock-screen cannot be combined.")
-    if (args.use_vo_screen or args.keep_stock_screen) and args.mode != "install":
-        parser.error("--use-vo-screen and --keep-stock-screen are only supported with install.")
-    if (args.mode == "screen") != (args.use is not None):
-        parser.error("screen needs --use valve_oil or --use qidi, which only screen takes.")
+    if args.keep_stock_screen:
+        parser.error("--keep-stock-screen is no longer supported. While Valve Oil is installed the touchscreen runs "
+                     "the VO screen, and uninstalling Valve Oil gives it back to QIDI's app.")
+    if args.use_vo_screen and args.mode != "install":
+        parser.error("--use-vo-screen is only supported with install.")
     if args.keep_system_optimizations and args.mode != "uninstall":
         parser.error("--keep-system-optimizations is only supported with uninstall.")
     if args.flash_thr_fifo and args.mode != "install":

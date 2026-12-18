@@ -4,13 +4,16 @@
 //! idle, as is what a Box slot runout does, with a Box. The load alert's tune opens a list, as VO UI's `<select>`, with
 //! Play beside it, and its light is a switch, as is the light when a print finishes. The bed mesh's area and probe
 //! points (`vo_bed_mesh_grid`) are a card of their own, each X and Y a value that opens the number keypad. Polar cooler
-//! attached is a switch on printers with the cooler's pin.
+//! attached is a switch on printers with the cooler's pin. Quiet hours are a card of their own: the switch, the start
+//! and end hours each opening a grid of the day's hours, the print speed and exhaust fan limit as − value +, and the
+//! lights and beeper switches, the rows under the switch dimmed while it's off, as VO UI dims them.
 
-use super::{open_button, row, Act, Choose, MeshKeypad};
+use super::{open_button, row, row_height, stepper, Act, Choose, MeshKeypad};
 use crate::data::box_model::{runout_mode, RunoutMode};
 use crate::data::files;
 use crate::data::gcode;
 use crate::data::i18n::Language;
+use crate::data::lights::CASELIGHT_PIN;
 use crate::data::mesh_grid::{self, Field, Grid};
 use crate::data::printer::Printer;
 use crate::data::qbox;
@@ -102,6 +105,262 @@ fn finish_light_row(p: &Printer) -> bool {
 }
 
 const FINISH_LIGHT_TITLE: &str = "Breathe the RGB light when a print finishes";
+
+/// Valve Oil's quiet hours module, whose card shows only with it.
+pub const QUIET_HOURS: &str = "vo_quiet_hours";
+/// `vo_quiet_hours_start` and `vo_quiet_hours_end` while unsaved.
+const QUIET_HOURS_DEFAULT: [u32; 2] = [22, 8];
+const QUIET_LIGHTS: &str = "vo_quiet_hours_lights";
+const QUIET_BEEPER: &str = "vo_quiet_hours_beeper";
+
+/// Whether quiet hours are on: off unless saved on.
+pub fn quiet_hours_on(p: &Printer) -> bool {
+    switch(p, QUIET_HOURS, false)
+}
+
+/// A saved hour as VO UI's `voWindowValue` reads it: a whole number from 0 to 23, else `default`.
+fn hour(v: &serde_json::Value, default: u32) -> u32 {
+    let n = match v {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) if !s.trim().is_empty() => s.trim().parse::<f64>().ok(),
+        _ => None,
+    };
+    n.filter(|n| n.fract() == 0.0 && (0.0..=23.0).contains(n)).map_or(default, |n| n as u32)
+}
+
+/// Quiet hours' saved start and end hours.
+pub fn quiet_window(p: &Printer) -> [u32; 2] {
+    let [start, end] = QUIET_HOURS_DEFAULT;
+    [hour(p.variable("vo_quiet_hours_start"), start), hour(p.variable("vo_quiet_hours_end"), end)]
+}
+
+/// Quiet hours' numbers, each a percentage stepped with − and +.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuietNumber {
+    /// `vo_quiet_hours_speed`: the share of a print's speed and acceleration.
+    Speed,
+    /// `vo_quiet_hours_exhaust`: the most the exhaust fan runs.
+    Exhaust,
+}
+
+impl QuietNumber {
+    pub fn variable(self) -> &'static str {
+        match self {
+            QuietNumber::Speed => "vo_quiet_hours_speed",
+            QuietNumber::Exhaust => "vo_quiet_hours_exhaust",
+        }
+    }
+
+    /// The least, the most, the step, and the default, as VO UI's `VO_SETTINGS` has them.
+    fn range(self) -> (f64, f64, f64, f64) {
+        match self {
+            QuietNumber::Speed => (50.0, 100.0, 5.0, 75.0),
+            QuietNumber::Exhaust => (0.0, 100.0, 10.0, 50.0),
+        }
+    }
+
+    /// The saved number as VO UI reads it: kept in the range, or the default when it isn't a number.
+    pub fn read(self, p: &Printer) -> f64 {
+        let (min, max, _, default) = self.range();
+        let v = p.variable(self.variable());
+        let n = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok()));
+        n.filter(|n| n.is_finite()).map_or(default, |n| n.clamp(min, max))
+    }
+
+    /// The number − or + gives from `value`, as VO UI's `Stepper` steps it, or None at the end of the range.
+    pub fn step(self, value: f64, up: bool) -> Option<f64> {
+        let (min, max, step, _) = self.range();
+        if (up && value >= max) || (!up && value <= min) {
+            return None;
+        }
+        Some((value + if up { step } else { -step }).clamp(min, max))
+    }
+}
+
+/// Quiet hours' rows, top to bottom, on this printer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QuietRow {
+    Switch,
+    Hours,
+    Speed,
+    Exhaust,
+    Lights,
+    Beeper,
+}
+
+/// The rows Quiet hours shows (VO UI's `when`): none without the module, the exhaust fan's with it, the lights' with
+/// the chamber light or the RGB light, and the beeper's with `vo_beeper`.
+fn quiet_rows(p: &Printer) -> Vec<QuietRow> {
+    if !p.has(QUIET_HOURS) {
+        return Vec::new();
+    }
+    let mut rows = vec![QuietRow::Switch, QuietRow::Hours, QuietRow::Speed];
+    if p.has("fan_generic chamber_circulation_fan") {
+        rows.push(QuietRow::Exhaust);
+    }
+    if p.has(CASELIGHT_PIN) || p.has("neopixel RGB") {
+        rows.push(QuietRow::Lights);
+    }
+    if p.has("vo_beeper") {
+        rows.push(QuietRow::Beeper);
+    }
+    rows
+}
+
+const QUIET_HOURS_TITLE: &str = "Quiet hours";
+const QUIET_INVALID: &str = "Pick a different start and end hour.";
+
+/// A row's title and the line under it.
+fn quiet_title(row: QuietRow) -> (&'static str, Option<&'static str>) {
+    match row {
+        QuietRow::Switch => (QUIET_HOURS_TITLE, None),
+        QuietRow::Hours => ("Hours", None),
+        QuietRow::Speed => ("Print speed", Some("Prints run at this share of their speed and acceleration.")),
+        QuietRow::Exhaust => ("Exhaust fan limit", None),
+        QuietRow::Lights => ("Lights off", Some("Not during a print with timelapse on.")),
+        QuietRow::Beeper => ("Beeper off", None),
+    }
+}
+
+/// The hours shown: the unsaved pair picked equal, or the saved ones.
+fn quiet_hours_shown(s: &State, draft: Option<[u32; 2]>) -> [u32; 2] {
+    draft.unwrap_or_else(|| quiet_window(&s.printer))
+}
+
+/// The Hours row's title, which VO UI words apart from a length of time in Hungarian.
+fn hours_title(ui: &Ui<Action>) -> &'static str {
+    match ui.locale() {
+        Language::Hungarian => "Időszak",
+        _ => ui.tr("Hours"),
+    }
+}
+
+/// The word between the start and end hours, VO UI's `window_to`.
+fn hours_to(language: Language) -> &'static str {
+    match language {
+        Language::English => "to",
+        Language::Hungarian => "–",
+        Language::Russian => "до",
+    }
+}
+
+/// An hour on the printer's clock (`docs/settings.md#clock`), as VO UI's `fmtHour` shows it.
+pub fn hour_label(s: &State, hour: u32) -> String {
+    crate::data::format::hour(hour, s.twelve_hour, s.language())
+}
+
+/// The width of an hour's button, as [`open_button`] draws it.
+fn hour_button_w(ui: &Ui<Action>, s: &State, hour: u32) -> f32 {
+    16.0 + ui.measure(&hour_label(s, hour), &TextStyle::new(16.0, CONTROL)) + 10.0 + 18.0 + 12.0
+}
+
+/// The width of the start and end hours with the word between them.
+fn hours_controls_w(ui: &Ui<Action>, s: &State, [start, end]: [u32; 2]) -> f32 {
+    let to = ui.measure(hours_to(ui.locale()), &TextStyle::new(16.0, 400));
+    hour_button_w(ui, s, start) + 10.0 + to + 10.0 + hour_button_w(ui, s, end)
+}
+
+/// The Hours row's line under its title: why the hours aren't saved, wrapped beside the hours.
+fn hours_error(ui: &Ui<Action>, s: &State, hours: [u32; 2]) -> Vec<String> {
+    if hours[0] != hours[1] {
+        return Vec::new();
+    }
+    let width = viewport().w - 32.0 - hours_controls_w(ui, s, hours) - GAP;
+    widgets::wrap(ui, ui.tr(QUIET_INVALID), &TextStyle::new(13.0, 400), width, 2)
+}
+
+fn quiet_row_height(ui: &Ui<Action>, s: &State, row: QuietRow, hours: [u32; 2]) -> f32 {
+    match row {
+        QuietRow::Hours => ROW.max(12.0 + lh(16.0) + hours_error(ui, s, hours).len() as f32 * lh(13.0)),
+        _ => row_height(ui, viewport().w, quiet_title(row).1.map(|sub| ui.tr(sub)), ROW),
+    }
+}
+
+fn quiet_card_height(ui: &Ui<Action>, s: &State, draft: Option<[u32; 2]>) -> f32 {
+    let hours = quiet_hours_shown(s, draft);
+    quiet_rows(&s.printer).into_iter().map(|row| quiet_row_height(ui, s, row, hours)).sum()
+}
+
+/// The Quiet hours card at `y`. Returns its bottom.
+fn quiet_card(ui: &mut Ui<Action>, s: &State, draft: Option<[u32; 2]>, y: f32) -> f32 {
+    let c = viewport();
+    let p = &s.printer;
+    let ready = p.ready();
+    let on = quiet_hours_on(p);
+    let hours = quiet_hours_shown(s, draft);
+    let card = Rect::new(c.x, y, c.w, quiet_card_height(ui, s, draft));
+    widgets::card(ui, card);
+    let mut top = y;
+    let mut dim_from = None;
+    for (i, kind) in quiet_rows(p).into_iter().enumerate() {
+        let at = Rect::new(c.x, top, c.w, quiet_row_height(ui, s, kind, hours));
+        let (title, sub) = quiet_title(kind);
+        let sub = sub.map(|sub| ui.tr(sub));
+        let switch_row = |ui: &mut Ui<Action>, name: &'static str, on: bool| {
+            let r = row(ui, at, title, sub, i == 0);
+            let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
+            toggle::toggle(ui, tx, ty, on, at, Action::Settings(Act::QuietSwitch(name, !on)), ready);
+        };
+        match kind {
+            QuietRow::Switch => switch_row(ui, QUIET_HOURS, on),
+            QuietRow::Hours => hours_row(ui, s, at, hours, ready),
+            QuietRow::Speed | QuietRow::Exhaust => {
+                let n = if kind == QuietRow::Speed { QuietNumber::Speed } else { QuietNumber::Exhaust };
+                let r = row(ui, at, title, sub, i == 0);
+                let value = n.read(p);
+                let act = |up| n.step(value, up).filter(|_| ready).map(|_| Action::Settings(Act::QuietStep(n, up)));
+                let shown = format!("{}%", gcode::number(value));
+                stepper(ui, r.right(), r.center_y(), &shown, act(false), act(true));
+            }
+            QuietRow::Lights => switch_row(ui, QUIET_LIGHTS, switch(p, QUIET_LIGHTS, true)),
+            QuietRow::Beeper => switch_row(ui, QUIET_BEEPER, switch(p, QUIET_BEEPER, true)),
+        }
+        if kind == QuietRow::Switch {
+            dim_from = Some(at.bottom());
+        }
+        top = at.bottom();
+    }
+    if let Some(from) = dim_from.filter(|_| !on) {
+        dim_rows(ui, card, from);
+    }
+    card.bottom()
+}
+
+/// The Hours row: its title, why the hours aren't saved when they're equal, and the start and end hours, each opening
+/// the day's hours.
+fn hours_row(ui: &mut Ui<Action>, s: &State, at: Rect, hours: [u32; 2], ready: bool) {
+    let t = ui.theme;
+    let (line, ink, ink_2, bad) = (t.line, t.ink, t.ink_2, t.bad);
+    ui.push(Step::Box { r: Rect::new(at.x, at.y, at.w, 1.0), radius: 0.0, fill: line, ring: None });
+    let inner = Rect::new(at.x, at.y + 1.0, at.w, at.h - 1.0).inset_xy(16.0, 6.0);
+    let error = hours_error(ui, s, hours);
+    let mut y = inner.center_y() - (lh(16.0) + error.len() as f32 * lh(13.0)) / 2.0;
+    widgets::text(ui, inner.x, y, lh(16.0), hours_title(ui), TextStyle::new(16.0, SEMIBOLD), ink);
+    y += lh(16.0);
+    for l in &error {
+        widgets::text(ui, inner.x, y, lh(13.0), l, TextStyle::new(13.0, 400), bad);
+        y += lh(13.0);
+    }
+    let cy = inner.center_y();
+    let pick = |end| Action::Settings(Act::Choose(Some(Choose::QuietHour(end))));
+    let end = open_button(ui, inner.right(), cy, &hour_label(s, hours[1]), pick(1), ready);
+    let to = hours_to(ui.locale());
+    let style = TextStyle::new(16.0, 400);
+    let to_x = end.x - 10.0 - ui.measure(to, &style);
+    widgets::text(ui, to_x, cy - lh(16.0) / 2.0, lh(16.0), to, style, ink_2);
+    open_button(ui, to_x - 10.0, cy, &hour_label(s, hours[0]), pick(0), ready);
+}
+
+/// Rows from `from` to the card's bottom shown at VO UI's `opacity-55`: the card's color over them at 45%, kept inside
+/// the card's rounded bottom corners. They stay tappable, as in VO UI.
+fn dim_rows(ui: &mut Ui<Action>, card: Rect, from: f32) {
+    const RADIUS: f32 = 14.0;
+    let fill = ui.theme.surface.with_alpha(0.45);
+    let upper = Rect::new(card.x, from, card.w, card.bottom() - RADIUS - from);
+    ui.push(Step::Box { r: upper, radius: 0.0, fill, ring: None });
+    let lower = Rect::new(card.x + RADIUS, card.bottom() - RADIUS, card.w - 2.0 * RADIUS, RADIUS);
+    ui.push(Step::Box { r: lower, radius: 0.0, fill, ring: None });
+}
 
 /// Polar cooler attached shows on printers with the cooler's pin (VO UI's `when`).
 fn polar_cooler_row(p: &Printer) -> bool {
@@ -358,8 +617,8 @@ fn tune_row_height(ui: &Ui<Action>, s: &State) -> f32 {
     control_row_height(ui, viewport().w, TUNE_TITLE, play_w + 8.0 + tune_w)
 }
 
-/// The cards' heights, top to bottom, for the rows this printer shows.
-fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
+/// The cards' heights, top to bottom, for the rows this printer shows. `quiet` is Quiet hours' unsaved pair.
+fn card_heights(ui: &Ui<Action>, s: &State, quiet: Option<[u32; 2]>) -> Vec<f32> {
     let mut cards = vec![choice_row_height(ui, MOTORS_OFF_TITLE, &motors_off_choices(ui, s))];
     if chamber_aux_fan_row(&s.printer) {
         cards.push(choice_row_height(ui, CHAMBER_AUX_FAN_TITLE, &chamber_aux_fan_choices(ui)));
@@ -380,6 +639,9 @@ fn card_heights(ui: &Ui<Action>, s: &State) -> Vec<f32> {
     if finish_light_row(&s.printer) {
         cards.push(ROW);
     }
+    if s.printer.has(QUIET_HOURS) {
+        cards.push(quiet_card_height(ui, s, quiet));
+    }
     if s.timelapse.present {
         cards.push(ROW);
     }
@@ -392,21 +654,22 @@ pub fn viewport() -> Rect {
 }
 
 /// How far Settings → Printer's rows overflow its viewport.
-pub fn max_scroll(ui: &Ui<Action>, s: &State) -> f32 {
-    let cards = card_heights(ui, s);
+pub fn max_scroll(ui: &Ui<Action>, s: &State, quiet: Option<[u32; 2]>) -> f32 {
+    let cards = card_heights(ui, s, quiet);
     let content = cards.iter().sum::<f32>() + GAP * (cards.len() - 1) as f32;
     scroll::overflow(content, viewport().h)
 }
 
 /// Draw Settings → Printer scrolled by `scroll` and clipped to its viewport, so off-screen controls cannot be tapped.
-pub fn draw(ui: &mut Ui<Action>, s: &State, scroll: f32) {
-    let scroll = scroll.clamp(0.0, max_scroll(ui, s));
+/// `quiet` is Quiet hours' start and end picked equal and not saved.
+pub fn draw(ui: &mut Ui<Action>, s: &State, scroll: f32, quiet: Option<[u32; 2]>) {
+    let scroll = scroll.clamp(0.0, max_scroll(ui, s, quiet));
     let hits = ui.hit_count();
-    draw_rows(ui, s, viewport().y - scroll);
+    draw_rows(ui, s, viewport().y - scroll, quiet);
     scroll::clip(ui, viewport(), hits, RAIL);
 }
 
-fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
+fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32, quiet: Option<[u32; 2]>) {
     let c = viewport();
     let ready = s.printer.ready();
     let minutes = motors_off_choices(ui, s);
@@ -479,6 +742,10 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
         y = card.bottom() + GAP;
     }
 
+    if s.printer.has(QUIET_HOURS) {
+        y = quiet_card(ui, s, quiet, y) + GAP;
+    }
+
     if s.timelapse.present {
         let card = Rect::new(c.x, y, c.w, ROW);
         widgets::card(ui, card);
@@ -492,8 +759,12 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32) {
     }
 }
 
-/// The tune's list, over the pane.
-pub fn choices(ui: &mut Ui<Action>, s: &State, choose: Option<Choose>) {
+/// The tune's list, or the day's hours for Quiet hours' start or end, over the pane.
+pub fn choices(ui: &mut Ui<Action>, s: &State, choose: Option<Choose>, quiet: Option<[u32; 2]>) {
+    if let Some(Choose::QuietHour(end)) = choose {
+        quiet_hour_picker(ui, s, end.min(1), quiet);
+        return;
+    }
     if choose != Some(Choose::Tune) {
         return;
     }
@@ -508,6 +779,20 @@ pub fn choices(ui: &mut Ui<Action>, s: &State, choose: Option<Choose>) {
         .collect();
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     picker::picker(ui, screen, ui.tr("External spool load tune"), &list, Action::Settings(Act::Choose(None)));
+}
+
+/// The day's hours for Quiet hours' start (0) or end (1), six to a row, the one shown now chosen.
+fn quiet_hour_picker(ui: &mut Ui<Action>, s: &State, end: usize, quiet: Option<[u32; 2]>) {
+    let shown = quiet_hours_shown(s, quiet)[end];
+    let labels: Vec<String> = (0..24).map(|h| hour_label(s, h)).collect();
+    let list: Vec<Choice<Action>> = labels
+        .iter()
+        .zip(0u32..)
+        .map(|(label, h)| Choice { label, action: Action::Settings(Act::QuietHour(end, h)), chosen: h == shown })
+        .collect();
+    let title = ui.tr(if end == 0 { "Start hour" } else { "End hour" });
+    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    picker::grid(ui, screen, title, &list, 6, Action::Settings(Act::Choose(None)));
 }
 
 #[cfg(test)]
@@ -527,14 +812,115 @@ mod tests {
     }
 
     fn frame(language: crate::data::i18n::Language, scroll: f32) -> crate::ui::frame::Frame<Action> {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings-printer.json");
-        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        frame_of("settings-printer.json", language, scroll)
+    }
+
+    fn frame_of(name: &str, language: Language, scroll: f32) -> crate::ui::frame::Frame<Action> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let (mut s, v) = crate::fixture::load(&path).unwrap();
         s.system.prefs.language = language;
         let look = crate::screens::Look::new(&s.identity);
         let fonts = crate::gfx::text::Fonts::new();
         let mut ui = Ui::new(&fonts, &look.theme, None).language(language);
-        draw(&mut ui, &s, scroll);
+        draw(&mut ui, &s, scroll, v.settings.quiet_hours);
         ui.finish()
+    }
+
+    #[test]
+    fn reads_quiet_hours_as_vo_ui_does() {
+        let mut p = Printer::default();
+        p.set_objects(&json!({"objects": ["save_variables", QUIET_HOURS]}));
+        assert!(!quiet_hours_on(&p), "unsaved");
+        assert_eq!(quiet_window(&p), [22, 8], "unsaved");
+        assert_eq!((QuietNumber::Speed.read(&p), QuietNumber::Exhaust.read(&p)), (75.0, 50.0), "unsaved");
+        assert_eq!((switch(&p, QUIET_LIGHTS, true), switch(&p, QUIET_BEEPER, true)), (true, true), "unsaved");
+        for (saved, shown) in [
+            (json!(0), 0),
+            (json!(23), 23),
+            (json!(6.0), 6),
+            (json!(" 7 "), 7),
+            (json!(6.5), 22),
+            (json!(24), 22),
+            (json!(-1), 22),
+            (json!(""), 22),
+            (json!(true), 22),
+            (json!("late"), 22),
+        ] {
+            p.merge(&json!({"save_variables": {"variables": {"vo_quiet_hours_start": saved}}}));
+            assert_eq!(quiet_window(&p)[0], shown, "{saved}");
+        }
+        for (saved, speed, exhaust) in
+            [(json!(80), 80.0, 80.0), (json!(20), 50.0, 20.0), (json!(150), 100.0, 100.0), (json!("x"), 75.0, 50.0)]
+        {
+            p.merge(&json!({"save_variables": {"variables": {
+                "vo_quiet_hours_speed": saved, "vo_quiet_hours_exhaust": saved}}}));
+            assert_eq!((QuietNumber::Speed.read(&p), QuietNumber::Exhaust.read(&p)), (speed, exhaust), "{saved}");
+        }
+        p.merge(&json!({"save_variables": {"variables": {"vo_quiet_hours": 1}}}));
+        assert!(quiet_hours_on(&p));
+        assert_eq!(QuietNumber::Speed.step(100.0, true), None);
+        assert_eq!(QuietNumber::Speed.step(100.0, false), Some(95.0));
+        assert_eq!(QuietNumber::Speed.step(52.0, false), Some(50.0));
+        assert_eq!(QuietNumber::Speed.step(50.0, false), None);
+        assert_eq!(QuietNumber::Exhaust.step(0.0, true), Some(10.0));
+        assert_eq!(QuietNumber::Exhaust.step(0.0, false), None);
+    }
+
+    #[test]
+    fn quiet_hours_rows_follow_the_printers_hardware() {
+        use QuietRow::*;
+        let mut p = Printer::default();
+        p.set_objects(&json!({"objects": ["save_variables", "fan_generic chamber_circulation_fan", "vo_beeper"]}));
+        assert!(quiet_rows(&p).is_empty(), "no module");
+        p.set_objects(&json!({"objects": [QUIET_HOURS]}));
+        assert_eq!(quiet_rows(&p), [Switch, Hours, Speed]);
+        p.set_objects(&json!({"objects": [QUIET_HOURS, "neopixel RGB", "vo_beeper"]}));
+        assert_eq!(quiet_rows(&p), [Switch, Hours, Speed, Lights, Beeper]);
+        p.set_objects(
+            &json!({"objects": [QUIET_HOURS, "output_pin caselight", "fan_generic chamber_circulation_fan"]}),
+        );
+        assert_eq!(quiet_rows(&p), [Switch, Hours, Speed, Exhaust, Lights]);
+    }
+
+    #[test]
+    fn quiet_hours_controls_are_reachable_and_stay_tappable_while_off() {
+        for name in ["settings-printer-quiet-hours.json", "settings-printer-quiet-hours-off-12-hour.json"] {
+            for language in [Language::English, Language::Russian, Language::Hungarian] {
+                let (top, bottom) = (frame_of(name, language, 0.0), frame_of(name, language, f32::MAX));
+                let hits: Vec<&Action> = top.hits.iter().chain(&bottom.hits).map(|(_, a)| a).collect();
+                let on = name == "settings-printer-quiet-hours.json";
+                for action in [
+                    Act::QuietSwitch(QUIET_HOURS, !on),
+                    Act::Choose(Some(Choose::QuietHour(0))),
+                    Act::Choose(Some(Choose::QuietHour(1))),
+                    Act::QuietStep(QuietNumber::Speed, false),
+                    Act::QuietStep(QuietNumber::Speed, true),
+                    Act::QuietStep(QuietNumber::Exhaust, true),
+                    Act::QuietSwitch(QUIET_LIGHTS, on),
+                    Act::QuietSwitch(QUIET_BEEPER, false),
+                ] {
+                    let action = Action::Settings(action);
+                    assert!(hits.contains(&&action), "{name} {language:?}: {action:?} is unreachable");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hours_show_on_the_printers_clock_and_equal_hours_say_why() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings-printer-quiet-hours.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        assert_eq!((hour_label(&s, 23), hour_label(&s, 7)), ("23:00".into(), "07:00".into()));
+        s.twelve_hour = true;
+        assert_eq!((hour_label(&s, 23), hour_label(&s, 7)), ("11 PM".into(), "7 AM".into()));
+        let look = crate::screens::Look::new(&s.identity);
+        let fonts = crate::gfx::text::Fonts::new();
+        let ui = Ui::new(&fonts, &look.theme, None);
+        assert!(hours_error(&ui, &s, [23, 7]).is_empty());
+        assert_eq!(hours_error(&ui, &s, [7, 7]), [QUIET_INVALID]);
+        assert_eq!(quiet_hours_shown(&s, Some([7, 7])), [7, 7]);
+        assert_eq!(quiet_hours_shown(&s, None), [23, 7]);
     }
 
     #[test]

@@ -7,12 +7,13 @@
 - [Installing, updating, and uninstalling](install.md): dry run, boards Valve Oil doesn't support yet, OS optimizations, slicer start G-code, QIDI firmware updates, automatic updates
 - [Print start and end](print-start.md): what's faster, saved bed mesh, minimum chamber temperature, exhaust fan at start and end and with a heated chamber, staggered heating, keeping filament loaded, long pauses, homing and leveling during a print, cleaning the nozzle outside a print
 - [QIDI Box](qidi-box.md): load and unload speed, eject, stuck and failed loads, Box heater, editing QIDI's filament list, spool tags from Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, OpenTag3D, and OpenSpool, writing spool tags, RS-485 Boxes
+- [USB tag reader](usb-tag-reader.md): reading the external spool's tag on a USB NFC reader, from Valve Tag
 - [Spoolman](spoolman.md): setting it up, a spool for each Box slot
 - [Fluidd](fluidd.md): installing this project's Fluidd build, the Printer screen service, restarting the touchscreen app. For using Fluidd itself, see [thelegendtubaguy/fluidd](https://github.com/thelegendtubaguy/fluidd).
 - [Add-ons](addons.md): installing OctoEverywhere, Obico, Tailscale, ZeroTier, and other optional programs from Fluidd
 - [Valve Oil UI](valve-oil-ui.md): this project's own web interface, at the printer's address, with everything Fluidd does on these printers and the Updates screen. Fluidd is at `/fluidd/`.
 - [The VO screen](vo-screen.md): Valve Oil's touchscreen app in place of QIDI's, switching between the two, and what happens when it can't run
-- [Valve Oil's Klipper](klipper.md): upstream Klipper v0.14 with QIDI's changes, beside QIDI's Klipper and run in its place, with a switch back, and adding your own Klipper modules
+- [Valve Oil's Klipper](klipper.md): upstream Klipper v0.14 with QIDI's changes, run in place of QIDI's Klipper, and adding your own Klipper modules
 - [Tools](tools.md): load-cell check, probe and bed screw helpers, external spool runout sensor, input shaper calibration, Shake&Tune, bed soak test, saving without a restart, reloading macros
 - [Settings and commands](settings.md): everything you can change, in one table
 

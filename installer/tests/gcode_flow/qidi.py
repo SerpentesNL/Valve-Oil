@@ -18,8 +18,8 @@ installer/package.yaml pins it for the printer's firmware (Vendor.controller_070
 and labels them; builds without them, the Plus 5's and Smart 5's 01.01.02.01, keep the recorded behaviour.
 box_stepper.so's load and unload are unchanged. The Q2 01.01.03.04 multi_color_controller.so and box485_multicolor.so
 are the Max 4 01.01.07.02 builds; its box_extras.so and box_stepper.so are builds no stand-in has been recorded for,
-so they run on the recorded earlier behaviour. That build of box_stepper.so has no sync_unbind_extruder (static, from
-its function names), which the stand-in still has.
+so they run on the recorded earlier behaviour, with the Q2 box_extras.so's BUFFER_MONITORING added. That build of
+box_stepper.so has no sync_unbind_extruder (static, from its function names), which the stand-in still has.
 """
 from __future__ import annotations
 
@@ -93,6 +93,8 @@ CODES = {
 CONTROLLER_0702 = "f87e3141e1d4a6cc393b3fd6bc09f185490dd2cc641ac385eac74d91426d40a0"
 BOX_EXTRAS_0702 = "e055928801a6958f9b42bb0d4c8f24e9e490cf7761bcb07c6899fb95ef045b25"
 BOX485_0702 = "e5c297a63300a181898daad85934ee1f9bd25c7909b871f1674aaa88b326e78c"
+# The Q2 01.01.03.04's box_extras.so, which registers BUFFER_MONITORING (BoxExtras.cmd_BUFFER_MONITORING).
+BOX_EXTRAS_Q2 = "9246a7cd4508660bd1f137afa46835102bbb8116af4eb9f72735ffa1530883ab"
 # The Smart 5 01.01.02.01's multi_color_controller.so, whose external-spool load differs (ExternalAdapter).
 CONTROLLER_SMART5 = "caee552ffb7734e7ef3fd3b861ef5bad6f22e2bdacdf34a586de21fdaf316370"
 # Seconds after an external-spool load finds no filament until its callback sends FLOW_RETRY (harness, 2026-12-09:
@@ -1504,6 +1506,8 @@ class Vendor:
         self.slot_loads: list[tuple] = []
         # Each do_move of QIDI's: (slot, when it started, mm).
         self.qidi_moves: list[tuple] = []
+        # Each BUFFER_MONITORING setting QIDI's Q2 box_extras took, in order.
+        self.buffer_monitoring: list[bool] = []
         self.box_extras = None
         self.controller = None
         self.steppers: dict[str, BoxStepper] = {}
@@ -1521,6 +1525,7 @@ class Vendor:
         self.controller_0702 = builds.get("extras/multi_color_controller.so") == CONTROLLER_0702
         self.controller_smart5 = builds.get("extras/multi_color_controller.so") == CONTROLLER_SMART5
         self.box_extras_0702 = builds.get("extras/box_extras.so") == BOX_EXTRAS_0702
+        self.box_extras_q2 = builds.get("extras/box_extras.so") == BOX_EXTRAS_Q2
         self.box485_0702 = builds.get("extras/box485_multicolor.so") == BOX485_0702
 
     @property
@@ -1667,6 +1672,8 @@ class Vendor:
             printer.lookup_object("buttons").register_buttons([HUB_PIN], self.box_extras.b_button_callback)
             gcode.register_command("INIT_BOX_STATE", self.cmd_INIT_BOX_STATE)
             gcode.register_command("RELOAD_ALL", self.cmd_RELOAD_ALL)
+            if self.box_extras_q2:
+                gcode.register_command("BUFFER_MONITORING", self.cmd_BUFFER_MONITORING)
             printer.get_reactor().listeners.append(self._clock_moved)
         elif module == "box_config":
             index = int(section.split()[-1][3:])
@@ -1809,6 +1816,19 @@ class Vendor:
             self.save("slot_sync", "slot-1")
             return
         self.stepper(synced).slot_sync(True)
+
+    def cmd_BUFFER_MONITORING(self, gcmd):
+        """BUFFER_MONITORING ENABLE=<0|1> on the Q2's box_extras.so (harness, 2026-12-18, Q2 01.01.03.04): with
+        enable_box 1 it sets buffer_enabled, which is False from Klipper's start. Only while it is on does the buffer
+        switch asking for filament set the loaded slot's motor, synced to the extruder, to the rotation distance that
+        feeds more (low_rotation_distance 10.3 against the 13.8 TOOL_CHANGE_END sets). With enable_box 0 it changes
+        nothing and says `Box disabled, cannot set buffer state.` TOOL_CHANGE_END resets the buffer
+        (box_stepper.init_buffer_state, `Init buffer state successful`) only while it is off; no flow here reads that
+        reset, so the stand-in doesn't make it."""
+        if self.variables().get("enable_box", 0) != 1:
+            self.gcode.respond_info("Box disabled, cannot set buffer state.")
+            return
+        self.buffer_monitoring.append(bool(gcmd.get_int("ENABLE")))
 
     def cmd_TOOL_CHANGE_START(self, gcmd):
         """TOOL_CHANGE_START F=<from> T=<to>, which both slicer packs send before a filament change (harness,

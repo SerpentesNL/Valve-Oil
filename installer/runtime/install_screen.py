@@ -6,9 +6,9 @@ update_screen.INSTALLING, so nobody uses a printer that is half installed, or on
 read. A restart of the app that an install step asks for waits until the end (touchscreen_held), when the app starts
 once. Board reads and flashes stop and restore services themselves; they find the app stopped and leave it so.
 
-When the install ends, however it ends, the app the operator chose starts (touchscreen.py), unless an unfinished board
+When the install ends, however it ends, the touchscreen app that should run starts (touchscreen.py), unless an unfinished board
 or installer operation needs recovery: then it stays stopped and the panel shows update_screen.INSTALL_STOPPED, as
-after a board flash that can't be verified. A watcher started with systemd-run starts the chosen app, with the same
+after a board flash that can't be verified. A watcher started with systemd-run starts that app, with the same
 exception, when the installer ends without doing so: its SSH session closed or it was killed.
 
 A firmware update the install starts takes the app and the panel over when it stops the app (hand_over): from then on
@@ -170,7 +170,8 @@ def _take(*, paths, reporter, environ, input_stream, run, urlopen, draw, root, r
     try:
         if require_idle:
             # A halted Klipper is the install's to refuse or repair (runner.run_install).
-            safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=True)
+            safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen, allow_halted=True,
+                                       printer_data_root=paths.printer_data_root)
         password = authenticate_sudo(run=run, environ=environ, reporter=reporter, input_stream=input_stream)
     except (InstallerError, SudoError):
         return None  # the install's own checks say why

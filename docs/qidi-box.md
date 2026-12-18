@@ -316,6 +316,7 @@ With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the inst
 - Tags the Box can't read, such as OpenPrintTag, leave the slot's filament as it was.
 - Each reader serves two slots, 1A with 1B and 1C with 1D. A spool may need a full turn before it reads.
 - With [Spoolman](spoolman.md#spools-with-tags), a tag also brings its spool to the slot.
+- The external spool's tag can be read on a [USB tag reader](usb-tag-reader.md).
 
 <a id="anycubic-elegoo-and-bambu-lab-filaments"></a>
 
@@ -484,8 +485,6 @@ The printer keeps the order for that slot across prints. It comes before [When a
 Same type means PLA for PLA, whatever the filament's name or brand. PLA-CF, PLA+, and support filaments aren't PLA here, though you can still pick them from the list yourself. A slot holding the same filament and color comes first, then the slots in order. It never picks the external spool. Set it from the console with `SAVE_VARIABLE VARIABLE=vo_box_runout VALUE='"type"'`, or `"pause"` or `"type_color"`.
 
 When the Box sees the end of a spool, the print carries on with the filament still in the tube. Once the toolhead sensor no longer sees filament, the print pauses, loads the slot it picked at the waste chute, and carries on, with no pause alert. With the toolhead filament sensor turned off, nothing pauses and the print carries on without filament. If the print changes tool before the toolhead runs out, see [A slot that runs out during a tool change](#a-slot-that-runs-out-during-a-tool-change).
-
-If something holds the end of the filament in the Box, the print pauses right away instead, since the toolhead would otherwise pull against it and print short. Continuing unloads what's left of that filament first, then loads the slot. If it doesn't come out of the toolhead and the hub, the print stays paused, the card says why, and nothing else loads. Pull the filament out, then pick a slot again. The external spool isn't listed until the toolhead and the hub are clear.
 
 The print pauses and calls you, with the list of slots, when:
 

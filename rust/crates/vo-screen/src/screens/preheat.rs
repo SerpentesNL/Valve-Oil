@@ -70,8 +70,16 @@ fn preset_value(preset: &Preset, object: &str) -> f64 {
         .map_or(0.0, |v| v.value)
 }
 
+/// A preset's values for the page, each heater's lowered to the highest it takes, as applying the preset lowers it.
 fn values_of(p: &Printer, preset: &Preset) -> Vec<(String, f64)> {
-    objects(p).into_iter().map(|o| (o.clone(), preset_value(preset, &o))).collect()
+    objects(p)
+        .into_iter()
+        .map(|o| {
+            let v = preset_value(preset, &o);
+            let v = if o == AUX_OBJECT { v } else { v.min(control::preset_heater_max(&p.settings, &o)) };
+            (o, v)
+        })
+        .collect()
 }
 
 impl Preheat {
@@ -104,7 +112,7 @@ impl Preheat {
     pub fn script(&self, s: &State) -> String {
         if let Some(preset) = self.preset.and_then(|i| s.presets.get(i)) {
             if values_of(&s.printer, preset) == self.values {
-                return preset.gcode();
+                return preset.gcode(&s.printer.settings);
             }
         }
         self.values
@@ -366,8 +374,36 @@ mod tests {
         act(&mut page, &s, Act::Open);
         act(&mut page, &s, Act::Preset(1));
         let sent = scripts(act(&mut page, &s, Act::Heat));
-        assert_eq!(sent, vec![s.presets[1].gcode()]);
+        assert_eq!(sent, vec![s.presets[1].gcode(&s.printer.settings)]);
         assert!(page.is_none(), "Heat closes the page");
+    }
+
+    #[test]
+    fn a_preset_above_the_advertised_maximum_shows_and_sends_it() {
+        let mut s = state();
+        let settings = json!({
+            "heater_bed": {"min_temp": -100, "max_temp": 125},
+            "heater_generic chamber": {"min_temp": -100, "max_temp": 68},
+            "gcode_macro _vo_printer": {"variable_advertised_bed_max_temp": "120", "variable_advertised_chamber_max_temp": "65"}
+        });
+        s.printer.settings = settings.as_object().unwrap().clone();
+        s.presets = Preset::list(&json!([
+            {"name": "PC", "values": {"heater_bed": {"value": 125, "type": "heater", "active": true}, "chamber": {"value": 68, "type": "heater", "active": true}}, "gcode": ""}
+        ]));
+        let mut page = None;
+        act(&mut page, &s, Act::Open);
+        let shown = &page.as_ref().unwrap().values;
+        assert!(
+            shown.contains(&("heater_bed".to_string(), 120.0))
+                && shown.contains(&("heater_generic chamber".to_string(), 65.0))
+        );
+        let sent = scripts(act(&mut page, &s, Act::Heat));
+        assert_eq!(
+            sent,
+            vec![
+                "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=120\nSET_HEATER_TEMPERATURE HEATER=chamber TARGET=65"
+            ]
+        );
     }
 
     #[test]

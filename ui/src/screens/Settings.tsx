@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { Camera, ChevronLeft, ChevronRight, Cpu, Film, Folder, Info, KeyRound, Layers, Move, Printer, Puzzle, RefreshCw, SlidersHorizontal, Tablet, Thermometer, Wifi } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, Film, Folder, Info, KeyRound, Layers, Move, Printer, Puzzle, RefreshCw, SlidersHorizontal, Tablet, Thermometer, Wifi } from 'lucide-react'
 import { Spinner } from '../components/ui'
 import { DashboardPage, regionPage, type Placement } from '../dashboard'
 import { useMedia } from '../lib/browser'
@@ -16,7 +16,6 @@ import { FilesSettings } from '../components/settings/FilesSettings'
 import { GcodePreviewSettings } from '../components/settings/GcodePreviewSettings'
 import { TimelapseSettingsSection } from '../components/settings/Timelapse'
 import { AddonsSettings } from '../components/settings/Addons'
-import { KlipperSettings } from '../components/settings/Klipper'
 import { TouchscreenSettings } from '../components/settings/Touchscreen'
 import { NetworkSettings } from '../components/settings/Network'
 import { PasswordSettings } from '../components/settings/Password'
@@ -44,7 +43,6 @@ const SECTIONS: Section[] = [
   { id: 'network', key: 'network', icon: <Wifi size={I} />, body: () => <NetworkSettings /> },
   { id: 'touchscreen', key: 'touchscreen', icon: <Tablet size={I} />, body: () => <TouchscreenSettings /> },
   { id: 'password', key: 'password', icon: <KeyRound size={I} />, body: () => <PasswordSettings /> },
-  { id: 'klipper', key: 'klipper', icon: <Cpu size={I} />, body: () => <KlipperSettings /> },
   { id: 'about', key: 'about', icon: <Info size={I} />, body: () => <AboutSettings /> },
 ]
 const sectionLabel = (s: Section) => t(`settings.sections.${s.key}.label` as MessageKey)

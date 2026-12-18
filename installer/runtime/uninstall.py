@@ -807,7 +807,7 @@ def _undo_host_changes(*, paths: RuntimePaths, manifest: Manifest, ledger, repor
     # QIDI's touchscreen app is back and writes box.cfg again; the Box monitor and its rule are gone with the host
     # changes, and its records go with them.
     box_config.remove_files(paths)
-    # The VO screen's unit went with the host changes; its copy and the operator's choice go too.
+    # The VO screen's unit went with the host changes. A touchscreen choice an earlier release recorded goes too.
     _remove_vo_screen(paths=paths, reporter=reporter, input_stream=input_stream, environ=environ, run=run)
     # Valve Oil's Klipper is gone with the host changes: the operator's choice, the launcher's record, and Klipper's
     # acknowledgement go with it.
@@ -902,11 +902,12 @@ def _remove_update_check(*, paths: RuntimePaths, reporter, input_stream, environ
 
 
 def _remove_vo_screen(*, paths: RuntimePaths, reporter, input_stream, environ, run) -> None:
-    """The touchscreen choice goes with the VO screen; its unit and files go with the other host patches."""
+    """A touchscreen choice an earlier release left goes with the VO screen. Its unit and files go with the other host
+    patches."""
     try:
-        touchscreen.remove_choice(paths.printer_data_root)
+        touchscreen.retire_choice(paths.printer_data_root)
     except OSError:
-        pass  # with the VO screen gone, QIDI's app starts whatever the choice says
+        pass  # with the VO screen gone, QIDI's app starts whatever the record says
 
 
 def _give_touchscreen_to_qidi(*, paths: RuntimePaths, reporter, input_stream, environ, run, root, was_running) -> None:

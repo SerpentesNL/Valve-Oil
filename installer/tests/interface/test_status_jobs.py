@@ -438,7 +438,6 @@ class Jobs(StatusCase):
         (logs / "vo_boot_animation.log").write_text("not played: the touchscreen app runs\n")
         self.printer.write(f"{STATE_DIR}/job.log", "update output\n")
         self.printer.write("/home/qidi/.cache/valve-oil/addons/job.log", "addon output\n")
-        self.printer.write(f"{PRINTER_DATA}/.vo_klipper.json", '{"use": "qidi"}')
         self.printer.write(f"{PRINTER_DATA}/.vo_time_zone.json",
                            '{"original": "Etc/UTC", "source": "lookup", "zone": "America/Chicago"}\n')
         self.printer.path("/etc").mkdir(parents=True, exist_ok=True)
@@ -467,7 +466,7 @@ class Jobs(StatusCase):
             "logs/valve-oil-uninstall-20261205-031807.log", "logs/valve-oil-usb-handoff.log", "logs/vo_boot_animation.log",
             "memory-now.txt",
             "printer-details.txt", "system.txt", "valve-oil-status.json", "valve-oil/RELEASE_METADATA.yaml",
-            "valve-oil/addon-change.log", "valve-oil/clock.json", "valve-oil/klipper-choice.json",
+            "valve-oil/addon-change.log", "valve-oil/clock.json",
             "valve-oil/time-zone.json",
             "valve-oil/update-now.log"])
         self.assertEqual(archive.namelist()[:2], ["printer-details.txt", "valve-oil-status.json"])
@@ -480,7 +479,7 @@ class Jobs(StatusCase):
             "Valve Oil: 26.11.11.3", "Boards running: unknown", "USB Boxes in box.cfg: no box.cfg",
             f"Kernel: {os.uname().release}",
             "Auto-updates: off", "Time zone: America/Chicago", "Clock: 12-hour, from the time zone (US)",
-            "Klipper: QIDI's running, QIDI's selected; Valve Oil's Klipper not available", "zram: on")) + "\n")
+            "Klipper: QIDI's", "zram: on")) + "\n")
         klippy = archive.read("logs/klippy.log").decode()
         self.assertTrue(klippy.startswith(f"[The start of this {len(big) // 1048576} MB file is left out.]\nline "))
         self.assertTrue(klippy.endswith("line 1299999\n"))

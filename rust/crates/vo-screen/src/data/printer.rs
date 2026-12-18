@@ -130,6 +130,8 @@ const SUBSCRIBE: &[&str] = &[
     super::lights::LIGHT_MACRO,
     crate::screens::probe_notice::OBJECT,
     "gcode_macro SET_PRINT_STATS_INFO",
+    // The USB tag reader on the external spool: its name and last read, which change only when it's used.
+    super::usb_tag_reader::OBJECT,
 ];
 /// Object types subscribed in full: every object whose name starts with one of these.
 const SUBSCRIBE_TYPES: &[&str] = &["heater_generic ", "box_stepper ", "aht20_f "];
@@ -154,6 +156,8 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     // The tag write under way, not each reader's last poll.
     ("vo_box_rfid", &["job"]),
     ("vo_load_alert", &["pause"]),
+    // Tune's notice while quiet hours slow the print, not whether they're active between prints.
+    (crate::screens::print_flow::tune::QUIET_HOURS, &["slowing", "speed"]),
     // Whether a Box step's flow recovery is wiping the nozzle ("Purging").
     ("vo_box_flow_recovery", &["wiping"]),
     // The slots a print uses and the slots being moved, not the slots waiting their turn.

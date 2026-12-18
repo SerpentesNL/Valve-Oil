@@ -1,9 +1,10 @@
 //! Heater targets as VO UI limits and steps them (`ui/src/components/control/heaters.ts` and `TargetStepper.tsx`):
 //! QIDI's Klipper reports `target_min_temp` and `target_max_temp` for each heater, and a target stays within those
-//! and the heater's `min_temp` and `max_temp`. 0 is off and always allowed.
+//! and the heater's `min_temp` and `max_temp`. The nozzle, bed, and chamber also stay within the temperatures QIDI
+//! advertises for the printer, which sit below `max_temp` to leave room for overshoot. 0 is off and always allowed.
 
 use super::gcode;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// The targets a heater accepts besides 0 (off).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,19 +14,34 @@ pub struct TargetRange {
     pub locked: bool,
 }
 
-/// `targetRange`: from the heater's configuration section, the Box filament limit for a Box heater, and its target.
-pub fn target_range(config: Option<&Value>, box_limit: Option<f64>, target: f64) -> TargetRange {
+/// `targetRange`: from the heater's configuration section, its advertised maximum or a Box heater's filament limit, and
+/// its target.
+pub fn target_range(config: Option<&Value>, limit: Option<f64>, target: f64) -> TargetRange {
     let field = |k: &str| config.and_then(|c| c.get(k)).and_then(Value::as_f64);
     let min_temp = field("min_temp").unwrap_or(0.0);
     let max_temp = field("max_temp").unwrap_or(500.0);
     let config_max = field("target_max_temp");
-    let target_max = match box_limit {
+    let target_max = match limit {
         Some(limit) => Some(limit.min(config_max.unwrap_or(limit))),
         None => config_max,
     };
     let min = min_temp.max(field("target_min_temp").unwrap_or(min_temp));
     let max = max_temp.min(target_max.unwrap_or(max_temp));
     TargetRange { min, max, locked: target_max == Some(0.0) && target == 0.0 }
+}
+
+/// `advertisedMax`: the highest target QIDI advertises for a heater on this printer, from the printer profile's
+/// variable, which Klipper's configfile reports as the text in the config. None when the profile doesn't say.
+pub fn advertised_max(settings: &Map<String, Value>, object: &str) -> Option<f64> {
+    let key = match object.to_lowercase().as_str() {
+        "extruder" => "variable_advertised_nozzle_max_temp",
+        "heater_bed" => "variable_advertised_bed_max_temp",
+        "heater_generic chamber" => "variable_advertised_chamber_max_temp",
+        _ => return None,
+    };
+    let v = settings.get("gcode_macro _vo_printer")?.get(key)?;
+    let n = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))?;
+    (n > 0.0).then_some(n)
 }
 
 /// `targetSteps`: where a heater's − and + go from `target`, or None when that button does nothing. They step through
@@ -164,6 +180,28 @@ mod tests {
         assert!(!range_of(json!({"max_temp": 100, "target_max_temp": 65}), Some(0.0), 40.0).locked);
         // Raises the minimum to target_min_temp.
         assert_eq!(range_of(json!({"min_temp": 0, "max_temp": 300, "target_min_temp": 40}), None, 0.0).min, 40.0);
+        // Keeps a heater within its advertised maximum, below max_temp.
+        assert_eq!(range_of(json!({"min_temp": -100, "max_temp": 68}), Some(65.0), 0.0).max, 65.0);
+        assert_eq!(range_of(json!({"min_temp": -100, "max_temp": 125}), Some(120.0), 0.0).max, 120.0);
+    }
+
+    #[test]
+    fn advertised_max_cases() {
+        // Klipper's configfile reports a macro's variables as the text in the config.
+        let settings = json!({"gcode_macro _vo_printer": {
+            "variable_advertised_nozzle_max_temp": "370",
+            "variable_advertised_bed_max_temp": "120",
+            "variable_advertised_chamber_max_temp": "65"
+        }});
+        let settings = settings.as_object().unwrap();
+        assert_eq!(advertised_max(settings, "extruder"), Some(370.0));
+        assert_eq!(advertised_max(settings, "heater_bed"), Some(120.0));
+        assert_eq!(advertised_max(settings, "heater_generic chamber"), Some(65.0));
+        // Other heaters, and a printer profile without the values, keep to their config.
+        assert_eq!(advertised_max(settings, "heater_generic heater_box1"), None);
+        assert_eq!(advertised_max(&Map::new(), "extruder"), None);
+        let empty = json!({"gcode_macro _vo_printer": {}});
+        assert_eq!(advertised_max(empty.as_object().unwrap(), "heater_bed"), None);
     }
 
     #[test]

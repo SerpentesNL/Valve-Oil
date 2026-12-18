@@ -47,7 +47,7 @@
 //! a list open over Printer or Timelapse (`choose`: `tune`, `camera`, or `park_position`), About's Time zone page
 //! (`time_zone`: `{"region": "America", "top": 32}`), an `edit` on the keyboard
 //! (`{"what": "name"}` or `{"what": "password", "ssid": "..."}`, with `text`, `show`, and `message`), an `ask`
-//! (`update_now`, `uninstall`, `screen:qidi`), and `standby`. As JSON, the fields above look like:
+//! (`update_now`, `uninstall`, `usb_install`), and `standby`. As JSON, the fields above look like:
 //!
 //! ```json
 //! {"view": {"tab": "settings", "pane": "network", "edit": {"what": "password", "ssid": "Guest", "text": "abc"}}}

@@ -20,13 +20,11 @@ The installer then reads the bootloader and firmware of the toolhead board (THR)
 
 On an older QIDI firmware this release updates from, it updates the QIDI firmware first, without asking, and that update installs Valve Oil itself. On an older one it doesn't update from, it installs nothing and says to update the printer with QIDI's update first. See [QIDI firmware updates](#qidi-firmware-updates).
 
-The installer asks all its questions first, shows a summary of what it will do, and asks `Install now?`. Answer `N` and nothing changes. After `Y`, it needs nothing more from you. It asks about:
-
-- **Automatic updates**, while they're off. See [Automatic updates](#automatic-updates).
-- **Using the VO screen**, Valve Oil's touchscreen app, on a new install. A printer that had Valve Oil before the VO screen gets it at its next update without being asked. See [The VO screen](vo-screen.md).
+The installer asks all its questions first, shows a summary of what it will do, and asks `Install now?`. Answer `N` and nothing changes. After `Y`, it needs nothing more from you. It asks about **automatic updates** while they're off. See [Automatic updates](#automatic-updates).
 
 It doesn't ask about the rest:
 
+- **The touchscreen:** it shows the [VO screen](vo-screen.md), Valve Oil's touchscreen app, in place of QIDI's.
 - **QIDI Box support:** a new install that finds QIDI Boxes turns Box support on. Later installs leave it as you set it.
 - **Tool-to-slot mappings:** a tool with no slot gets the slot with its number. Mappings you've set are kept.
 - **Restarting Klipper:** every install ends by restarting Klipper once the printer is idle.
@@ -35,7 +33,7 @@ It doesn't ask about the rest:
 
 ### Install from a USB drive
 
-On the Q2's smaller touchscreen the installer's screens are shown scaled down, without the QR codes the other printers show: the finish screen names the project's GitHub page instead, and a board screen says the report link is in the log on the drive. On a Q2, a screen left untouched for 10 minutes quits the installer and gives the touchscreen back to the app you chose.
+On the Q2's smaller touchscreen the installer's screens are shown scaled down, without the QR codes the other printers show: the finish screen names the project's GitHub page instead, and a board screen says the report link is in the log on the drive. On a Q2, a screen left untouched for 10 minutes quits the installer and gives the touchscreen back to the VO screen, or to QIDI's app on a printer without Valve Oil.
 
 You can install from the touchscreen with a USB drive, without SSH or a computer at the printer:
 
@@ -43,7 +41,7 @@ You can install from the touchscreen with a USB drive, without SSH or a computer
 2. Extract it to the top folder of a FAT32 USB drive. The drive then has a `QD_Update` folder and a `valve-oil` folder. The same drive works on the Max 4, the Plus 5, the Smart 5, the Q2, and the Q2C.
 3. Plug the drive into the printer. With the [VO screen](vo-screen.md#installing-from-a-usb-drive) on the touchscreen, open **Settings → Updates** and tap **Install from USB drive**. With QIDI's app, open **Firmware → Offline Update** and choose the Valve Oil package, and QIDI's app installs the package and restarts.
 4. The touchscreen shows Valve Oil's installer, which reads the printer's boards before it shows what it found. On the Smart 5 that takes about two minutes.
-5. Answer its questions, check the summary, and tap **Install**. Nothing changes before that tap. **Quit** on any screen before it gives the touchscreen back to the app you chose.
+5. Answer its questions, check the summary, and tap **Install**. Nothing changes before that tap. **Quit** on any screen before it gives the touchscreen back to the VO screen, or to QIDI's app on a printer without Valve Oil.
 6. The install runs by itself. Keep the printer, and every QIDI Box, on.
 7. When it's done, take the drive out. The printer restarts by itself. Leaving the drive in is harmless.
 
@@ -69,7 +67,7 @@ When you log in over SSH, the printer shows the Valve Oil logo instead of QIDI's
 
 ### The touchscreen during an install
 
-While an install or update has Klipper stopped, the touchscreen shows Valve Oil's install screen with the step it's on, and can't be used. **Don't turn the printer off.** The touchscreen app you chose, QIDI's or the [VO screen](vo-screen.md), starts again when the install ends, whether it worked or not. If a board's firmware write can't be verified, the touchscreen stays on the install screen until you run the rescue command the installer printed.
+While an install or update has Klipper stopped, the touchscreen shows Valve Oil's install screen with the step it's on, and can't be used. **Don't turn the printer off.** The [VO screen](vo-screen.md), or QIDI's app on a printer without Valve Oil, starts again when the install ends, whether it worked or not. If a board's firmware write can't be verified, the touchscreen stays on the install screen until you run the rescue command the installer printed.
 
 An install restarts Klipper once the printer is idle, without asking. If a print or a heater has started by then, it leaves Klipper alone and says so.
 
@@ -225,7 +223,7 @@ On an older firmware listed there, any install or update, automatic ones include
 
 Valve Oil's own changes aren't counted as yours, and the install that follows sets them again for the new firmware. The update's result lists what it put back, and names what it didn't, with the [backup](troubleshooting.md#restore-a-backup)'s path. It doesn't put back a section or option you removed from QIDI's files, a change to a section the new firmware's file doesn't have, or your edits to QIDI files that aren't Klipper or Moonraker config.
 
-**If it doesn't start,** it says `The firmware update did not start:` and why, then `Nothing was changed; it is tried again at the next install or update check.`, and Valve Oil installs for the current firmware as usual. It won't start while a print is running or paused, a heater is on, or a board needs recovery, or without enough free space (about 2.1 GB on the Max 4). When space is short, it first clears files the printer doesn't need, such as old rotated logs and download caches, but never your prints or timelapses. See [The firmware update didn't start](troubleshooting.md#the-firmware-update-didnt-start).
+**If it doesn't start,** it says `The firmware update did not start:` and why, then `Nothing was changed; it is tried again at the next install or update check.`, and Valve Oil installs for the current firmware as usual. On a Max 4 with `01.01.06.03` to `01.01.06.05`, where [Valve Oil's Klipper](klipper.md) doesn't run, nothing is installed instead. It won't start while a print is running or paused, a heater is on, or a board needs recovery, or without enough free space (about 2.1 GB on the Max 4). When space is short, it first clears files the printer doesn't need, such as old rotated logs and download caches, but never your prints or timelapses. See [The firmware update didn't start](troubleshooting.md#the-firmware-update-didnt-start).
 
 **The `qidi` password.** Automatic updates and **Update now** start the update without it. An install over SSH as `qidi` uses the password you entered, or QIDI's default. See [The `qidi` password](#the-qidi-password).
 

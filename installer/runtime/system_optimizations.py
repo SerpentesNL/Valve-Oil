@@ -56,6 +56,7 @@ from . import cpu_tuning
 from . import service_priority
 from . import webcam_id
 from . import wifi_wait
+from . import usb_tag_reader_access
 from . import zram_swap
 from . import sshd_limits
 from . import printer_disruption
@@ -166,6 +167,7 @@ SERVICE_NAMES = {
     auto_update.TIMER_NAME: "the update check",
     QIDICLIENT_SERVICE: "QIDI's touchscreen app",
     touchscreen.VO_SCREEN: "the VO screen",
+    touchscreen.FALLBACK_UNIT: "the VO screen's fallback screen",
     cpu_governor.SERVICE: "the CPU governor",
     "crowsnest.service": "the camera",
     cpu_tuning.TUNING_UNIT: "QIDI's CPU tuning",
@@ -460,6 +462,16 @@ GUARDED_FILE_PATCHES = {
         label="Wi-Fi start udev rule",
         file=lambda spec: wifi_wait.RULE_FILE,
         patch=wifi_wait.patch_rule,
+        restart_service=None,
+        missing_message=None,
+        skip_unrecognized=True,
+        create_if_missing=True,
+    ),
+    # udev reads a changed rules file by itself; the rule applies the next time a reader is plugged in.
+    usb_tag_reader_access.OPERATION: _GuardedFilePatch(
+        label="USB tag reader udev rule",
+        file=lambda spec: usb_tag_reader_access.RULE_FILE,
+        patch=usb_tag_reader_access.patch_rule,
         restart_service=None,
         missing_message=None,
         skip_unrecognized=True,
@@ -818,7 +830,7 @@ GUARDED_FILE_PATCHES = {
         restart_optional=True,
     ),
     # The launcher goes before the drop-in that runs it, so restoration removes the drop-in first. Neither restarts
-    # Klipper: until the operator chooses Valve Oil's Klipper, the launcher starts QIDI's command unchanged.
+    # Klipper: the tree they start is installed in the same transaction, and the install restarts Klipper when it ends.
     klipper_tree.LAUNCHER_OPERATION: _GuardedFilePatch(
         label="launcher for Valve Oil's Klipper",
         file=lambda spec: klipper_tree.LAUNCHER_FILE,
@@ -893,15 +905,21 @@ def maybe_apply_system_optimizations(
     urlopen=urllib.request.urlopen,
     applied: Callable[[], None] = lambda: None,
     restart_units: tuple[str, ...] = (),
+    before_commit: Callable[[], None] | None = None,
 ) -> InstalledState:
     """Apply the host changes of an install or update and record them in its installed state. `applied` runs as soon as
     the host transaction has committed, before anything else can fail. `restart_units` are Valve Oil units the install
-    changed the data of, restarted with the host changes when present."""
+    changed the data of, restarted with the host changes when present. `before_commit` runs once the host changes are
+    made and before they commit; when it raises, they are put back (apply_system_optimizations)."""
     spec = manifest.system_optimizations
     if spec is None:
+        if before_commit is not None:
+            before_commit()
         return state
     ledger = _ledger_with_policy(state.system_ledger, _policy())
     if not _system_root_allowed(paths=paths, environ=environ):
+        if before_commit is not None:
+            before_commit()
         reporter.debug(event="system_optimizations.skipped", reason="non-default-system-root")
         updated = _replace_system_ledger(state, ledger)
         write_installed_state(state_path, updated)
@@ -929,6 +947,7 @@ def maybe_apply_system_optimizations(
         urlopen=urlopen,
         restart_units=restart_units,
         commit=commit,
+        before_commit=before_commit,
     )
     updated = _replace_system_ledger(state, ledger)
     keep_system_ledger_copy(paths, updated.system_ledger, environ=environ, patch_ledger=updated.patch_ledger)
@@ -1168,19 +1187,6 @@ def maybe_emit_system_dry_run(
         if operation_id in GUARDED_FILE_PATCHES and _system_root_allowed(paths=paths, environ=environ):
             guarded = GUARDED_FILE_PATCHES[operation_id]
             root = _system_root(environ)
-            if reason := _left_to_qidi(operation_id, root):
-                prior_preimages = (prior_ledger or {}).get("restore_preimages") or {}
-                if _guarded_file_has_drift(operation_id, manifest.system_optimizations, root, prior_preimages,
-                                           (prior_ledger or {}).get("outcomes") or {}):
-                    stop = "" if not guarded.service_unit or _service_state_is_disabled(
-                        _service_state(guarded.service_unit, root=root, run=run)) else \
-                        f" and stop and disable {guarded.service_unit}"
-                    reporter.line(f"  - would preserve modified {guarded.label}{stop}, since {reason}")
-                elif operation_id in prior_preimages:
-                    reporter.line(f"  - would restore {operation_id} as it was before Valve Oil, since {reason}")
-                else:
-                    reporter.line(f"  - {operation_id}: not needed, since {reason}")
-                continue
             spec = manifest.system_optimizations
             prior = prior_ledger or {}
             try:
@@ -1424,8 +1430,7 @@ def _restore_static_build(operation_id: str, preimage: dict[str, Any], *, root: 
         raise SystemOptimizationRecoveryError(exc.message) from exc
 
 
-KLIPPER_MODULES_CHANGED = ("QIDI's Klipper modules on this printer aren't the ones Valve Oil's Klipper was checked "
-                           "with; Klipper stays QIDI's.")
+KLIPPER_MODULES_CHANGED = "QIDI's Klipper modules on this printer aren't the ones Valve Oil's Klipper was checked with."
 # A QIDI file name as it may go into an issue link; any other name is left out of the link and kept in the report.
 _LINKABLE_MODULE = re.compile(r"^[A-Za-z0-9._/+-]{1,120}$")
 
@@ -1482,9 +1487,47 @@ def _publish_klipper_modules_report(paths: RuntimePaths, spec: SystemOptimizatio
                   + url)
 
 
-def _choose_valve_oil_klipper_by_default(paths: RuntimePaths, reporter) -> None:
-    if klipper_tree.choose_by_default(paths.printer_data_root):
-        reporter.line(messages.VALVE_OIL_KLIPPER_DEFAULT)
+def _drop_klipper_choice(paths: RuntimePaths, reporter) -> None:
+    """Valve Oil's Klipper is the only Klipper once it is installed: the choice an earlier release saved goes."""
+    if klipper_tree.drop_choice(paths.printer_data_root) == "qidi":
+        reporter.line(messages.QIDI_KLIPPER_CHOICE_DROPPED)
+
+
+# What keeps an install from installing Valve Oil's Klipper (klipper_tree_refusal).
+TREE_REFUSAL_PACKAGE = "package"
+TREE_REFUSAL_FIRMWARE = "firmware"  # firmware with no module list, which a QIDI firmware update may move on from
+TREE_REFUSAL_MODULES = "modules"
+TREE_REFUSAL_FOREIGN = "foreign"
+TREE_REFUSAL_UNIT = "unit"
+
+
+def klipper_tree_refusal(paths: RuntimePaths, manifest: Manifest, environ: dict[str, str], reporter, *,
+                         publish: bool = True) -> tuple[str, str] | None:
+    """What keeps an install or update from installing Valve Oil's Klipper here, as (one of the TREE_REFUSAL_ codes,
+    why), or None. Valve Oil's Klipper is the only Klipper an installed printer runs, so the install refuses before it
+    changes anything. Where QIDI's compiled modules differ, the modules report and its issue link come first (publish),
+    as the install's tree step gave them."""
+    spec = manifest.system_optimizations
+    if spec is None or not _system_root_allowed(paths=paths, environ=environ):
+        return None
+    root = _system_root(environ)
+    try:
+        state, tree, why = _klipper_tree_plan(paths, spec, root, manifest)
+    except InstallerError as exc:
+        return TREE_REFUSAL_PACKAGE, getattr(exc, "message", str(exc))
+    if publish:
+        _publish_klipper_modules_report(paths, spec, root, manifest, why, tree, reporter)
+    if state == "missing":
+        return TREE_REFUSAL_PACKAGE, why
+    if why == KLIPPER_MODULES_CHANGED:
+        return TREE_REFUSAL_MODULES, why
+    if why:
+        return TREE_REFUSAL_FIRMWARE, why
+    if state == klipper_tree.FOREIGN:
+        return TREE_REFUSAL_FOREIGN, f"{klipper_tree.TREE_ROOT} exists and isn't Valve Oil's Klipper. Move it away first."
+    if not _klipper_unit_recognized(root):
+        return TREE_REFUSAL_UNIT, klipper_tree.UNIT_UNRECOGNIZED
+    return None
 
 
 def _klipper_tree_plan(paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path,
@@ -1493,15 +1536,15 @@ def _klipper_tree_plan(paths: RuntimePaths, spec: SystemOptimizationsSpec, root:
     installed here ("missing" or "unsupported"), why. Raises KlipperTreeError on a package that can't make the tree."""
     source = klipper_tree.TREE_SOURCE
     if not (source / "klippy" / "klippy.py").is_file():
-        return "missing", None, "The package has no Valve Oil's Klipper; Klipper stays QIDI's."
+        return "missing", None, "The package has no Valve Oil's Klipper."
     found = detect_supported_firmware_best_effort(paths.firmware_manifest_path, manifest)
     if found is None:
-        return "unsupported", None, "Valve Oil's Klipper needs a QIDI firmware Valve Oil supports; Klipper stays QIDI's."
+        return "unsupported", None, "Valve Oil's Klipper needs a QIDI firmware Valve Oil supports."
     printer, firmware = found
     pins = spec.klipper_tree.modules_for(firmware)
     if pins is None:
         return "unsupported", None, (f"Valve Oil's Klipper isn't checked with QIDI's Klipper modules of firmware "
-                                     f"{printer.soc_version(firmware)} yet; Klipper stays QIDI's.")
+                                     f"{printer.soc_version(firmware)} yet.")
     destination = _map_path(root, klipper_tree.TREE_ROOT)
     _reject_parent_symlink_path(destination, root=root)
     qidi_klippy = _map_path(root, klipper_tree.QIDI_KLIPPY)
@@ -1532,8 +1575,12 @@ def _restore_klipper_tree(preimage: dict[str, Any], *, root: Path) -> None:
             if destination.exists() or destination.is_symlink():
                 klipper_tree.remove(destination, removing)
             previous.rename(destination)
-        elif destination.exists() or destination.is_symlink():
+            return
+        if destination.exists() or destination.is_symlink():
             klipper_tree.remove(destination, removing)
+        # An update's replaced tree, which a power cut after its transaction was saved can leave with nothing naming it.
+        if klipper_tree.read_marker(previous) is not None:
+            klipper_tree.remove(previous, removing)
     except klipper_tree.KlipperTreeError as exc:
         raise SystemOptimizationRecoveryError(exc.message) from exc
 
@@ -2592,6 +2639,7 @@ def apply_system_optimizations(
     urlopen=urllib.request.urlopen,
     restart_units: tuple[str, ...] = (),
     commit: Callable[[dict[str, Any]], None] = lambda ledger: None,
+    before_commit: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Apply the package's host changes. block_qidi_updates decides whether a reviewed touchscreen app is patched to
     refuse QIDI firmware packages and hide QIDI's online update, or keeps only the firmware-version notice fix. Valve
@@ -2600,7 +2648,9 @@ def apply_system_optimizations(
     The host journal names every change this transaction made until `commit` has saved the ledger returned, so a power
     cut before then rolls the whole transaction back at the next run (_recover_pending_host_journal), and one after it
     finds the ledger saved and only clears the journal. `commit` writes the ledger durably, or raises, which rolls the
-    transaction back."""
+    transaction back. `before_commit` runs with every change made and the services restarted, before the ledger is
+    saved; when it raises, the transaction rolls back too, as for an install restarting a Klipper that wasn't running
+    normally on what it installed (runner._restart_halted_klipper)."""
     root = _system_root(environ)
     sudo_password = _sudo_password(
         reporter=reporter, input_stream=input_stream, environ=environ, run=run
@@ -2650,53 +2700,7 @@ def apply_system_optimizations(
         # host starts with the host journal, which drops what was kept; before it an operation writes only to new
         # staging and backup paths, and the retirements below drop it themselves.
         file_digest.begin()
-        # A VO screen an earlier install put in where this touchscreen can't show it is taken back as uninstall
-        # would: in reverse order, so a unit goes before the files it runs.
-        retiring = [operation_id for operation_id in reversed(selected_ids)
-                    if operation_id in restore_preimages and _left_to_qidi(operation_id, root)]
-        if retiring:
-            # Retirement is outside rollback, so the changes before it must restart cleanly first.
-            restarts.flush()
-        for operation_id in retiring:
-            started_at = _now()
-            guarded = GUARDED_FILE_PATCHES[operation_id]
-            if _guarded_file_has_drift(operation_id, spec, root, restore_preimages, ledger.get("outcomes", {})):
-                # An edited file is kept for uninstall to judge, but its unit no longer runs.
-                if guarded.service_unit:
-                    if not _service_state_is_disabled(_service_state(guarded.service_unit, root=root, run=run)):
-                        folders = _unit_link_folders(guarded.service_unit, root)
-                        run_sudo_ignore_failure(
-                            printer_disruption.systemctl(paths, "disable", "--now", "--no-reload", guarded.service_unit),
-                            run=run, password=sudo_password or "")
-                        _flush_unit_links(folders, root=root, sudo_password=sudo_password, run=run)
-                        restarts.reload_units()
-                    restarts.unit_removed(guarded.service_unit)
-                if operation_id == vo_screen_service.UNIT_OPERATION:
-                    # A kept VO screen unit can still start, so QIDI's app is the one chosen.
-                    touchscreen.write_choice(paths.printer_data_root, touchscreen.QIDI, "install")
-                reporter.line(f"{guarded.label} was modified after install and was preserved.")
-                continue
-            _retire_fluidd_bundle_patch(
-                operation_id, paths=paths, spec=spec, root=root, sudo_password=sudo_password, run=run,
-                restore_preimages=restore_preimages, outcomes=ledger.get("outcomes", {}), restarts=restarts,
-            )
-            actions.append(
-                _action_record(
-                    operation_id=operation_id,
-                    status="retired",
-                    started_at=started_at,
-                    preimage=None,
-                    desired=_desired(operation_id, spec),
-                    postflight={"path": guarded.file(spec)},
-                    source=source,
-                    reconciled=source in {"auto_update_child", "auto_update_reconcile"},
-                )
-            )
-            applied_any = True
-            file_digest.forget()
         for operation_id in selected_ids:
-            if operation_id in retiring:
-                continue
             started_at = _now()
             guarded = GUARDED_FILE_PATCHES.get(operation_id)
             # The SHA-256 of a file whose record is another Valve Oil build's, taken back as Valve Oil's below. Its
@@ -2797,9 +2801,8 @@ def apply_system_optimizations(
                                      *filaments_service.NEEDS_PROGRAM,
                                      *vo_screen_service.NEEDS_PROGRAM)},
             }.get(operation_id)
-            if (env_ready is not None and not env_ready()) or _left_to_qidi(operation_id, root):
-                # Never point Moonraker or Klipper at packages or a module that aren't in place, and never install a
-                # VO screen that can't draw.
+            if env_ready is not None and not env_ready():
+                # Never point Moonraker or Klipper at packages or a module that aren't in place.
                 actions.append(
                     _action_record(
                         operation_id=operation_id,
@@ -2985,10 +2988,10 @@ def apply_system_optimizations(
                 if why:
                     reporter.line(why)
                 elif state == klipper_tree.FOREIGN:
-                    reporter.line(f"{klipper_tree.TREE_ROOT} already exists and was preserved; Klipper stays QIDI's.")
+                    reporter.line(f"{klipper_tree.TREE_ROOT} already exists and was preserved.")
                 _publish_klipper_modules_report(paths, spec, root, manifest, why, tree, reporter)
                 if state == klipper_tree.CURRENT:
-                    _choose_valve_oil_klipper_by_default(paths, reporter)
+                    _drop_klipper_choice(paths, reporter)
                 if state in {"missing", "unsupported", klipper_tree.FOREIGN, klipper_tree.CURRENT}:
                     if state == klipper_tree.CURRENT and operation_id in restore_preimages:
                         continue
@@ -3036,14 +3039,18 @@ def apply_system_optimizations(
                     preimage=preimage,
                     preimages=current_preimages,
                 )
+                # The launcher starts only this tree, so its files are on storage before it takes the tree's name, and
+                # the name before anything that relies on it.
+                os.sync()
                 if state == klipper_tree.OUTDATED:
                     destination.rename(previous)
                 staging.rename(destination)
+                fsync_directory(destination.parent)
                 if klipper_tree.state(destination, tree) != klipper_tree.CURRENT:
                     raise SystemOptimizationError("Valve Oil's Klipper failed postflight.")
-                _choose_valve_oil_klipper_by_default(paths, reporter)
-                # An install restarts Klipper when it ends; a reconcile starts the new tree now, if it is the one chosen.
-                if source == "auto_update_reconcile" and klipper_tree.choice(paths.printer_data_root) == "valve_oil":
+                _drop_klipper_choice(paths, reporter)
+                # An install restarts Klipper when it ends; a reconcile starts the new tree now.
+                if source == "auto_update_reconcile":
                     restarts.request(KLIPPER_SERVICE)
                 actions.append(
                     _action_record(
@@ -3487,6 +3494,8 @@ def apply_system_optimizations(
             _write_host_journal(paths, operation_id=last_id, transaction_id=transaction_id, phase="apply",
                                 preimage=current_preimages[last_id], preimages=current_preimages,
                                 ledger_sha256=_ledger_digest(result))
+        if before_commit is not None:
+            before_commit()
         commit(result)
     except BaseException as exc:
         file_digest.end()
@@ -3894,12 +3903,6 @@ def _left_to_qidi(operation_id: str, root: Path) -> str | None:
                         vo_screen_service.BACKLIGHT_RULE_OPERATION):
         return vo_screen_service.unsupported_reason(str(_map_path(root, update_screen.FRAMEBUFFER)))
     return None
-
-
-def vo_screen_left_to_qidi(root: Path) -> str | None:
-    """Why QIDI's touchscreen app stays in place of the VO screen on the host at `root`; None when the VO screen goes
-    in."""
-    return _left_to_qidi(vo_screen_service.UNIT_OPERATION, root)
 
 
 def _capture_gifs_preimage(*, paths: RuntimePaths, spec: SystemOptimizationsSpec, root: Path) -> dict[str, Any]:
@@ -4709,12 +4712,13 @@ class _ServiceRestarts:
         if MOONRAKER_SERVICE in pending:
             # QIDI's touchscreen app reports "Printer service failed to start" after about 50 s
             # without Moonraker and keeps showing it until the app restarts; the VO screen reconnects the same way.
-            for unit in touchscreen.UNITS:
+            # The fallback screen doesn't use Moonraker.
+            for unit in (touchscreen.VO_SCREEN, touchscreen.QIDI_APP):
                 pending.setdefault(unit, False)
         touchscreen_done = False
         for service in sorted(pending, key=_restart_rank):
             if service in touchscreen.UNITS:
-                # Both apps restart as one step, on the app the operator chose.
+                # The touchscreen's units restart as one step, on the app that should be on the screen.
                 if not touchscreen_done:
                     touchscreen_done = True
                     self._restart_touchscreen({unit: pending[unit] for unit in touchscreen.UNITS if unit in pending})
@@ -4735,7 +4739,7 @@ class _ServiceRestarts:
                 raise SystemOptimizationError("Moonraker did not answer after its restart.")
 
     def _restart_touchscreen(self, requested: dict[str, bool]) -> None:
-        # The install holds the touchscreen app stopped and starts the chosen one when it ends (install_screen.py).
+        # The install holds the touchscreen app stopped and starts the right one when it ends (install_screen.py).
         if touchscreen_held():
             return
 
@@ -5251,6 +5255,7 @@ def _selected_operation_ids(spec: SystemOptimizationsSpec, policy: dict[str, Any
         webcam_id.OPERATION,
         wifi_wait.OPERATION,
         wifi_wait.RULE_OPERATION,
+        usb_tag_reader_access.OPERATION,
         *service_priority.SERVICES,
         *cpu_tuning.FILES,
         # Valve Oil's Klipper, then the launcher, then the drop-in that runs it; restoration removes them the other way.
@@ -5359,7 +5364,7 @@ def _desired(operation_id: str, spec: SystemOptimizationsSpec) -> dict[str, Any]
         moonraker_speedups.KLIPPER_PATH_OPERATION, moonraker_fixes.MQTT_OPERATION, moonraker_fixes.MODULE_OPERATION,
         moonraker_fixes.PATH_OPERATION, klipper_jinja_cache.MODULE_OPERATION, klipper_jinja_cache.PATH_OPERATION,
         restart_on_exit.MOONRAKER_OPERATION, restart_on_exit.KLIPPER_OPERATION,
-        webcam_id.OPERATION, wifi_wait.OPERATION, wifi_wait.RULE_OPERATION, *service_priority.SERVICES, *cpu_tuning.FILES, zram_swap.UNIT_OPERATION, cpu_governor.OPERATION,
+        webcam_id.OPERATION, wifi_wait.OPERATION, wifi_wait.RULE_OPERATION, usb_tag_reader_access.OPERATION, *service_priority.SERVICES, *cpu_tuning.FILES, zram_swap.UNIT_OPERATION, cpu_governor.OPERATION,
         adb_usb_only.OPERATION, sshd_limits.OPERATION, remote_screen.UNIT_OPERATION, remote_screen.SERVER_OPERATION,
         remote_screen.NGINX_OPERATION,
         addons_service.UNIT_OPERATION, addons_service.SERVER_OPERATION,
@@ -5850,6 +5855,7 @@ def _host_operation_ids(spec: SystemOptimizationsSpec) -> frozenset[str]:
             webcam_id.OPERATION,
             wifi_wait.OPERATION,
             wifi_wait.RULE_OPERATION,
+            usb_tag_reader_access.OPERATION,
             MOONRAKER_SPEEDUPS_OPERATION,
             moonraker_speedups.PATH_OPERATION,
             moonraker_speedups.KLIPPER_PATH_OPERATION,

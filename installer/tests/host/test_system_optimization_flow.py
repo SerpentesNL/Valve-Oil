@@ -39,7 +39,7 @@ from installer.runtime import klipper_chelper, klipper_tree, qidiclient_firmware
 from installer.runtime import klipper_jinja_cache, moonraker_fixes
 from installer.runtime import restart_on_exit
 from installer.runtime import webcam_id
-from installer.runtime import wifi_wait
+from installer.runtime import usb_tag_reader_access, wifi_wait
 from installer.runtime import service_priority
 from installer.runtime import zram_swap
 from installer.runtime import update_screen
@@ -72,6 +72,7 @@ from installer.runtime.system_optimizations import (
 )
 from installer.runtime.uninstall import run_uninstall
 from installer.tests.helpers import (
+    without_klipper_tree_refusal,
     EARLIER_AUTO_UPDATE_UNITS,
     FIXTURES_ROOT,
     REPO_ROOT,
@@ -108,6 +109,7 @@ def screen_routes(site: bytes) -> list[bytes]:
     return [line.strip() for line in site.split(b"\r\n") if b"screen" in line and b"location" in line]
 
 
+@without_klipper_tree_refusal
 class SystemOptimizationFlowTests(unittest.TestCase):
     def test_system_optimization_dry_run_install_and_uninstall_lifecycle(self):
         """One printer's host through its life. Each stage starts from what the one before left; a stage that fails is
@@ -277,6 +279,9 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertEqual((system_root / wifi_wait.RULE_FILE.lstrip("/")).read_text(encoding="utf-8"),
                              wifi_wait.RULE_CONTENT)
             self.assertNotIn(wifi_wait.UNIT, service_events)
+            # Klipper, as qidi, can open a USB tag reader plugged in from now on.
+            self.assertEqual((system_root / usb_tag_reader_access.RULE_FILE.lstrip("/")).read_text(encoding="utf-8"),
+                             usb_tag_reader_access.RULE_CONTENT)
             # Klipper gets the CPU before Moonraker, and both before the touchscreen app, each on its own CPUs.
             for operation, dropin in service_priority.FILES.items():
                 text = (system_root / dropin.lstrip("/")).read_text(encoding="utf-8")
@@ -419,7 +424,8 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertEqual(state.system_ledger["outcomes"][moonraker_speedups.PATH_OPERATION]["status"], "skipped")
             self.assertEqual(state.system_ledger["outcomes"][moonraker_speedups.KLIPPER_PATH_OPERATION]["status"], "skipped")
             # Valve Oil's Klipper isn't checked with QIDI's modules of this firmware, and this host has no QIDI
-            # klipper.service for the launcher's drop-in: Klipper stays QIDI's, and the install goes on.
+            # klipper.service for the launcher's drop-in. An install refuses (klipper_tree_refusal), which this test
+            # of the other host changes doesn't run; the host changes leave both alone.
             self.assertEqual(state.system_ledger["outcomes"][klipper_tree.OPERATION]["status"], "unsupported")
             self.assertEqual(state.system_ledger["outcomes"][klipper_tree.DROPIN_OPERATION]["status"], "unsupported")
             self.assertFalse((system_root / klipper_tree.TREE_ROOT.lstrip("/")).exists())
@@ -457,11 +463,11 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertEqual(reconciled["restore_preimages"][qidiclient_firmware_popup.OPERATION], qidiclient_preimage)
             # A later failure in a run that switches the touchscreen app between its forms rolls it back to the form it
             # had, and the next run switches it; QIDI's executable stays the one copy kept for uninstall. QIDI's app is
-            # the one on the screen here, and the VO screen isn't running, so the patch restarts QIDI's app.
-            system_printer_data = system_root / "home/qidi/printer_data"  # where the start checks read the choice
-            system_printer_data.mkdir(parents=True, exist_ok=True)
-            for printer_data in (paths.printer_data_root, system_printer_data):
-                touchscreen.write_choice(printer_data, "qidi", "install")
+            # the one on the screen here, as partway through an install before the VO screen is enabled, so the patch
+            # restarts QIDI's app.
+            enabled = system_root / touchscreen.check_program().ENABLED.lstrip("/")
+            enabled_target = os.readlink(enabled)
+            enabled.unlink()
             host_run(["systemctl", "stop", touchscreen.VO_SCREEN])
             host_run(["systemctl", "start", touchscreen.QIDI_APP])
 
@@ -494,8 +500,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 )
                 self.assertEqual(qidiclient.read_bytes(), after)
                 self.assertEqual(qidiclient_backups(), [Path(qidiclient_preimage["backup_path"])])
-            for printer_data in (paths.printer_data_root, system_printer_data):
-                touchscreen.remove_choice(printer_data)
+            enabled.symlink_to(enabled_target)
             host_run(["systemctl", "stop", touchscreen.QIDI_APP])
             host_run(["systemctl", "start", touchscreen.VO_SCREEN])
             # Runs that change none of them don't recommend another reboot.
@@ -788,6 +793,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertFalse((system_root / webcam_id.FILE.lstrip("/")).exists())
             self.assertFalse((system_root / wifi_wait.FILE.lstrip("/")).exists())
             self.assertFalse((system_root / wifi_wait.RULE_FILE.lstrip("/")).exists())
+            self.assertFalse((system_root / usb_tag_reader_access.RULE_FILE.lstrip("/")).exists())
             for dropin in (*service_priority.FILES.values(), *cpu_tuning.FILES.values()):
                 self.assertFalse((system_root / dropin.lstrip("/")).exists())
             # Zram swap, the CPU governor, and QIDI's AI detection turned off are optional OS optimizations, so declining
@@ -2352,14 +2358,15 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         # As before recovery: what the USB update's install found already made is left.
         self.assertIn("etc/systemd/system/vo-boot-animation.service", printer.host())
 
-    def test_q2_chooses_valve_oils_klipper_by_default(self):
-        """On the Q2, whose QIDI modules are pinned, Valve Oil's Klipper is installed and chosen where no choice was made,
-        as on the Plus 5, by installs and auto-update reconciles alike; QIDI's, once chosen, is kept."""
+    def test_q2_installs_valve_oils_klipper_and_drops_an_earlier_choice(self):
+        """On the Q2, whose QIDI modules are pinned, Valve Oil's Klipper is installed as on the Plus 5, by installs and
+        auto-update reconciles alike, and the choice of QIDI's Klipper an earlier release kept is dropped with a
+        message."""
         for source in ("yes_install", "auto_update_reconcile"):
             with self.subTest(source=source):
-                self._q2_default(source)
+                self._q2_install(source)
 
-    def _q2_default(self, source):
+    def _q2_install(self, source):
         manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
         self.assertIsNotNone(manifest.system_optimizations.klipper_tree.modules_for("q2-01.01.03.04"))
         printer_root = stock_printer_data(manifest, "q2-01.01.03.04", homing=b"# QIDI's homing.py\n")
@@ -2383,16 +2390,19 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             ledger = apply({"policy": {"system_optimizations": "disabled", "ai_detection": "unset"}}, output)
             self.assertTrue((tree / "klippy/klippy.py").is_file())
             choice = paths.printer_data_root / klipper_tree.CHOICE_FILE
-            self.assertEqual(json.loads(choice.read_text(encoding="utf-8")), {"use": "valve_oil", "source": "default"})
-            self.assertIn(messages.VALVE_OIL_KLIPPER_DEFAULT, output.getvalue())
+            self.assertFalse(choice.exists())
+            self.assertNotIn(messages.QIDI_KLIPPER_CHOICE_DROPPED, output.getvalue())
             choice.write_text('{"use": "qidi", "source": "ui"}\n', encoding="utf-8")
-            apply(ledger, io.StringIO())
-            self.assertEqual(klipper_tree.choice(paths.printer_data_root), "qidi")
+            output = io.StringIO()
+            apply(ledger, output)
+            self.assertFalse(choice.exists())
+            self.assertIn(messages.QIDI_KLIPPER_CHOICE_DROPPED, output.getvalue())
 
     def test_valve_oils_klipper_installs_beside_qidis_and_uninstall_removes_it(self):
         """Valve Oil's Klipper on a Plus 5 through its life: installed beside QIDI's ~/klipper, which nothing changes,
         with the launcher and the klipper.service drop-in that runs it; replaced by later packages; left as it is where
-        QIDI's modules or unit aren't the ones it was made for; removed by uninstall after the drop-in and launcher."""
+        QIDI's modules or unit aren't the ones it was made for, as an hourly reconcile can find them (an install refuses
+        first); removed by uninstall after the drop-in and launcher."""
         manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
         printer_root = stock_printer_data(manifest, "01.01.02.01", homing=b"# QIDI's homing.py\n")
         root = fake_system_root()
@@ -2466,11 +2476,11 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                     "printer": "plus5", "firmware": "01.01.02.01",
                     "soc": {"version": "01.01.02.01", "file": "QD_PLUS5_SOC_01.01.02.01_Release_NA"}})
                 self.assertEqual(snapshot_tree(qidi), qidi_before)
-                # Klipper starts through the launcher. With no choice made, Valve Oil's Klipper is chosen, and runs
-                # from the restart that ends the install.
+                # Klipper starts through the launcher, which runs Valve Oil's Klipper from the restart that ends the
+                # install. Nothing chooses it.
                 choice = paths.printer_data_root / klipper_tree.CHOICE_FILE
-                self.assertEqual(json.loads(choice.read_text(encoding="utf-8")), {"use": "valve_oil", "source": "default"})
-                self.assertIn(messages.VALVE_OIL_KLIPPER_DEFAULT, output.getvalue())
+                self.assertFalse(choice.exists())
+                self.assertNotIn(messages.QIDI_KLIPPER_CHOICE_DROPPED, output.getvalue())
                 self.assertEqual(launcher.read_bytes(), klipper_tree.LAUNCHER_PAYLOAD.read_bytes())
                 self.assertEqual(dropin.read_text(encoding="utf-8"), klipper_tree.DROPIN_CONTENT)
                 self.assertEqual([ledger["outcomes"][operation]["status"] for operation in operations], ["applied"] * 3)
@@ -2479,17 +2489,14 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 installed = marker()
                 self.assertEqual(apply(ledger)["restore_preimages"], ledger["restore_preimages"])
                 self.assertEqual(marker(), installed)
-                # A choice made, QIDI's included, or one that can't be read, is left as it is.
-                for chosen in ('{"use": "qidi", "source": "ui"}\n', "not json"):
+                # An earlier release's choice goes: QIDI's, or one that can't be read, which ran QIDI's, with a message.
+                for chosen, dropped in (('{"use": "qidi", "source": "ui"}\n', True), ("not json", True),
+                                        ('{"use": "valve_oil", "source": "default"}\n', False)):
                     choice.write_text(chosen, encoding="utf-8")
                     output = io.StringIO()
                     apply(ledger, output=output)
-                    self.assertEqual(choice.read_text(encoding="utf-8"), chosen)
-                    self.assertNotIn(messages.VALVE_OIL_KLIPPER_DEFAULT, output.getvalue())
-                # An update to a package that chooses it by default chooses it where no choice was made.
-                choice.unlink()
-                apply(ledger)
-                self.assertEqual(klipper_tree.choice(paths.printer_data_root), "valve_oil")
+                    self.assertFalse(choice.exists())
+                    self.assertEqual(messages.QIDI_KLIPPER_CHOICE_DROPPED in output.getvalue(), dropped)
 
             with self.subTest("a later package replaces the tree; a failure puts the earlier one back"):
                 (source / "klippy/klippy.py").write_text("# a later klippy.py\n", encoding="utf-8")
@@ -2500,8 +2507,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 self.assertFalse(dropin.exists())
                 self.assertFalse(root.joinpath(klipper_tree.PREVIOUS.lstrip("/")).exists())
                 self.assertFalse(root.joinpath(klipper_tree.STAGING.lstrip("/")).exists())
-                # A reconcile starts the new tree when it is the operator's choice.
-                (paths.printer_data_root / klipper_tree.CHOICE_FILE).write_text('{"use": "valve_oil"}\n', encoding="utf-8")
+                # A reconcile starts the new tree.
                 restarted = []
 
                 def reconcile_run(command, **kwargs):
@@ -2577,12 +2583,11 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 self.assertEqual((tree / "klippy/extras/box_stepper.so").read_bytes(), box_stepper.read_bytes())
                 self.assertFalse((tree / "klippy/extras/heaters.cpython-39-aarch64-linux-gnu.so").exists())
                 self.assertFalse(report_path.exists())
-                # A unit QIDI changed leaves the drop-in in place but inactive, and it is active again once the unit is
-                # QIDI's again.
+                # A unit QIDI changed leaves the drop-in as it is, so Klipper still starts Valve Oil's.
                 unit_text = unit.read_text(encoding="utf-8")
                 unit.write_text(unit_text.replace("$KLIPPER_ARGS", "-u $KLIPPER_ARGS"), encoding="utf-8")
                 ledger = apply(ledger)
-                self.assertEqual(dropin.read_text(encoding="utf-8"), klipper_tree.DROPIN_INACTIVE)
+                self.assertEqual(dropin.read_text(encoding="utf-8"), klipper_tree.DROPIN_CONTENT)
                 unit.write_text(unit_text, encoding="utf-8")
                 ledger = apply(ledger)
                 self.assertEqual(dropin.read_text(encoding="utf-8"), klipper_tree.DROPIN_CONTENT)
@@ -2611,13 +2616,16 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                     managed_tree=ManagedTreeState(root="config/vo-macros", files=()), patch_ledger=(),
                     system_ledger=ledger,
                 )
+                # An update's replaced tree, left by a power cut after its transaction was saved, goes too.
+                previous = root / klipper_tree.PREVIOUS.lstrip("/")
+                shutil.copytree(tree, previous, symlinks=True)
                 with mock.patch.object(system_optimizations, "_write_host_journal", journal):
                     restore_system_optimizations(
                         paths=paths, manifest=manifest, state=state, reporter=PlainReporter(io.StringIO()),
                         input_stream=None, environ=env, include_optional=True, run=host_run, urlopen=moonraker_urlopen(),
                     )
                 self.assertEqual(restored, list(reversed(operations)))
-                self.assertFalse(tree.exists() or launcher.exists() or dropin.exists())
+                self.assertFalse(tree.exists() or previous.exists() or launcher.exists() or dropin.exists())
                 self.assertEqual(unit.read_text(encoding="utf-8"), unit_text)
                 # QIDI's files are as they were, besides the ones this test changed as QIDI's packages would.
                 changed = {"klippy/extras/box_stepper.so", "klippy/extras/qidi_legacy.so",
@@ -2697,6 +2705,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             for metadata in preimage.get("files", {}).values(): metadata.pop("sha256", None)
 
 
+@without_klipper_tree_refusal
 class BootFilesFlowTests(unittest.TestCase):
     """QIDI's Format External Storage unpacks dosfstools over /, replacing merged /usr's /sbin link with a directory;
     the printer then stops at the boot logo on its next start (boot_path.py)."""

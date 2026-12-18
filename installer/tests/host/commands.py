@@ -908,7 +908,7 @@ class HostCommands:
 
         path = self.root / "systemd" / f"{service}.json"
         if not path.exists():
-            if service == screen.VO_SCREEN:
+            if service in (screen.VO_SCREEN, screen.FALLBACK_UNIT):
                 return {"exists": True, "service": service, "enabled": "disabled", "active": "inactive"}
             return {"exists": True, "service": service, "enabled": "enabled", "active": "active"}
         state = json.loads(path.read_text(encoding="utf-8"))
@@ -994,7 +994,7 @@ class HostCommands:
                 self.write_service_state(service, state)
         elif verb in ("start", "stop"):
             service = units[-1]
-            if service == screen.VO_SCREEN and not (self.root / "etc/systemd/system" / service).exists():
+            if service in screen.UNIT_FILES and not (self.root / "etc/systemd/system" / service).exists():
                 return CompletedProcess(argv, 5, stdout="", stderr="")
             state = self.service_state(service)
             # Starting a unit that runs does nothing; one that doesn't runs its start checks first.

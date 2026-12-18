@@ -15,6 +15,13 @@ export function fmtEta(remainingSeconds: number | null | undefined): string {
   return dateTimeFormat({ hour: 'numeric', minute: '2-digit' }).format(Date.now() + remainingSeconds * 1000)
 }
 
+/** A whole hour of the day in the printer's clock: 10 PM on a 12-hour clock, 22:00 on a 24-hour one. */
+export function fmtHour(hour: number): string {
+  const at = new Date(2000, 0, 1, hour)
+  const twelve = /^h1[12]$/.test(dateTimeFormat({ hour: 'numeric' }).resolvedOptions().hourCycle ?? '')
+  return dateTimeFormat(twelve ? { hour: 'numeric' } : { hour: '2-digit', minute: '2-digit' }).format(at)
+}
+
 /** A date and time from epoch milliseconds, in the locale's medium date and short time. */
 export const fmtDateTime = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
 /** A time from epoch milliseconds, in the locale's short time. */

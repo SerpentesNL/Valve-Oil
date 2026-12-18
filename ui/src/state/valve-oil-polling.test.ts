@@ -80,7 +80,7 @@ it('reads the status once for Settings and About, and polls only screens that sh
   expect(p.count('GET /status')).toBe(3)
 })
 
-it('polls Settings → Klipper every 30 s and when a print starts or ends, the Updates screen every 10 s', async () => {
+it('polls Settings → Touchscreen every 30 s and when a print starts or ends, the Updates screen every 10 s', async () => {
   const p = await page()
   p.vo.startValveOilStatus()
   await vi.advanceTimersByTimeAsync(0)

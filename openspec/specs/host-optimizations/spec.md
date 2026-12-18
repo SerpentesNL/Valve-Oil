@@ -65,7 +65,7 @@ Every install and update SHALL apply the host OS optimizations without asking th
 - **THEN** every change in the operation is in place before any service restarts, and each changed service restarts once
 - **AND** adding or removing package services reloads systemd once, before those restarts, rather than once per service
 - **AND** a failed restart that a change requires fails the operation like any other host-operation failure
-- **AND** after restarting Moonraker, the installer waits a bounded time for Moonraker to answer and then restarts the touchscreen app the operator chose, so the app does not keep showing a Moonraker outage
+- **AND** after restarting Moonraker, the installer waits a bounded time for Moonraker to answer and then restarts the VO screen, or QIDI's app on a printer without it, so the app does not keep showing a Moonraker outage
 - **AND** a Klipper restart already pending for source activation stands in for the host change's own Klipper restart
 - **AND** a step that rollback cannot undo, such as retiring QIDI bundle patches once the package Fluidd is served, runs only after the restarts before it succeed
 

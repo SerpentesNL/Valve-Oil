@@ -1,13 +1,10 @@
 // Ported from the Valve Oil Fluidd fork, src/util/__tests__/vo-status.spec.ts at qidi@6405679. Unchanged but for the vitest imports
-// (the fork's tests use globals), and the klipper block's, Check now's, and the touchscreen's tests at the end, which the
-// fork doesn't have.
+// (the fork's tests use globals), and Check now's and the touchscreen's tests at the end, which the fork doesn't have.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   parseVoCheckNowAnswer,
-  parseVoKlipperAnswer,
   parseVoStatus,
   parseVoStatusJob,
-  voKlipperState,
   voIssueUrlValid,
   voSentence,
   voStatusApiBase,
@@ -166,7 +163,6 @@ describe('parseVoStatus', () => {
       update_now: null,
       uninstall: null,
       support_issue_url: null,
-      klipper: null,
       screen: null
     })
   })
@@ -846,49 +842,6 @@ describe('voStatusRequest', () => {
   })
 })
 
-describe('klipper', () => {
-  const klipper = {
-    available: true,
-    unavailable_reason: null,
-    selected: 'qidi',
-    running: 'qidi',
-    fallback_reason: null,
-    version: 'v0.14.0-vo1',
-    restart_error: null,
-    switch: { to: 'valve_oil', allowed: true, blocked_by: [] }
-  }
-
-  it('is missing from a service without it, or with a choice this page does not know', () => {
-    expect(parseVoStatus(base)?.klipper).toBeNull()
-    expect(parseVoStatus({ ...base, klipper: { ...klipper, selected: 'upstream' } })?.klipper).toBeNull()
-  })
-
-  it('says off, on, fallen back, starting, or leaving', () => {
-    const state = (changes: object) => voKlipperState(parseVoStatus({ ...base, klipper: { ...klipper, ...changes } })!.klipper!)
-
-    expect(state({})).toBe('off')
-    expect(state({ selected: 'valve_oil', running: 'valve_oil' })).toBe('on')
-    expect(state({ selected: 'valve_oil', running: 'qidi', fallback_reason: "Valve Oil's Klipper didn't become ready" })).toBe('fallback')
-    expect(state({ selected: 'valve_oil', running: null })).toBe('starting')
-    expect(state({ running: 'upstream' })).toBe('starting')
-    expect(state({ running: 'valve_oil' })).toBe('leaving')
-  })
-
-  it('never allows a switch the printer gave reasons against, and works out where it goes', () => {
-    const parsed = parseVoStatus({
-      ...base,
-      klipper: { ...klipper, selected: 'valve_oil', switch: { allowed: true, blocked_by: [printing, { message: 'no code' }] } }
-    })?.klipper
-
-    expect(parsed?.switch).toEqual({ to: 'qidi', allowed: false, blocked_by: [printing] })
-  })
-
-  it("reads a switch's answer", () => {
-    expect(parseVoKlipperAnswer({ klipper: { ...klipper, selected: 'valve_oil', running: null } })).toMatchObject({ selected: 'valve_oil', running: null })
-    expect(parseVoKlipperAnswer({ job: {} })).toBeNull()
-  })
-})
-
 describe('check now', () => {
   const checkNow = { allowed: true, blocked_by: [], last: null }
   const running = { code: 'check_running', message: 'an update check is running' }
@@ -934,35 +887,41 @@ describe('check now', () => {
 
 describe('touchscreen', () => {
   const screen = {
-    selected: 'valve_oil',
     installed: true,
     running: 'valve_oil',
     fallback: null,
-    switch: { to: 'qidi', allowed: true, blocked_by: [] }
+    retry: { allowed: true, blocked_by: [] }
   }
   const job = (state: string) => ({ id: 'screen-1', kind: 'screen', state, started_at: '2026-11-11T08:30:00Z', finished_at: null, log: [] })
 
-  it('is missing from a service without it, or with a choice this page does not know', () => {
+  it('is missing from a service without it', () => {
     expect(parseVoStatus(base)?.screen).toBeNull()
-    expect(parseVoStatus({ ...base, screen: { ...screen, selected: 'fluidd' } })?.screen).toBeNull()
+    expect(parseVoStatus({ ...base, screen: { running: 'valve_oil' } })?.screen).toBeNull()
   })
 
-  it('reads a fallback with its reason and last error, and never allows a switch the printer gave reasons against', () => {
+  it('reads what runs, and nothing for an app this page does not know', () => {
+    expect(parseVoStatus({ ...base, screen })?.screen).toEqual(screen)
+    expect(parseVoStatus({ ...base, screen: { ...screen, installed: false, running: 'qidi' } })?.screen?.running).toBe('qidi')
+    expect(parseVoStatus({ ...base, screen: { ...screen, running: 'fluidd' } })?.screen?.running).toBeNull()
+  })
+
+  it('reads a fallback with its reason and last error, and never allows a retry the printer gave reasons against', () => {
     const parsed = parseVoStatus({
       ...base,
       screen: {
         ...screen,
-        running: 'qidi',
+        running: 'fallback',
         fallback: { reason: 'unsupported_panel', error: 'the panel is 1024x600', at: '2026-11-11T08:00:00Z' },
-        switch: { to: 'valve_oil', allowed: true, blocked_by: [printing, { message: 'no code' }] }
+        retry: { allowed: true, blocked_by: [printing, { message: 'no code' }] }
       }
     })?.screen
 
+    expect(parsed?.running).toBe('fallback')
     expect(parsed?.fallback).toEqual({ reason: 'unsupported_panel', error: 'the panel is 1024x600', at: '2026-11-11T08:00:00Z' })
-    expect(parsed?.switch).toEqual({ to: 'valve_oil', allowed: false, blocked_by: [printing] })
+    expect(parsed?.retry).toEqual({ allowed: false, blocked_by: [printing] })
   })
 
-  it('takes a running switch for neither an update nor the printer being busy', () => {
+  it('takes a running retry for neither an update nor the printer being busy', () => {
     const status = parseVoStatus({ ...base, busy: true, job: job('running') })!
     expect(status.job?.kind).toBe('screen')
     expect(status.busy).toBe(false)

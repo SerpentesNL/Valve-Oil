@@ -10,9 +10,8 @@
 //
 // Kept free of Vue and the store: Valve Oil UI ports this file and its spec.
 //
-// Valve Oil UI: the status's klipper block (which Klipper runs, and switching between QIDI's and Valve Oil's), and
-// check.running and check_now (Check now), and the screen block (which app owns the touchscreen, QIDI's or the VO screen,
-// and switching between them), were added here first; the Fluidd fork doesn't have them.
+// Valve Oil UI: check.running and check_now (Check now), and the screen block (which app owns the touchscreen, QIDI's or
+// the VO screen, and switching between them), were added here first; the Fluidd fork doesn't have them.
 //
 // Valve Oil UI: the few texts this file writes itself, rather than passing on the printer's, are looked up with t()
 // when they're used. The service's own text (messages, step labels) is English and is shown as it arrives.
@@ -204,37 +203,6 @@ export interface VoStatusCheckNow extends VoStatusUpdateNow {
   last: VoCheckNowLast | null;
 }
 
-/** A Klipper tree: Valve Oil's (upstream Klipper with QIDI's changes, chosen by default where installed) or QIDI's. */
-export type VoKlipperTree = 'valve_oil' | 'qidi'
-
-export interface VoKlipperSwitch {
-  /** The Klipper a switch chooses: the one not chosen now. */
-  to: VoKlipperTree;
-  /** Whether POST api/klipper would switch to it now. */
-  allowed: boolean;
-  /** Every reason it wouldn't, read live (see VO_KLIPPER_SWITCH_BLOCKERS). */
-  blocked_by: VoStatusBlocker[];
-}
-
-/** Which Klipper runs, and switching between QIDI's and Valve Oil's. */
-export interface VoKlipper {
-  /** Valve Oil's Klipper is installed and can start. */
-  available: boolean;
-  /** Why it can't, as the printer says it ("not installed" when it isn't). */
-  unavailable_reason: string | null;
-  /** The operator's choice; QIDI's unless Valve Oil's was chosen. */
-  selected: VoKlipperTree;
-  /** null while Klipper starts, or when the printer can't tell. */
-  running: VoKlipperTree | null;
-  /** Why QIDI's runs although Valve Oil's is chosen. */
-  fallback_reason: string | null;
-  /** Valve Oil's Klipper's version. */
-  version: string | null;
-  /** The last switch's Klipper restart failed. */
-  restart_error: string | null;
-  switch: VoKlipperSwitch;
-}
-
 export interface VoStatus {
   updated_at: string | null;
   release: {
@@ -290,16 +258,14 @@ export interface VoStatus {
   uninstall: VoStatusUpdateNow | null;
   /** The prefilled support issue, for the support bundle to be attached to; null from a service without the bundle. */
   support_issue_url: string | null;
-  /** Which Klipper runs; null from a service without Valve Oil's Klipper. */
-  klipper: VoKlipper | null;
-  /** Which app owns the touchscreen; null from a service without the VO screen. */
+  /** What runs on the touchscreen; null from a service without the VO screen. */
   screen: VoScreen | null;
 }
 
-/** A touchscreen app: the VO screen, Valve Oil's own, or QIDI's. */
-export type VoScreenApp = 'valve_oil' | 'qidi'
+/** What runs on the touchscreen: the VO screen, the fallback screen that says it stopped, or QIDI's app. */
+export type VoScreenRunning = 'valve_oil' | 'fallback' | 'qidi'
 
-/** The VO screen kept failing this boot, or can't draw on this panel, so QIDI's app has the screen until the next boot. */
+/** The VO screen kept failing this boot, or can't draw on this panel, so the fallback screen is up until the next boot. */
 export interface VoScreenFallback {
   reason: 'failed' | 'unsupported_panel';
   /** The VO screen's last line in its log. */
@@ -307,21 +273,17 @@ export interface VoScreenFallback {
   at: string | null;
 }
 
-/** Which app owns the touchscreen, and switching between them (POST api/screen). */
+/** What runs on the touchscreen, and starting the VO screen again after it fell back (POST api/screen). */
 export interface VoScreen {
-  /** The operator's choice; the VO screen when none was made. */
-  selected: VoScreenApp;
-  /** The VO screen is installed on this printer. */
+  /** The VO screen is installed on this printer. QIDI's app runs only while it isn't, as partway through an install. */
   installed: boolean;
-  /** The app running now; null when neither runs. */
-  running: VoScreenApp | null;
-  /** Only while the VO screen is chosen. */
+  /** What runs now; null when nothing does. */
+  running: VoScreenRunning | null;
+  /** Why the fallback screen is up, while it is. */
   fallback: VoScreenFallback | null;
-  switch: {
-    /** The app a switch puts on the screen: the one not on it, or the VO screen again after it fell back. */
-    to: VoScreenApp;
+  retry: {
     allowed: boolean;
-    /** Every reason it wouldn't switch now (see VO_SCREEN_SWITCH_BLOCKERS). */
+    /** Every reason it wouldn't start the VO screen again now (see VO_SCREEN_RETRY_BLOCKERS). */
     blocked_by: VoStatusBlocker[];
   };
 }
@@ -511,44 +473,10 @@ const printing = (): VoStatusBlocker => ({ code: 'printing', message: t('updates
 const FIRMWARE_STEPS: readonly string[] = ['stage', 'closed_loop', 'stop_services', 'soc', 'update_folder', 'finish', 'resume']
 
 /**
- * The reasons the printer gives for refusing a Klipper switch that are shown in plain words; any other is shown as the
- * printer says it, as recovery_required and valve_oil_unavailable are, whose messages say what to do.
+ * The reasons the printer gives for refusing to start the VO screen again that are shown in plain words; any other is
+ * shown as the printer says it, as recovery_required is, whose message says what to run.
  */
-export const VO_KLIPPER_SWITCH_BLOCKERS: readonly string[] = [
-  'printing',
-  'printer_state_unknown',
-  'run_in_progress',
-  'installer_busy',
-  'firmware_update_pending'
-]
-
-/**
- * What the Klipper switch shows first:
- * - off: QIDI's Klipper is chosen and runs (the default);
- * - on: Valve Oil's Klipper is chosen and runs;
- * - fallback: Valve Oil's is chosen, but QIDI's runs, for fallback_reason;
- * - starting: Klipper is starting, so which runs isn't known yet;
- * - leaving: QIDI's is chosen, but Valve Oil's still runs, until Klipper restarts.
- */
-export type VoKlipperState = 'off' | 'on' | 'fallback' | 'starting' | 'leaving'
-
-export const voKlipperState = (klipper: VoKlipper): VoKlipperState => {
-  if (klipper.running == null) {
-    return 'starting'
-  }
-
-  if (klipper.selected === 'valve_oil') {
-    return klipper.running === 'valve_oil' ? 'on' : 'fallback'
-  }
-
-  return klipper.running === 'qidi' ? 'off' : 'leaving'
-}
-
-/**
- * The reasons the printer gives for refusing a touchscreen switch that are shown in plain words; any other is shown as
- * the printer says it, as recovery_required is, whose message says what to run.
- */
-export const VO_SCREEN_SWITCH_BLOCKERS: readonly string[] = [
+export const VO_SCREEN_RETRY_BLOCKERS: readonly string[] = [
   'printing',
   'printer_state_unknown',
   'run_in_progress',
@@ -721,56 +649,20 @@ const parsePending = (value: Record<string, unknown>): VoStatusPending | null =>
   }
 }
 
-const KLIPPER_TREES: readonly string[] = ['valve_oil', 'qidi']
-
-const klipperTree = (value: unknown): VoKlipperTree | null => KLIPPER_TREES.includes(value as string) ? value as VoKlipperTree : null
-
-const parseKlipper = (value: unknown): VoKlipper | null => {
-  const selected = isRecord(value) ? klipperTree(value.selected) : null
-
-  if (!isRecord(value) || selected == null) {
-    return null
-  }
-
-  const change = record(value.switch)
-  const blockedBy = parseBlockers(change.blocked_by)
-
-  return {
-    available: value.available === true,
-    unavailable_reason: optionalText(value.unavailable_reason),
-    selected,
-    running: klipperTree(value.running),
-    fallback_reason: optionalText(value.fallback_reason),
-    version: optionalText(value.version),
-    restart_error: optionalText(value.restart_error),
-    switch: {
-      to: klipperTree(change.to) ?? (selected === 'valve_oil' ? 'qidi' : 'valve_oil'),
-      // A refusal with reasons is never allowed, whatever else it says.
-      allowed: change.allowed === true && blockedBy.length === 0,
-      blocked_by: blockedBy
-    }
-  }
-}
-
-const SCREEN_APPS: readonly string[] = ['valve_oil', 'qidi']
-
-const screenApp = (value: unknown): VoScreenApp | null => SCREEN_APPS.includes(value as string) ? value as VoScreenApp : null
+const SCREEN_RUNNING: readonly string[] = ['valve_oil', 'fallback', 'qidi']
 
 const parseScreen = (value: unknown): VoScreen | null => {
-  const selected = isRecord(value) ? screenApp(value.selected) : null
-
-  if (!isRecord(value) || selected == null) {
+  if (!isRecord(value) || typeof value.installed !== 'boolean') {
     return null
   }
 
-  const change = record(value.switch)
-  const blockedBy = parseBlockers(change.blocked_by)
+  const retry = record(value.retry)
+  const blockedBy = parseBlockers(retry.blocked_by)
   const fallback = isRecord(value.fallback) ? value.fallback : null
 
   return {
-    selected,
-    installed: value.installed === true,
-    running: screenApp(value.running),
+    installed: value.installed,
+    running: SCREEN_RUNNING.includes(value.running as string) ? value.running as VoScreenRunning : null,
     fallback: fallback
       ? {
           reason: fallback.reason === 'unsupported_panel' ? 'unsupported_panel' : 'failed',
@@ -778,20 +670,13 @@ const parseScreen = (value: unknown): VoScreen | null => {
           at: optionalText(fallback.at)
         }
       : null,
-    switch: {
-      to: screenApp(change.to) ?? (selected === 'valve_oil' ? 'qidi' : 'valve_oil'),
-      allowed: change.allowed === true && blockedBy.length === 0,
+    retry: {
+      // A refusal with reasons is never allowed, whatever else it says.
+      allowed: retry.allowed === true && blockedBy.length === 0,
       blocked_by: blockedBy
     }
   }
 }
-
-/** Reads the Klipper block a POST api/klipper answers with. */
-export const parseVoKlipperAnswer = (value: unknown): VoKlipper | null => (
-  isRecord(value)
-    ? parseKlipper(value.klipper)
-    : null
-)
 
 const parseUpdateNow = (value: unknown): VoStatusUpdateNow | null => (
   isRecord(value) && typeof value.allowed === 'boolean'
@@ -970,7 +855,6 @@ export const parseVoStatus = (value: unknown): VoStatus | null => {
     update_now: parseUpdateNow(value.update_now),
     uninstall: parseUpdateNow(value.uninstall),
     support_issue_url: voIssueUrlValid(support.issue_url) ? support.issue_url : null,
-    klipper: parseKlipper(value.klipper),
     screen: parseScreen(value.screen)
   }
 }
@@ -1293,7 +1177,7 @@ export const voStatusPollInterval = (status: VoStatus | null, reconnecting = fal
 
 export class VoStatusRequestError extends Error {
   readonly status: number
-  /** Why Update now or a Klipper switch was refused (409), as the printer listed it. */
+  /** Why Update now, Check now, Uninstall, or a touchscreen switch was refused (409), as the printer listed it. */
   readonly blockedBy: VoStatusBlocker[]
 
   constructor (status: number, message: string, blockedBy: VoStatusBlocker[] = []) {

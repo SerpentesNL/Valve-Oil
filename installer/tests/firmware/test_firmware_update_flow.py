@@ -763,18 +763,21 @@ class FirmwareUpdateTests(unittest.TestCase):
                 self.assertEqual((config / "box.cfg").read_bytes(), monitor.generate([str(box)], extras).encode())
                 self.assertIn("box.cfg lists the 1 USB Box connected.", output.getvalue())
 
-    def test_the_chosen_app_stops_for_the_update_and_comes_back_after_it(self):
-        # With the VO screen installed, the app chosen is the one the update stops before drawing its screen, and the
-        # one it starts when it ends; the other isn't started, though the new firmware's package may start or restart
-        # QIDI's app. The choice is kept.
-        for chosen, unit, other in ((touchscreen.VALVE_OIL, touchscreen.VO_SCREEN, touchscreen.QIDI_APP),
-                                    (touchscreen.QIDI, touchscreen.QIDI_APP, touchscreen.VO_SCREEN)):
-            with self.subTest(chosen=chosen):
+    def test_the_app_on_the_screen_stops_for_the_update_and_comes_back_after_it(self):
+        # With the VO screen installed, the VO screen, or the fallback screen while it has fallen back, is what the
+        # update stops before drawing its screen and starts when it ends. QIDI's app isn't started, though the new
+        # firmware's package may start or restart it.
+        for unit in (touchscreen.VO_SCREEN, touchscreen.FALLBACK_UNIT):
+            with self.subTest(unit=unit):
                 printer = Printer(firmware="01.01.06.03", mainboard="02.01.01.11")
-                root = temp_path(f"firmware-update-vo-screen-{chosen}")
-                fake_vo_screen(root, choice=chosen)
-                touchscreen.write_choice(printer.paths.printer_data_root, chosen, "install")
-                printer.services.update({unit: "active", other: "inactive"})
+                root = temp_path(f"firmware-update-vo-screen-{unit}")
+                fake_vo_screen(root)
+                if unit == touchscreen.FALLBACK_UNIT:
+                    record = root / touchscreen.FALLBACK_FILE.lstrip("/")
+                    record.parent.mkdir(parents=True, exist_ok=True)
+                    record.write_text('{"reason": "failed"}\n')
+                others = [other for other in touchscreen.UNITS if other != unit]
+                printer.services.update({unit: "active", **{other: "inactive" for other in others}})
                 with patch.object(touchscreen, "system_root", return_value=root):
                     result = printer.start(input_stream=io.StringIO(""))
                 self.assertEqual(result.state, firmware_update.SUCCEEDED, printer.output.getvalue())
@@ -783,9 +786,8 @@ class FirmwareUpdateTests(unittest.TestCase):
                 self.assertEqual(moves[0], ("stop", unit))
                 self.assertEqual(moves[1][0], "screen")
                 self.assertEqual(moves[-1], ("start", unit))
-                self.assertNotIn(("start", other), moves)
-                self.assertEqual((printer.services[unit], printer.services[other]), ("active", "inactive"))
-                self.assertEqual(touchscreen.read_choice(printer.paths.printer_data_root), chosen)
+                self.assertFalse(any(("start", other) in moves for other in others))
+                self.assertEqual([printer.services[name] for name in (unit, *others)], ["active", "inactive", "inactive"])
 
     def test_update_from_a_mainboard_the_new_klipper_cannot_use_flashes_it_before_klipper_starts(self):
         printer = Printer(firmware="01.01.06.03", mainboard="02.01.01.11")
@@ -839,20 +841,15 @@ class FirmwareUpdateTests(unittest.TestCase):
         # The result was reported to the session that started it.
         self.assertIsNone(firmware_update.report_or_attach(paths=printer.paths, reporter=printer.reporter, environ={}))
 
-    def test_valve_oils_klipper_is_started_again_once_the_update_no_longer_holds_it(self):
-        # Valve Oil's launcher starts QIDI's Klipper while the update's record exists, and the install's own restart
-        # comes before the record goes, so a printer whose operator chose Valve Oil's Klipper was left on QIDI's
-        # after an automatic update (Max 4 01.01.07.01 to 01.01.07.02, 2026-11-25).
-        for selected, code, restarts in (("valve_oil", "firmware_update_pending", 1), ("qidi", "not_selected", 0),
-                                         ("valve_oil", "selected", 0)):
-            with self.subTest(selected=selected, code=code):
-                printer = Printer()
-                (printer.paths.printer_data_root / klipper_tree.STATUS_FILE).write_text(json.dumps(
-                    {"selected": selected, "code": code, "running": "qidi" if code != "selected" else "valve_oil"}))
-                self.assertEqual(printer.start().state, firmware_update.SUCCEEDED, printer.output.getvalue())
-                self.assertEqual(printer.events.count(("klipper-service-restart",)), restarts)
-                if restarts:
-                    self.assertFalse(firmware_update.record_path(printer.paths).exists())
+    def test_the_update_leaves_klipper_to_the_installs_own_restart(self):
+        # Valve Oil's launcher runs Valve Oil's Klipper whatever the update's record says, so the update no longer
+        # restarts Klipper once the record goes, as it did while the launcher started QIDI's Klipper during an update.
+        printer = Printer()
+        (printer.paths.printer_data_root / klipper_tree.STATUS_FILE).write_text(json.dumps(
+            {"running": "valve_oil", "launch_id": "a", "attempts": 1, "problem": None, "problem_code": None}))
+        self.assertEqual(printer.start().state, firmware_update.SUCCEEDED, printer.output.getvalue())
+        self.assertEqual(printer.events.count(("klipper-service-restart",)), 0)
+        self.assertFalse(firmware_update.record_path(printer.paths).exists())
 
     def test_the_closed_loop_step_is_announced_only_when_the_package_changes_the_drivers(self):
         # 01.01.06.05 to 01.01.07.01 changes the drivers, so the step says what it does.

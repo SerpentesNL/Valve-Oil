@@ -1,7 +1,6 @@
 //! Reading the files other parts of Valve Oil write, as the Python service read them: a field is used only when it has
 //! the type it should, and text is cut to [`MAX_TEXT`] characters.
 
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -115,14 +114,6 @@ pub fn exists(path: &str) -> bool {
 /// Whether a file is there and not a link, as `path.is_file() and not path.is_symlink()`.
 pub fn plain_file(path: &Path) -> bool {
     path.is_file() && !path.is_symlink()
-}
-
-/// Remove a file, which may be missing already.
-pub fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 /// Write `text` to `path` whole through `.<name>.<pid>.tmp` beside it, made with `mode`, flushed, and renamed into

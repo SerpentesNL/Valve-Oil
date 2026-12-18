@@ -536,11 +536,13 @@ def _repairs_failed_update(paths: RuntimePaths, found, *, urlopen: UrlOpenFn) ->
 
     Only once, after an update's install (an automatic one or Update now's) failed or stopped without finishing, as a
     power cut stops it: what it left may be what halts Klipper, and an install over an existing installation repairs a
-    halted Klipper or puts every file back (runner._execute_install). A halt with any other cause, a Klipper shut down
-    or not answering, and a retry that failed too, are left to the operator."""
+    halted Klipper or puts every file back (runner._execute_install). The same goes for Valve Oil's Klipper failing to
+    start. A halt with any other cause, a Klipper shut down, as by a heater or board fault, or one not answering, and a
+    retry that failed too, are left to the operator."""
     from . import valve_oil_status
 
-    if [blocker.code for blocker in found.printer_blockers] != ["klipper_not_ready"]:
+    # Valve Oil's Klipper failing to start answers nothing, so its print state is unknown.
+    if [blocker.code for blocker in found.printer_blockers] not in (["klipper_not_ready"], ["printer_state_unknown"]):
         return False
     run = valve_oil_status.load_status(paths).run
     if run is None or run.kind not in ("automatic", "update_now") or run.step != "install":
@@ -548,7 +550,8 @@ def _repairs_failed_update(paths: RuntimePaths, found, *, urlopen: UrlOpenFn) ->
     if run.state != valve_oil_status.FAILED and not (run.state == valve_oil_status.RUNNING
                                                      and not valve_oil_status.run_active(run)):
         return False
-    return safety.klipper_halted(paths.moonraker_url, urlopen=urlopen)
+    return safety.klipper_halted(paths.moonraker_url, urlopen=urlopen, printer_data_root=paths.printer_data_root,
+                                 shut_down=False)
 
 
 def _skipped(reporter, found, checksum: str) -> AutoUpdateRunResult:

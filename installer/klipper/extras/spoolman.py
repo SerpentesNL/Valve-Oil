@@ -10,7 +10,8 @@
 # spool is left alone, as without this module.
 #
 # Spool tags: vo_box_rfid reports each of QIDI's slot reads with the hash of
-# the UID of the tag it accepted (USB Boxes on the Valve Oil Box firmware).
+# the UID of the tag it accepted (USB Boxes on the Valve Oil Box firmware),
+# and vo_usb_tag_reader each tag a USB reader applies to the external spool.
 # The tag last read in each slot, and the spool each tag belongs to, are
 # saved in vo_spoolman_tags. A spool given to a slot becomes its tag's spool.
 # A tag read into a slot gives the slot its spool; a tag with no spool yet
@@ -131,7 +132,7 @@ class Spoolman:
         if isinstance(saved.get("slots"), dict):
             for key, tag in saved["slots"].items():
                 slot = _slot_number(key)
-                if slot is not None and slot != EXTERNAL_SLOT and isinstance(tag, str):
+                if slot is not None and isinstance(tag, str):
                     slots[slot] = tag
         return links, slots
 
@@ -275,7 +276,7 @@ class Spoolman:
                 self.finding.pop(other, None)
                 self.requests.pop(other, None)
         asked = False
-        if (type(slot) is int and 0 <= slot < EXTERNAL_SLOT and isinstance(tag, str) and tag
+        if (type(slot) is int and 0 <= slot <= EXTERNAL_SLOT and isinstance(tag, str) and tag
                 and isinstance(uid, str) and 8 <= len(uid) <= 20 and not len(uid) % 2
                 and all(c in HEX_DIGITS for c in uid)):
             self.reads[slot] = (tag, uid, profile)
@@ -317,7 +318,7 @@ class Spoolman:
         return True
 
     def _apply_read(self, slot, tag):
-        if not isinstance(slot, int) or not 0 <= slot < EXTERNAL_SLOT:
+        if not isinstance(slot, int) or not 0 <= slot <= EXTERNAL_SLOT:
             return None
         spools = self.spools()
         links, slots = self.tags()
@@ -371,7 +372,7 @@ class Spoolman:
     def cmd_VO_SPOOLMAN_TAG(self, gcmd):
         """Moonraker's answer to FIND_TAG_METHOD: the spool Spoolman links
         the tag read in SLOT to, or SPOOL=0 for none."""
-        slot = gcmd.get_int("SLOT", minval=0, maxval=EXTERNAL_SLOT - 1)
+        slot = gcmd.get_int("SLOT", minval=0, maxval=EXTERNAL_SLOT)
         tag = gcmd.get("TAG").lower()
         spool = gcmd.get_int("SPOOL", 0, minval=0)
         finding = self.finding.get(slot)

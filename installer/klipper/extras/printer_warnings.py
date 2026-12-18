@@ -26,8 +26,8 @@
 # changes (or every PENDING_REREAD seconds, in case two quick writes looked
 # alike), so its warnings come and go without a Klipper restart.
 #
-# Also says when Valve Oil's Klipper is chosen but QIDI's runs, and why, from
-# vo_klipper (installer/klipper/extras/klipper_switch.py).
+# Also says when Valve Oil's Klipper no longer matches what was installed,
+# from vo_klipper (installer/klipper/extras/klipper_switch.py).
 #
 # Also says when a Box slot or the external spool holds a filament whose ID
 # isn't in the printer's filament list (QIDI firmware that publishes each
@@ -375,17 +375,16 @@ class PrinterWarnings:
         return warnings() if callable(warnings) else []
 
     def _klipper(self, eventtime):
-        switch = self.printer.lookup_object("vo_klipper", None)
-        reason = switch.fallback(eventtime) if switch is not None else None
-        if not reason:
+        status = self.printer.lookup_object("vo_klipper", None)
+        problem = status.problem(eventtime) if status is not None else None
+        if not problem:
             return []
         return [{
-            "id": "vo_klipper_fallback",
+            "id": "vo_klipper_changed",
             "level": "warning",
-            "title": "QIDI's Klipper is running instead of Valve Oil's.",
-            "message": reason.rstrip(". ") + ". Try Valve Oil's Klipper again,"
-                       " or go back to QIDI's, in Valve Oil's settings or with"
-                       " VO_KLIPPER USE=VALVE_OIL or VO_KLIPPER USE=QIDI.",
+            "title": "Valve Oil's Klipper doesn't match what was installed.",
+            "message": problem.rstrip(". ") + ". Install Valve Oil again to"
+                       " put it back.",
         }]
 
     def _refresh_pending(self, eventtime):

@@ -913,3 +913,21 @@ class CrealityCipherTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IdentTest(unittest.TestCase):
+    def test_another_readers_ident_names_the_tag_as_the_box_does(self):
+        """A tag's Spoolman spool is saved by tag_id, so a tag read on the USB reader must hash as it does in a Box
+        slot, or its spool would not follow it between them. ident_for builds the Box's select answer."""
+        for tag in (Tag("ntag"), Tag("classic")):
+            box = Reader(tag).select(None)["data"]
+            sak = box_rfid.tag_sak(box)
+            built = box_rfid.ident_for(tag.uid, sak)
+            self.assertEqual(built, box)
+            self.assertEqual(box_rfid.tag_id(built), box_rfid.tag_id(box))
+            self.assertEqual(box_rfid.uid_tail(built), box_rfid.uid_tail(box))
+            self.assertEqual(box_rfid.uid_bytes(built), tag.uid)
+        ten = box_rfid.ident_for(bytes(range(1, 11)), 0x00)
+        self.assertEqual(box_rfid.uid_bytes(ten), bytes(range(1, 11)))
+        self.assertEqual(box_rfid.tag_sak(ten), 0x00)
+        self.assertIsNone(box_rfid.ident_for(b"\x01\x02", 0x00))

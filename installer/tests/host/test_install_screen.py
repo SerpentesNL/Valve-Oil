@@ -358,7 +358,7 @@ class InstallScreenTests(unittest.TestCase):
         self.assertEqual(drawn, [True])
         self.assertEqual(self.host.services[TOUCHSCREEN], "active")
 
-    def test_the_watcher_starts_the_chosen_touchscreen_app_after_an_installer_that_did_not(self):
+    def test_the_watcher_starts_the_touchscreen_app_after_an_installer_that_did_not(self):
         # systemctl as the printer has it: a start runs the unit's start checks, and only a unit that starts is logged.
         root = temp_path("install-screen-root")
         bin_dir = temp_path("install-screen-bin")
@@ -374,33 +374,37 @@ class InstallScreenTests(unittest.TestCase):
         recovery = self.paths.printer_data_root / safety.BOX_RECOVERY_MARKER
         ended = subprocess.Popen(["true"])
         ended.wait()
-        cases = (("QIDI's app, no VO screen", None, False, "started qidi-client.service\n"),
-                 ("the VO screen chosen", touchscreen.VALVE_OIL, False, "started vo-screen.service\n"),
-                 ("QIDI's app chosen", touchscreen.QIDI, False, "started qidi-client.service\n"),
-                 ("a board left needing recovery", touchscreen.VALVE_OIL, True, None))
-        for case, choice, recovering, expected in cases:
+        fallback = root / touchscreen.FALLBACK_FILE.lstrip("/")
+        cases = (("QIDI's app, no VO screen", False, False, False, "started qidi-client.service\n"),
+                 ("the VO screen", True, False, False, "started vo-screen.service\n"),
+                 ("the VO screen fallen back", True, True, False, "started vo-screen-fallback.service\n"),
+                 ("a board left needing recovery", True, False, True, None))
+        for case, vo_screen, fallen_back, recovering, expected in cases:
             with self.subTest(case):
-                if choice is not None:
-                    fake_vo_screen(root, choice=choice)
+                if vo_screen:
+                    fake_vo_screen(root)
+                fallback.unlink(missing_ok=True)
+                if fallen_back:
+                    fallback.parent.mkdir(parents=True, exist_ok=True)
+                    fallback.write_text('{"reason": "failed"}\n')
                 log.unlink(missing_ok=True)
                 marker.write_text("held\n")
                 if recovering:
                     recovery.write_text("{}")
-                subprocess.run(["/bin/sh", "-c", install_screen.WATCHER_SCRIPT, "sh", str(ended.pid), str(marker),
+                # The fallback record under the system root, where the stand-in's start checks read it.
+                script = install_screen.WATCHER_SCRIPT.replace(touchscreen.FALLBACK_FILE, str(fallback))
+                subprocess.run(["/bin/sh", "-c", script, "sh", str(ended.pid), str(marker),
                                 str(recovery)], env=env, check=True, timeout=30)
                 self.assertFalse(marker.exists())
                 self.assertEqual(log.read_text() if log.exists() else None, expected)
 
-    def test_the_install_gives_the_touchscreen_to_the_app_chosen_during_it(self):
-        # Whichever app runs is stopped for the install, and the one chosen when it ends starts: a change of settings
-        # moves the touchscreen to the other app, and a new install that installed the VO screen starts it.
-        for running, chosen, after in ((touchscreen.VO_SCREEN, touchscreen.QIDI, [touchscreen.QIDI_APP]),
-                                       (touchscreen.QIDI_APP, touchscreen.VALVE_OIL, [touchscreen.VO_SCREEN]),
-                                       (touchscreen.VO_SCREEN, touchscreen.VALVE_OIL, [touchscreen.VO_SCREEN])):
-            with self.subTest(running=running, chosen=chosen):
+    def test_the_install_gives_the_touchscreen_to_the_vo_screen(self):
+        # Whichever app runs is stopped for the install, and the VO screen starts when it ends: QIDI's app kept by an
+        # earlier release gives way to it, and a new install that installed the VO screen starts it.
+        for running in (touchscreen.QIDI_APP, touchscreen.VO_SCREEN):
+            with self.subTest(running=running):
                 root = temp_path("install-screen-root")
-                printer_data = fake_vo_screen(root, choice=touchscreen.VALVE_OIL if running == touchscreen.VO_SCREEN
-                                              else touchscreen.QIDI)
+                printer_data = fake_vo_screen(root, choice="qidi" if running == touchscreen.QIDI_APP else None)
                 self.paths.printer_data_root = printer_data
                 self.paths.recovery_sentinel_path = printer_data / ".vo_recovery_required"
                 self.host = Host(root, running=running)
@@ -408,12 +412,10 @@ class InstallScreenTests(unittest.TestCase):
                                          environ={SYSTEM_ROOT_ENV: str(root)}, run=self.host.run,
                                          urlopen=moonraker_urlopen("standby"), draw=self.host.draw):
                     self.assertEqual(self.host.running(), [])
-                    touchscreen.write_choice(printer_data, chosen, "install")
-                    # Fluidd starting the app that isn't chosen meanwhile changes nothing.
-                    self.host.run(["systemctl", "start", touchscreen.QIDI_APP if chosen == touchscreen.VALVE_OIL
-                                   else touchscreen.VO_SCREEN])
+                    # Fluidd starting QIDI's app meanwhile changes nothing.
+                    self.host.run(["systemctl", "start", touchscreen.QIDI_APP])
                     self.assertEqual(self.host.running(), [])
-                self.assertEqual(self.host.running(), after)
+                self.assertEqual(self.host.running(), [touchscreen.VO_SCREEN])
 
 
 class ProgressScreenTests(unittest.TestCase):

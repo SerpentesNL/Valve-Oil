@@ -385,6 +385,10 @@ With a USB Box, Valve Oil SHALL ignore QIDI's distance-based runout (`AUTO_RELOA
 - **WHEN** a Box slot's tail passes the hub without an order with `pause`
 - **THEN** the print carries on without a purge and pauses for the operator when the toolhead sensor runs out, with the pause alert and the slots offered
 
+#### Scenario: The tail leaves the slot's drive
+- **WHEN** a Box slot's inlet clears and eight feeds in a row then leave the Box buffer asking for filament, so QIDI's wrap check unties the slot without pausing
+- **THEN** the print carries on with the tail in the tube until the toolhead sensor runs out
+
 #### Scenario: The toolhead sensor is off
 - **WHEN** a Box slot runs out with the toolhead filament sensor turned off
 - **THEN** the print carries on without pausing
@@ -392,17 +396,6 @@ With a USB Box, Valve Oil SHALL ignore QIDI's distance-based runout (`AUTO_RELOA
 #### Scenario: Updating from QIDI's reload
 - **WHEN** Klipper starts with `auto_reload_detect` on and `vo_box_runout` unsaved
 - **THEN** `vo_box_runout` is saved as `type_color` and `auto_reload_detect` stays on
-
-### Requirement: Pause for a tail held in the Box
-When QIDI's wrap check finds the printing slot's inlet clear, so something holds its tail, Valve Oil SHALL pause the print as a runout of that slot. Continuing SHALL first unload that slot while the toolhead or hub sensor reads filament, even to continue from it refilled, and SHALL load the chosen slot only once both read clear. Until then the external spool SHALL NOT be offered.
-
-#### Scenario: Same type takes over
-- **WHEN** 1A's spool runs out, its inlet clears, something holds its tail, and eight feeds in a row leave the Box buffer asking for filament, with `type` and 1B holding the same type
-- **THEN** the print pauses at once, 1A's filament unloads, 1B loads, and the print carries on from 1B
-
-#### Scenario: The tail doesn't unload
-- **WHEN** the same happens and 1A's filament stays at the toolhead after its unload
-- **THEN** nothing else loads, the tool keeps 1A, and the runout card says 1A didn't unload
 
 ### Requirement: When a runout doesn't continue by itself
 A continue without the operator SHALL be tried once per runout. The print SHALL stay paused, with the pause alert and the slots offered, and `vo_box_runout_continue`'s error SHALL say why, when the filament that ran out has no type, no slot qualifies, or the picked slot doesn't load. After QIDI's own reload failed, or after an external spool runout, it SHALL NOT be tried.
