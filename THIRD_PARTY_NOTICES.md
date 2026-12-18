@@ -314,7 +314,7 @@ ZeroTier is not carried in release bundles either. When the operator installs th
 - License: SIL Open Font License 1.1
 - License text: [`LICENSES/NotoSansSC-OFL-1.1.txt`](LICENSES/NotoSansSC-OFL-1.1.txt), also beside the subset as `scripts/fonts/OFL-NotoSansSC.txt`
 - Paths:
-  - `scripts/fonts/NotoSansSC-VF.ttf`, a subset made with fontTools `pyftsubset` (GB2312 characters plus Latin and punctuation, variable `wght` kept) to build, not shipped on its own
+  - `scripts/fonts/NotoSansSC-VF.ttf`, a subset made with fontTools 4.61.1 `pyftsubset` and its default options, variable `wght` kept, to build, not shipped on its own. It holds GB2312's symbols (rows 1 to 9) and level 1 hanzi (rows 16 to 55), U+3000 to U+303F, U+FF00 to U+FFEF, and every other CJK character in `rust/crates/vo-screen/src/`. Montserrat draws the Latin text.
   - `installer/system/vo_services/vo-services`, whose VO screen carries the subset and draws Chinese text from it
 
 ## VO screen

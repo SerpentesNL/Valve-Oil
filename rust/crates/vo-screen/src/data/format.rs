@@ -142,14 +142,34 @@ pub fn clock(epoch: f64, twelve: bool, language: Language) -> String {
     hour_minute(h, m, twelve, language)
 }
 
+/// The clock's digits and the half of the day apart, to draw at different sizes: ("2:32", "PM") on a 12-hour
+/// printer and ("14:32", "") on a 24-hour one. [`half_first`] says which side the half goes.
+pub fn clock_parts(epoch: f64, twelve: bool, language: Language) -> (String, &'static str) {
+    let (_, _, _, h, m) = local_time(epoch);
+    if !twelve {
+        return (format!("{h}:{m:02}"), "");
+    }
+    let (h, half) = twelve_hour(h, language);
+    (format!("{h}:{m:02}"), half)
+}
+
+/// Whether `language` writes the half of the day before the time, as Hungarian and Chinese do.
+pub fn half_first(language: Language) -> bool {
+    language == Language::Hungarian || language == Language::Chinese
+}
+
+/// The two halves of the day as `language` writes them on a 12-hour clock.
+pub fn halves(language: Language) -> [&'static str; 2] {
+    [twelve_hour(0, language).1, twelve_hour(12, language).1]
+}
+
 /// An hour and minute on the printer's clock.
 pub fn hour_minute(h: u32, m: u32, twelve: bool, language: Language) -> String {
     if !twelve {
         return format!("{h}:{m:02}");
     }
     let (h, half) = twelve_hour(h, language);
-    // Hungarian and Chinese write the half of the day first.
-    if language == Language::Hungarian || language == Language::Chinese {
+    if half_first(language) {
         return format!("{half} {h}:{m:02}");
     }
     format!("{h}:{m:02} {half}")
@@ -162,7 +182,7 @@ pub fn hour(h: u32, twelve: bool, language: Language) -> String {
         return format!("{h:02}:00");
     }
     let (h, half) = twelve_hour(h, language);
-    if language == Language::Hungarian || language == Language::Chinese {
+    if half_first(language) {
         return format!("{half} {h}");
     }
     format!("{h} {half}")

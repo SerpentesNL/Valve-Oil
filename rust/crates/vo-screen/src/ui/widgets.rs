@@ -552,7 +552,8 @@ fn is_cjk(c: char) -> bool {
     )
 }
 
-/// Punctuation a Chinese line must not start with.
+/// Punctuation a Chinese line must not start with. The ones Latin text uses too (’ ” … —) count only beside a CJK
+/// character, so "can’t" and "°C — QIDI" wrap as they always have.
 fn no_line_start(c: char) -> bool {
     matches!(
         c,
@@ -575,7 +576,7 @@ fn no_line_start(c: char) -> bool {
     )
 }
 
-/// Punctuation a Chinese line must not end with.
+/// Punctuation a Chinese line must not end with. “ and ‘ count only beside a CJK character, as in [`no_line_start`].
 fn no_line_end(c: char) -> bool {
     matches!(c, '（' | '【' | '《' | '「' | '『' | '〈' | '“' | '‘')
 }
@@ -598,13 +599,17 @@ pub fn wrap<A: Clone + PartialEq>(ui: &Ui<A>, s: &str, style: &TextStyle, width:
             tokens.push(Token { text: std::mem::take(word), space: std::mem::take(word_space) });
         }
     };
-    for c in s.chars() {
+    let chars: Vec<char> = s.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
         if c.is_whitespace() {
             flush_word(&mut word, &mut word_space, &mut tokens);
             pending_space = true;
             continue;
         }
-        if is_cjk(c) || no_line_start(c) || no_line_end(c) {
+        let punctuation = no_line_start(c) || no_line_end(c);
+        let shared = matches!(c, '’' | '”' | '…' | '—' | '“' | '‘');
+        let beside_cjk = (i > 0 && is_cjk(chars[i - 1])) || chars.get(i + 1).is_some_and(|&n| is_cjk(n));
+        if is_cjk(c) || (punctuation && (!shared || beside_cjk)) {
             flush_word(&mut word, &mut word_space, &mut tokens);
             tokens.push(Token { text: c.to_string(), space: std::mem::take(&mut pending_space) });
             continue;
@@ -615,12 +620,13 @@ pub fn wrap<A: Clone + PartialEq>(ui: &Ui<A>, s: &str, style: &TextStyle, width:
         word.push(c);
     }
     flush_word(&mut word, &mut word_space, &mut tokens);
-    // Keep closing punctuation with the token before it, and opening punctuation with the one after it.
+    // Keep closing punctuation with the token before it, and opening punctuation with the one after it, where no space
+    // already lets the line break between them.
     let mut i = 0;
     while i + 1 < tokens.len() {
         let close = tokens[i + 1].text.chars().next().is_some_and(no_line_start);
         let open = tokens[i].text.chars().last().is_some_and(no_line_end);
-        if close || open {
+        if (close || open) && !tokens[i + 1].space {
             let next = tokens.remove(i + 1);
             tokens[i].text.push_str(&next.text);
         } else {

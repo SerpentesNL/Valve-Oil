@@ -1,7 +1,7 @@
 //! Montserrat, VO UI's typeface, shaped with its kerning and tabular figures (VO UI sets `tabular-nums` on the whole
 //! page) and drawn anti-aliased. The variable font is built into the program; each weight is an instance of it.
-//! A Noto Sans SC subset gives Chinese text its glyphs: text with no character Montserrat lacks stays Montserrat,
-//! and text that needs Chinese is shaped in Noto, whose Latin glyphs cover the brand names and numbers in the line.
+//! A Noto Sans SC subset gives Chinese text its glyphs. Each character is drawn in Montserrat when Montserrat has it
+//! and in Noto otherwise, as a browser falls back from one font to the next, so a line is shaped in runs of one font.
 //!
 //! Text is positioned as CSS positions a line: [`baseline`] gives the baseline of a line box of a given height.
 
@@ -16,7 +16,7 @@ static MONTSERRAT: &[u8] = include_bytes!("../../../../../scripts/fonts/Montserr
 static NOTO_SANS_SC: &[u8] = include_bytes!("../../../../../scripts/fonts/NotoSansSC-VF.ttf");
 const UNITS_PER_EM: f32 = 1000.0;
 
-/// Which embedded face shapes a line. Here is a glyph's font as part of its cache keys.
+/// Which embedded face shapes a run of text, and so a glyph's font, part of its cache keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum FontId {
     Montserrat,
@@ -80,11 +80,10 @@ pub struct PlacedGlyph {
     pub bitmap: Rc<GlyphBitmap>,
 }
 
-/// Shaped glyphs of one line: glyph ids with pen positions in pixels from the line's start, and how far its glyphs'
-/// outlines reach above and below the baseline in pixels.
+/// Shaped glyphs of one line: each glyph's font and id with its pen position in pixels from the line's start, and how
+/// far its glyphs' outlines reach above and below the baseline in pixels.
 struct Shaped {
-    font: FontId,
-    glyphs: Vec<(u16, f32)>,
+    glyphs: Vec<(FontId, u16, f32)>,
     width: f32,
     up: f32,
     down: f32,
@@ -234,15 +233,6 @@ impl Fonts {
         font
     }
 
-    /// The face a line of text uses: Noto when it contains a character Montserrat lacks but Noto has, else Montserrat.
-    fn text_font(&self, text: &str) -> FontId {
-        if text.chars().any(|ch| self.font_for_char(ch) == FontId::Noto) {
-            FontId::Noto
-        } else {
-            FontId::Montserrat
-        }
-    }
-
     /// A line shaped, from the cache when it was shaped before.
     fn shaped(&self, text: &str, style: &TextStyle) -> Rc<Shaped> {
         let key = match self.shaped.borrow_mut().get((hash_of(text), style.key())) {
@@ -255,44 +245,54 @@ impl Fonts {
     }
 
     fn shape(&self, text: &str, style: &TextStyle) -> Shaped {
-        let font = self.text_font(text);
-        let face = self.face(font, style.weight);
-        let plan = self.plan(font, style.weight, &face);
-        let mut buffer = UnicodeBuffer::new();
-        buffer.push_str(text);
-        buffer.set_direction(Direction::LeftToRight);
-        buffer.set_script(match font {
-            FontId::Montserrat => script::LATIN,
-            FontId::Noto => script::HAN,
-        });
-        let out = rustybuzz::shape_with_plan(&face, &plan, buffer);
         let scale = style.size / UNITS_PER_EM;
         let spacing = style.tracking * style.size;
         let mut pen = 0.0;
         let (mut up, mut down) = (0.0f32, 0.0f32);
-        let mut glyphs = Vec::with_capacity(out.len());
-        let mut extents = self.extents.borrow_mut();
-        for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
-            let mut id = info.glyph_id as u16;
-            // Older shapers may leave lining digits; keep figures tabular whatever the font's GSUB does.
-            if font == FontId::Montserrat {
-                if let Some(&(_, tabular)) = self.figures.iter().find(|(lining, _)| *lining == id) {
-                    id = tabular;
+        let mut glyphs = Vec::with_capacity(text.len());
+        let mut runs = text.char_indices().map(|(i, ch)| (i, self.font_for_char(ch))).peekable();
+        while let Some((start, font)) = runs.next() {
+            let mut end = text.len();
+            while let Some(&(i, next)) = runs.peek() {
+                if next != font {
+                    end = i;
+                    break;
                 }
+                runs.next();
             }
-            let reach = *extents.entry((font, style.weight, id)).or_insert_with(|| {
-                let mut extent = Extent::default();
-                face.outline_glyph(GlyphId(id), &mut extent).map(|_| (extent.top, extent.bottom))
+            let face = self.face(font, style.weight);
+            let plan = self.plan(font, style.weight, &face);
+            let mut buffer = UnicodeBuffer::new();
+            buffer.push_str(&text[start..end]);
+            buffer.set_direction(Direction::LeftToRight);
+            buffer.set_script(match font {
+                FontId::Montserrat => script::LATIN,
+                FontId::Noto => script::HAN,
             });
-            if let Some((top, bottom)) = reach {
-                up = up.max((top + pos.y_offset as f32) * scale);
-                down = down.max(-(bottom + pos.y_offset as f32) * scale);
+            let out = rustybuzz::shape_with_plan(&face, &plan, buffer);
+            let mut extents = self.extents.borrow_mut();
+            for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
+                let mut id = info.glyph_id as u16;
+                // Older shapers may leave lining digits; keep figures tabular whatever the font's GSUB does.
+                if font == FontId::Montserrat {
+                    if let Some(&(_, tabular)) = self.figures.iter().find(|(lining, _)| *lining == id) {
+                        id = tabular;
+                    }
+                }
+                let reach = *extents.entry((font, style.weight, id)).or_insert_with(|| {
+                    let mut extent = Extent::default();
+                    face.outline_glyph(GlyphId(id), &mut extent).map(|_| (extent.top, extent.bottom))
+                });
+                if let Some((top, bottom)) = reach {
+                    up = up.max((top + pos.y_offset as f32) * scale);
+                    down = down.max(-(bottom + pos.y_offset as f32) * scale);
+                }
+                glyphs.push((font, id, pen + pos.x_offset as f32 * scale));
+                pen += pos.x_advance as f32 * scale + spacing;
             }
-            glyphs.push((id, pen + pos.x_offset as f32 * scale));
-            pen += pos.x_advance as f32 * scale + spacing;
         }
         // CSS letter-spacing adds after every character, the last included.
-        Shaped { font, glyphs, width: pen, up, down }
+        Shaped { glyphs, width: pen, up, down }
     }
 
     /// The advance width of `text` on one line.
@@ -355,11 +355,10 @@ impl Fonts {
         baseline: f32,
     ) -> impl Iterator<Item = PlacedGlyph> + '_ {
         let shaped = self.shaped(text, style);
-        let font = shaped.font;
         let base = baseline.round() as i32;
         let style = *style;
         (0..shaped.glyphs.len()).filter_map(move |i| {
-            let (id, dx) = shaped.glyphs[i];
+            let (font, id, dx) = shaped.glyphs[i];
             let pen = x + dx;
             let whole = pen.floor();
             let sub = ((pen - whole) * SUBPIXEL).round() as u8;
@@ -606,12 +605,47 @@ mod tests {
     }
 
     #[test]
-    fn text_without_chinese_stays_montserrat_and_tabular() {
+    fn each_character_takes_the_first_font_that_has_it() {
         let fonts = Fonts::new();
         let style = TextStyle::new(20.0, 700);
-        assert_eq!(fonts.text_font("Nozzle 111"), FontId::Montserrat);
-        assert_eq!(fonts.text_font("中文"), FontId::Noto);
-        assert_eq!(fonts.measure("111", &style), fonts.measure("888", &style));
+        let fonts_of = |text: &str| -> Vec<FontId> { fonts.shaped(text, &style).glyphs.iter().map(|g| g.0).collect() };
+        assert!(fonts_of("Nozzle 111").iter().all(|&f| f == FontId::Montserrat));
+        assert_eq!(fonts_of("中文"), [FontId::Noto; 2]);
+        // Latin letters Noto's subset lacks, beside Chinese, still come from Montserrat rather than as .notdef boxes.
+        let mixed = fonts.shaped("打印 Árvíztűrő €1 ▶", &style);
+        assert_eq!(mixed.glyphs[..2].iter().map(|g| g.0).collect::<Vec<_>>(), [FontId::Noto; 2]);
+        assert!(mixed.glyphs[2..].iter().all(|g| g.0 == FontId::Montserrat && g.1 != 0), "{:?}", mixed.glyphs);
+        // Figures stay tabular in a line with Chinese.
+        assert_eq!(fonts.measure("层 111", &style), fonts.measure("层 888", &style));
+    }
+
+    #[test]
+    fn every_character_in_the_source_has_a_glyph() {
+        fn walk(dir: &std::path::Path, missing: &mut Vec<String>, fonts: &Fonts) {
+            for entry in std::fs::read_dir(dir).expect("source folder").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, missing, fonts);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).expect("source file");
+                    for ch in text
+                        .chars()
+                        .filter(|&c| matches!(c as u32, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF))
+                    {
+                        let font = fonts.font_for_char(ch);
+                        if fonts.face(font, 400).glyph_index(ch).is_none_or(|id| id.0 == 0) {
+                            missing.push(format!("{ch} U+{:04X} in {}", ch as u32, path.display()));
+                        }
+                    }
+                }
+            }
+        }
+        let fonts = Fonts::new();
+        let mut missing = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut missing, &fonts);
+        missing.dedup();
+        // Make scripts/fonts/NotoSansSC-VF.ttf again as THIRD_PARTY_NOTICES.md says, and it takes these in.
+        assert!(missing.is_empty(), "no glyph for {missing:?}");
     }
 
     #[test]

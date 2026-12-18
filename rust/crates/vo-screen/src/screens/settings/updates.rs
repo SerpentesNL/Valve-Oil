@@ -154,7 +154,9 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
                 crate::data::i18n::Language::Russian => {
                     format!(". Остановлено на этапе: {}.", vo_status::progress_step(&up.step_label, s.language()))
                 }
-                crate::data::i18n::Language::Chinese => format!("。停在：{}。", up.step_label),
+                crate::data::i18n::Language::Chinese => {
+                    format!("。停在：{}。", vo_status::progress_step(&up.step_label, s.language()))
+                }
             };
         }
         if !up.message.is_empty() {

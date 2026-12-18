@@ -648,14 +648,10 @@ pub fn board_name(id: Option<&str>, language: Language) -> Option<String> {
     let id = id?;
     Some(match id {
         "thr" => "THR".into(),
-        "mcu" => match language {
-            Language::Chinese => "主板".into(),
-            _ => language.select("the mainboard", "основной платы").into(),
-        },
-        "closed_loop" => match language {
-            Language::Chinese => "闭环驱动".into(),
-            _ => language.select("the closed-loop motor drivers", "драйверов двигателей с обратной связью").into(),
-        },
+        "mcu" => language.select("the mainboard", "основной платы").into(),
+        "closed_loop" => {
+            language.select("the closed-loop motor drivers", "драйверов двигателей с обратной связью").into()
+        }
         b if b.starts_with("box") && b[3..].parse::<u32>().is_ok() => format!("Box {}", &b[3..]),
         b => b.into(),
     })

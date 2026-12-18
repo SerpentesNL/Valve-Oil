@@ -291,6 +291,17 @@ fn resume_confirm_shows_the_whole_safety_check_inside_its_card() {
         }
         let lines = found.expect("the whole check, in order");
         let lines: Vec<Item> = lines.iter().map(|item| (*item).clone()).collect();
+        if language != Language::Chinese {
+            // Latin and Cyrillic lines break at spaces, so they join back into the check with every space it has.
+            let shown: Vec<&str> = lines
+                .iter()
+                .filter_map(|item| match &item.step {
+                    Step::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(shown.join(" "), check, "the whole check, in order");
+        }
         let back = button(&frame, i18n::text(language, "Back"), &renderer);
         // The card is 440 wide in the middle of the 800 px layout, with 20 px inside it.
         let inner = Rect::new(200.0, 0.0, 400.0, back.y);
@@ -318,4 +329,19 @@ fn chinese_wrap_breaks_between_characters_and_keeps_punctuation() {
     assert!(clamped[1].ends_with('…'));
     let english = "Pick a different start and end hour.";
     assert_eq!(vo_screen::ui::widgets::wrap(&ui, english, &style, 400.0, 2), [english]);
+    // Latin text breaks only at spaces at any width. It never breaks inside "can’t" and keeps the space before a dash
+    // or an ellipsis.
+    let latin = "Bambu tags can’t be rewritten — it’s “locked” … До 65 °C — предел QIDI.";
+    for width in (60..=400).step_by(4) {
+        let lines = vo_screen::ui::widgets::wrap(&ui, latin, &style, width as f32, 40);
+        assert_eq!(lines.join(" "), latin, "at {width} px: {lines:?}");
+    }
+    // Beside Chinese, the same marks stay off the start of a line.
+    let quoted = "点击“立即更新”继续，或运行安装程序……";
+    for width in (60..=300).step_by(4) {
+        let lines = vo_screen::ui::widgets::wrap(&ui, quoted, &style, width as f32, 40);
+        assert_eq!(lines.concat(), quoted, "at {width} px: {lines:?}");
+        assert!(lines.iter().skip(1).all(|l| !l.starts_with(['”', '…', '，'])), "at {width} px: {lines:?}");
+        assert!(lines.iter().all(|l| !l.ends_with('“')), "at {width} px: {lines:?}");
+    }
 }

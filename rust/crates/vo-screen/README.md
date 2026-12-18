@@ -71,9 +71,11 @@ twice, since QIDI's Moonraker builds Klipper's subscription with this connection
 Text Valve Oil writes comes in English, Hungarian, Russian, and Simplified Chinese through `Language::select`
 (`src/data/i18n.rs`) and its Chinese table (`src/data/i18n_zh.rs`). Hungarian and Chinese are tables keyed by the
 English text, so new English text needs an entry there or it shows in English.
-Both use the terms in `ui/src/i18n/GLOSSARY.md`, as VO UI does, so "Box" stays "Box". Montserrat draws Latin text;
-a Noto Sans SC subset (`scripts/fonts/NotoSansSC-VF.ttf`) draws Chinese, and a line containing a character Montserrat
-lacks but Noto has is shaped in Noto as a whole. Measure and fit text in the language it is drawn in, and add a
+Both use the terms in `ui/src/i18n/GLOSSARY.md`, as VO UI does, so "Box" stays "Box". Each character is drawn in
+Montserrat when it has the glyph and otherwise in a Noto Sans SC subset (`scripts/fonts/NotoSansSC-VF.ttf`), as a
+browser falls back between fonts. The subset holds the common Chinese characters (`THIRD_PARTY_NOTICES.md` says how
+it is made), and a test fails when the VO screen's source uses a character neither font has, so the subset is made
+again with it. Measure and fit text in the language it is drawn in, and add a
 `-ru`, `-hu`, or `-zh` fixture (`"language": "ru"`) for a screen whose labels might not fit
 in that language. Every fixture's layout test runs in all four.
 
