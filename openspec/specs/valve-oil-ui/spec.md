@@ -575,7 +575,7 @@ Home SHALL let operators move and resize panels, and fit a panel to its contents
 - **AND** a long list stays scrollable at the height limit, and later readings do not undo a manual resize
 
 ### Requirement: Home widgets can be added, grouped and configured
-Home SHALL let operators add missing widgets, remove optional ones individually or together, combine eligible panels into tabs and separate them again. A widget SHALL offer only its applicable display settings, with a reset that affects only that widget.
+Home SHALL let operators add missing widgets, remove optional ones individually or together, combine eligible panels into tabs and separate them again. A widget SHALL offer only its applicable display settings, with a reset that affects only that widget. Home's Console SHALL have the Console screen's controls, which are search, filters, Flip, Copy, Clear, and the command list, acting on the lines it shows.
 
 #### Scenario: Remove and restore widgets
 - **WHEN** an operator removes several optional panels and adds a missing widget back
@@ -594,6 +594,10 @@ Home SHALL let operators add missing widgets, remove optional ones individually 
 - **WHEN** an operator selects Console in a group and opens its settings
 - **THEN** the operator can limit the messages shown on Home without changing the full Console
 - **AND** a widget without display choices offers no empty settings form
+
+#### Scenario: Home's Console has the Console screen's controls
+- **WHEN** an operator flips Home's Console so the newest line is on top, searches it, and copies its lines
+- **THEN** the Console screen is flipped too, and the copy holds only the matching lines Home shows
 
 #### Scenario: Equipment changes
 - **WHEN** an integration becomes unavailable and later returns
