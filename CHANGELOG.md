@@ -3,6 +3,7 @@
 ## 26.12.18.1
 - Valve Oil UI and the VO screen are now in Simplified Chinese too. Pick **简体中文** in Valve Oil UI's **Settings → General → Language** or the VO screen's **Settings → Screen → Language**.
 - On the QIDI Q2 and Q2C, a QIDI Box filament change no longer pauses with `QDE_004_013` (Detected wrapping filament) or stalls the new filament in the extruder soon after the print carries on. After the change, the Box stopped feeding the new slot. Valve Oil now ends the change as QIDI's own G-code does, so the Box feeds the new filament as the extruder takes it. Files already sliced with Valve Oil's G-code are fixed too, with nothing new to copy into the slicer.
+- The bed screw check in Valve Oil UI's **Tune → Bed** and the VO screen's **Settings → Calibration → Bed screws** no longer homes a printer that's still homed, so **Again without homing** is gone. It homes only a printer that isn't homed, and runs Z tilt only when the bed isn't still leveled. **Level by hand** is gone too, since the check measures each screw with the probe. `BED_SCREWS_ADJUST` still runs from the console. See [Bed screws](docs/tools.md#bed-screws).
 - Home's console in Valve Oil UI now has the Console screen's controls. **Flip layout** puts the newest line at the top, and search, filters, **Copy**, **Clear**, and the command list are there too.
 
 ## 26.12.17.2
