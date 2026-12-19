@@ -295,6 +295,7 @@ install:
       - "box_mcu_temperature.cfg"
       - "background_save_config.cfg"
       - "box_heater_refresh.cfg"
+      - "heater_limits.cfg"
       - "klipper_health.cfg"
       - "save_variables_fast.cfg"
       - "box_feed_motion.cfg"
@@ -355,6 +356,9 @@ install:
     - id: box_heater_refresh
       source: "klipper/extras/box_heater_refresh.py"
       destination: "klippy/extras/vo_box_heater_refresh.py"
+    - id: heater_limits
+      source: "klipper/extras/heater_limits.py"
+      destination: "klippy/extras/vo_heater_limits.py"
     - id: klipper_health
       source: "klipper/extras/klipper_health.py"
       destination: "klippy/extras/vo_klipper_health.py"

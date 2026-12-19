@@ -389,7 +389,7 @@ Valve Oil UI and the VO screen SHALL limit a QIDI Box's heater target to the low
 - **THEN** the limit comes from the slots with filament present, or from the heater's configured limit when none has a Box maximum
 
 ### Requirement: Heater targets stay within the printer's advertised maximums
-Valve Oil UI, its temperature presets, and the VO screen SHALL keep the nozzle's, bed's, and chamber's targets within the temperatures QIDI advertises for the printer (`installer/klipper/printers/<printer>/printer_profile.cfg`) and the heater's Klipper limits. G-code and the console SHALL still set any target Klipper accepts.
+Valve Oil UI, its temperature presets, and the VO screen SHALL keep the nozzle's, bed's, and chamber's targets within the temperatures QIDI advertises for the printer (`installer/klipper/printers/<printer>/printer_profile.cfg`) and the heater's Klipper limits. Klipper holds targets from G-code and the console to the same maximums (klipper spec, Heater targets stay within the printer's limits).
 
 #### Scenario: Highest bed and chamber targets
 - **WHEN** an operator raises the bed's and chamber's targets on a Max 4, whose Klipper limits are 125 °C and 68 °C
@@ -399,10 +399,6 @@ Valve Oil UI, its temperature presets, and the VO screen SHALL keep the nozzle's
 - **WHEN** an operator enters a 125 °C bed in a preset on a Max 4
 - **THEN** the preset can't be saved until the bed is at most 120 °C
 - **AND** a preset saved before with a 125 °C bed heats the bed to 120 °C, applied from Valve Oil UI or heated unchanged from the VO screen's Preheat
-
-#### Scenario: G-code sets a higher target
-- **WHEN** the console sends `SET_HEATER_TEMPERATURE HEATER=chamber TARGET=68` on a Max 4
-- **THEN** the chamber heats to 68 °C, and − in Valve Oil UI or on the VO screen lowers it to 65 °C
 
 ### Requirement: Heater target − and + step through fixed stops
 
